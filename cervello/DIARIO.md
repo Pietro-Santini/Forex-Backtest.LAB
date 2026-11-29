@@ -1,10 +1,20 @@
 # DIARIO
 
+## 2026-11-28 (tredicesima)
+- v2.2.137: parziale della 8.3.8 (backtest Valid BOS Pullback). Misurato su 500 candele M1 vere ×
+  6 combinazioni: l'app usa `pipSizeForAsset` invece del `tickSize` dell'indicatore, quindi il livello
+  di liquidità era 2033,968 contro 2034,148 della ricerca e il passo BE 0,0001 contro 0,1. Ora il
+  parametro vince, con ripiego se manca. Banco `bos_ticksize_parita.test.mjs`: 2 rose → 2/2; 23
+  banchi BOS verdi. Restano due disallineamenti strutturali lato ricerca (modulo che ignora
+  `modoSeconda`/`stopPullback` e macchina a stati semplificata): serve scegliere quale implementazione
+  canonizzare; il banco di parità resta in `da_curare/`.
+
 ## 2026-11-28 (dodicesima)
 - v2.2.136: riportata la 8.6.19 (campioni di memoria ogni 60 s, massimo 240 righe con orario, MB e
   nodi). Prima il referto `fblMisuraPrestazioni` aveva solo la fotografia istantanea. Ora il
   campionatore alimenta il referto con l'ultima riga, senza inventare numeri quando la lettura non
-  è valida. Banco `memoria_crescita_campioni.test.mjs`: 11 rose → 11/11; banchi cronometri/tempi
+  è valida. Banco `memoria_crescita_campioni.test.mjs`: 11 rose → 16/16 dopo le correzioni della
+  revisione (valori vuoti, pulsante Misura coperto, crescita nel referto); banchi cronometri/tempi
   8/8 verdi.
 
 ## 2026-11-28 (undicesima)
