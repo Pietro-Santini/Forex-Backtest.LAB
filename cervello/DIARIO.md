@@ -1,5 +1,12 @@
 # DIARIO
 
+## 2026-11-29 (terza)
+- v2.2.139: prop firm risolta secondo le decisioni del proprietario. La Challenge segue il conto
+  nuovo; nel vuoto di `/account` si usa il tipo noto del NUOVO conto (mai ereditato dal vecchio):
+  se non c'è, resta sconosciuto e le aperture si bloccano. Saldo/equity restano null finché non
+  arriva `/account`, e un errore del ponte mostra l'avviso esplicito invece del verde «saldo in
+  arrivo». Banco `prop_trasloco_capital.test.mjs`: 3 rosse su 8 → 8/8; 121 banchi collegati verdi.
+
 ## 2026-11-29 (seconda)
 - 8.7.26 chiusa senza correzioni: 11 banchi legati all'orologio × 3 condizioni (domenica reale,
   `TZ=UTC`, orologio fissato a venerdì) = 138 esecuzioni, 0 cambi di esito. `oraDiRoma(15,0)` dà lo

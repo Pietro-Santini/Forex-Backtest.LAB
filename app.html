@@ -6339,8 +6339,27 @@ function mt5AttivaConto(login,server,reale,tradeMode){
    if(reale===true||reale===false){ mt5ContoRealePerChiave[k]=reale; mt5ContoRealeSalva(); }
  }catch(e){}
  const ora=mt5ContoAttivo.login;
- // I dati del conto (saldo, margine...) del conto di prima non valgono per questo.
- try{ if(mt5AccountInfo&&mt5AccountInfo.login!=null&&String(mt5AccountInfo.login)!==ora)mt5AccountInfo=null; }catch(e){}
+ // I NUMERI del conto (saldo, margine...) del conto di prima non valgono per questo:
+ // il TIPO si conserva subito, il saldo aspetta /account (vedi sotto).
+ try{ if(mt5AccountInfo&&mt5AccountInfo.login!=null&&String(mt5AccountInfo.login)!==ora){
+  // Il SALDO del conto di prima non vale per questo: arriva da /account, e fino ad allora
+  // e' null. Il TIPO invece e' noto SUBITO quando chi cambia conto lo passa (reale=true/false).
+  // Quando NON lo passa — strade di sincronizzazione fra finestre/dispositivi — l'unica fonte
+  // ammessa e' il tipo NOTO del CONTO NUOVO in mt5ContoRealePerChiave. MAI il tipo del conto
+  // VECCHIO: misurato il 29 novembre 2026, vecchio reale + nuovo senza tipo dava
+  // fblTipoConto()='reale' e aperture automatiche sbagliate. Se manca anche il tipo noto,
+  // `reale` resta null e fblTipoConto() torna null: aperture bloccate fino a /account.
+  // Azzerare tutto qui faceva pero' chiudere le aperture per tutti i secondi senza /account
+  // (misurato il 29 novembre 2026: reale -> null, guardia true -> false, in Live e in Prop Firm).
+  // `typeFromSwitch` dice che il tipo e' noto ma i numeri non sono ancora arrivati.
+  let tipo=(reale===true||reale===false)?reale:null;
+  if(tipo===null){
+   try{ const k=mt5AccountKey(mt5ContoAttivo); const noto=mt5ContoRealePerChiave[k]; if(noto===true||noto===false) tipo=noto; }catch(eK){}
+  }
+  mt5AccountInfo={login:ora,server:mt5ContoAttivo.server||'',
+   reale:(tipo===true||tipo===false)?tipo:null,
+   balance:null,equity:null,currency:mt5AccountInfo.currency||'',typeFromSwitch:true};
+ } }catch(e){}
  const modi=['backtest','live','backtest_propfirm','live_propfirm'];
  let parcheggiate=0, riprese=0;
  const daRiprendere=mt5Parcheggio[ora]||[];
@@ -14524,7 +14543,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.138';
+const FBL_VERSIONE='2.2.139';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -53240,7 +53259,7 @@ function mt5StatsActive(){
   const contoReale = mt5ContoAttivo && mt5ContoAttivo.login != null
     ? (mt5ContoAttivo.reale === true || tgAutoContoDaTrattareComeReale(mt5ContoAttivo.login, mt5ContoAttivo.server) === true)
     : false;
-  return !!(mt5Connected && liveModeActive && !liveReplayActive && (!isPropFirmMode || pfRealMt5DataReady() || contoReale) && mt5AccountInfo && Number.isFinite(Number(mt5AccountInfo.equity)));
+  return !!(mt5Connected && liveModeActive && !liveReplayActive && (!isPropFirmMode || pfRealMt5DataReady() || contoReale) && mt5AccountInfo && !mt5AccountInfo.typeFromSwitch && mt5AccountInfo.equity!=null && Number.isFinite(Number(mt5AccountInfo.equity)));
 }catch(e){ return false; }
 }
 var _mt5AccountInfoInFlight=false;
@@ -53311,6 +53330,18 @@ function mostraFonteCapitale(){
  // In replay i numeri sotto sono quelli del conto storico: dirlo, invece di far comparire
  // l'allarme "i dati del conto MT5 non arrivano" (che in replay non e' un guasto: e' una scelta).
  let inReplay=false; try{ inReplay=!!liveReplayActive; }catch(e){}
+  // 29 novembre 2026: subito dopo un cambio conto il TIPO e' noto (mt5AttivaConto lo conserva)
+  // ma il SALDO arriva da /account. In quei secondi MT5 e' collegato: dire che i dati non
+  // arrivano, o che il conto e' simulato, e' fuorviante sia in Live sia in Prop Firm.
+  let tipoNoto=null, saldoInArrivo=false;
+  try{ tipoNoto=fblTipoConto(); }catch(e){}
+  // Un ERRORE del ponte non e' «saldo in arrivo»: vuol dire che /account non ha risposto.
+  // Senza questa guardia, con il tipo conservato dal cambio conto la riga restava verde
+  // «Conto MT5 reale riconosciuto · saldo in arrivo» anche con l'errore in mano (misurato il
+  // 29 novembre 2026). Escludendo l'errore, i rami qui sotto mostrano l'avviso esplicito
+  // «⚠️ i dati del conto MT5 non arrivano (errore…)».
+  try{ saldoInArrivo=!!(mt5Connected&&!mt5AccountInfoErrore&&tipoNoto&&mt5AccountInfo&&
+    (mt5AccountInfo.typeFromSwitch||mt5AccountInfo.balance==null||mt5AccountInfo.equity==null)); }catch(e){}
  if(mt5StatsActive()){
   t='🖥️ Conto MT5 reale '+(mt5AccountInfo.login||'')+' · saldo '+mt5Money(Number(mt5AccountInfo.balance));
   colore='#5eead4';
@@ -53324,7 +53355,10 @@ function mostraFonteCapitale(){
   // mentre il capitale restava fermo, e niente diceva che il ponte non stava rispondendo.
   // Il messaggio della Prop Firm resta (e' giusto: il capitale LI' e' simulato per scelta), ma
   // se MT5 e' collegato e il conto non arriva lo si dice accanto.
-  if(mt5Connected||mt5AccountInfoErrore){
+  if(saldoInArrivo){
+   t+=' · conto MT5 '+tipoNoto+' riconosciuto, saldo in arrivo';
+   colore='#5eead4';
+  }else if(mt5Connected||mt5AccountInfoErrore){
    t+=' · ⚠️ i dati del conto MT5 non arrivano'+(mt5AccountInfoErrore?(' ('+mt5AccountInfoErrore+')'):' (in attesa…)');
    colore='#e8c34a';
   }
@@ -53334,8 +53368,13 @@ function mostraFonteCapitale(){
   t='⚠️ Simulato: MT5 in sola lettura (grafico e ordini su Capital.com). Ricollega MT5 per vedere il conto vero';
   colore='#e8c34a';
  }else if(mt5Connected){
-  t='⚠️ Simulato: i dati del conto MT5 non arrivano'+(mt5AccountInfoErrore?(' ('+mt5AccountInfoErrore+')'):' (in attesa…)');
-  colore='#e8c34a';
+  if(saldoInArrivo){
+   t='Conto MT5 '+tipoNoto+' riconosciuto · saldo in arrivo';
+   colore='#5eead4';
+  }else{
+   t='⚠️ Simulato: i dati del conto MT5 non arrivano'+(mt5AccountInfoErrore?(' ('+mt5AccountInfoErrore+')'):' (in attesa…)');
+   colore='#e8c34a';
+  }
  }else{
   t='Simulato (MT5 non collegato)';
  }
