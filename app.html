@@ -14543,7 +14543,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.139';
+const FBL_VERSIONE='2.2.140';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -25166,6 +25166,205 @@ async function fblMotoreAutoGiro(forza){
   finally{ fblMotoreInCorso=false; }
 }
 setInterval(()=>{ try{ fblMotoreAutoGiro(false); }catch(e){} }, 3000);
+
+// =====================================================================================
+// FASE 0 — CANALE D'OSSERVAZIONE MULTI-ASSET / MULTI-TIMEFRAME: sola ombra, ZERO aperture.
+//
+// Decisione del proprietario: osservare i segnali delle regole del motore su tutti gli asset e
+// tutti i timeframe, senza aprire posizioni ne' ordini e senza toccare le chiavi del Live.
+// Il passaggio al reale avverra' solo dopo una challenge demo superata, quando lui lo decidera'.
+//
+// Confini netti, tutti misurati dal banco `ombra_multi_asset.test.mjs`:
+//  - STATI SEPARATI (`fblMotoreStatiOmbra`, indicizzati per asset|tf|regola): niente condivisione
+//    con `fblMotoreStati` del Live o `fblMotoreStatiS` dello Storico;
+//  - SCRITTURE SEPARATE (`fbl_motore_registro_ombra` e il suo specchio `fbl_motore_ombra_multi`):
+//    mai `fbl_motore_ombra`, `fbl_motore_registro`, sospensioni o statistiche del Live;
+//  - niente `fblMotoreDecidi`, `fblMotoreApri`, `fblAutoInviaOrdineDemo` o `placeRealMt5Order`;
+//  - solo M1 dal ponte, poi aggregato in app; si scartano l'ultimo minuto (in formazione) e
+//    l'ultimo bucket del timeframe (incompleto): meglio meno candele che candele false;
+//  - cache per asset e throttling: un GET per asset ogni 150 s al massimo, giro ogni 180 s;
+//  - OGNI fetch ha un tetto esplicito (AbortController piu' una corsa con scadenza): un ponte
+//    che appende non puo' lasciare `fblOmbraInCorso` true per sempre;
+//  - mercato chiuso e interruttore d'emergenza rispettati anche qui, per coerenza, benche' non
+//    si apra niente;
+//  - le due chiavi sorelle si leggono INSIEME e si riscrivono insieme: una scrittura fallita
+//    non puo' farle divergere ne' creare doppioni;
+//  - errori di fetch CONTATI in `fblOmbraStato`, mai lanciati.
+// =====================================================================================
+const FBL_OMBRA_CHIAVE='fbl_motore_registro_ombra', FBL_OMBRA_SPECCHIO_CHIAVE='fbl_motore_ombra_multi';
+const FBL_OMBRA_ASSET=['XAUUSD','EURUSD','GBPUSD','USDJPY','US30','US500','XAGUSD'];
+const FBL_OMBRA_TF=[1,5,15,30,60];                 // M1, M5, M15, M30, H1
+const FBL_OMBRA_CANDELE=3000, FBL_OMBRA_CACHE_MS=150000, FBL_OMBRA_TETTO=2000;
+const FBL_OMBRA_TIMEOUT_MS=8000;   // tetto duro per ogni GET M1: il ponte non puo' bloccare il giro
+const fblMotoreStatiOmbra={};      // 'asset|Mtf|regola' -> copia dell indicatore, segnali visti
+let fblOmbraCache={};              // asset -> {t, m1}: una sola lettura del ponte per asset
+let fblOmbraUltimoTentativo={};    // throttling anche quando la lettura fallisce
+let fblOmbraInCorso=false, fblOmbraUltimoGiroMinuto=-1;
+let fblOmbraStato={t:0, giri:0, erroriFetch:0, voci:0, testo:'l ombra multi non ha ancora girato'};
+
+// Si leggono ENTRAMBE le chiavi e si uniscono per ombraId: se una scrittura e' fallita, la
+// chiave rimasta indietro non puo' cancellare le voci dell'altra ne' generare doppioni.
+function fblOmbraLeggi(){
+  const out=[], noti=new Set();
+  for(const chiave of [FBL_OMBRA_CHIAVE,FBL_OMBRA_SPECCHIO_CHIAVE]){
+    let a=[];
+    try{ const g=JSON.parse(localStorage.getItem(chiave)||'[]'); if(Array.isArray(g)) a=g; }catch(e){}
+    for(const v of a){
+      if(!v) continue;
+      if(v.ombraId){ if(noti.has(v.ombraId)) continue; noti.add(v.ombraId); }
+      out.push(v);
+    }
+  }
+  return out;
+}
+function fblOmbraScrivi(a){
+  let json;
+  try{ json=JSON.stringify(a.slice(-FBL_OMBRA_TETTO)); }catch(e){ return; }
+  try{ localStorage.setItem(FBL_OMBRA_CHIAVE, json); }catch(e){}
+  try{ localStorage.setItem(FBL_OMBRA_SPECCHIO_CHIAVE, json); }catch(e){}
+}
+// Stato dell indicatore specifico di questa coppia asset/timeframe/regola.
+// NON e' incrementale: `aggregateRows` restituisce sempre un array nuovo, quindi la targa
+// `s.serie!==rows` e' vera a ogni giro e il calcolo ricomincia da capo (due compute per coppia:
+// uno fino all'ultima candela chiusa, uno su quella buona). E' voluto: il canale e' un'osservazione
+// lenta (180 s), non un disegno a 60 fotogrammi, e il ricalcolo completo non puo' guardare il
+// futuro. Il banco misura il numero di compute e il tempo per compute, non una presunta
+// incrementabilita: `fblMotoreStatiS` e `fblMotoreStati` restano intatti.
+function fblOmbraStatoRegola(reg, asset, min, rows){
+  const id=asset+'|M'+min+'|'+reg.id;
+  let s=fblMotoreStatiOmbra[id];
+  if(!s){
+    const def=INDICATOR_DEFS[reg.key], params=def.defaultParams();
+    if(reg.key==='sweeps_ifvg'){ params.showIfvg=true; params.maxIfvgDisplay=200; }
+    if(reg.params) Object.assign(params, reg.params);
+    s=fblMotoreStatiOmbra[id]={ind:{key:reg.key, params, calc:{}, hidden:false}, fatte:-1, firme:new Set(), attese:[], n:0, serie:null};
+  }
+  if(s.serie!==rows){ s.serie=rows; s.fatte=-1; }
+  return s;
+}
+async function fblOmbraCaricaM1(asset, forza){
+  const ora=Date.now(), cache=fblOmbraCache[asset];
+  if(!forza){
+    if(cache && Array.isArray(cache.m1) && ora-cache.t<FBL_OMBRA_CACHE_MS) return cache.m1;
+    if(ora-(fblOmbraUltimoTentativo[asset]||0)<FBL_OMBRA_CACHE_MS) return (cache&&Array.isArray(cache.m1))?cache.m1:null;
+  }
+  fblOmbraUltimoTentativo[asset]=ora;
+  let timerAbort=null, timerGuard=null;
+  try{
+    const url=fblConChiave(MT5_FEED_URL+'/history?symbol='+encodeURIComponent(asset)+'&timeframe=M1&count='+FBL_OMBRA_CANDELE);
+    // Due serrature: l'AbortController interrompe la fetch vera, la corsa con scadenza garantisce
+    // che l'await torni anche se una fetch finta (o un'implementazione che ignora il segnale)
+    // non si risolve mai. Senza questo, un ponte appeso lascerebbe `fblOmbraInCorso` true per
+    // sempre e il canale smetterebbe di parlare in silenzio.
+    const controller=new AbortController();
+    timerAbort=setTimeout(()=>controller.abort(), FBL_OMBRA_TIMEOUT_MS);
+    const scadenza=new Promise((_,respinto)=>{ timerGuard=setTimeout(()=>respinto(new Error('tempo scaduto: il ponte non ha risposto entro '+FBL_OMBRA_TIMEOUT_MS+' ms')), FBL_OMBRA_TIMEOUT_MS); });
+    const r=await Promise.race([fetch(url,{cache:'no-store',signal:controller.signal}), scadenza]);
+    if(!r||r.ok===false) throw new Error('risposta non valida dal ponte');
+    const j=await r.json();
+    const arr=(j&&Array.isArray(j.candles)) ? j.candles.map(c=>({
+      time:c.time, date:new Date(c.time*1000).toISOString(),
+      open:c.open, high:c.high, low:c.low, close:c.close, volume:c.tick_volume||0
+    })).filter(x=>[x.open,x.high,x.low,x.close].every(Number.isFinite)) : null;
+    if(!arr||arr.length<2) throw new Error('candele M1 insufficienti');
+    fblOmbraCache[asset]={t:ora, m1:arr};
+    return arr;
+  }catch(e){
+    fblOmbraStato.erroriFetch++;
+    try{ console.log('[Ombra multi] fetch fallito per '+asset+': '+(e&&e.message||e)); }catch(_){}
+    return (cache&&Array.isArray(cache.m1))?cache.m1:null;
+  }finally{
+    if(timerAbort) clearTimeout(timerAbort);
+    if(timerGuard) clearTimeout(timerGuard);
+  }
+}
+async function fblOmbraMultiGiro(forza){
+  if(fblOmbraInCorso) return;
+  fblOmbraInCorso=true;
+  const fermo=(testo)=>{ fblOmbraStato={...fblOmbraStato, t:Date.now(), testo:'fermo: '+testo}; };
+  try{
+    // Solo Live, non replay-live, con MT5 collegato. Niente Storico, niente backtest CSV.
+    if(!liveModeActive) return fermo('non sei in diretta');
+    if(liveReplayActive) return fermo('replay in corso');
+    if(!mt5Connected) return fermo('MT5 non collegato');
+    // Stessa guardia del Live (fblMotoreAutoGiro): il mercato e' aperto se MT5 trasmette.
+    // A mercato chiuso non si osserva niente, come non si apre niente.
+    let fase='mt5'; try{ fase=liveSessionPhaseNow(); }catch(e){}
+    if(fase==='closed') return fermo('mercato chiuso (riprende da solo alla riapertura)');
+    // L interruttore d emergenza blocca le aperture: il canale osserva, ma si ferma con loro
+    // per coerenza (e perche' un deposito non leggibile non puo' dare il via libera a niente).
+    if(fblAutoEmergenzaAttiva()) return fermo('interruttore di emergenza: osservazione sospesa');
+    const minuto=Math.floor(Date.now()/60000);
+    if(!forza && minuto===fblOmbraUltimoGiroMinuto) return;
+    fblOmbraUltimoGiroMinuto=minuto;
+    const esistenti=fblOmbraLeggi(), noti=new Set();
+    for(const v of esistenti) if(v&&v.ombraId) noti.add(v.ombraId);
+    const nuove=[];
+    let nAsset=0;
+    for(const asset of FBL_OMBRA_ASSET){
+      const m1=await fblOmbraCaricaM1(asset, forza);
+      if(!m1||m1.length<2) continue;
+      nAsset++;
+      // L ultimo minuto e' in formazione: si butta via. Dopo l aggregazione si butta anche
+      // l ultimo bucket del timeframe, che potrebbe non essere completo.
+      const m1Chiuse=m1.slice(0, -1);
+      for(const min of FBL_OMBRA_TF){
+        const rows=aggregateRows(m1Chiuse, min).slice(0, -1);
+        if(rows.length<30) continue;
+        const K=rows.length-1, atr=(typeof sweepsAtr==='function')?sweepsAtr(rows,14):[];
+        for(const reg of FBL_MOTORE_REGOLE){
+          const def=INDICATOR_DEFS[reg.key];
+          if(!def||typeof def.compute!=='function') continue;
+          const s=fblOmbraStatoRegola(reg, asset, min, rows);
+          if(s.fatte<0 || s.fatte>K){
+            s.ind.calc={}; s.firme=new Set(); s.attese=[];
+            def.compute(rows, K-1, s.ind);
+            for(let j=0;j<K;j++){ try{ fblMotoreSegnale(reg, s, rows, j, atr); }catch(e){} }
+            s.attese=[]; s.fatte=K-1;
+          }
+          for(let k=s.fatte+1;k<=K;k++){
+            def.compute(rows, k, s.ind);
+            const segnali=fblMotoreSegnale(reg, s, rows, k, atr);
+            s.fatte=k;
+            if(k!==K) continue;                 // solo l ultima candela chiusa del timeframe
+            for(const sig of segnali){
+              if(!sig||!Number.isFinite(sig.stop)) continue;
+              if(!fblMotoreFiltroOk(reg, sig, rows, k)) continue;
+              const entry=Number(rows[k].close), stop=Number(sig.stop), d=sig.dir;
+              const rischio=Math.abs(entry-stop);
+              if(!(rischio>0) || (d===1 ? !(stop<entry) : !(stop>entry))) continue;
+              const ombraId=[asset,'M'+min,reg.id,rows[k].date,d].join('|');
+              if(noti.has(ombraId)) continue;
+              noti.add(ombraId);
+              const foto=fblMotoreContestoGestione(reg, sig, rows, k);
+              nuove.push({
+                canale:'ombra', ombraId,
+                asset, tf:'M'+min, tfMinuti:min,
+                regola:reg.id, nomeRegola:reg.nome||null,
+                barra:rows[k].date,
+                direzione:d, dir:d,
+                prezzi:{entry, stop, tp:entry+d*rischio*reg.obiettivoR},
+                entry, stop, tp:entry+d*rischio*reg.obiettivoR,
+                esito:'osservato', rischio, obiettivoR:reg.obiettivoR,
+                contesto:Object.assign({asset, tf:'M'+min}, foto.contesto),
+                gestione:foto.gestione
+              });
+            }
+          }
+        }
+      }
+    }
+    // Si riscrive anche senza segnali nuovi: e' cosi' che le due chiavi sorelle si riallineano
+    // dopo una scrittura fallita, senza duplicare niente (fblOmbraLeggi unisce per ombraId).
+    fblOmbraScrivi(esistenti.concat(nuove));
+    fblOmbraStato={...fblOmbraStato, t:Date.now(), giri:fblOmbraStato.giri+1, voci:esistenti.length+nuove.length,
+      testo:'girato: '+nAsset+' asset, '+FBL_OMBRA_TF.length+' timeframe, '+nuove.length+' nuovi segnali osservati (zero ordini)'};
+  }catch(e){
+    fblOmbraStato={...fblOmbraStato, t:Date.now(), testo:'errore nel giro ombra: '+(e&&e.message||e)};
+    try{ console.log('[Ombra multi] giro fallito:', e); }catch(_){}
+  }finally{ fblOmbraInCorso=false; }
+}
+setInterval(()=>{ try{ fblOmbraMultiGiro(false); }catch(e){} }, 180000);
 
 // =====================================================================================
 // APERTURE AUTOMATICHE NEL REPLAY IN MODALITA' STORICO (backtest CSV) — 28 novembre 2026.
