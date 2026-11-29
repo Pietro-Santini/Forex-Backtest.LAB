@@ -1,5 +1,11 @@
 # DIARIO
 
+## 2026-11-29 (seconda)
+- 8.7.26 chiusa senza correzioni: 11 banchi legati all'orologio × 3 condizioni (domenica reale,
+  `TZ=UTC`, orologio fissato a venerdì) = 138 esecuzioni, 0 cambi di esito. `oraDiRoma(15,0)` dà lo
+  stesso istante (1795788000000) in fusi diversi; il vecchio `setHours` sbagliava di 1 ora.
+  Banco di controllo `ora_di_roma_fuso_indipendente.test.mjs` 3/3 verde; nessun cambio all'app.
+
 ## 2026-11-29
 - v2.2.138: 8.6.22, tetto e versione di `data/grafico`. Misurato che il documento unico con
   `merge:true` arrivava a 1,4 MB in 30 minuti con 7 scritture rifiutate: il controllo guardava solo
