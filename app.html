@@ -1669,20 +1669,111 @@ window.fblAvviaSoloBacktest=function(){
     // DISEGNI/INDICATORI CONDIVISI FRA DISPOSITIVI (vedi graficoCloudAvvia nello script principale):
     // documento a parte, users/{uid}/data/grafico, una voce per sessione+asset. Scrittura "merge":
     // si mandano solo le voci cambiate, le altre restano come sono.
+    // 8.6.22 — TETTO SUL DOCUMENTO CUMULATIVO, NON SUL SINGOLO DELTA.
+    // MISURATO: e' UN documento solo e cresce per merge. Con 30 minuti di delta da ~40 KB e'
+    // arrivato a 1.416.526 byte e Firestore ha rifiutato 7 scritture (limite 1 MB). Il vecchio
+    // controllo guardava solo il byte del delta corrente: 980 KB bloccati, 40 KB accettati anche
+    // a 1 MB cumulativo. Qui si pesa il DOCUMENTO intero prima di scrivere (byte UTF-8 reali,
+    // TextEncoder) e, se supera la soglia, si tolgono le voci piu' vecchie che non sono quelle
+    // di questa scrittura, poi si riscrive il documento. Nessuno split fisico: cambierebbe il
+    // percorso dei dati del proprietario e chiederebbe una migrazione, non una correzione.
+    // `v` resta 1 (marcatore di schema), `at` resta la data, `versione` e' il numero che avanza.
+    // REVISIONE DEL REVISORE: prima della riscrittura si rilegge il documento vero (una chiave
+    // scritta da un altro dispositivo e mai arrivata qui non va cancellata) e, se la lettura
+    // fallisce, non si scrive affatto. Le chiavi rimosse si segnano per non riaccodarle.
+    _graficoSpecchio: null,   // copia del documento, aggiornata da letture/ascolti/scritture
+    _graficoVersione: 0,      // avanza anche fra due scritture nello stesso millesimo
+    _graficoUltimePotate: [], // chiavi rimosse dall'ultima riscrittura completa
+    // UN SOLO METRO (revisione 5): byte UTF-8 del documento serializzato. Lo chiama anche
+    // graficoInviaOra(), cosi' il delta grezzo e il documento pesato con lo stesso metro.
+    _graficoByteDocumento(voci, ora){
+      try{ return this.fblByteUtf8(JSON.stringify({v:1, versione:ora, voci:voci||{}, at:ora})); }
+      catch(e){ return null; }
+    },
+    _graficoSpecchioAggiorna(voci){
+      try{
+        this._graficoSpecchio = Object.assign({}, (this._graficoSpecchio||{}),
+          {voci:JSON.parse(JSON.stringify(voci||{}))});
+      }catch(e){}
+    },
     async graficoSalva(voci){
       if(!this.uid) return false;
       if(!this._puoScrivere('grafico')) return false;
       try{
-        await setDoc(doc(db,"users",this.uid,"data","grafico"), { v:1, voci, at: serverTimestamp() }, { merge:true });
+        // La versione e' strettamente crescente: due scritture nello stesso millesimo devono
+        // potersi distinguere (e' il secondo segnale usato da fblDataDocumento).
+        const ora = Math.max(Date.now(), Number(this._graficoVersione||0)+1);
+        this._graficoVersione = ora;
+        const at = serverTimestamp();
+        const attive = (voci && typeof voci==='object') ? voci : {};
+        const specchio = (this._graficoSpecchio && typeof this._graficoSpecchio==='object')
+          ? this._graficoSpecchio : {voci:{}};
+        // Cio' che e' gia' nel documento piu' cio' che si manda adesso.
+        const unite = Object.assign({}, (specchio.voci||{}), attive);
+        const TETTO_GRAFICO_BYTE = 900*1024;
+        const potate = new Set();
+        const pota = (mappa)=>{
+          let byte = this._graficoByteDocumento(mappa, ora);
+          if(byte == null || byte <= TETTO_GRAFICO_BYTE) return byte;
+          // Le voci attive sono le modifiche in attesa: NON si toccano. Si tolgono le piu'
+          // vecchie (t piu' piccolo), misurando dopo ogni rimozione. `v`, `at` e `versione`
+          // stanno nella busta, non in `voci`, quindi non sono mai candidati.
+          const vecchie = Object.keys(mappa).filter(k => !(k in attive));
+          vecchie.sort((a,b)=> ((mappa[a]&&mappa[a].t)||0) - ((mappa[b]&&mappa[b].t)||0));
+          for(const k of vecchie){
+            delete mappa[k]; potate.add(k);
+            byte = this._graficoByteDocumento(mappa, ora);
+            if(byte != null && byte <= TETTO_GRAFICO_BYTE) break;
+          }
+          return byte;
+        };
+        let byte = this._graficoByteDocumento(unite, ora);
+        const riscrittura = (byte != null && byte > TETTO_GRAFICO_BYTE);
+        if(riscrittura){
+          // Lo specchio puo' essere incompleto: chi ha scritto da un altro dispositivo non e'
+          // mai arrivato qui. Prima di sostituire il documento si CHIEDE al cloud quale sia
+          // quello vero, e le voci con `t` piu' recente vincono. Se la lettura fallisce non si
+          // riscrive: la coda delle modifiche resta intatta in graficoInviaOra.
+          let remote = {};
+          try{
+            const snap = await getDoc(doc(db,"users",this.uid,"data","grafico"));
+            remote = snap.exists() ? (snap.data().voci || {}) : {};
+          }catch(e){
+            this._graficoUltimePotate = [];
+            return false;
+          }
+          Object.keys(remote).forEach(k=>{
+            const r = remote[k], l = unite[k];
+            if(!l || (Number(r&&r.t)||0) > (Number(l&&l.t)||0)){ unite[k] = r; potate.delete(k); }
+          });
+          byte = pota(unite);
+        }
+        // Se anche dopo la pulizia non si puo' stare sotto il tetto, non si scrive: la coda
+        // delle modifiche resta in attesa e verra' riproposta (vedi graficoInviaOra).
+        if(byte != null && byte > TETTO_GRAFICO_BYTE){
+          this._graficoUltimePotate = [];
+          return false;
+        }
+        const corpoScrittura = riscrittura
+          ? { v:1, versione:ora, voci:unite, at:at }
+          : { v:1, versione:ora, voci:attive, at:at };
+        // merge:false e' l'unico modo di RIMUOVERE chiavi da Firestore senza importare
+        // deleteField: in quel caso il documento viene riscritto con le sole voci rimaste.
+        if(riscrittura) await setDoc(doc(db,"users",this.uid,"data","grafico"), corpoScrittura);
+        else await setDoc(doc(db,"users",this.uid,"data","grafico"), corpoScrittura, { merge:true });
+        this._graficoSpecchio = Object.assign({}, this._graficoSpecchio||{}, {voci:unite});
+        this._graficoUltimePotate = riscrittura ? [...potate] : [];
         this._conta('scrittura','grafico',voci);
         // DOPPIO SCRITTO (cura ascolti, 31 ottobre 2026): stessa ragione degli altri due
         // documenti - il server Oracle deve avere il disegno, perche' e' da li' che gli altri
-        // dispositivi lo leggeranno.
+        // dispositivi lo leggeranno. REVISIONE 4: solo le voci modificate, salvo nella
+        // riscrittura completa, dove il server deve ricevere lo stesso documento.
         if(this._serverConfigurato()){
-          try{ await this.serverDatiFondi('grafico', { v:1, voci, at: Date.now() }); }catch(e){}
+          try{ await this.serverDatiFondi('grafico',
+            { v:1, versione:ora, voci:(riscrittura?unite:attive), at:Date.now() }); }catch(e){}
         }
         return true;
-      }catch(e){ console.warn("Salvataggio disegni condivisi fallito:", e); return false; }
+      }catch(e){ this._graficoUltimePotate=[]; console.warn("Salvataggio disegni condivisi fallito:", e); return false; }
     },
     async graficoLeggi(){
       if(!this.uid) return null;
@@ -1691,7 +1782,9 @@ window.fblAvviaSoloBacktest=function(){
       // una al minuto per dispositivo - e il pannello Traffico non la vedeva, perche' solo gli
       // ascolti chiamavano _conta. Cosi' il numero mostrato all'utente e' il numero che si paga.
       this._conta('lettura','grafico',s.exists()?s.data():null);
-      return s.exists() ? (s.data().voci || {}) : {};
+      const voci = s.exists() ? (s.data().voci || {}) : {};
+      this._graficoSpecchioAggiorna(voci);   // 8.6.22: serve a pesare il documento cumulativo
+      return voci;
     },
     graficoAscolta(cb, errCb){
       if(!this.uid) return ()=>{};
@@ -1699,13 +1792,15 @@ window.fblAvviaSoloBacktest=function(){
       // che manda solo l'avviso di versione; il documento si legge solo se la versione cambia.
       // Senza server si resta su Firestore, come prima.
       return this._ascoltaDoc('grafico',
-        (doc)=>{ cb(((doc && doc.voci) || {}), false); },
+        (doc)=>{ const voci=((doc && doc.voci) || {}); this._graficoSpecchioAggiorna(voci); cb(voci, false); },
         null,
         (consenti)=> onSnapshot(doc(db,"users",this.uid,"data","grafico"), snap=>{
               const _d=snap.exists()?snap.data():null;
               this._conta('lettura','grafico',_d);
               if(consenti && !consenti(fblDataDocumento(_d))) return;
-              cb(snap.exists() ? (snap.data().voci || {}) : {}, !!(snap.metadata && snap.metadata.hasPendingWrites));
+              const voci = snap.exists() ? (snap.data().voci || {}) : {};
+              this._graficoSpecchioAggiorna(voci);   // 8.6.22: specchio del documento intero
+              cb(voci, !!(snap.metadata && snap.metadata.hasPendingWrites));
             }, e=>{ console.warn("Ascolto disegni condivisi interrotto:", e); if(errCb) errCb(e); }));
     },
     // COLLEGAMENTO DEL SERVER TRA DISPOSITIVI STESSO ACCOUNT (18/10/2026): users/{uid}/data/
@@ -8474,6 +8569,12 @@ function graficoLsLeggi(nome){ try{ return localStorage.getItem(nome); }catch(e)
 let graficoT={};               // chiave -> istante dell'ultima modifica nota su questo dispositivo
 let graficoVisto={};           // chiave -> JSON gia' noto (per capire se l'utente ha cambiato qualcosa)
 let graficoInAttesa={};        // voci remote da applicare appena l'utente finisce un trascinamento
+// 8.6.22 (revisione 3): dopo una potatura il cloud non ha piu' quella chiave, ma il dispositivo
+// ce l'ha ancora. Senza questo segno graficoRicevi la rimetterebbe in coda a ogni ricezione, e la
+// riscrittura ricomincerebbe all'infinito. La chiave torna da rispedire solo se CAMBIA davvero.
+let graficoPotate={};
+function graficoPotateKey(){ return 'fbl_grafico_potate_'+(graficoUid||''); }
+function graficoSalvaPotate(){ try{ localStorage.setItem(graficoPotateKey(),JSON.stringify(graficoPotate)); }catch(e){} }
 let graficoDaInviare=new Set();
 let graficoTimerInvio=null, graficoAttivo=false, graficoUid=null, graficoUltimaChiaveCorrente=null;
 function graficoJson(v){ try{ return JSON.stringify(v,(k,x)=>GRAFICO_CAMPI_LOCALI.has(k)?undefined:x); }catch(e){ return null; } }
@@ -8667,12 +8768,12 @@ async function graficoInviaOra(){
  graficoTimerInvio=null;
  if(!graficoAttivo||!graficoDaInviare.size)return;
  if(graficoOccupato()){ graficoProgrammaInvio(); return; }
- const voci={}; let byte=0;
- [...graficoDaInviare].forEach(k=>{
+ const chiaviInCoda=[...graficoDaInviare];
+ const voci={};
+ chiaviInCoda.forEach(k=>{
    const v=graficoValoreLocale(k); if(v==null)return;
    const d=graficoJson(v); if(d==null)return;
    voci[graficoCodifica(k)]={t:graficoT[k]||0,d};
-   byte+=d.length;
  });
  graficoDaInviare.clear();
  if(!Object.keys(voci).length)return;
@@ -8681,14 +8782,31 @@ async function graficoInviaOra(){
  // era quello di prima, perche' basta che QUALCOSA venga marcato per far partire l'invio - e
  // ogni scrittura fa scattare una lettura su ogni altro dispositivo (l'eco che non si vede).
  // Qui si confronta il contenuto con l'ultimo inviato: se e' uguale non si scrive e non si conta.
+ let firmaOra=null;
  try{
-  const firmaOra=graficoFirma(JSON.stringify(voci));
+  firmaOra=graficoFirma(JSON.stringify(voci));
   if(firmaOra===__graficoUltimaFirma){ graficoDaInviare.clear(); return; }
-  __graficoUltimaFirma=firmaOra;
  }catch(e){}
- // Tetto di Firestore: 1 MB per documento. Oltre, la scrittura fallirebbe comunque: lo si dice.
+ // UN SOLO METRO (revisione 5): byte del DOCUMENTO serializzato, la stessa funzione che
+ // usa graficoSalva. Prima si sommavano i byte grezzi delle d: una d da 820 KB con molte
+ // virgolette passava e diventava un documento da 1,2 MB, senza avviso e in riprova infinita.
+ const cloud=window.fxbtCloud;
+ let byte=null;
+ try{
+  byte=(cloud&&typeof cloud._graficoByteDocumento==='function')
+    ? cloud._graficoByteDocumento(voci, Date.now()) : null;
+ }catch(e){}
+ if(byte==null){
+  try{ byte=window.fblByteUtf8(JSON.stringify({v:1,versione:Date.now(),voci:voci,at:Date.now()})); }catch(e){}
+ }
+ if(byte==null)byte=0;   // metro rotto: non bloccare un salvataggio per colpa del contatore
  if(byte>900*1024){
    if(!graficoAvvisoPieno){ graficoAvvisoPieno=true; try{ $('status').textContent='⚠️ Disegni troppo pesanti per la condivisione fra dispositivi (oltre 900 KB): restano salvati su questo dispositivo.'; }catch(e){} }
+   // Non e' stato mandato niente: le modifiche in attesa devono restare in coda per la
+   // riprova. Prima di 8.6.22 la coda veniva azzerata qui e "Manda tutto" perdeva tutto.
+   // La firma NON va segnata: al secondo tentativo, essendo uguale, svuoterebbe la coda.
+   __graficoUltimaFirma=null;
+   chiaviInCoda.forEach(k=>graficoDaInviare.add(k));
    return;
  }
  // Chi ha fatto partire questa scrittura: contato per chiave, cosi' nel pannello si vede quale
@@ -8696,9 +8814,21 @@ async function graficoInviaOra(){
  try{ Object.keys(voci).forEach(ek=>{ const k=graficoDecodifica(ek)||ek; graficoContaPerChiave[k]=(graficoContaPerChiave[k]||0)+1; }); }catch(e){}
  graficoUltimoInvioAt=Date.now();
  const ok=await window.fxbtCloud.graficoSalva(voci);
- if(!ok)__graficoUltimaFirma=null;   // non scritto: al tentativo dopo si riprova
- if(ok){ graficoStat.inviatoAt=Date.now(); graficoStat.inviate=Object.keys(voci).length; graficoStat.errore=''; }
- else graficoStat.errore='invio non riuscito, ritento fra 15 s';
+ if(ok){
+  // REVISIONE 2: la firma si segna SOLO dopo una scrittura riuscita.
+  __graficoUltimaFirma=firmaOra;
+  // REVISIONE 3: una chiave potato non va riaccodata solo perche' il cloud non ce l'ha piu'.
+  // Si segnano istante e contenuto: se cambia davvero, torna da rispedire.
+  try{
+   const potate=(cloud&&cloud._graficoUltimePotate)||[];
+   potate.forEach(k=>{ graficoPotate[k]={t:graficoT[k]||0,d:graficoJson(graficoValoreLocale(k))}; });
+   if(potate.length)graficoSalvaPotate();
+  }catch(e){}
+  graficoStat.inviatoAt=Date.now(); graficoStat.inviate=Object.keys(voci).length; graficoStat.errore='';
+ } else {
+  __graficoUltimaFirma=null;   // non scritto: al tentativo dopo si riprova
+  graficoStat.errore='invio non riuscito, ritento fra 15 s';
+ }
  graficoAggiornaStato();
  if(!ok){ Object.keys(voci).forEach(ek=>{ const k=graficoDecodifica(ek); if(k)graficoDaInviare.add(k); }); setTimeout(graficoProgrammaInvio,15000); }
 }
@@ -8736,7 +8866,15 @@ function graficoRicevi(vociRemote){
    let lt=graficoT[k];
    if(lt==null){ lt=graficoSeme(graficoValoreLocale(k),k); if(!lt)return; graficoT[k]=lt; cambiato=true; }
    const r=remote[k];
-   if(!r||lt>r.t)graficoDaInviare.add(k);
+   if(!r||lt>r.t){
+    // REVISIONE 3: se questa chiave e' stata potato dal documento, il suo nuovo stato e'
+    // solo quello locale. Non la rispedire finche' istante e contenuto sono quelli di allora.
+    const p=graficoPotate[k];
+    if(!r && p && (Number(p.t)||0)===(Number(lt)||0)
+       && p.d===graficoJson(graficoValoreLocale(k)))return;
+    if(p)delete graficoPotate[k];
+    graficoDaInviare.add(k);
+   }
  });
  if(cambiato)graficoSalvaT();
  if(graficoDaInviare.size)graficoProgrammaInvio();
@@ -8764,7 +8902,7 @@ async function graficoMandaTutto(){
  if(!graficoAttivo){ appAlert('La condivisione non è attiva su questo dispositivo: serve essere collegati al proprio account.'); return; }
  const ora=Date.now();
  mirrorCurrentDrawingsIntoAssetDrawings();
- graficoTutteLeChiavi().forEach(k=>{ graficoT[k]=Math.max(ora,(graficoT[k]||0)+1); graficoDaInviare.add(k); });
+ graficoTutteLeChiavi().forEach(k=>{ delete graficoPotate[k]; graficoT[k]=Math.max(ora,(graficoT[k]||0)+1); graficoDaInviare.add(k); });
  graficoSalvaT();
  if(graficoTimerInvio){ clearTimeout(graficoTimerInvio); graficoTimerInvio=null; }
  await graficoInviaOra();
@@ -8781,7 +8919,7 @@ function graficoControllaModifiche(){
    if(graficoApplica(k,p.val)){ graficoT[k]=Math.max(graficoT[k]||0,p.t); delete graficoInAttesa[k]; graficoSalvaT(); }
  });
  if(graficoOccupato())return;
- const segna=k=>{ graficoT[k]=Math.max(Date.now(),(graficoT[k]||0)+1); graficoSalvaT(); graficoDaInviare.add(k); graficoProgrammaInvio(); };
+ const segna=k=>{ delete graficoPotate[k]; graficoT[k]=Math.max(Date.now(),(graficoT[k]||0)+1); graficoSalvaT(); graficoDaInviare.add(k); graficoProgrammaInvio(); };
  const kc=graficoChiaveCorrente();
  if(kc){
    const j=graficoJson(drawings);
@@ -8832,6 +8970,7 @@ async function graficoCloudAvvia(){
  if(!cloud||!cloud.uid||typeof cloud.graficoAscolta!=='function')return;
  graficoUid=cloud.uid;
  try{ graficoT=JSON.parse(localStorage.getItem(graficoTKey())||'{}')||{}; }catch(e){ graficoT={}; }
+ try{ graficoPotate=JSON.parse(localStorage.getItem(graficoPotateKey())||'{}')||{}; }catch(e){ graficoPotate={}; }
  graficoAttivo=true;
  let fermo=null, tentativi=0;
  const ascolta=()=>{
@@ -10561,17 +10700,28 @@ const FBL_RICADUTA_ATTESA_MS = 8000;
 // La data di salvataggio di un documento, qualunque forma abbia: su Firestore la busta e'
 // {state:...}, dal nostro server il contenuto E' lo stato, e i documenti piccoli (grafico,
 // preferenze) hanno `at` invece di `savedAt`. null = non si sa.
+// 8.6.22 (revisione 6): `versione` e' il SECONDO segnale di freschezza. Due scritture nello
+// stesso millesimo hanno `at` identico; la versione avanza sempre e dirime il pareggio. `at`
+// resta il metro principale e resta nel documento: si prende il piu' fresco dei due.
 function fblDataDocumento(doc){
   try{
     if(!doc || typeof doc !== 'object') return null;
     const dentro = ('state' in doc && doc.state && typeof doc.state === 'object') ? doc.state : doc;
+    let data = null;
     for(const campo of ['savedAt', 'at', 'aggiornato', 'updatedAt']){
       const v = dentro[campo];
-      if(Number.isFinite(v)) return v;
-      if(v && typeof v.toMillis === 'function'){ try{ return v.toMillis(); }catch(e){} }
-      if(typeof v === 'string'){ const t = Date.parse(v); if(Number.isFinite(t)) return t; }
+      let t = null;
+      if(Number.isFinite(v)) t = v;
+      else if(v && typeof v.toMillis === 'function'){ try{ t = v.toMillis(); }catch(e){} }
+      else if(typeof v === 'string'){ const p = Date.parse(v); if(Number.isFinite(p)) t = p; }
+      if(t != null && (data == null || t > data)) data = t;
     }
-    return null;
+    const ver = dentro.versione;
+    let vtime = null;
+    if(Number.isFinite(ver)) vtime = ver;
+    else if(typeof ver === 'string'){ const p = Date.parse(ver); if(Number.isFinite(p)) vtime = p; }
+    if(vtime != null && (data == null || vtime > data)) return vtime;
+    return data;
   }catch(e){ return null; }
 }
 
@@ -14374,7 +14524,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.137';
+const FBL_VERSIONE='2.2.138';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
