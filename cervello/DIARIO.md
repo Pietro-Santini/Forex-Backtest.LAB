@@ -1,5 +1,14 @@
 # DIARIO
 
+## 2026-11-29
+- v2.2.138: 8.6.22, tetto e versione di `data/grafico`. Misurato che il documento unico con
+  `merge:true` arrivava a 1,4 MB in 30 minuti con 7 scritture rifiutate: il controllo guardava solo
+  il delta, non il cumulativo, e `v` restava 1 per sempre. Ora il documento è pesato in byte UTF-8
+  reali con tetto 900 KB, le chiavi vecchie vengono potate (mai quelle attive), la coda resta in
+  attesa se la scrittura è bloccata e `versione: Date.now()` avanza. Banco
+  `tetto_versione_grafico.test.mjs`: 3 rose → 3/3; 75 banchi collegati verdi. Lo split fisico
+  per sessione+asset resta fuori: cambierebbe il formato dei dati del proprietario, serve decisione.
+
 ## 2026-11-28 (tredicesima)
 - v2.2.137: parziale della 8.3.8 (backtest Valid BOS Pullback). Misurato su 500 candele M1 vere ×
   6 combinazioni: l'app usa `pipSizeForAsset` invece del `tickSize` dell'indicatore, quindi il livello
