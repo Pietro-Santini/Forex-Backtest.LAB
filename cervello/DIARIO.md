@@ -1,5 +1,15 @@
 # DIARIO
 
+## 2026-11-29 (quarta)
+- v2.2.140: **Fase 0 dell'automazione** — canale d'osservazione multi-asset, zero aperture.
+  7 asset × 5 timeframe (M1-M30-H1), M1 letti dal ponte in sola lettura e aggregati in app,
+  stati separati `fblMotoreStatiOmbra`, registro dedicato, nessun ordine e nessuna scrittura
+  nelle chiavi Live. Revisione ha corretto fetch senza timeout (che poteva bloccare il canale
+  per sempre), prova sul bucket incompleto che passava col difetto, guard mercato chiuso,
+  carico misurato e riallineamento delle due chiavi. Banco 7 rose → 12/12 verdi. Nel PDF
+  `ANALISI-COMPLETA.pdf` (41 pagine) sono confluiti Atlante con nomi reali, registro delle
+  opportunità, checklist d'ingresso e tavole grafiche con livelli, entry, TP e SL.
+
 ## 2026-11-29 (terza)
 - v2.2.139: prop firm risolta secondo le decisioni del proprietario. La Challenge segue il conto
   nuovo; nel vuoto di `/account` si usa il tipo noto del NUOVO conto (mai ereditato dal vecchio):
