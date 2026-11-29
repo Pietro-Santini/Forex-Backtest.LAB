@@ -14374,7 +14374,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.136';
+const FBL_VERSIONE='2.2.137';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -21883,7 +21883,9 @@ function bosNewSetup(dir, i, refBar, ref, target) {
 function bosTrovaLivelloLiquidita(rows, i, dir, p) {
   const lookback = Math.max(2, Number(p.liqLookback) || 10);
   const bufferPips = Math.max(0, Number(p.liqBufferPips) || 2);
-  const passo = bosPassoBreakEven({tickSize: p.tickSize});
+  // Il passo viene dai parametri dell'indicatore (tickSize), non dalla chiave dell'asset:
+  // e' la stessa regola del break-even, con lo stesso ripiego se il parametro manca.
+  const passo = bosPassoBreakEven(p);
   const buffer = bufferPips * passo;
   let livello = null;
   if (dir === 1) { // Long: minimo più basso = supporto
@@ -21906,14 +21908,17 @@ function bosTrovaLivelloLiquidita(rows, i, dir, p) {
 // QUANTO VALE UN PIP per lo strumento a grafico
 // ===============================================================
 function bosPassoBreakEven(p) {
+  // PRIMA il parametro dell'indicatore: comanda lui (voce 8.3.8, parita' con la ricerca).
+  // La dimensione di pip dell'asset resta solo come ripiego, se il parametro manca o non e' valido.
+  const t = Number(p && p.tickSize);
+  if (Number.isFinite(t) && t > 0) return t;
   try {
     if (typeof pipSizeForAsset === 'function') {
       const v = Number(pipSizeForAsset(currentAssetKey));
       if (Number.isFinite(v) && v > 0) return v;
     }
   } catch (e) {}
-  const t = Number(p && p.tickSize);
-  return (Number.isFinite(t) && t > 0) ? t : 0.0001;
+  return 0.0001;
 }
 
 // Pip step per BE specifico (usa bePips1 o bePips2)
