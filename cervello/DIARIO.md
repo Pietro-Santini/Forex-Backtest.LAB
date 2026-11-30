@@ -16,6 +16,10 @@
   collegati 71/71, sintassi 0 errori. Versioni alzate; collaudo completo in corso.
 - Due sub-agenti si sono fermati per il limite del modello gratuito prima di scrivere qualsiasi
   file: il lavoro e' stato ripreso direttamente dal regista, senza perdite ne sovrapposizioni.
+- **v2.2.145 pubblicata** (commit `11e14dc`, stato `c475ba4`): collaudo locale `Falliti: 0`,
+  `CACHE_NAME` e `FBL_VERSIONE` verificati su `origin/main`, specchio Desktop `cc4ef1c`.
+  Run GitHub `46384391172` in corso al push; da controllare. Aggiornamento app e Setup a carico
+  del proprietario.
 
 ## SESSIONE DEL 30 NOVEMBRE 2026 (09:05Z) — piano strutturale e squadra H24
 - Il proprietario ha chiesto un **piano strutturale unico** e file passabili tra intelligenze.
