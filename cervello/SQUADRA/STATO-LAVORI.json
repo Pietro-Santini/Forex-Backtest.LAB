@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-11-30T17:30:00Z",
+  "aggiornato_utc": "2026-11-30T19:05:00Z",
   "autore": "regista",
   "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
   "legenda_stato": [
@@ -884,9 +884,9 @@
       ],
       "test": "18 prove verdi, 0 POST in DRY-RUN",
       "porta": "solo demo verificata due volte, RR nominale 1.5 e dopo costi 1.2, stop 50 pip, 5 posizioni per asset, 500 ordini/giorno, journal completo",
-      "misura_prima": "18/18 prove verdi, 0 ordini inviati",
-      "misura_dopo": "18 prove verdi; corsa reale 17:27Z: 7 asset esaminati, 0 candidati (mercato in range), 0 ordini",
-      "esito": "automazione aut_22d7fa87e0013eVEcYQxeELrqA ogni 5 minuti con FBL_ANALISTA_APRE=1",
+      "misura_prima": "55 rotture di struttura in 89 candele M1 su 7 asset, solo 2 conferme immediate -> 0 aperture",
+      "misura_dopo": "21 prove verdi; 9 punti in coda in attesta di conferma, 1 scartato con motivo numerico, 0 ordini perche' nessuna conferma ancora arrivata",
+      "esito": "aut_22db6eedd001hxOayGzg92L5R1 ogni 1 minuto; stop strutturale 6-50 pip; commit b5fbeb8",
       "blocco": null
     },
     {
@@ -961,7 +961,7 @@
   ],
   "versione_online": {
     "versione": "2.2.146",
-    "commit": "6ab39b70c7bd706b3fdc1fd32b18c0a7d7bc9189",
+    "commit": "b5fbeb88b61654791d4382bed72c7c1f75b5aef6",
     "cache_name": "forex-backtest-lab-v2.2.146",
     "specchio_desktop": "65c1a08",
     "collaudo_locale": "Falliti: 0",
