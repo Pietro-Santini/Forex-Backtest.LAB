@@ -1,0 +1,204 @@
+"""Prove di comportamento dell'analista che apre in demo sui punti confermati."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+QUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(QUI))
+import analista_live_aperture as ala  # noqa: E402
+
+ORA = 1_800_000_000
+HEALTH = {"status": "ok", "mt5_account": {"server": "MetaQuotes-Demo"}}
+CONTO = {
+    "login": "10013846026", "server": "MetaQuotes-Demo",
+    "trade_mode": 0, "reale": False, "balance": 10000.0,
+}
+POSIZIONE = {"ticket": 111, "symbol": "XAUUSD", "side": "BUY", "volume": 0.01}
+
+
+def serie(confermata=True):
+    base = ORA - 60 * 60 * 100
+    out = []
+    for i in range(60):
+        h, low, close = 100.5, 99.5, 100.0
+        if i == 55:
+            h, low, close = 102.1, 101.9, 102.0
+        if i == 56:
+            h, low, close = 102.2, 102.0, 102.1
+        if i == 57:
+            h, low, close = 102.5, 102.25, 102.4
+        if i == 58:
+            h, low, close = 102.6, 102.3, 102.5
+        if i == 59:
+            h, low, close = 102.8, (102.25 if confermata else 102.35), 102.7
+        out.append({"t": base + 60 * i, "h": h, "l": low, "c": close})
+    return out
+
+
+def prepara(monkeypatch, tmp_path, abilitato=False, posizioni=None, post=None, pip=0.02):
+    monkeypatch.setattr(ala, "STATO", tmp_path / "stato.json")
+    monkeypatch.setattr(ala, "EVENTI_JSON", tmp_path / "eventi.json")
+    monkeypatch.setattr(ala, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(ala, "ABILITATO", abilitato)
+    monkeypatch.setattr(ala, "ASSET", ["XAUUSD"])
+    monkeypatch.setattr(ala, "MAX_ORDINI", 500)
+    monkeypatch.setattr(ala, "MAX_PER_ASSET", 5)
+    monkeypatch.setattr(ala, "carica_convenzioni",
+                        lambda: {"pip_size_dichiarati": {"XAUUSD": pip}})
+
+    def fetch(url):
+        if url.endswith("/health"):
+            return HEALTH
+        if url.endswith("/account"):
+            return CONTO
+        raise AssertionError(f"GET non previsto: {url}")
+
+    chiamate = []
+
+    def fetch_post(url, corpo):
+        chiamate.append((url, corpo))
+        if post is not None:
+            return post(url, corpo)
+        return {"http": 200, "corpo": {"ticket": 999111, "deal": 1, "price": 102.7}}
+
+    monkeypatch.setattr(ala, "leggi_posizioni", lambda login: (posizioni or [], None, {}))
+    monkeypatch.setattr(ala, "leggi_m1",
+                        lambda asset, conv: ({"candele": serie(), "utc_offset_seconds_applied": 7200}, None))
+    return fetch, fetch_post, chiamate
+
+
+# --- pure -----------------------------------------------------------------
+
+def test_conto_reale_blocca():
+    ok, m = ala.demo_ok(HEALTH, dict(CONTO, reale=True))
+    assert not ok and any("reale" in x for x in m)
+
+
+def test_trade_mode_non_demo_blocca():
+    ok, m = ala.demo_ok(HEALTH, dict(CONTO, trade_mode=1))
+    assert not ok and any("trade_mode" in x for x in m)
+
+
+def test_login_sbagliato_blocca():
+    ok, m = ala.demo_ok(HEALTH, dict(CONTO, login="999"))
+    assert not ok and any("login" in x for x in m)
+
+
+def test_demo_passa():
+    assert ala.demo_ok(HEALTH, CONTO) == (True, [])
+
+
+def test_candele_in_formazione_escluse():
+    assert len(ala.candele_complete(serie(), ORA)) == 60
+
+
+def test_struttura_trova_bos_e_fvg():
+    s = ala.trova_strutture(serie(), ora_ts=ORA)
+    assert s["ok"] is True
+    assert s["bos"] == 1
+    assert s["tipo_zona"] == "FVG"
+    assert s["ultima"]["c"] == pytest.approx(102.7)
+
+
+def test_serie_laterale_non_ha_bos():
+    piatte = [{"t": ORA - 60 * (60 - i), "h": 100.5, "l": 99.5, "c": 100.0} for i in range(60)]
+    s = ala.trova_strutture(piatte, ora_ts=ORA)
+    assert s["ok"] is False and "nessun BOS" in s["motivo"]
+
+
+def test_zona_non_confermata_non_genera_segnale():
+    s = ala.trova_strutture(serie(confermata=False), ora_ts=ORA)
+    assert s["ok"] is False and "non confermata" in s["motivo"]
+
+
+def test_candidato_ha_numeri_coinvolti():
+    s = ala.trova_strutture(serie(), ora_ts=ORA)
+    c = ala.calcola_candidato(s, 0.02)
+    assert c["direzione"] == "BUY"
+    assert c["entry"] == pytest.approx(102.7)
+    assert c["stop"] == pytest.approx(102.198)  # zona bassa 102,2 - buffer 0,002
+    assert c["target"] == pytest.approx(103.704)
+    assert c["rr"] == pytest.approx(2.0)
+
+
+def test_validazione_accetta_rr_buono():
+    c = ala.calcola_candidato(ala.trova_strutture(serie(), ora_ts=ORA), 0.02)
+    ok, m = ala.valida(c)
+    assert ok and m == []
+
+
+def test_validazione_rifiuta_rr_basso():
+    c = {"rr": 1.2, "rr_costi": 1.1, "stop_pip": 10}
+    ok, m = ala.valida(c)
+    assert not ok and len(m) >= 2
+
+
+def test_chiave_comprende_candela_assoluta_e_direzione():
+    k = ala.chiave_segnale("XAUUSD", "M1", "2026-11-30T08:00:00Z", "BUY", "analista_fvg")
+    assert k.count("|") == 4
+    assert "2026-11-30T08:00:00Z" in k and "BUY" in k
+
+
+# --- corsa ----------------------------------------------------------------
+
+def test_dry_run_zero_post_e_proposta(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=False)
+    r = ala.corsa(fetch, post, ORA)
+    assert r["demo"] is True and r["candidati"] == 1
+    assert chiamate == [] and r["ordini_inviati"] == 0
+    assert any(e["azione"] == "proposta" for e in r["eventi"])
+    assert (tmp_path / "eventi.md").exists()
+
+
+def test_demo_confermata_invia_un_ordine(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    r = ala.corsa(fetch, post, ORA)
+    assert len(chiamate) == 1, r["riepilogo"]
+    corpo = chiamate[0][1]
+    assert chiamate[0][0] == ala.URL_OPEN
+    assert corpo["symbol"] == "XAUUSD" and corpo["side"] == "BUY"
+    assert corpo["volume"] == 0.01
+    assert corpo["sl"] == pytest.approx(102.198) and corpo["tp"] == pytest.approx(103.704)
+    assert r["ordini_inviati"] == 1
+    assert any(e["azione"] == "aperto" for e in r["eventi"])
+
+
+def test_conto_reale_zero_post(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    conto_reale = dict(CONTO, reale=True)
+    def f(url):
+        return HEALTH if url.endswith("/health") else conto_reale
+    r = ala.corsa(f, post, ORA)
+    assert chiamate == [] and r["demo"] is False
+    assert any(e["azione"] == "rifiutato" for e in r["eventi"])
+
+
+def test_segnali_duplicati_non_riaprono(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    prima = ala.corsa(fetch, post, ORA)
+    seconda = ala.corsa(fetch, post, ORA)
+    assert prima["ordini_inviati"] == 1 and seconda["ordini_inviati"] == 0
+    assert len(chiamate) == 1
+
+
+def test_tetto_per_asset_blocca(monkeypatch, tmp_path):
+    pos = [dict(POSIZIONE, ticket=100 + i) for i in range(5)]
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
+    r = ala.corsa(fetch, post, ORA)
+    assert chiamate == []
+    assert any(e["azione"] == "bloccato" and "tetto" in e["motivo"] for e in r["eventi"])
+
+
+def test_http_500_non_segna_la_chiave(monkeypatch, tmp_path):
+    def errore(url, corpo):
+        return {"http": 500, "corpo": {}}
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, post=errore)
+    r = ala.corsa(fetch, post, ORA)
+    assert len(chiamate) == 1
+    assert any(e["azione"] == "rifiutato" and "HTTP 500" in e["esito"] for e in r["eventi"])
+    stato = json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))
+    assert stato["chiavi"] == []   # il ritento e' la cura

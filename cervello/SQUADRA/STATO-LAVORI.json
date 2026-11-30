@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-11-30T08:46:00Z",
+  "aggiornato_utc": "2026-11-30T17:10:00Z",
   "autore": "regista",
   "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
   "legenda_stato": [
@@ -855,6 +855,55 @@
       "misura_prima": null,
       "misura_dopo": null,
       "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F7.1",
+      "fase": "F7",
+      "titolo": "Sessioni globali scelte una sola volta nel Master",
+      "agente": "app",
+      "stato": "in_corso",
+      "file": [
+        "IMPOSTAZIONI-BOT-AUTOMATICO.md"
+      ],
+      "test": "verifica che per ogni indicatore non esista piu il campo Sessioni ammesse",
+      "porta": "una sola scelta nel Master per tutti gli indicatori",
+      "misura_prima": "campo Sessioni ammesse ripetuto per indicatore",
+      "misura_dopo": null,
+      "esito": "decisione del proprietario del 30/11 scritta in IMPOSTAZIONI-BOT-AUTOMATICO.md sezione 0.1",
+      "blocco": null
+    },
+    {
+      "id": "F7.2",
+      "fase": "F7",
+      "titolo": "Analista che apre in demo su conferma del prezzo",
+      "agente": "bot",
+      "stato": "da_fare",
+      "file": [
+        "laboratorio/ricerca_strategie/analista_live_aperture.py"
+      ],
+      "test": "18 prove verdi, 0 POST in DRY-RUN",
+      "porta": "solo demo verificata due volte, RR nominale 1.5 e dopo costi 1.2, stop 50 pip, 5 posizioni per asset, 500 ordini/giorno, journal completo",
+      "misura_prima": "18/18 prove verdi, 0 ordini inviati",
+      "misura_dopo": null,
+      "esito": "regola operativa scritta in IMPOSTAZIONI-BOT-AUTOMATICO.md sezione 0.2; interruttore FBL_ANALISTA_APRE=1, default DRY-RUN",
+      "blocco": "non ancora collegato a un automazione: decide il regista dopo il collaudo"
+    },
+    {
+      "id": "F7.3",
+      "fase": "F1",
+      "titolo": "Regola 12 anche nelle aperture demo dell'app",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html",
+        "laboratorio/app/regola12_una_posizione.test.mjs"
+      ],
+      "test": "regola12_una_posizione.test.mjs 6/6",
+      "porta": "stessa strategia su time frame diversi o da un'altra finestra = una sola posizione",
+      "misura_prima": "due XAUUSD SELL a 19 secondi di distanza, stesso indicatore (misurati il 30/11 16:30Z)",
+      "misura_dopo": "6/6: blocco con motivo, cross-finestra via localStorage, ammesse solo con scaletta TP",
+      "esito": "guardia in fblSaleInviaDemo + chiave strategia|asset|direzione|tempo assoluto candela",
       "blocco": null
     }
   ],

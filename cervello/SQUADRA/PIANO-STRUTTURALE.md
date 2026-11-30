@@ -98,6 +98,8 @@ Obiettivo: l'app disegna da sola ciò che un analista guarderebbe, con il **moti
 | F2.6 | Disegno automatico + mostra/nascondi | già in 2.2.144 per decisioni; estendere ai nuovi oggetti | pannello con toggle, geometria salvata |
 | F2.7 | Scheda "perché è disegnato" | ogni oggetto ha motivo e confidenza nel pannello | 0 oggetti senza motivo |
 
+**Nota decisione 30/11 — sessioni globali:** le fasce (Sydney 22–07Z, Tokyo 00–09Z, Londra 08–17Z, New York 13–22Z, DST Europa/Rome) si scelgono **una sola volta nel Master/generale** e valgono per tutti gli indicatori; il campo per-indicatore «Sessioni ammesse» è **rimosso**. Dettaglio in `IMPOSTAZIONI-BOT-AUTOMATICO.md` §0.1.
+
 **Porta FASE 2:** banco nuovo verde, banchi collegati verdi, `sintassi_app.mjs` 0 errori,
 collaudo locale `Falliti: 0`, push su `main`, **GitHub verde**, `CACHE_NAME` verificato.
 
@@ -112,6 +114,8 @@ collaudo locale `Falliti: 0`, push su `main`, **GitHub verde**, `CACHE_NAME` ver
 | F3.3 | Chiusura anticipata in profitto su invalidazione | test: struttura rotta + profitto → proposta; **ordine solo con regola approvata** |
 | F3.4 | Trailing opzionale dichiarato per strategia | test: trailing non allarga mai lo stop |
 | F3.5 | Journal unico delle modifiche in tempo reale | una riga per ogni modifica con motivo numerico |
+
+**Nota decisione 30/11 — analista che apre in demo:** confermati dal prezzo i punti analizzati (BOS/FVG/Order Block/zone), l'analista apre in **demo**, monitora, corregge e ripete il ciclo con i dati dell'esito. Limiti e interruttore `FBL_ANALISTA_APRE=1` in `IMPOSTAZIONI-BOT-AUTOMATICO.md` §0.2. Script `laboratorio/ricerca_strategie/analista_live_aperture.py`, 18 prove verdi, **non ancora collegato a un'automazione** (decide il regista dopo il collaudo).
 
 **Porta FASE 3:** nessuna modifica di livelli senza journal; caso BE Pullback resta verde;
 collaudo verde; pubblicazione con verifica GitHub.

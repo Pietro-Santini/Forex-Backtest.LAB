@@ -235,3 +235,92 @@ test('12. l analista non invia ordini ne POST', async () => {
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
+
+test('13. pannello dettagli: voci multiple e frecce per scorrere le strategie', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      rows=SERIE('bosob'); idx=rows.length-1;
+      fblOppGraficoAttivo=true;
+      fblOppGraficoDisegna(document.getElementById('chart').getContext('2d'),{
+        pad:{l:60,t:20,r:80,b:40},w:900,h:500,cw:760,
+        y:function(p){return 250-(p-100)*5;},xDaTempo:function(d){return 60+(d.getTime()%80000)/100;}
+      });
+      var p=document.getElementById('fblOppInfoPanel');
+      var contatore=document.getElementById('fblOppInfoContatore');
+      var prima=document.getElementById('fblOppInfoCorpo').textContent;
+      var contatorePrima=contatore?contatore.textContent:null;
+      if(fblOppInfoVoci.length>1)document.getElementById('fblOppInfoSuccBtn').click();
+      var dopo=document.getElementById('fblOppInfoCorpo').textContent;
+      return {n:fblOppInfoVoci.length, visibile:p?p.style.display:null,
+        contatore:contatorePrima, prima:prima, dopo:dopo};
+    })()`);
+    assert.ok(r.n >= 2, JSON.stringify(r).slice(0, 300));
+    assert.equal(r.visibile, 'block');
+    assert.match(r.contatore, /1 \/ [2-9]/);
+    assert.notEqual(r.prima, r.dopo, 'le frecce devono cambiare dettaglio');
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('14. pannello dettagli: si sposta, si ridimensiona, si nasconde e salva', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      fblOppInfoMostra();
+      fblOppInfoGeo.left=120; fblOppInfoGeo.top=90;
+      fblOppInfoGeo.width=360; fblOppInfoGeo.height=240;
+      fblOppInfoGeoApplica(); fblOppInfoGeoSalva();
+      var p=document.getElementById('fblOppInfoPanel');
+      var geometria={left:p.style.left,top:p.style.top,width:p.style.width,height:p.style.height};
+      document.getElementById('fblOppInfoNascondiBtn').click();
+      return {geometria:geometria, nascosto:p.style.display,
+        salvato:JSON.parse(localStorage.getItem('fbl_opp_info_finestra')||'{}')};
+    })()`);
+    assert.equal(r.geometria.left, '120px');
+    assert.equal(r.geometria.width, '360px');
+    assert.equal(r.nascosto, 'none');
+    assert.equal(r.salvato.visibile, false);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('15. etichetta dichiara sessione storica e sessione corrente', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var vecchio={formazione:'FVG',tf:'M15',t:Date.now()-20*3600000,
+        rr:2,confidenza:'alta',sessione:'Tokyo (00-09 UTC)'};
+      return fblOppEtichetta(vecchio,Date.now());
+    })()`);
+    assert.match(r, /storica al segnale/);
+    assert.match(r, /ora:/);
+    assert.match(r, /confidenza alta/);
+    assert.ok(!/dato non disponibile/.test(r), r);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('16. zone e order block vanno da A a B, non su tutto il grafico', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      rows=SERIE('bosob'); idx=rows.length-1;
+      fblOppGraficoAttivo=true;
+      fblOppGraficoDisegna(document.getElementById('chart').getContext('2d'),{
+        pad:{l:60,t:20,r:80,b:40},w:900,h:500,cw:760,
+        y:function(p){return 250-(p-100)*5;},
+        xDaTempo:function(d){return 60+((d.getTime()%80000)/100);}
+      });
+      var z=fblOppGraficoRender.filter(function(x){return x.tipo==='analista'&&
+        (x.famiglia==='zone'||x.famiglia==='ob'||x.famiglia==='fvg');});
+      return z.map(function(x){return {f:x.famiglia,x1:x.x1,x2:x.x2};});
+    })()`);
+    assert.ok(r.length >= 2, JSON.stringify(r));
+    for (const o of r) {
+      assert.ok(o.x2 > o.x1, 'la zona deve avere estensione temporale: ' + JSON.stringify(o));
+      assert.ok(o.x2 <= 820, 'non deve coprire tutta la larghezza del grafico: ' + JSON.stringify(o));
+    }
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});

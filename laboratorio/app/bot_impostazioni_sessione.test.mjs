@@ -108,7 +108,6 @@ test('3. impostazioni per indicatore salvate e rilette, con nome strategia per i
       document.getElementById(prefisso+'rischio').value='0.8';
       document.getElementById(prefisso+'rr').value='2.5';
       document.getElementById(prefisso+'stop').value='15';
-      document.getElementById(prefisso+'sessioni').value='londra';
       document.getElementById(prefisso+'nome').value='BOS su liquidità';
       document.getElementById('fblBotSalvaBtn').click();
       var salvato=JSON.parse(localStorage.getItem(FBL_BOT_IMPOSTAZIONI_CHIAVE)||'{}');

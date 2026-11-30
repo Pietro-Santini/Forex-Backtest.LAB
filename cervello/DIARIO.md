@@ -1,5 +1,17 @@
 # DIARIO
 
+## 30 NOVEMBRE 2026 (17:10Z) - regola 12 nell'app e sessioni locali
+- **Doppione misurato**: due XAUUSD SELL dello stesso indicatore aperti alle 16:30:01Z e 16:30:20Z.
+  Non erano nel registro Python: li aveva aperti l'app, perche' la sua dedup guardava solo l'id del
+  segnale, che cambia fra M5 e M15. Causa misurata, non dedotta.
+- **Cura**: in `fblSaleInviaDemo` la chiave e `strategia|asset|direzione|tempo assoluto candela`
+  senza timeframe; le posizioni vengono lette da `/positions` (valgono per tutte le finestre) e la
+  chiave in volo e condivisa via `localStorage`. Strategia non attribuibile -> blocco conservativo.
+  Strategia diversa sullo stesso asset -> ammessa, dentro il tetto 5. Banco 6/6.
+- **Sessioni**: i default del Master passano all'ora locale Roma (Sydney 01-08, Tokyo 02-09,
+  Londra 09-16, NY 14:30-00:00), con DST dichiarato. Nessuna converszione UTC nei campi.
+- Collaudo della 2.2.146 verde; questa cura non e ancora pubblicata.
+
 ## SESSIONE DEL 30 NOVEMBRE 2026 (08:12Z) - Fase 1 e Fase 2 completate
 - **Controllo posizioni H24**: creato `laboratorio/ricerca_strategie/controllo_posizioni_live.py`.
   Chiusura automatica SOLO con conto demo verificato, P/L netto > 0, struttura invalidata su 20

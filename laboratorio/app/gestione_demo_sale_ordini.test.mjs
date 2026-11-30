@@ -135,7 +135,8 @@ test('5. chiusura anticipata con motivo numerico nel Journal', async () => {
     const r = await pagina.evaluate(`(async()=>{ ${SORGENTE}
       PREPARA();
       document.getElementById('fblGestioneDemoToggle').click();
-      positions=[POSIZIONE(103,{prezzo:41020,strutturaValida:false,controlliFalliti:2,controlliTotali:22})];
+      // La regola 14 chiude in automatico SOLO in profitto netto: il profitto va dichiarato.
+      positions=[POSIZIONE(103,{prezzo:41020,profit:25,strutturaValida:false,controlliFalliti:2,controlliTotali:22})];
       await fblGestioneDemoGiro(); await fblGestioneDemoGiro();
       return {chiusure:window.__c.chiusure,
         journal:fblGestioneDemoJournal.filter(function(x){return x.ticket===103;})};
