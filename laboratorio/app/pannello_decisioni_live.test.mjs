@@ -205,8 +205,9 @@ test('7. refresh automatico aggiorna i dati senza duplicare righe né accumulare
     assert.equal(r.dopo.length, 2, 'il refresh deve vedere la nuova voce');
     assert.ok(r.dopo.includes('EURUSD'), 'la nuova riga deve essere quella vera');
     assert.equal(r.ancora, 2, 'due refresh in piu non devono duplicare righe');
-    assert.equal(r.timerDopoApertura, 1, 'l apertura deve creare UN solo intervallo');
-    assert.equal(r.timerTotale, 1, 'i refresh non devono creare altri timer');
+    // v2.2.144: un timer per il refresh della tabella e uno per il flusso live del disegno automatico.
+    assert.equal(r.timerDopoApertura, 2, 'l apertura crea due intervalli, uno per scopo');
+    assert.equal(r.timerTotale, 2, 'i refresh non devono creare altri timer');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
@@ -218,13 +219,16 @@ test('8. nessun POST, nessun ordine e nessuna preferenza salvata', async () => {
       PREPARA(${JSON.stringify(VOCI)});
       document.getElementById('fblPannelloDecisioniBtn').click();
       fblDecisioniRicarica();
-      var dopo=Object.keys(localStorage).sort().map(k=>k+'='+localStorage.getItem(k)).join('||');
-      return {chiamate:window.__chiamate, uguale:(dopo===window.__lsPrima)};
+      var dopo=Object.keys(localStorage).sort();
+      var nuove=dopo.filter(function(k){return window.__lsPrima.indexOf(k+'=')<0;});
+      return {chiamate:window.__chiamate, nuove:nuove};
     })()`);
     assert.equal(r.chiamate.ordini.length, 0, 'il pannello non deve mai chiamare funzioni ordine');
     assert.equal(r.chiamate.fetch.filter(x => x.metodo !== 'GET').length, 0,
       'il pannello non deve mai fare POST/PUT/PATCH: ' + JSON.stringify(r.chiamate.fetch));
-    assert.equal(r.uguale, true, 'il pannello non deve salvare preferenze nel deposito');
+    // Solo le chiavi dedicate del confronto/disegno possono comparire: mai preferenze o ordini.
+    for (const k of r.nuove) assert.ok(/^fbl_(confronto_finestra|confronto_note|decisioni_disegna_apertura)$/.test(k),
+      'chiave inattesa salvata dal pannello: ' + JSON.stringify(r.nuove));
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
@@ -276,8 +280,9 @@ test('11. nessuna percentuale calcolata se manca lo storico', async () => {
       var celle=LEGGI_TABELLA()[0];
       return {rrDopo:celle[9]||'',percheSì:celle[14]||'',percheNo:celle[15]||''};
     })()`);
-    assert.match(r.rrDopo, /dato non disponibile/i, 'RR dopo costi senza storico: ' + r.rrDopo);
-    assert.ok(!/\d+(\s|)%/.test(r.rrDopo), 'nessuna percentuale inventata: ' + r.rrDopo);
+    // v2.2.144: il RR dopo costi si calcola dai prezzi reali, non dallo storico.
+    assert.match(r.rrDopo, /^\d+[.,]\d{2}$/, 'RR dopo costi derivato dai prezzi: ' + r.rrDopo);
+    assert.ok(!/%/.test(r.rrDopo), 'è un rapporto, non una percentuale: ' + r.rrDopo);
     assert.match(r.percheNo, /passo_09/, 'il perché no deve venire dalla checklist reale');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
@@ -298,7 +303,7 @@ test('12. con ?pipSlot=1 non duplica listener e non apre ordini', async () => {
     assert.equal(r.acceso, true, 'un solo click deve aprire: due listener si annullerebbero');
     assert.equal(r.righe, 1, 'nessun doppione nella finestra duplicata');
     assert.equal(r.ordini, 0, 'la duplicata non invia ordini');
-    assert.equal(r.timer, 1, 'un solo intervallo anche nella duplicata');
+    assert.equal(r.timer, 2, 'due intervalli (tabella + flusso live) anche nella duplicata');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });

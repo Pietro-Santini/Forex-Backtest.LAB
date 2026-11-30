@@ -1,5 +1,51 @@
 # DIARIO
 
+## REGOLA NUOVA — 30 novembre 2026 (da leggere prima di ogni lavoro)
+- Il proprietario ha stabilito: **una sola posizione aperta per indicatore/strategia e asset**; le
+  multiple solo se fanno parte di una **scaletta di take profit dichiarata** (TP1/TP2/TP3 con
+  gestione stop), non per ricalcoli o timeframe diversi. Dedup su tempo assoluto della candela +
+  direzione + strategia. Regola salvata in `cervello/REGOLE.md` §12, `PROGETTO.md` §8.0 punti 7-8 e
+  `IMPOSTAZIONI-BOT-AUTOMATICO.md`. Applicazione nell'esecutore in corso con test dedicato.
+- Il proprietario chiede inoltre attività **continua in background**: ogni apertura e chiusura va
+  analizzata e confrontata col backtest senza fermare la sessione live.
+- Seconda regola del 30/11 (`cervello/REGOLE.md` §13): massima libertà creativa sul **demo** per
+  sperimentare e perfezionare le strategie; controllo H24 delle posizioni aperte per chiudere in
+  anticipo in profitto se la struttura si invalida, spostare SL a BE, stop-profit, modificare TP,
+  integrare le notizie se disponibili. Tutto journalato sui file condivisi per agenti H24 che
+  migliorano front end, back end, live e storico. Conto reale vietato senza approvazione scritta.
+
+## 2026-11-30
+- Pubblicazioni: online **v2.2.140** (Fase 0 del canale d'osservazione multi-asset, zero aperture).
+  Dalla 2.2.126 alla 2.2.140 ogni rilascio è verificato su `origin/main`; ultimo collaudo GitHub
+  verde run 46305063351 (1976 pass / 0 fail). Nessuna v2.2.141 o successiva pubblicata.
+- Correzione della numerazione: 137 = BOS Pullback, 138 = tetto/versione di `data/grafico`,
+  139 = prop firm, 140 = ombra multi-asset. Il PDF di analisi ha 69 pagine e 48 grafici
+  (la vecchia nota «41 pagine» è superata).
+- Decisioni del proprietario: nomi reali per le strategie, guadagni piccoli e costanti invece del
+  PF alto, win rate sopra il loss rate, posizioni illimitate nei backtest poi tetto 5 per asset,
+  interruttore replay dedicato spento di default, conto storico CSV separato, pannello 22 controlli,
+  popup flottante di sola osservazione, auto stop/BE/stop-profit/chiusura anticipata in demo,
+  ordini demo dalle sale, autoapprendimento e schede laterali, zone di liquidità ICT, chiusura
+  5 minuti prima dell'apertura delle sessioni. Sempre demo: reale solo con approvazione scritta.
+- Ricerca completata: agenti 1-24, ~13.000 configurazioni più ~25.000 esecuzioni, 12 post ICT,
+  17 concetti + 5 aggiunte del proprietario, pattern su 3,1 M candele, profili prop/libero,
+  challenge FTMO/Upcomers e proiezione a 12 mesi. Verdetto arbitro: 0 strategie superano il filtro
+  severo. Valid BOS Pullback: pb1 costi pieni, pb2 regola C, pb3 costo degli stop stretti.
+- Live dal 30/11: monitor GET-only ogni 30 s su 7 asset × 5 timeframe, circa 500 opportunità in
+  crescita, tre tab dell'app aperte con la madre come unica autorità, analisti e validazioni in
+  parallelo, squadra su risk prop/libero, sessioni/news, esecuzione e pattern.
+- Esecutore demo ancora in dry-run: nessun POST e nessun ordine reale. Via libera ai soli ordini
+  demo decisa, ma da completare prima il tetto di 5 posizioni per asset; le 44 attuali restano.
+- Autoapprendimento live: 12 regole empiriche da 390 opportunità osservate, senza peso statistico
+  finché non arrivano trade chiusi; stop prima sessione in sola simulazione, da attivare solo con sì.
+- **IN ATTESA**: v2.2.141 interruttore replay + overlay + 22 controlli (agente in corso);
+  v2.2.142 popup decisioni + gestione automatica SL/BE/stop-profit/chiusura anticipata;
+  v2.2.143 ordini demo dal pannello sale segnali; completare tetto 5 per asset; attivare stop
+  sessioni solo con sì; verdetto finale Valid BOS Pullback pb1/pb4; conto reale mai senza approvazione.
+- Regole non negoziabili: italiano, soldi veri mai toccati, nessuna chiave, app in uso aggiornata
+  solo dal pulsante del proprietario, pubblicazione solo con collaudo verde, PROGETTO.md unico
+  passaggio fra agenti (nuova sezione finale «STATO COMPLETO — 30 NOVEMBRE 2026»).
+
 ## 2026-11-29 (quarta)
 - v2.2.140: **Fase 0 dell'automazione** — canale d'osservazione multi-asset, zero aperture.
   7 asset × 5 timeframe (M1-M30-H1), M1 letti dal ponte in sola lettura e aggregati in app,

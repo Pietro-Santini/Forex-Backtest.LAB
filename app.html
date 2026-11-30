@@ -4423,6 +4423,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         <span style="color:#8fe0b6;font-weight:700">SIMULAZIONE / DATO LIVE</span>
         <span style="color:#ffcf8b;font-weight:700">NON ORDINE REALE</span>
         <label style="display:flex;align-items:center;gap:5px"><input id="fblGestioneDemoToggle" type="checkbox"> Gestione automatica demo (spenta di default)</label>
+        <label style="display:flex;align-items:center;gap:5px" title="Accesa di default: all apertura del pannello l app disegna subito le opportunità sul grafico"><input id="fblDecisioniDisegnaAperturaChk" type="checkbox" checked> Disegna all'apertura</label>
         <input id="fblDecisioniFiltro" type="text" placeholder="Filtra per asset o parola chiave" style="flex:1;min-width:180px;background:#121b26;color:#dbe6f2;border:1px solid #2b3543;border-radius:6px;padding:5px 7px">
         <button id="fblDecisioniDisegnaBtn" type="button" class="toolBtn" title="Disegna le analisi di questa tabella direttamente sul grafico (sola lettura, nessun ordine)">📐 Disegna sul grafico</button>
         <button id="fblDecisioniChiudiBtn" type="button" class="toolBtn">✕ Chiudi</button>
@@ -4449,11 +4450,13 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
          Sinistra: analisi dell agente letta dalla fonte live. Destra: osservazioni del
          proprietario, salvate SOLO in localStorage con chiave dedicata. Nessun ordine. -->
     <div id="fblConfrontoPanel" style="display:none;position:fixed;left:14px;top:14px;width:min(820px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;z-index:9501;background:#0b1117;border:1px solid #3ea6ff;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.65);font-size:12px;color:#dbe6f2">
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+      <div id="fblConfrontoTitolo" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;cursor:move" title="Trascina qui per spostare il pannello">
         <b>🔎 Confronto opportunità — analisi / osservazioni</b>
         <span style="color:#8fe0b6;font-weight:700">SOLA LETTURA</span>
         <span style="color:#ffcf8b">nessun ordine inviato da questo pannello</span>
+        <button id="fblConfrontoNascondiBtn" type="button" class="toolBtn" style="margin-left:auto">✕ Nascondi</button>
       </div>
+      <div class="hint" style="margin:-2px 0 8px;color:#9fb0c4;font-size:11px">L'osservazione viene salvata nel browser di questo dispositivo (chiave <code>fbl_confronto_note</code>) con data e autore, e riletta a ogni apertura. La condivisione con le altre intelligenze del progetto avviene tramite <b>export separato</b> in un file Markdown: non esiste un endpoint di condivisione e questo pannello non fa alcuna richiesta di rete.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div style="border:1px solid #273647;border-radius:7px;padding:8px;background:#0e1620">
           <b style="color:#9fd0ff">Analisi dell agente</b>
@@ -4463,11 +4466,13 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
           <b style="color:#9fd0ff">Osservazioni del proprietario</b>
           <div id="fblConfrontoOsservazioni">
             <textarea id="fblConfrontoNota" rows="8" placeholder="Scrivi qui la tua osservazione (nota locale, solo su questo dispositivo)" style="width:100%;box-sizing:border-box;background:#121b26;color:#dbe6f2;border:1px solid #2b3543;border-radius:6px;padding:6px;font-size:11px"></textarea>
-            <button id="fblConfrontoSalvaBtn" type="button" class="toolBtn" style="margin-top:6px">💾 Salva nota locale</button>
+            <button id="fblConfrontoSalvaBtn" type="button" class="toolBtn" style="margin-top:6px">💾 Salva osservazione</button>
+            <button id="fblConfrontoEsportaBtn" type="button" class="toolBtn" style="margin-top:6px" title="Scarica un file .md con tutte le osservazioni salvate, da passare agli altri agenti">⬇ Esporta osservazioni</button>
           </div>
         </div>
       </div>
       <div id="fblConfrontoFonte" style="margin-top:7px;color:#8b96a5;font-size:11px"></div>
+      <div id="fblConfrontoResize" title="Trascina per ridimensionare il pannello" style="position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;border-right:3px solid #3ea6ff;border-bottom:3px solid #3ea6ff"></div>
     </div>
     <span id="toolLinesWrap" style="position:relative;display:inline-flex;align-items:center;gap:2px">
      <button id="toolLines" class="toolBtn" title="Strumenti linea: scegli la tipologia (Linea di tendenza, Raggio, Infolinea, Linea estesa, Angolo trend, Linea orizzontale, Raggio orizzontale, Linea verticale, Linea trasversale) e clicca sul grafico per disegnarla">
@@ -14643,7 +14648,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.143';
+const FBL_VERSIONE='2.2.144';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -27485,6 +27490,11 @@ let fblLiveOppFonte='', fblLiveOppAggiornatoUtc=null, fblLiveOppErrore='';
 let fblLiveOppTimer=null, fblLiveOppInCorso=false;
 const FBL_LIVE_OPP_ROTTA='/live/opportunita', FBL_LIVE_OPP_REFRESH_MS=15000;
 const FBL_CONFRONTO_NOTA_CHIAVE='fbl_confronto_note';
+// v2.2.144 — geometria della finestra di confronto e scelta del disegno automatico.
+const FBL_CONFRONTO_FINESTRA_CHIAVE='fbl_confronto_finestra';
+const FBL_DECISIONI_DISEGNA_CHIAVE='fbl_decisioni_disegna_apertura';
+let fblConfrontoGeo={visibile:false,left:14,top:14,width:820,height:420};
+let fblDecisioniDisegnaApertura=true, fblDecisioniEquity=null, fblDecisioniContoMotivo='';
 function fblOppGraficoPrezzo(v){ return (v!=null&&Number.isFinite(Number(v))&&Number(v)>0)?Number(v):null; }
 function fblOppGraficoTesto(v,predef){ return (v!=null&&String(v).trim())?String(v).trim():predef; }
 // v2.2.143 — CONCETTI ICT DICHIARATI NEI DATI (pagina Instagram condivisa).
@@ -27888,9 +27898,17 @@ function fblLiveOppTimerAvvia(){
 function fblLiveOppTimerFerma(){
   if(fblLiveOppTimer){ clearInterval(fblLiveOppTimer); fblLiveOppTimer=null; }
 }
-function fblConfrontoNotaLeggi(){
+function fblConfrontoNoteLeggiTutte(){
   try{ const o=JSON.parse(localStorage.getItem(FBL_CONFRONTO_NOTA_CHIAVE)||'{}');
-    return (o&&typeof o==='object')?String(o.nota||''):''; }catch(e){ return ''; }
+    return (o&&typeof o==='object')?o:{}; }catch(e){ return {}; }
+}
+function fblConfrontoChiaveNota(){
+  return fblOppGrafico.length?String(fblOppGrafico[0].id||'generale'):'generale';
+}
+function fblConfrontoNotaLeggi(){
+  const v=fblConfrontoNoteLeggiTutte()[fblConfrontoChiaveNota()];
+  if(v&&typeof v==='object')return String(v.testo||'');
+  return (typeof v==='string')?v:'';
 }
 function fblConfrontoRender(){
   const box=$('fblConfrontoAnalisi'); if(!box)return;
@@ -27905,22 +27923,104 @@ function fblConfrontoRender(){
       'Livelli: entrata '+(o.entry!=null?fmtPrice(o.entry):'dato non disponibile')
         +' · stop '+(o.stop!=null?fmtPrice(o.stop):'dato non disponibile')
         +' · target '+(o.tp!=null?fmtPrice(o.tp):'dato non disponibile')
-    ].join('\n')).join('\n\n');
+    ].join('\\n')).join('\\n\\n');
   }
   const ta=$('fblConfrontoNota'); if(ta&&!ta.value)ta.value=fblConfrontoNotaLeggi();
-  const fonte=$('fblConfrontoFonte'); if(fonte)fonte.textContent=fblLiveOppStatoTesto();
+  const fonte=$('fblConfrontoFonte');
+  if(fonte)fonte.textContent=fblLiveOppStatoTesto()
+    +' — Nota salvata nel browser di questo dispositivo (fbl_confronto_note, con data e autore).'
+    +' Condivisione con le altre intelligenze del progetto: solo tramite export separato del file Markdown, nessun endpoint e nessuna richiesta di rete.';
 }
 function fblConfrontoSalvaNota(){
   const ta=$('fblConfrontoNota'); if(!ta)return false;
   try{
-    let o={};
-    try{ const g=JSON.parse(localStorage.getItem(FBL_CONFRONTO_NOTA_CHIAVE)||'{}'); if(g&&typeof g==='object')o=g; }catch(e){}
-    const chiave=fblOppGrafico.length?String(fblOppGrafico[0].id||''):'generale';
-    o[chiave]=String(ta.value||'');
+    const o=fblConfrontoNoteLeggiTutte();
+    o[fblConfrontoChiaveNota()]={testo:String(ta.value||''),at:new Date().toISOString(),autore:'Proprietario'};
     localStorage.setItem(FBL_CONFRONTO_NOTA_CHIAVE,JSON.stringify(o));
-    try{ $('status').textContent='Nota locale del confronto salvata (solo su questo dispositivo, nessun ordine).'; }catch(e){}
+    try{ $('status').textContent='Osservazione salvata nel browser con data e autore (nessun ordine, nessun POST).'; }catch(e){}
     return true;
   }catch(e){ return false; }
+}
+// Export LOCALE: genera un Markdown con tutte le note e lo scarica con Blob+link.
+// Nessuna rete: il proprietario passa il file agli altri agenti a mano.
+async function fblConfrontoEsporta(){
+  const o=fblConfrontoNoteLeggiTutte(), righe=['# Confronto — osservazioni del proprietario','',
+    'Esportato il '+new Date().toISOString()+' dal browser locale. Nessun dato inviato in rete.',''];
+  const chiavi=Object.keys(o);
+  if(!chiavi.length)righe.push('Nessuna osservazione salvata.');
+  for(const k of chiavi){
+    const v=o[k], nota=(v&&typeof v==='object')?String(v.testo||''):String(v||'');
+    righe.push('## '+k,'','- Autore: '+((v&&v.autore)||'Proprietario'),
+      '- Data: '+((v&&v.at)||'dato non disponibile'),'',nota,'');
+  }
+  const blob=new Blob([righe.join('\\n')],{type:'text/markdown;charset=utf-8'});
+  try{
+    const url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url; a.download='confronto_osservazioni_'+new Date().toISOString().slice(0,10)+'.md';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){}
+  try{ $('status').textContent='Osservazioni esportate in un file Markdown (nessuna rete).'; }catch(e){}
+  return blob;
+}
+// ---- Geometria e visibilità della finestra di confronto -------------------------------
+function fblConfrontoGeoLeggi(){
+  try{ const g=JSON.parse(localStorage.getItem(FBL_CONFRONTO_FINESTRA_CHIAVE)||'null');
+    if(g&&typeof g==='object')fblConfrontoGeo=Object.assign(
+      {visibile:false,left:14,top:14,width:820,height:420},g);
+  }catch(e){}
+  return fblConfrontoGeo;
+}
+function fblConfrontoGeoSalva(){
+  try{ localStorage.setItem(FBL_CONFRONTO_FINESTRA_CHIAVE,JSON.stringify(fblConfrontoGeo)); }catch(e){}
+}
+function fblConfrontoGeoApplica(){
+  const p=$('fblConfrontoPanel'); if(!p)return;
+  p.style.display=fblConfrontoGeo.visibile?'block':'none';
+  p.style.left=Math.round(fblConfrontoGeo.left)+'px';
+  p.style.top=Math.round(fblConfrontoGeo.top)+'px';
+  p.style.width=Math.round(fblConfrontoGeo.width)+'px';
+  p.style.height=Math.round(fblConfrontoGeo.height)+'px';
+  p.style.maxHeight='none';
+}
+function fblConfrontoMostra(){
+  fblConfrontoGeo.visibile=true; fblConfrontoGeoApplica(); fblConfrontoGeoSalva();
+  fblConfrontoRender();
+}
+function fblConfrontoNascondi(){
+  fblConfrontoGeo.visibile=false; fblConfrontoGeoApplica(); fblConfrontoGeoSalva();
+}
+function fblConfrontoIniziaTrascinamento(ev){
+  const p=$('fblConfrontoPanel'); if(!p)return;
+  ev.preventDefault();
+  const x0=Number(ev.clientX)||0, y0=Number(ev.clientY)||0;
+  const l0=fblConfrontoGeo.left, t0=fblConfrontoGeo.top;
+  const move=e=>{
+    fblConfrontoGeo.left=Math.max(0,Math.min(window.innerWidth-120,l0+(Number(e.clientX)||0)-x0));
+    fblConfrontoGeo.top=Math.max(0,Math.min(window.innerHeight-80,t0+(Number(e.clientY)||0)-y0));
+    fblConfrontoGeoApplica();
+  };
+  const up=()=>{
+    window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up);
+    fblConfrontoGeoSalva();
+  };
+  window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
+}
+function fblConfrontoIniziaRidimensionamento(ev){
+  const p=$('fblConfrontoPanel'); if(!p)return;
+  ev.preventDefault(); ev.stopPropagation();
+  const x0=Number(ev.clientX)||0, y0=Number(ev.clientY)||0;
+  const w0=fblConfrontoGeo.width, h0=fblConfrontoGeo.height;
+  const move=e=>{
+    fblConfrontoGeo.width=Math.max(360,w0+(Number(e.clientX)||0)-x0);
+    fblConfrontoGeo.height=Math.max(220,h0+(Number(e.clientY)||0)-y0);
+    fblConfrontoGeoApplica();
+  };
+  const up=()=>{
+    window.removeEventListener('pointermove',move); window.removeEventListener('pointerup',up);
+    fblConfrontoGeoSalva();
+  };
+  window.addEventListener('pointermove',move); window.addEventListener('pointerup',up);
 }
 
 // =====================================================================================
@@ -28026,6 +28126,46 @@ function fblDecStato(o,chk){
   else stato='non ancora validato';
   return {stato:stato+(grezzo?(' · '+grezzo):''),motivo:con,grezzo};
 }
+// v2.2.144 — NUMERI DERIVATI DAI DATI REALI (mai un generico «dato non disponibile»).
+// RR = |TP-entry| / |entry-SL|. RR dopo costi = (reward - 2 pip - 2×1,50€/lotto in prezzo)
+// / (dist + gli stessi costi). Lotti = 0,50% equity / (distanza stop × unità contratto),
+// arrotondati al passo 0,01 con minimo 0,01. Rischio € = lotti × distanza × unità.
+function fblDecisioniDerivati(o){
+  const pr=(o.prezzi&&typeof o.prezzi==='object')?o.prezzi:{};
+  const entry=fblDecNumero(o.entry!=null?o.entry:pr.entry);
+  const stop=fblDecNumero(o.stop!=null?o.stop:(o.sl!=null?o.sl:pr.stop));
+  const tp=fblDecNumero(o.tp!=null?o.tp:pr.tp);
+  const asset=String(o.asset||currentAssetKey||'');
+  const f=n=>'da calcolare: '+n;
+  const mancante=f('mancano entry, stop o target reali nel segnale');
+  if(entry==null||stop==null||tp==null)
+    return {rr:mancante,rrDopo:mancante,rischio:mancante,lotti:mancante,
+      formulaRR:'RR = |TP-entry| / |entry-SL|',
+      formulaRRdopo:'RR dopo costi: 1 pip per lato + 1,50 EUR/lotto per lato',
+      formulaRischio:'Rischio EUR = lotti × distanza stop × unità del contratto',
+      formulaLotti:'Lotti = 0,50% equity / (distanza stop × unità), minimo 0,01'};
+  const dist=Math.abs(entry-stop), reward=Math.abs(tp-entry);
+  if(!(dist>0))return {rr:f('distanza stop zero'),rrDopo:f('distanza stop zero'),
+    rischio:f('distanza stop zero'),lotti:f('distanza stop zero'),
+    formulaRR:'RR = |TP-entry| / |entry-SL|',formulaRRdopo:'come RR, con 1 pip/lato e 1,50 EUR/lotto',
+    formulaRischio:'lotti × distanza × unità',formulaLotti:'0,50% equity / (distanza × unità)'};
+  const unit=contractSize(asset), pip=pipSizeForAsset(asset);
+  const equity=fblDecisioniEquity!=null?fblDecisioniEquity
+    :(mt5AccountInfo&&fblDecNumero(mt5AccountInfo.balance));
+  const lotti=equity!=null?Math.max(0.01,Math.floor((0.005*equity/(dist*unit))*100)/100):null;
+  const rischio=lotti!=null?lotti*dist*unit:null;
+  const costoPrezzo=2*pip+(Number.isFinite(unit)&&unit>0?(2*1.5/(unit*(lotti||1))):0);
+  const fmt2=v=>Number(v).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return {
+    rr:fmt2(reward/dist),
+    rrDopo:fmt2(Math.max(0,(reward-costoPrezzo)/(dist+costoPrezzo))),
+    rischio:rischio!=null?fmt2(rischio)+' EUR':f('saldo demo non disponibile (GET /account non ha risposto)'),
+    lotti:lotti!=null?fmt2(lotti):f('saldo demo non disponibile (GET /account non ha risposto)'),
+    formulaRR:'RR = |TP '+fmt2(tp)+' - entry '+fmt2(entry)+'| / |entry - SL '+fmt2(stop)+'| = '+fmt2(reward)+' / '+fmt2(dist),
+    formulaRRdopo:'('+fmt2(reward)+' - 2 pip ('+fmt2(pip)+') - 2×1,50 EUR/lotto in prezzo) / ('+fmt2(dist)+' + gli stessi costi)',
+    formulaRischio:fmt2(lotti||0)+' lotti × '+fmt2(dist)+' prezzo × '+fmt2(unit)+' unità = '+fmt2(rischio||0)+' EUR',
+    formulaLotti:'0,50% di '+fmt2(equity||0)+' EUR / ('+fmt2(dist)+' × '+fmt2(unit)+' unità), min 0,01, passo 0,01'};
+}
 function fblDecisioniNormale(o){
   if(!o||typeof o!=='object')return null;
   const pr=(o.prezzi&&typeof o.prezzi==='object')?o.prezzi:{};
@@ -28037,8 +28177,10 @@ function fblDecisioniNormale(o){
   const d=(o.direzione!=null?o.direzione:o.dir);
   const q=String(d).trim().toUpperCase();
   const dirTxt=(d===1||q==='BUY'||q==='LONG')?'LONG':((d===-1||q==='SELL'||q==='SHORT')?'SHORT':'dato non disponibile');
+  const der=fblDecisioniDerivati(o);
   const rrDopo=(o.rr_dopo_costi!=null?o.rr_dopo_costi:(o.rrDopoCosti!=null?o.rrDopoCosti:(o.rr_netto!=null?o.rr_netto:null)));
   const rischio=fblDecNumero(o.rischio_euro_ipotetico!=null?o.rischio_euro_ipotetico:o.rischioEuro);
+  const lottiEspliciti=(o.lotti_ipotetici!=null?o.lotti_ipotetici:(o.lotti!=null?o.lotti:null));
   const tm=fblDecOra(o), st=fblDecStato(o,chk);
   return {id:String(o.ombraId||o.id||''), t:tm.t, ora:tm.testo, utc:tm.utc, iso:tm.iso,
     asset:(o.asset!=null&&String(o.asset).trim())?String(o.asset).trim():'non ancora validato',
@@ -28048,9 +28190,12 @@ function fblDecisioniNormale(o){
     ingresso:fblDecFmt(o.entry!=null?o.entry:pr.entry,2),
     stop:fblDecFmt(o.stop!=null?o.stop:(o.sl!=null?o.sl:pr.stop),2),
     target:fblDecFmt(o.tp!=null?o.tp:pr.tp,2),
-    rr:fblDecFmt(o.rr,2), rrDopo:fblDecFmt(rrDopo,2),
-    rischio:rischio==null?'dato non disponibile':rischio.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',
-    lotti:fblDecFmt(o.lotti_ipotetici!=null?o.lotti_ipotetici:o.lotti,6),
+    rr:(o.rr!=null?fblDecFmt(o.rr,2):der.rr),
+    rrDopo:(rrDopo!=null?fblDecFmt(rrDopo,2):der.rrDopo),
+    rischio:(rischio!=null?rischio.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR':der.rischio),
+    lotti:(lottiEspliciti!=null?fblDecFmt(lottiEspliciti,6):der.lotti),
+    formulaRR:der.formulaRR, formulaRRdopo:der.formulaRRdopo,
+    formulaRischio:der.formulaRischio, formulaLotti:der.formulaLotti,
     confidenza:(confTxt==='dato non disponibile'?'in osservazione':confTxt),
     stato:st.stato, motivo:st.motivo,
     si:chk.si, no:chk.no, falliti:chk.falliti, totale:chk.totale};
@@ -28111,21 +28256,60 @@ function fblDecisioniRender(){
         // Stato e motivazione: mai una sequenza di «dato non disponibile».
         td.textContent=String(testo)+((r.motivo&&!/^dato non disponibile$/i.test(r.motivo))?(' — '+r.motivo):'');
         td.title='Stato dichiarato dalla fonte del segnale';
+      }else if(colonna===8||colonna===9||colonna===10||colonna===11){
+        td.textContent=String(testo);
+        td.title=colonna===8?r.formulaRR:(colonna===9?r.formulaRRdopo:(colonna===10?r.formulaRischio:r.formulaLotti));
       }else td.textContent=String(testo);
       td.style.cssText='border-bottom:1px solid #1c2530;padding:4px 6px;vertical-align:top;min-width:70px'; tr.appendChild(td);
     });
     corpo.appendChild(tr);
+  }
+  // I tooltip delle intestazioni numeriche dicono la formula, non solo i valori delle celle.
+  const ths=thead.querySelectorAll('th'), r0=fblDecisioniRighe[0];
+  if(r0 && ths.length>11){
+    ths[8].title=r0.formulaRR||''; ths[9].title=r0.formulaRRdopo||'';
+    ths[10].title=r0.formulaRischio||''; ths[11].title=r0.formulaLotti||'';
   }
   const scartate=fblDecisioniRighe.filter(r=>/scartat/i.test(r.stato)).length;
   const osservate=fblDecisioniRighe.filter(r=>/osservat/i.test(r.stato)).length;
   const c=$('fblDecisioniContatori');
   if(c)c.textContent=righe.length+' righe mostrate di '+fblDecisioniTotale+' totali · '+scartate+' scartate · '+osservate+' osservate · refresh '+Math.round(FBL_DECISIONI_REFRESH_MS/1000)+' s · limite '+FBL_DECISIONI_MAX+' righe';
 }
+// Saldo DEMO in sola lettura: serves per lotti e rischio. Nessun POST, nessun ordine.
+async function fblDecisioniCaricaConto(){
+  try{
+    const r=await fetchMt5WithTimeout('/account',{method:'GET'},8000);
+    const d=(r&&r.ok&&r.data&&typeof r.data==='object')?r.data:null;
+    const saldo=d?fblDecNumero(d.balance!=null?d.balance:d.equity):null;
+    if(saldo!=null){ fblDecisioniEquity=saldo; fblDecisioniContoMotivo=''; }
+    else fblDecisioniContoMotivo='GET /account: saldo non disponibile';
+  }catch(e){ fblDecisioniContoMotivo='GET /account non raggiungibile'; }
+  try{ fblDecisioniRicarica(); }catch(e){}
+  return fblDecisioniEquity;
+}
+// Disegno automatico all apertura (checkbox «Disegna all apertura», default ON) e comando
+// manuale di refresh: stessa funzione, nessun timer nuovo e nessun ordine.
+function fblDecisioniDisegnaOra(manuale){
+  if(!fblDecisioniFonti.length){
+    if(manuale)try{ $('status').textContent='Nessuna analisi da disegnare (dato non disponibile).'; }catch(e){}
+    return false;
+  }
+  fblOppGraficoImposta(fblDecisioniFonti.slice(0,FBL_OPP_GRAFICO_MAX));
+  fblOppGraficoAttivo=true;
+  fblOppGraficoPulsanteAggiorna();
+  fblConfrontoMostra();
+  fblLiveOppTimerAvvia();
+  draw();
+  try{ $('status').textContent='Analisi delle decisioni disegnate sul grafico (sola lettura, nessun ordine).'; }catch(e){}
+  return true;
+}
 function fblPannelloDecisioniApri(){
   fblPannelloDecisioniAttivo=true;
   const p=$('fblPannelloDecisioni'); if(p)p.style.display='block';
   fblDecisioniRicarica();
+  try{ fblDecisioniCaricaConto(); }catch(e){}
   try{ fblSetupRender(); }catch(e){}
+  if(fblDecisioniDisegnaApertura)try{ fblDecisioniDisegnaOra(); }catch(e){}
   if(!fblDecisioniTimer)fblDecisioniTimer=setInterval(()=>{ try{ fblDecisioniRicarica(); }catch(e){} },FBL_DECISIONI_REFRESH_MS);
   try{ $('status').textContent='Tabella decisioni live aperta (SIMULAZIONE / DATO LIVE, NON ORDINE REALE).'; }catch(e){}
 }
@@ -28137,22 +28321,22 @@ function fblPannelloDecisioniChiudi(){
 function fblPannelloDecisioniInizializza(){
   if(fblDecisioniInizializzato)return;
   fblDecisioniInizializzato=true;
+  const chkDisegna=$('fblDecisioniDisegnaAperturaChk');
+  try{ const g=JSON.parse(localStorage.getItem(FBL_DECISIONI_DISEGNA_CHIAVE)||'null');
+    if(typeof g==='boolean')fblDecisioniDisegnaApertura=g; }catch(e){}
+  if(chkDisegna){
+    chkDisegna.checked=fblDecisioniDisegnaApertura;
+    chkDisegna.addEventListener('change',()=>{
+      fblDecisioniDisegnaApertura=!!chkDisegna.checked;
+      try{ localStorage.setItem(FBL_DECISIONI_DISEGNA_CHIAVE,JSON.stringify(fblDecisioniDisegnaApertura)); }catch(e){}
+    });
+  }
   const btn=$('fblPannelloDecisioniBtn');
   if(btn)btn.addEventListener('click',()=>{ if(fblPannelloDecisioniAttivo)fblPannelloDecisioniChiudi(); else fblPannelloDecisioniApri(); });
   const chiudi=$('fblDecisioniChiudiBtn'); if(chiudi)chiudi.addEventListener('click',fblPannelloDecisioniChiudi);
   // Riusa L'OVERLAY gia' esistente: il pannello non introduce un secondo disegnatore.
   const disegna=$('fblDecisioniDisegnaBtn');
-  if(disegna)disegna.addEventListener('click',()=>{
-    if(!fblDecisioniFonti.length){ try{ $('status').textContent='Nessuna analisi da disegnare (dato non disponibile).'; }catch(e){} return; }
-    fblOppGraficoImposta(fblDecisioniFonti.slice(0,FBL_OPP_GRAFICO_MAX));
-    fblOppGraficoAttivo=true;
-    fblOppGraficoPulsanteAggiorna();
-    const p=$('fblConfrontoPanel'); if(p)p.style.display='block';
-    try{ fblConfrontoRender(); }catch(e){}
-    fblLiveOppTimerAvvia();
-    draw();
-    try{ $('status').textContent='Analisi delle decisioni disegnate sul grafico (sola lettura, nessun ordine).'; }catch(e){}
-  });
+  if(disegna)disegna.addEventListener('click',()=>{ fblDecisioniDisegnaOra(true); });
   const filtro=$('fblDecisioniFiltro');
   if(filtro)filtro.addEventListener('input',()=>{ fblDecisioniFiltro=filtro.value||''; fblDecisioniRender(); });
   // Le frecce scorrono solo la vista: non aprono ordini e non cambiano gli stati.
@@ -50874,7 +51058,11 @@ $('togglePositionsBtn')?.addEventListener('click',()=>{
 // preferenza che agisce sul conto.
 fblOppGraficoPulsanteAggiorna();
 $('fblConfrontoSalvaBtn')?.addEventListener('click',()=>{ try{ fblConfrontoSalvaNota(); }catch(e){} });
-try{ fblConfrontoRender(); }catch(e){}
+$('fblConfrontoEsportaBtn')?.addEventListener('click',()=>{ fblConfrontoEsporta().catch(()=>{}); });
+$('fblConfrontoNascondiBtn')?.addEventListener('click',()=>{ try{ fblConfrontoNascondi(); }catch(e){} });
+$('fblConfrontoTitolo')?.addEventListener('pointerdown',e=>{ try{ fblConfrontoIniziaTrascinamento(e); }catch(_){} });
+$('fblConfrontoResize')?.addEventListener('pointerdown',e=>{ try{ fblConfrontoIniziaRidimensionamento(e); }catch(_){} });
+try{ fblConfrontoGeoLeggi(); fblConfrontoGeoApplica(); fblConfrontoRender(); }catch(e){}
 fblPannelloDecisioniInizializza();
 $('fblOppGraficoBtn')?.addEventListener('click',()=>{
   if(!fblOppGraficoAttivo){
@@ -50887,8 +51075,7 @@ $('fblOppGraficoBtn')?.addEventListener('click',()=>{
     }
     fblOppGraficoAttivo=true;
     fblOppGraficoPulsanteAggiorna();
-    const pann=$('fblConfrontoPanel'); if(pann)pann.style.display='block';
-    try{ fblConfrontoRender(); }catch(e){}
+    try{ fblConfrontoMostra(); }catch(e){}
     fblLiveOppTimerAvvia();
     draw();
     // La lettura della rotta live e' asincrona: il disegno parte subito coi dati gia' noti e
@@ -50902,7 +51089,7 @@ $('fblOppGraficoBtn')?.addEventListener('click',()=>{
   fblOppGraficoAttivo=false;
   fblOppGraficoRender=[];
   fblOppGraficoPulsanteAggiorna();
-  const pann=$('fblConfrontoPanel'); if(pann)pann.style.display='none';
+  try{ fblConfrontoNascondi(); }catch(e){}
   fblLiveOppTimerFerma();
   draw();
   try{ $('status').textContent='Opportunità a grafico nascoste.'; }catch(e){}

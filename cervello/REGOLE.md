@@ -299,3 +299,46 @@ sotto tutto quello che c'era. Mai riscrivere il file, mai «ripulirlo», mai acc
 
 Prima di ogni commit si guarda `git diff --stat` sui file di `cervello/`: se compaiono
 **cancellazioni** dove ci si aspettavano solo aggiunte, ci si ferma e si recupera.
+
+## 12. Una posizione per indicatore/strategia, salvo scala di TP — scritta il 30 novembre 2026 dal proprietario
+
+> «Continua ad aprire posizioni multiple per lo stesso indicatore. La regola vige: o una singola
+> posizione per strategia/indicatore, oppure più posizioni solo quando si vogliono mettere più TP
+> prima di arrivare al target finale. Sperimenta sotto questo punto.»
+
+- Per ogni coppia **(indicatore/strategia, asset)** può esserci **una sola posizione aperta**.
+- Le **multiple sono ammesse solo** se fanno parte di una **scaletta di take profit** dichiarata
+  (TP1/TP2/TP3 sullo stesso segnale, con gestione dello stop dopo ogni TP), non perché il segnale
+  è stato ricalcolato due volte o perché due time frame hanno generato lo stesso setup.
+- Il dedup va fatto su chiave stabile **tempo assoluto della candela + direzione + strategia**, non
+  sull'indice relativo della barra (causa già pagata e corretta il 30/11 sul No-Wick).
+- Ogni apertura multipla non dichiarata come scaletta TP è un **difetto**, non una strategia: va
+  misurata, corretta e coperta da test.
+- Il proprietario chiede inoltre che l'attività resti **attiva in background**: ogni posizione
+  aperta e chiusa va ripresa dalle analisi continue e dal confronto col backtest, senza fermare
+  la sessione live.
+
+## 13. Sperimentazione libera in demo e controllo H24 delle posizioni — scritta il 30 novembre 2026 dal proprietario
+
+> «Hai massima libertà di creatività in live sul demo di sperimentazione per capire come funzionano
+> le strategie e come perfezionarle. Deve esserci un controllo costante sul movimento del mercato
+> per le posizioni aperte, per dire se chiuderla in anticipo in profitto qualora la posizione vada a
+> invalidarsi nel tempo. Lavora anche sulle notizie in tempo reale se riesci a unirle. Sposta TP,
+> sposta SL a BE, stop-profit, modifica tutto in tempo reale. Mentre fai tutto scrivi sui file
+> importanti, e lavoraci subito sotto in background con agenti specifici H24 per migliorare il
+> sistema, front end e back end, in live e storico a 360°.»
+
+- **Massima libertà di sperimentazione sul conto demo**: si possono provare ingressi, stop, target,
+  scalette TP, BE, stop-profit e chiusure anticipate; ogni prova deve essere **misurata e scritta**,
+  non lasciata come impressione.
+- **Solo DEMO**: nessuna libertà vale per il conto reale, che resta vietato senza approvazione
+  scritta e nuova misurazione. Nessun prelievo, mai.
+- **Controllo costante H24 delle posizioni aperte**: verificare a ogni ciclo se la struttura che ha
+  giustificato l'ingresso regge ancora; se il profitto è a rischio e la validazione non regge,
+  chiudere in anticipo in profitto, spostare SL a break-even, portare a stop-profit o modificare il
+  TP. Ogni azione con motivo numerico journalato.
+- **Notizie in tempo reale**: se collegabili, integrarle nei filtri (finestra High impatto); se non
+  disponibili, dichiarare «dato non disponibile» e non inventarle.
+- **Tracciabilità totale**: ogni apertura, modifica e chiusura va scritta nei file condivisi
+  (`ESITI_TRADE_CONDIVISI.*`, `ML_POST_TRADE.*`, `REGISTRO_TRADE_LIVE.*`, `osserva_trade_eventi.*`),
+  così gli agenti di background H24 possono migliorare insieme front end, back end, live e storico.
