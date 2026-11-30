@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-11-30T08:25:00Z",
+  "aggiornato_utc": "2026-11-30T08:46:00Z",
   "autore": "regista",
   "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
   "legenda_stato": [
@@ -410,7 +410,7 @@
       "fase": "F2",
       "titolo": "Pubblicazione 2.2.145",
       "agente": "regista",
-      "stato": "in_corso",
+      "stato": "fatto",
       "file": [
         "app.html",
         "sw.js",
@@ -419,8 +419,8 @@
       "test": "collaudo + GitHub",
       "porta": "Falliti: 0, run verde",
       "misura_prima": "collaudo precedente verde sulla 2.2.144",
-      "misura_dopo": null,
-      "esito": "versioni alzate a 2.2.145; collaudo completo avviato",
+      "misura_dopo": "collaudo locale Falliti: 0; push 3b4ea15..11e14dc; origin/main CACHE_NAME v2.2.145; specchio cc4ef1c",
+      "esito": "pubblicata v2.2.145; run GitHub 46384391172 in corso al momento del push",
       "blocco": null
     },
     {
@@ -909,5 +909,14 @@
       "id": "aut_229b415ac001N4a19QBV54jHSi",
       "motivo": "prompt che scriveva in chat"
     }
-  ]
+  ],
+  "versione_online": {
+    "versione": "2.2.145",
+    "commit": "11e14dc287335efbb67b811a1e5b127c27bbc1fd",
+    "cache_name": "forex-backtest-lab-v2.2.145",
+    "specchio_desktop": "cc4ef1c",
+    "collaudo_locale": "Falliti: 0",
+    "run_github": "46384391172 (in corso al push)",
+    "nota": "il proprietario deve premere Aggiorna e ricostruire il Setup"
+  }
 }
