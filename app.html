@@ -4370,7 +4370,12 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
 <div class="panel">
  <div class="drawToolbar" id="mainDrawToolbar">
    <button id="toolCursor" class="toolBtn active" title="Cursore / selezione">🖱️ Cursore</button>
-   <span id="toolLinesWrap" style="position:relative;display:inline-flex;align-items:center;gap:2px">
+   <!-- SOLO LETTURA: mostra/nasconde le opportunità correnti a grafico (zone, livelli, frecce
+         spiegate e simulazione dichiarata come tale). Non apre ordini, non chiude posizioni.
+         Sta fra i comandi del grafico e resta raggiungibile nella finestra PIP perche' il
+         toolbar viene SPOSTATO (stesso nodo), non copiato. -->
+    <button id="fblOppGraficoBtn" type="button" class="toolBtn" title="Mostra le opportunità evidenziate a grafico (sola lettura, nessun ordine)">🔎 Visualizza opportunità a grafico</button>
+    <span id="toolLinesWrap" style="position:relative;display:inline-flex;align-items:center;gap:2px">
      <button id="toolLines" class="toolBtn" title="Strumenti linea: scegli la tipologia (Linea di tendenza, Raggio, Infolinea, Linea estesa, Angolo trend, Linea orizzontale, Raggio orizzontale, Linea verticale, Linea trasversale) e clicca sul grafico per disegnarla">
        <svg id="toolLinesIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
        <span id="toolLinesLabel">Linea di tendenza</span> ⌄
@@ -14543,7 +14548,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.140';
+const FBL_VERSIONE='2.2.141';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -27642,6 +27647,243 @@ function fblDettaglioFine(nome,t0){
 // prezzo e la sua etichetta si ancorano a questa, non a rows[idx].close scelto per indice.
 // Riempita dal ciclo delle candele dentro draw(), letta poco piu' sotto nello stesso giro.
 let __chiusuraDisegnata=null;
+// =====================================================================================
+// PULSANTE «Visualizza opportunità a grafico» — OVERLAY IN TEMPO REALE, SOLA LETTURA.
+//
+// Il proprietario vuole vedere a grafico le zone chiave, i testi esplicativi, un'anteprima
+// dell'andamento possibile, gli ostacoli, le frecce spiegate e l'evoluzione a ogni disegno.
+// Regole scritte qui e coperte dal banco opportunita_grafico_overlay.test.mjs:
+//  - l'elenco e' UN SOLO array (`fblOppGrafico`) con timbro: niente accumuli, niente timer nuovi;
+//    le voci piu' vecchie di 5 minuti si scartano e si dice «fine opportunità»;
+//  - il pulsante e' SPENTO di default; con elenco vuoto dice «Nessuna opportunità disponibile»;
+//  - LA PREVIEW E' UNA SIMULAZIONE, non una previsione: usa il percorso dichiarato nella
+//    candela (apertura -> minimo/massimo -> chiusura, stop che vince il pareggio) e nelle tre
+//    frasi mette SOLO percentuali gia' presenti nei dati storici, altrimenti «dato non
+//    disponibile». Nessuna probabilita' inventata, nessun ordine inviato.
+//  - tutto si ridisegna DENTRO draw(), quindi anche a ogni tick, senza toccare hit-rect,
+//    trade levels, disegni dell'utente o finestre duplicate.
+// =====================================================================================
+const FBL_OPP_GRAFICO_SCADENZA_MS=300000, FBL_OPP_GRAFICO_MAX=12;
+let fblOppGrafico=[];
+let fblOppGraficoAttivo=false;
+// Registro di cio' che l'ultimo giro HA DISEGNATO: serve al banco per misurare il comportamento
+// (non basta cercare una stringa nel sorgente). Si azzera a ogni disegno con overlay acceso.
+let fblOppGraficoRender=[];
+function fblOppGraficoPrezzo(v){ return (v!=null&&Number.isFinite(Number(v))&&Number(v)>0)?Number(v):null; }
+function fblOppGraficoTesto(v,predef){ return (v!=null&&String(v).trim())?String(v).trim():predef; }
+function fblOppGraficoImposta(elenco){
+  const ora=Date.now();
+  const lista=(Array.isArray(elenco)?elenco:[]).map((o,i)=>{
+    if(!o||typeof o!=='object')return null;
+    const prezzi=(o.prezzi&&typeof o.prezzi==='object')?o.prezzi:{};
+    const entry=fblOppGraficoPrezzo(o.entry!=null?o.entry:prezzi.entry);
+    const stop=fblOppGraficoPrezzo(o.stop!=null?o.stop:prezzi.stop);
+    const tp=fblOppGraficoPrezzo(o.tp!=null?o.tp:prezzi.tp);
+    let t=ora;
+    const tGrezzo=o.t!=null?o.t:(o.timestamp!=null?o.timestamp:o.barra);
+    if(typeof tGrezzo==='string'&&tGrezzo.trim())t=Date.parse(tGrezzo)||ora;
+    else if(Number.isFinite(Number(tGrezzo))&&tGrezzo!=null&&tGrezzo!=='')t=Number(tGrezzo);
+    const dir=(o.dir===1||o.direzione===1||o.side==='BUY')?1
+      :((o.dir===-1||o.direzione===-1||o.side==='SELL')?-1:null);
+    const zoneSorgente=(Array.isArray(o.zone)?o.zone:(Array.isArray(o.zoneChiave)?o.zoneChiave:[]));
+    const zone=zoneSorgente.filter(z=>z&&typeof z==='object'&&fblOppGraficoTesto(z.nome,null))
+      .map(z=>({nome:fblOppGraficoTesto(z.nome,'zona'),
+                da:fblOppGraficoPrezzo(z.da!=null?z.da:z.prezzo),
+                a:fblOppGraficoPrezzo(z.a!=null?z.a:z.prezzo2),
+                tipo:fblOppGraficoTesto(z.tipo,'zona'),
+                colore:fblOppGraficoTesto(z.colore,'#3ea6ff')}))
+      .filter(z=>z.da!=null&&z.a!=null);
+    const checks=Array.isArray(o.checklist)?o.checklist:(Array.isArray(o.controlli)?o.controlli:null);
+    let esitoCheck=null;
+    if(checks){
+      let superati=0, falliti=0, attenzione=0;
+      for(const c of checks){
+        const esito=fblOppGraficoTesto((c&&typeof c==='object')?(c.esito||c.stato):c,'').toLowerCase();
+        if(/^(ok|superato|passato|si|verde)$/.test(esito))superati++;
+        else if(/^(fallito|fallita|no|rosso|ko)$/.test(esito))falliti++;
+        // Stato non riconosciuto = DA VERIFICARE: conta comunque come controllo presente.
+        else attenzione++;
+      }
+      esitoCheck={superati,falliti,attenzione,totale:checks.length};
+    }
+    const ostacoli=Array.isArray(o.ostacoli)?o.ostacoli
+      :((o.contesto&&Array.isArray(o.contesto.ostacoli))?o.contesto.ostacoli:null);
+    const contesto=(o.candela&&typeof o.candela==='object')?o.candela
+      :((o.contesto&&typeof o.contesto==='object')?o.contesto:{});
+    return {id:fblOppGraficoTesto(o.id||o.ombraId,'opp-'+ora+'-'+i),
+      ombraId:o.ombraId||o.id||null,
+      nome:fblOppGraficoTesto(o.nome||o.nomeStrategia||o.nomeRegola||o.strategia||o.regola,'dato non disponibile'),
+      perche:fblOppGraficoTesto(o.perche||o.motivoValidazione||o.validazione,
+        (o.esito==='osservato')?'segnalata dal canale ombra, zero ordini':'dato non disponibile'),
+      checklist:esitoCheck, ostacoli:ostacoli?ostacoli.filter(Boolean).map(String):null,
+      zone, entry, stop, tp, dir,
+      formazione:fblOppGraficoTesto(o.formazione||o.nomeFormazione||o.segnale,null),
+      tf:fblOppGraficoTesto(o.tf||o.timeframe,null),
+      sessione:fblOppGraficoTesto(o.sessione,null),
+      rr:(o.rr!=null&&Number.isFinite(Number(o.rr)))?Number(o.rr):null,
+      confidenza:fblOppGraficoTesto(o.confidenza,null),
+      asset:fblOppGraficoTesto(o.asset,null), barra:o.barra||null, t,
+      candela:{open:contesto.open,high:contesto.high,low:contesto.low,close:contesto.close},
+      storico:(o.storico&&typeof o.storico==='object')?o.storico:null};
+  }).filter(Boolean);
+  // Un solo array, con tetto: duemila voci del canale ombra non possono trasformare ogni tick
+  // in duemila rettangoli. Le piu' recenti restano, le vecchie si scartano.
+  fblOppGrafico=lista.sort((a,b)=>b.t-a.t).slice(0,FBL_OPP_GRAFICO_MAX);
+  return fblOppGrafico.length;
+}
+// Al momento dell'accensione si legge il canale ombra e il registro opportunita' del motore.
+// Se l'elenco e' stato impostato a mano (banco o chiamata esplicita) lo si tiene: si aggiungono
+// solo le voci nuove dell'asset corrente. Nessun GET, nessun timer, nessun ordine.
+function fblOppGraficoRicarica(){
+  let dalCanale=[];
+  try{ if(typeof fblOmbraLeggi==='function')dalCanale=dalCanale.concat(fblOmbraLeggi()); }catch(e){}
+  try{ if(typeof FBL_MOTORE_REGISTRO_CHIAVE!=='undefined')dalCanale=dalCanale.concat(fblMotoreLeggi(FBL_MOTORE_REGISTRO_CHIAVE)); }catch(e){}
+  if(!dalCanale.length)return;
+  const noti=new Set(fblOppGrafico.map(o=>o.id));
+  const nuovi=dalCanale.filter(o=>o&&!noti.has(String(o.ombraId||o.id||''))&&
+    (!o.asset||!currentAssetKey||o.asset===currentAssetKey));
+  if(nuovi.length)fblOppGraficoImposta(fblOppGrafico.concat(nuovi));
+}
+function fblOppGraficoPercorso(o){
+  const c=o.candela||{};
+  const ap=fblOppGraficoPrezzo(c.open), hi=fblOppGraficoPrezzo(c.high),
+        lo=fblOppGraficoPrezzo(c.low), ch=fblOppGraficoPrezzo(c.close);
+  // GUARDIA PRIMA DEL CONFRONTO: senza stop e target validi (e senza direzione) non si puo'
+  // simulare nessun esito, quindi non si scrive neppure una percentuale: anche se lo storico
+  // e' presente, le percentuali descriverebbero un percorso che non esiste.
+  const stopOk=o.stop!=null&&Number.isFinite(Number(o.stop))&&Number(o.stop)>0;
+  const tpOk=o.tp!=null&&Number.isFinite(Number(o.tp))&&Number(o.tp)>0;
+  const livelliOk=stopOk&&tpOk&&o.dir!=null;
+  const righe=[];
+  if(ap!=null&&hi!=null&&lo!=null&&ch!=null){
+    righe.push('Percorso dichiarato nella candela: apertura '+fmtPrice(ap)+' → minimo '+fmtPrice(lo)
+      +' → massimo '+fmtPrice(hi)+' → chiusura '+fmtPrice(ch)+' (stop vince il pareggio)');
+    if(livelliOk){
+      // La sequenza e' quella DICHIARATA dalla candela: prima il lato che favorisce la direzione,
+      // poi l'altro. A parita' di candela lo stop si controlla PRIMA del target.
+      const sequenza=(o.dir===-1)?[['massimo',hi],['minimo',lo]]:[['minimo',lo],['massimo',hi]];
+      let esito='nessuno dei due livelli toccato';
+      for(const [,val] of sequenza){
+        if(o.dir===-1?val>=o.stop:val<=o.stop){ esito='stop'; break; }
+        if(o.dir===-1?val<=o.tp:val>=o.tp){ esito='target'; break; }
+      }
+      righe.push('Esito della simulazione: '+esito);
+    }else{
+      righe.push('Esito della simulazione: dato non disponibile');
+    }
+  }else{
+    righe.push('Percorso dichiarato nella candela: dato non disponibile (stop vince il pareggio)');
+    righe.push('Esito della simulazione: dato non disponibile');
+  }
+  const pct=chiave=>{
+    if(!livelliOk)return 'dato non disponibile';
+    const v=o.storico?o.storico[chiave]:null;
+    return (v!=null&&Number.isFinite(Number(v)))?Number(v)+'%':'dato non disponibile';
+  };
+  righe.push('Se tocca target: '+pct('target'));
+  righe.push('Se tocca stop: '+pct('stop'));
+  righe.push('Se resta laterale: '+pct('laterale'));
+  return righe;
+}
+// Il numero di punti NON si scrive a mano: si conta quello che c'e' davvero nell'opportunita'.
+// Dire «22 punti» con tre controlli presenti e' un'informazione falsa.
+function fblOppGraficoChecklistTesto(check){
+  if(!check)return 'checklist non disponibile';
+  const dettaglio=check.superati+' superati / '+check.falliti+' falliti / '+check.attenzione+' attenzione';
+  return ((check.totale===22)?'Checklist 22 punti':'checklist parziale: '+check.totale+' controlli')+': '+dettaglio;
+}
+function fblOppGraficoDisegna(ctx,g){
+  if(!fblOppGraficoAttivo)return;
+  fblOppGraficoRender=[];
+  const ora=Date.now(), valide=[], scadute=[];
+  for(const o of fblOppGrafico){ (ora-o.t>FBL_OPP_GRAFICO_SCADENZA_MS?scadute:valide).push(o); }
+  if(scadute.length)fblOppGrafico=valide;
+  ctx.save();
+  ctx.font=scaledFont('10.5px Arial'); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  for(const o of scadute){
+    const testo='fine opportunità — '+(o.nome||'opportunità');
+    fblOppGraficoRender.push({tipo:'fine',nome:o.nome,testo});
+    ctx.fillStyle=g.lineColor; ctx.fillText(testo,g.pad.l+8,g.pad.t+15);
+  }
+  for(const o of valide){
+    // Zone chiave: premio/sconto, order block, FVG/IFVG, POC/VAH/VAL, sessione e giorno prima.
+    for(const z of o.zone){
+      const y1=g.y(z.da), y2=g.y(z.a), top=Math.max(g.pad.t,Math.min(y1,y2));
+      const bottom=Math.min(g.h-g.pad.b,Math.max(y1,y2));
+      ctx.globalAlpha=0.16; ctx.fillStyle=z.colore;
+      ctx.fillRect(g.pad.l,top,g.cw,Math.max(2,bottom-top));
+      ctx.globalAlpha=1;
+      fblOppGraficoRender.push({tipo:'zona',nome:z.nome,da:z.da,a:z.a,colore:z.colore});
+    }
+    // Linee orizzontali etichettate: prezzo e nome del livello.
+    for(const [nome,prezzo,colore] of [['Entrata',o.entry,'#3ea6ff'],
+      ['Stop loss',o.stop,'#e0524f'],['Take profit',o.tp,'#55c28b']]){
+      if(prezzo==null)continue;
+      const yy=g.y(prezzo);
+      if(yy<g.pad.t||yy>g.h-g.pad.b)continue;
+      const testo=nome+' '+fmtPrice(prezzo);
+      ctx.save();
+      ctx.setLineDash([5,4]); ctx.strokeStyle=colore; ctx.lineWidth=1.4;
+      ctx.beginPath(); ctx.moveTo(g.pad.l,yy); ctx.lineTo(g.w-g.pad.r,yy); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font=scaledFont('bold 10px Arial');
+      const lw=ctx.measureText(testo).width+8;
+      ctx.fillStyle=g.chartBg; ctx.fillRect(g.pad.l+3,yy-15,lw,14);
+      ctx.fillStyle=colore; ctx.fillText(testo,g.pad.l+7,yy-5);
+      ctx.restore();
+      fblOppGraficoRender.push({tipo:'linea',nome,prezzo,testo});
+    }
+    // Frecce all'ingresso e verso il target, con didascalia breve spiegata.
+    const didascalia=(o.formazione||o.nome)+' · '+(o.tf||'tf non disponibile')+' · '
+      +(o.sessione||'sessione non disponibile')+' · RR '+(o.rr!=null?String(o.rr):'dato non disponibile')
+      +' · confidenza '+(o.confidenza||'dato non disponibile');
+    const xs=Number.isFinite(g.xDaTempo)?g.xDaTempo(parseDateTime(o.barra)):NaN;
+    const ax=(Number.isFinite(xs)&&xs>=g.pad.l&&xs<=g.w-g.pad.r)?xs:(g.w-g.pad.r-26);
+    const su=o.dir!==-1;
+    const freccie=[['ingresso',o.entry,su?'up':'down'],['target',o.tp,su?'up':'down']];
+    for(const [ dove,prezzo,direzione ] of freccie){
+      if(prezzo==null)continue;
+      const yy=g.y(prezzo);
+      if(yy<g.pad.t||yy>g.h-g.pad.b)continue;
+      drawTradeArrow(ctx,ax,yy,direzione,su?'#3ea6ff':'#e0524f');
+      ctx.fillStyle=g.lineColor; ctx.font=scaledFont('10px Arial');
+      ctx.fillText(didascalia,Math.min(ax+10,g.w-g.pad.r-190),yy+(dove==='ingresso'?-11:16));
+      fblOppGraficoRender.push({tipo:'freccia',dove,direzione:su?'su':'giu',didascalia,prezzo});
+    }
+    // Prezzo che si aggiorna a ogni disegno/tick: non e' una stima, e' l'ultima chiusura vera.
+    const prezzoOra=rows.length&&rows[idx]!=null?Number(rows[idx].close):null;
+    if(prezzoOra!=null&&Number.isFinite(prezzoOra))
+      fblOppGraficoRender.push({tipo:'prezzo',prezzo:prezzoOra});
+    // Box di testo accanto al grafico: nome vero, perche', checklist, ostacoli e simulazione.
+    const righe=['Strategia: '+o.nome,'Perché validata: '+o.perche,
+      fblOppGraficoChecklistTesto(o.checklist),
+      'Ostacoli futuri: '+(o.ostacoli&&o.ostacoli.length?o.ostacoli.join(' | '):'dato non disponibile'),
+      'SIMULAZIONE non è una previsione']
+      .concat(fblOppGraficoPercorso(o));
+    if(prezzoOra!=null&&Number.isFinite(prezzoOra))righe.push('Prezzo corrente: '+fmtPrice(prezzoOra)+' (aggiornato a ogni disegno)');
+    const lineH=14, boxW=Math.min(400,Math.max(250,g.cw*0.44)), boxH=righe.length*lineH+12;
+    const bx=Math.max(g.pad.l+6,g.w-g.pad.r-boxW-8), by=g.pad.t+8;
+    ctx.save();
+    ctx.fillStyle='rgba(9,14,20,0.92)'; ctx.fillRect(bx,by,boxW,boxH);
+    ctx.strokeStyle='rgba(62,166,255,0.55)'; ctx.lineWidth=1; ctx.strokeRect(bx+0.5,by+0.5,boxW-1,boxH-1);
+    ctx.font=scaledFont('10.5px Arial'); ctx.textAlign='left'; ctx.fillStyle='#dbe6f2';
+    righe.forEach((r,i)=>{
+      let testo=String(r);
+      while(ctx.measureText(testo).width>boxW-12&&testo.length>6)testo=testo.slice(0,-2)+'…';
+      ctx.fillText(testo,bx+6,by+13+i*lineH);
+    });
+    ctx.restore();
+    fblOppGraficoRender.push({tipo:'box',nome:o.nome,righe});
+  }
+  ctx.restore();
+}
+function fblOppGraficoPulsanteAggiorna(){
+  const btn=$('fblOppGraficoBtn'); if(!btn)return;
+  btn.classList.toggle('active',fblOppGraficoAttivo);
+  btn.style.opacity=fblOppGraficoAttivo?'1':'.55';
+  btn.title=fblOppGraficoAttivo?'Nascondi le opportunità evidenziate a grafico'
+    :'Mostra le opportunità evidenziate a grafico (sola lettura, nessun ordine)';
+}
 function draw(){
  fblScadeDecimali();
  let _tSez=performance.now();   // vedi fblSezFine
@@ -29838,6 +30080,14 @@ function draw(){
  // che fosse arrivato a toccarne il bordo resta coperto da questa "zona di protezione" ridipinta
  // sopra a tutto il resto, e le etichette numeriche del prezzo (accodate sopra) vengono
  // ridisegnate pulite su questo sfondo.
+ // OVERLAY «Visualizza opportunità a grafico»: si ridisegna QUI, dentro draw(), a ogni tick e
+ // a ogni movimento, sopra candele/indicatori/disegni/posizioni ma ancora dentro l'area di plot.
+ // Nessun timer nuovo, nessun hit-rect, nessun ordine: solo lettura e disegno.
+ try{
+   const _gOpp=fblOppGraficoAttivo&&fblOppGrafico.length?chartGeometry():null;
+   fblOppGraficoDisegna(ctx,{w,h,pad,cw,ch,lo,hi,x,y,chartBg,lineColor,lineSecondary,
+     xDaTempo:_gOpp?_gOpp.xFromTime:(()=>NaN)});
+ }catch(e){ try{ console.warn('Overlay opportunità:',e); }catch(_){}}
  ctx.restore();
  (function drawAxisGuard(){
    // Stesso sfondo del grafico (si "confonde" con esso qualunque sia il colore scelto) e un
@@ -49881,6 +50131,29 @@ $('togglePositionsBtn')?.addEventListener('click',()=>{
 // TP/SL che restano sempre visibili — stesso flag tpSlZoneFillVisible già usato dal doppio
 // click sulla cella SL/TP delle tabelle Posizioni Aperte (vedi updateToggleTpSlZoneFillBtn()
 // richiamata anche lì, per tenere questo pulsante sempre allineato).
+// PULSANTE «Visualizza opportunità a grafico» (sola lettura). Ascoltatore diretto sullo STESSO
+// nodo del toolbar: quando il grafico si stacca in PIP il toolbar viene spostato, non copiato,
+// quindi il listener sopravvive senza duplicarsi. Niente scheduleSave: e' una vista, non una
+// preferenza che agisce sul conto.
+fblOppGraficoPulsanteAggiorna();
+$('fblOppGraficoBtn')?.addEventListener('click',()=>{
+  if(!fblOppGraficoAttivo){
+    try{ fblOppGraficoRicarica(); }catch(e){}
+    if(!fblOppGrafico.length){
+      fblOppGraficoRender=[{tipo:'avviso',testo:'Nessuna opportunità disponibile'}];
+      fblOppGraficoPulsanteAggiorna();
+      try{ $('status').textContent='Nessuna opportunità disponibile'; }catch(e){}
+      return;
+    }
+  }
+  fblOppGraficoAttivo=!fblOppGraficoAttivo;
+  if(!fblOppGraficoAttivo)fblOppGraficoRender=[];
+  fblOppGraficoPulsanteAggiorna();
+  draw();
+  try{ $('status').textContent=fblOppGraficoAttivo
+    ?'Opportunità a grafico visibili (simulazione, nessun ordine).'
+    :'Opportunità a grafico nascoste.'; }catch(e){}
+});
 function updateToggleTpSlZoneFillBtn(){
  const btn=$('toggleTpSlZoneFillBtn'); if(!btn)return;
  btn.classList.toggle('active',tpSlZoneFillVisible);
