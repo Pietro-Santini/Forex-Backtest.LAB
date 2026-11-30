@@ -4418,7 +4418,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
     <!-- TABELLA FLOTTANTE DELLE DECISIONI LIVE (v2.2.142). Pannello di SOLA LETTURA:
          non fa POST, non chiama ordini, non salva preferenze. L'unico timer vive finche'
          il pannello e' aperto e viene distrutto alla chiusura. -->
-    <div id="fblPannelloDecisioni" style="display:none;position:fixed;right:14px;top:14px;width:min(1180px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;z-index:9500;background:#0b1117;border:1px solid #3ea6ff;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.65);font-size:12px;color:#dbe6f2">
+    <div id="fblPannelloDecisioni" class="fbModalOverlay" style="display:none;position:fixed;right:14px;top:14px;width:min(1180px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;z-index:9500;background:#0b1117;border:1px solid #3ea6ff;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.65);font-size:12px;color:#dbe6f2">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
         <b>📋 Decisioni live — tabella completa</b>
         <span style="color:#8fe0b6;font-weight:700">SIMULAZIONE / DATO LIVE</span>
@@ -4447,7 +4447,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
       <!-- Pannello DETTAGLI dell analisi: si apre da solo con l overlay, si sposta dalla
            barra del titolo, si ridimensiona dall angolo, si nasconde con ✕ e si scorrono
            piu strategie con ◀ k/N ▶. Nessun ordine: solo lettura e spiegazioni. -->
-      <div id="fblOppInfoPanel" style="display:none;position:fixed;z-index:9600;background:#0b1117;border:1px solid #55c28b;border-radius:9px;color:#dbe6f2;font-size:11px;box-shadow:0 10px 34px rgba(0,0,0,.7);overflow:hidden">
+      <div id="fblOppInfoPanel" class="fbModalOverlay" style="display:none;position:fixed;z-index:9600;background:#0b1117;border:1px solid #55c28b;border-radius:9px;color:#dbe6f2;font-size:11px;box-shadow:0 10px 34px rgba(0,0,0,.7);overflow:hidden">
         <div id="fblOppInfoTitolo" style="cursor:move;padding:7px 9px;background:#10221d;border-bottom:1px solid #55c28b;font-weight:700;color:#8fe0b6">🔍 Dettagli analisi sul grafico</div>
         <div style="display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid #24313d">
           <button id="fblOppInfoPrecBtn" type="button" class="toolBtn" title="Dettaglio precedente">◀</button>
@@ -4476,7 +4476,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
     <!-- v2.2.143 — CONFRONTO: due colonne, aperto dallo STESSO pulsante del grafico.
          Sinistra: analisi dell agente letta dalla fonte live. Destra: osservazioni del
          proprietario, salvate SOLO in localStorage con chiave dedicata. Nessun ordine. -->
-    <div id="fblConfrontoPanel" style="display:none;position:fixed;left:14px;top:14px;width:min(820px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;z-index:9501;background:#0b1117;border:1px solid #3ea6ff;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.65);font-size:12px;color:#dbe6f2">
+    <div id="fblConfrontoPanel" class="fbModalOverlay" style="display:none;position:fixed;left:14px;top:14px;width:min(820px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;z-index:9501;background:#0b1117;border:1px solid #3ea6ff;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.65);font-size:12px;color:#dbe6f2">
       <div id="fblConfrontoTitolo" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;cursor:move" title="Trascina qui per spostare il pannello">
         <b>🔎 Confronto opportunità — analisi / osservazioni</b>
         <span style="color:#8fe0b6;font-weight:700">SOLA LETTURA</span>
@@ -27917,15 +27917,40 @@ function fblAnalistaCalcola(serie,indice,opzioni){
         'massimi in '+nome.split(' ')[1]+': '+fmtPrice(h1.h)+' -> '+fmtPrice(h2.h)+', due punti di resistenza ordinati');
     }
   }
-  // Zone chiave dell intervallo recente: estremi e equilibrio, con motivo esplicito.
+  // Zone chiave specifiche: resistenza, supporto, imbalance, IFVG, punti di rimbalzo, rottura struttura.
   if(prec.length>=5){
     const hh=Math.max.apply(null,chiuse.map(function(x){return x.h;}));
     const ll=Math.min.apply(null,chiuse.map(function(x){return x.l;}));
     const eq=(hh+ll)/2;
-    aggiungi('zone','Zona chiave recente',ll,hh,chiuse[0].t,chiuse[chiuse.length-1].t,60,
-      'intervallo di '+chiuse.length+' candele: minimo '+fmtPrice(ll)+', massimo '+fmtPrice(hh)+', equilibrio '+fmtPrice(eq));
-    aggiungi('zone','Equilibrio del range',eq,eq,chiuse[0].t,chiuse[chiuse.length-1].t,60,
-      'punto medio del range recente:area di rimbalzo o trapasso da verificare, non una previsione');
+    // Resistenza recente (massimo)
+    aggiungi('zone','Resistenza recente',hh,hh,chiuse[0].t,chiuse[chiuse.length-1].t,65,
+      'massimo delle '+chiuse.length+' candele: livello di resistenza dinamico a '+fmtPrice(hh));
+    // Supporto recente (minimo)
+    aggiungi('zone','Supporto recente',ll,ll,chiuse[0].t,chiuse[chiuse.length-1].t,65,
+      'minimo delle '+chiuse.length+' candele: livello di supporto dinamico a '+fmtPrice(ll));
+    // Equilibrio / punto medio
+    aggiungi('zone','Equilibrio (punto medio)',eq,eq,chiuse[0].t,chiuse[chiuse.length-1].t,60,
+      'punto medio del range: zona di equilibrio, possibile rimbalzo o trapasso da verificare');
+    // Imbalance / IFVG zone (se rilevati nell'analisi)
+    const fvgOggetti=oggetti.filter(function(x){return x.famiglia==='fvg';});
+    for(const f of fvgOggetti){
+      const dir=f.prezzoB>f.prezzoA?'rialzista':'ribassista';
+      aggiungi('zone','Imbalance / IFVG '+dir,f.prezzoA,f.prezzoB,f.tA,f.tB,70,
+        'FVG '+dir+' non colmato: gap tra '+fmtPrice(f.prezzoA)+' e '+fmtPrice(f.prezzoB));
+    }
+    // Punti di rottura struttura (BOS)
+    const bosOggetti=oggetti.filter(function(x){return x.famiglia==='bos';});
+    for(const b of bosOggetti){
+      const dir=b.etichetta.includes('rialzista')?'rialzista':'ribassista';
+      aggiungi('zone','Rottura struttura '+dir,b.prezzoA,b.prezzoA,b.tA,b.tA,80,
+        'BOS '+dir+': rottura confermata del livello '+fmtPrice(b.prezzoA));
+    }
+    // Punti di rimbalzo potenziali (Order Block)
+    const obOggetti=oggetti.filter(function(x){return x.famiglia==='ob';});
+    for(const ob of obOggetti){
+      aggiungi('zone','Order Block / Rimbalzo',ob.prezzoA,ob.prezzoB,ob.tA,ob.tB,75,
+        'Order Block: ultima candela opposta prima dell\'impulso, zona di probabile rimbalzo '+fmtPrice(ob.prezzoA)+'-'+fmtPrice(ob.prezzoB));
+    }
   }
   return {oggetti:oggetti,sufficienti:true,motivo:'analisi calcolata su '+chiuse.length+' candele complete'};
 }
@@ -27944,6 +27969,19 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
   };
   ctx.save();
   ctx.font=scaledFont('10px Arial'); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  // Per evitare sovrapposizione testi: tracciamo le Y gia' usate per etichette e motivi
+  const yUsateEtichette=[], yUsateMotivi=[];
+  const MIN_DIST_Y=16; // pixel minimi tra testi sovrapposti
+  function ySenzaSovrapposizione(yBase, arrayUsate, versoAlto){
+    let y=yBase;
+    for(const yUsata of arrayUsate){
+      if(Math.abs(y - yUsata) < MIN_DIST_Y){
+        y = versoAlto ? yUsata - MIN_DIST_Y : yUsata + MIN_DIST_Y;
+      }
+    }
+    arrayUsate.push(y);
+    return y;
+  }
   for(const o of analisi.oggetti){
     if(o.famiglia!=='invalidazione'&&!attive[o.famiglia])continue;
     const col=colore(o.famiglia);
@@ -27952,8 +27990,6 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
     let x1=g.pad.l,x2=g.w-g.pad.r;
     if(o.famiglia==='fvg'||o.famiglia==='ob'||o.famiglia==='zone'||o.famiglia==='tunnel'){
       if(typeof g.xDaTempo==='function'&&o.tA!=null&&o.tB!=null){
-        // Una zona va da un punto A a un punto B nel TEMPO, non su tutto il grafico.
-        // Se l'oggetto e' una candela sola le si da' la larghezza di un minuto.
         const fine=(o.tB===o.tA)?o.tA+60000:o.tB;
         const a=g.xDaTempo(new Date(o.tA)),b=g.xDaTempo(new Date(fine));
         if(Number.isFinite(a)&&Number.isFinite(b)){
@@ -27976,8 +28012,12 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
       ctx.globalAlpha=1; ctx.strokeRect(x1,top,Math.max(2,x2-x1),Math.max(2,bottom-top));
     }
     ctx.setLineDash([]);
-    ctx.fillStyle=col; ctx.fillText(etichetta,Math.min(x1+5,g.w-g.pad.r-190),Math.max(g.pad.t+11,top-4));
-    ctx.fillStyle=g.lineColor; ctx.fillText(testo,Math.min(x1+5,g.w-g.pad.r-190),Math.min(g.h-g.pad.b-4,bottom+13));
+    // Etichetta sopra la zona (spostata in alto se c'e' sovrapposizione)
+    const yEtichetta=ySenzaSovrapposizione(Math.max(g.pad.t+11,top-4), yUsateEtichette, true);
+    // Motivo sotto la zona (spostato in basso se c'e' sovrapposizione)
+    const yMotivo=ySenzaSovrapposizione(Math.min(g.h-g.pad.b-4,bottom+13), yUsateMotivi, false);
+    ctx.fillStyle=col; ctx.fillText(etichetta,Math.min(x1+5,g.w-g.pad.r-190),yEtichetta);
+    ctx.fillStyle=g.lineColor; ctx.fillText(testo,Math.min(x1+5,g.w-g.pad.r-190),yMotivo);
     ctx.restore();
     fblOppGraficoRender.push({tipo:'analista',famiglia:o.famiglia,etichetta:o.etichetta,
       prezzoA:o.prezzoA,prezzoB:o.prezzoB,motivo:o.motivo,confidenza:o.confidenza,
@@ -28153,7 +28193,8 @@ function fblOppGraficoDisegna(ctx,g){
     for(const o of valide.slice(0,3))dettagli.push({titolo:'Segnale · '+(o.nome||'senza nome'),
       righe:fblOppInfoRighe(o,ora,fblAnalistaUltimo)});
     fblOppInfoAggiorna(dettagli);
-    fblOppInfoMostra();
+    // NON mostrare automaticamente: il proprietario apre il pannello con il pulsante dedicato.
+    // fblOppInfoMostra();
   }catch(e){}
   if(fblLiveOppFonte)fblOppGraficoRender.push({tipo:'fonte',testo:'Fonte: '+fblLiveOppFonte});
   if(fblLiveOppAggiornatoUtc){
@@ -28646,7 +28687,8 @@ function fblDecisioniDisegnaOra(manuale){
   fblOppGraficoImposta(fblDecisioniFonti.slice(0,FBL_OPP_GRAFICO_MAX));
   fblOppGraficoAttivo=true;
   fblOppGraficoPulsanteAggiorna();
-  fblConfrontoMostra();
+  // NON aprire il confronto: quello lo apre SOLO il pulsante "Visualizza opportunità a grafico"
+  // fblConfrontoMostra();
   fblLiveOppTimerAvvia();
   draw();
   try{ $('status').textContent='Analisi delle decisioni disegnate sul grafico (sola lettura, nessun ordine).'; }catch(e){}
@@ -51660,6 +51702,7 @@ $('fblOppGraficoBtn')?.addEventListener('click',()=>{
     fblOppGraficoAttivo=true;
     fblOppGraficoPulsanteAggiorna();
     try{ fblConfrontoMostra(); }catch(e){}
+    try{ fblOppInfoMostra(); }catch(e){}
     fblLiveOppTimerAvvia();
     draw();
     // La lettura della rotta live e' asincrona: il disegno parte subito coi dati gia' noti e
@@ -51674,6 +51717,7 @@ $('fblOppGraficoBtn')?.addEventListener('click',()=>{
   fblOppGraficoRender=[];
   fblOppGraficoPulsanteAggiorna();
   try{ fblConfrontoNascondi(); }catch(e){}
+  try{ fblOppInfoNascondi(); }catch(e){}
   fblLiveOppTimerFerma();
   draw();
   try{ $('status').textContent='Opportunità a grafico nascoste.'; }catch(e){}
