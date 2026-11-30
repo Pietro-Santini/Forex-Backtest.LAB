@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-11-30T17:10:00Z",
+  "aggiornato_utc": "2026-11-30T17:30:00Z",
   "autore": "regista",
   "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
   "legenda_stato": [
@@ -878,16 +878,16 @@
       "fase": "F7",
       "titolo": "Analista che apre in demo su conferma del prezzo",
       "agente": "bot",
-      "stato": "da_fare",
+      "stato": "in_corso",
       "file": [
         "laboratorio/ricerca_strategie/analista_live_aperture.py"
       ],
       "test": "18 prove verdi, 0 POST in DRY-RUN",
       "porta": "solo demo verificata due volte, RR nominale 1.5 e dopo costi 1.2, stop 50 pip, 5 posizioni per asset, 500 ordini/giorno, journal completo",
       "misura_prima": "18/18 prove verdi, 0 ordini inviati",
-      "misura_dopo": null,
-      "esito": "regola operativa scritta in IMPOSTAZIONI-BOT-AUTOMATICO.md sezione 0.2; interruttore FBL_ANALISTA_APRE=1, default DRY-RUN",
-      "blocco": "non ancora collegato a un automazione: decide il regista dopo il collaudo"
+      "misura_dopo": "18 prove verdi; corsa reale 17:27Z: 7 asset esaminati, 0 candidati (mercato in range), 0 ordini",
+      "esito": "automazione aut_22d7fa87e0013eVEcYQxeELrqA ogni 5 minuti con FBL_ANALISTA_APRE=1",
+      "blocco": null
     },
     {
       "id": "F7.3",
@@ -903,7 +903,7 @@
       "porta": "stessa strategia su time frame diversi o da un'altra finestra = una sola posizione",
       "misura_prima": "due XAUUSD SELL a 19 secondi di distanza, stesso indicatore (misurati il 30/11 16:30Z)",
       "misura_dopo": "6/6: blocco con motivo, cross-finestra via localStorage, ammesse solo con scaletta TP",
-      "esito": "guardia in fblSaleInviaDemo + chiave strategia|asset|direzione|tempo assoluto candela",
+      "esito": "pubblicato in v2.2.146",
       "blocco": null
     }
   ],
@@ -960,12 +960,12 @@
     }
   ],
   "versione_online": {
-    "versione": "2.2.145",
-    "commit": "11e14dc287335efbb67b811a1e5b127c27bbc1fd",
-    "cache_name": "forex-backtest-lab-v2.2.145",
-    "specchio_desktop": "cc4ef1c",
+    "versione": "2.2.146",
+    "commit": "6ab39b70c7bd706b3fdc1fd32b18c0a7d7bc9189",
+    "cache_name": "forex-backtest-lab-v2.2.146",
+    "specchio_desktop": "65c1a08",
     "collaudo_locale": "Falliti: 0",
-    "run_github": "46384391172 (in corso al push)",
-    "nota": "il proprietario deve premere Aggiorna e ricostruire il Setup"
+    "run_github": "in corso al push",
+    "nota": "premere Aggiorna e ricostruire il Setup"
   }
 }

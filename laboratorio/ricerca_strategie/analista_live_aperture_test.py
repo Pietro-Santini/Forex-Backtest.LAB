@@ -39,7 +39,7 @@ def serie(confermata=True):
     return out
 
 
-def prepara(monkeypatch, tmp_path, abilitato=False, posizioni=None, post=None, pip=0.02):
+def prepara(monkeypatch, tmp_path, abilitato=False, posizioni=None, post=None, pip=0.01):
     monkeypatch.setattr(ala, "STATO", tmp_path / "stato.json")
     monkeypatch.setattr(ala, "EVENTI_JSON", tmp_path / "eventi.json")
     monkeypatch.setattr(ala, "EVENTI_MD", tmp_path / "eventi.md")
@@ -112,21 +112,21 @@ def test_serie_laterale_non_ha_bos():
 
 def test_zona_non_confermata_non_genera_segnale():
     s = ala.trova_strutture(serie(confermata=False), ora_ts=ORA)
-    assert s["ok"] is False and "non confermata" in s["motivo"]
+    assert s["ok"] is False and "non toccata" in s["motivo"]
 
 
 def test_candidato_ha_numeri_coinvolti():
     s = ala.trova_strutture(serie(), ora_ts=ORA)
-    c = ala.calcola_candidato(s, 0.02)
+    c = ala.calcola_candidato(s, 0.01)
     assert c["direzione"] == "BUY"
     assert c["entry"] == pytest.approx(102.7)
-    assert c["stop"] == pytest.approx(102.198)  # zona bassa 102,2 - buffer 0,002
-    assert c["target"] == pytest.approx(103.704)
+    assert round(c["stop"], 4) == 102.599  # livello rotto 102,6 - buffer 0,001
+    assert round(c["target"], 4) == 102.902
     assert c["rr"] == pytest.approx(2.0)
 
 
 def test_validazione_accetta_rr_buono():
-    c = ala.calcola_candidato(ala.trova_strutture(serie(), ora_ts=ORA), 0.02)
+    c = ala.calcola_candidato(ala.trova_strutture(serie(), ora_ts=ORA), 0.01)
     ok, m = ala.valida(c)
     assert ok and m == []
 
@@ -162,7 +162,7 @@ def test_demo_confermata_invia_un_ordine(monkeypatch, tmp_path):
     assert chiamate[0][0] == ala.URL_OPEN
     assert corpo["symbol"] == "XAUUSD" and corpo["side"] == "BUY"
     assert corpo["volume"] == 0.01
-    assert corpo["sl"] == pytest.approx(102.198) and corpo["tp"] == pytest.approx(103.704)
+    assert round(corpo["sl"], 4) == 102.599 and round(corpo["tp"], 4) == 102.902
     assert r["ordini_inviati"] == 1
     assert any(e["azione"] == "aperto" for e in r["eventi"])
 
@@ -202,3 +202,75 @@ def test_http_500_non_segna_la_chiave(monkeypatch, tmp_path):
     assert any(e["azione"] == "rifiutato" and "HTTP 500" in e["esito"] for e in r["eventi"])
     stato = json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))
     assert stato["chiavi"] == []   # il ritento e' la cura
+
+
+def serie_pullback(confermata=False):
+    """BOS a 102,35 su impulso, zona FVG 102,00-102,25, ritorno del prezzo sulla zona:
+    il caso reale «rottura e poi pullback». Senza conferma la candela resta sulla zona."""
+    out = []
+    base = ORA - 60 * 60 * 100
+    for i in range(60):
+        h, low, c = 100.2, 99.8, 100.0
+        if i == 46:
+            h, low, c = 102.0, 101.6, 101.9
+        if i == 47:
+            h, low, c = 102.2, 101.9, 102.1
+        if i == 48:
+            h, low, c = 102.4, 102.25, 102.35
+        if 49 <= i <= 58:
+            h, low, c = 102.28, 102.05, 102.22
+        if i == 59:
+            h, low, c = 102.30, 102.05, (102.40 if confermata else 102.22)
+        out.append({"t": base + 60 * i, "h": h, "l": low, "c": c})
+    return out
+
+
+def tocca_senza_chiudere():
+    """Ultima candela che tocca la zona ma NON la supera: punto in attesa di conferma."""
+    return serie_pullback(False)
+
+
+def test_punto_in_attesa_non_apre_e_resta_in_coda(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    monkeypatch.setattr(ala, "leggi_m1",
+                        lambda asset, conv: ({"candele": tocca_senza_chiudere(),
+                                              "utc_offset_seconds_applied": 7200}, None))
+    r = ala.corsa(fetch, post, ORA)
+    assert chiamate == [] and r["ordini_inviati"] == 0
+    assert any(e["azione"] == "in_attesa" for e in r["eventi"])
+    stato = json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))
+    assert len(stato["coda"]) == 1, stato.get("coda")
+
+
+def test_conferma_arrivata_dopo_apre_e_svuota_la_coda(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    serie_m1 = {"candele": tocca_senza_chiudere(), "utc_offset_seconds_applied": 7200}
+    monkeypatch.setattr(ala, "leggi_m1", lambda asset, conv: (serie_m1, None))
+    primo = ala.corsa(fetch, post, ORA)
+    assert primo["ordini_inviati"] == 0 and chiamate == []
+    # Al giro dopo il prezzo ha superato la zona: stessa zona, candela nuova.
+    serie_m1["candele"] = serie_pullback(True)
+    secondo = ala.corsa(fetch, post, ORA + 120)
+    assert len(chiamate) == 1, secondo["riepilogo"]
+    assert secondo["ordini_inviati"] == 1
+    stato = json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))
+    assert stato["coda"] == {}, stato.get("coda")
+
+
+def test_punto_in_attesa_scade_e_non_lascia_ordini(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    monkeypatch.setattr(ala, "ATTESA_MIN", 5)
+    monkeypatch.setattr(ala, "leggi_m1",
+                        lambda asset, conv: ({"candele": tocca_senza_chiudere(),
+                                              "utc_offset_seconds_applied": 7200}, None))
+    ala.corsa(fetch, post, ORA)
+    lontane = serie_pullback(False)
+    lontane[-1] = dict(lontane[-1], l=101.5, c=101.6)
+    monkeypatch.setattr(ala, "leggi_m1",
+                        lambda asset, conv: ({"candele": lontane,
+                                              "utc_offset_seconds_applied": 7200}, None))
+    r = ala.corsa(fetch, post, ORA + 600)
+    assert chiamate == [] and r["ordini_inviati"] == 0
+    stato = json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))
+    assert stato["coda"] == {}, stato.get("coda")
+    assert any(e["azione"] == "scaduto" for e in r["eventi"])

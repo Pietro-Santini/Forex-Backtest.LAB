@@ -67,6 +67,10 @@ ABILITATO = os.environ.get("FBL_ANALISTA_APRE", "0") == "1"
 MAX_ORDINI = int(os.environ.get("FBL_ANALISTA_MAX_ORDINI", "500"))
 MAX_PER_ASSET = int(os.environ.get("FBL_ANALISTA_MAX_PER_ASSET", "5"))
 MAX_STOP_PIP = float(os.environ.get("FBL_ANALISTA_MAX_STOP_PIP", "50"))
+# Minuti in cui un punto con BOS + zona resta in coda aspettando la conferma del prezzo.
+ATTESA_MIN = int(os.environ.get("FBL_ANALISTA_ATTESA_MIN", "25"))
+# Stop troppo corto: i costi (2 pip + 1,50 EUR/lotto) mangiano il rapporto rischio/rendimento.
+MIN_STOP_PIP = float(os.environ.get("FBL_ANALISTA_MIN_STOP_PIP", "6"))
 MIN_RR = 1.5
 MIN_RR_COSTI = 1.2
 COSTO_PIP = 0.2       # 2 pip totali andata/ritorno
@@ -126,27 +130,40 @@ def candele_complete(candele, ora_ts=None):
     return out
 
 
-def trova_strutture(candele, finestra=FINESTRA, ora_ts=None):
+def trova_strutture(candele, finestra=FINESTRA, ora_ts=None, ricerca_bos=15):
     """BOS + zona di ritorno (FVG o Order Block) sulle candele complete."""
     chiuse = candele_complete(candele, ora_ts)
     if len(chiuse) < MIN_CANDELE:
         return {"ok": False, "motivo": f"{NON_DISP}: {len(chiuse)} candele complete, ne servono {MIN_CANDELE}"}
-    prec = chiuse[-(finestra + 1):-1]
     ultima = chiuse[-1]
-    maxh = max(c["h"] for c in prec)
-    minl = min(c["l"] for c in prec)
+    # Il BOS piu' recente nelle ultime `ricerca_bos` candele: il prezzo PUO' essere tornato
+    # sulla zona (pullback) alla candela successiva, ed e' proprio quello il momento buono.
     bos = None
-    if ultima["c"] > maxh:
-        bos = 1
-    elif ultima["c"] < minl:
-        bos = -1
+    indice_bos = None
+    riferimento = None
+    for k in range(len(chiuse) - 1, max(0, len(chiuse) - 1 - ricerca_bos), -1):
+        if k - finestra < 0:
+            continue
+        prec_k = chiuse[max(0, k - finestra):k]
+        maxh_k = max(c["h"] for c in prec_k)
+        minl_k = min(c["l"] for c in prec_k)
+        if chiuse[k]["c"] > maxh_k:
+            bos, indice_bos, riferimento = 1, k, maxh_k
+            break
+        if chiuse[k]["c"] < minl_k:
+            bos, indice_bos, riferimento = -1, k, minl_k
+            break
     if bos is None:
-        return {"ok": False, "motivo": f"nessun BOS: chiusura {ultima['c']:.8g} dentro l'intervallo "
-                f"{minl:.8g}-{maxh:.8g} di {len(prec)} candele"}
+        prec = chiuse[-(finestra + 1):-1]
+        return {"ok": False, "motivo": f"nessun BOS nelle ultime {ricerca_bos} candele: "
+                f"chiusura {ultima['c']:.8g} dentro l'intervallo "
+                f"{min(c['l'] for c in prec):.8g}-{max(c['h'] for c in prec):.8g}"}
 
     # Zona di ritorno: FVG nelle ultime 12 candele chiuse prima del BOS, altrimenti
     # order block (ultima candela di colore opposto prima dell'impulso).
-    finestra_zona = chiuse[-13:-1]
+    # La zona si cerca nelle candele PRECEDENTI il BOS (il ritorno va su quel livello).
+    inizio_zona = max(0, (indice_bos if indice_bos is not None else len(chiuse) - 1) - 13)
+    finestra_zona = chiuse[inizio_zona:(indice_bos + 1) if indice_bos is not None else len(chiuse)]
     zona = None
     tipo_zona = ""
     # Si prende il gap PIU' RECENTE: il primo trovato poteva essere il salto iniziale
@@ -175,29 +192,46 @@ def trova_strutture(candele, finestra=FINESTRA, ora_ts=None):
     tocca = (ultima["l"] <= zona["hi"] and ultima["c"] >= zona["lo"]) if bos == 1 \
         else (ultima["h"] >= zona["lo"] and ultima["c"] <= zona["hi"])
     conferma = (ultima["c"] > zona["hi"]) if bos == 1 else (ultima["c"] < zona["lo"])
-    if not (tocca and conferma):
-        return {"ok": False, "motivo": f"{tipo_zona} {zona['lo']:.8g}-{zona['hi']:.8g} individuata "
-                f"ma non confermata: tocco={'si' if tocca else 'no'}, chiusura oltre zona="
-                f"{'si' if conferma else 'no'}"}
-    return {"ok": True, "bos": bos, "zona": zona, "tipo_zona": tipo_zona,
-            "ultima": ultima, "barra_utc": datetime.fromtimestamp(ultima["t"], tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "motivo": f"BOS {'rialzista' if bos == 1 else 'ribassista'} confermato; "
-                      f"{tipo_zona} {zona['lo']:.8g}-{zona['hi']:.8g} toccata e superata"}
+    barra_bos = datetime.fromtimestamp(chiuse[indice_bos]["t"], tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    base = {"ok": bool(tocca and conferma), "bos": bos, "zona": zona, "tipo_zona": tipo_zona,
+            "ultima": ultima, "tocca": bool(tocca), "conferma": bool(conferma),
+            "barra_bos_utc": barra_bos, "livello_bos": riferimento,
+            "barra_utc": datetime.fromtimestamp(ultima["t"], tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if tocca and conferma:
+        base["motivo"] = (f"BOS {'rialzista' if bos == 1 else 'ribassista'} confermato; "
+                          f"{tipo_zona} {zona['lo']:.8g}-{zona['hi']:.8g} toccata e superata")
+        return base
+    if tocca:
+        # Il prezzo e' dentro la zona ma non l'ha ancora superata: punto in attesa.
+        base["motivo"] = (f"{tipo_zona} {zona['lo']:.8g}-{zona['hi']:.8g} toccata, conferma non "
+                          f"ancora arrivata (chiusura {'sopra' if bos == 1 else 'sotto'} la zona manca)")
+        return base
+    base["motivo"] = (f"{tipo_zona} {zona['lo']:.8g}-{zona['hi']:.8g} individuata ma non toccata "
+                      f"dal prezzo (ultima chiusura {ultima['c']:.8g})")
+    return base
 
 
 def calcola_candidato(struttura, pip):
-    """Entry, stop, target e RR da numeri misurati. Nessun valore inventato."""
+    """Entry, stop, target e RR da numeri misurati. Nessun valore inventato.
+
+    Lo stop NON e' il bordo della zona (le zone M1 sono spesso piu' piccole dello
+    spread): e' il LIVELLO STRUTTURALE rotto dal BOS, spostato di 0,1 pip oltre.
+    La zona resta il motivo dell'ingresso, il livello rotto e' il rischio.
+    """
     zona = struttura["zona"]
     bos = struttura["bos"]
     ultima = struttura["ultima"]
     buffer = 0.1 * pip if isinstance(pip, (int, float)) and pip > 0 else 0.0
     entry = ultima["c"]
+    riferimento = struttura.get("livello_bos")
+    if not isinstance(riferimento, (int, float)) or riferimento <= 0:
+        riferimento = zona["lo"] if bos == 1 else zona["hi"]
     if bos == 1:
-        stop = zona["lo"] - buffer
+        stop = riferimento - buffer
         rischio = entry - stop
         target = entry + 2 * rischio
     else:
-        stop = zona["hi"] + buffer
+        stop = riferimento + buffer
         rischio = stop - entry
         target = entry - 2 * rischio
     if not (rischio > 0):
@@ -226,10 +260,22 @@ def valida(candidato):
     if candidato["rr_costi"] is None or not (candidato["rr_costi"] >= MIN_RR_COSTI):
         v = "non disponibile" if candidato["rr_costi"] is None else f"{candidato['rr_costi']:.2f}"
         motivi.append(f"RR dopo costi {v} < {MIN_RR_COSTI}")
+    if candidato["stop_pip"] is None or candidato["stop_pip"] < MIN_STOP_PIP:
+        motivi.append(f"stop {'dato non disponibile' if candidato['stop_pip'] is None else format(candidato['stop_pip'], '.2f')} pip "
+                      f"< {MIN_STOP_PIP} pip: costo e spread rendono inutile il rapporto")
     if candidato["stop_pip"] is None or candidato["stop_pip"] > MAX_STOP_PIP:
-        v = "non disponibile" if candidato["stop_pip"] is None else f"{candidato['stop_pip']:.2f}"
-        motivi.append(f"stop {v} pip > {MAX_STOP_PIP} pip")
+        motivi.append(f"stop {'dato non disponibile' if candidato['stop_pip'] is None else format(candidato['stop_pip'], '.2f')} pip "
+                      f"> {MAX_STOP_PIP} pip")
     return (not motivi), motivi
+
+
+def chiave_punto(struttura, asset):
+    """Chiave del punto in attesa: asset + direzione + zona. La barra NON c'e':
+    la conferma puo' arrivare su una candela successiva (misurato il 30/11)."""
+    z = struttura.get("zona") or {}
+    lo = z.get("lo", 0) or 0
+    hi = z.get("hi", 0) or 0
+    return "%s|%s|%.8g|%.8g" % (asset, struttura.get("bos"), lo, hi)
 
 
 def chiave_segnale(asset, tf, barra, direzione, strategia):
@@ -242,16 +288,17 @@ def chiave_segnale(asset, tf, barra, direzione, strategia):
 
 def carica_stato():
     if not STATO.exists():
-        return {"schema": SCHEMA, "chiavi": [], "ordini": {}}
+        return {"schema": SCHEMA, "chiavi": [], "ordini": {}, "coda": {}}
     try:
         d = json.loads(STATO.read_text(encoding="utf-8"))
         if d.get("schema") != SCHEMA:
             raise ValueError("schema sconosciuto")
         d.setdefault("chiavi", [])
         d.setdefault("ordini", {})
+        d.setdefault("coda", {})
         return d
     except (OSError, ValueError, TypeError):
-        return {"schema": SCHEMA, "chiavi": [], "ordini": {}}
+        return {"schema": SCHEMA, "chiavi": [], "ordini": {}, "coda": {}}
 
 
 def salva(stato, eventi, rapporto):
@@ -341,8 +388,38 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
             report["riepilogo"][asset] = f"dato non disponibile: {err}"
             continue
         struttura = trova_strutture(m1["candele"], ora_ts=ora_ts)
-        if not struttura["ok"]:
-            report["riepilogo"][asset] = struttura["motivo"]
+        coda = stato.setdefault("coda", {})
+        ha_zona = struttura.get("zona") is not None and struttura.get("bos") is not None
+        if ha_zona and not struttura["ok"]:
+            kpunto = chiave_punto(struttura, asset)
+            voce = coda.get(kpunto)
+            eta = (ora_ts - voce.get("at_ts", 0)) if voce else None
+            if struttura.get("tocca"):
+                # Il prezzo e' sulla zona ma non l'ha superata: resta in coda e aspetta.
+                coda[kpunto] = {"at_ts": ora_ts,
+                                "primo_ts": (voce.get("primo_ts", ora_ts) if voce else ora_ts),
+                                "barra_utc": struttura.get("barra_utc"),
+                                "motivo": struttura.get("motivo"),
+                                "giri": (voce.get("giri", 0) + 1) if voce else 1}
+                report["riepilogo"][asset] = "IN ATTESA DI CONFERMA: " + struttura["motivo"]
+                evento(asset, TIMEFRAME, "in_attesa", report["riepilogo"][asset],
+                       "nessun ordine", None, struttura)
+                continue
+            if voce is not None and eta is not None and eta > ATTESA_MIN * 60:
+                coda.pop(kpunto, None)
+                report["riepilogo"][asset] = ("SCADUTO senza conferma dopo "
+                                              + str(ATTESA_MIN) + " minuti: " + struttura["motivo"])
+                evento(asset, TIMEFRAME, "scaduto", report["riepilogo"][asset],
+                       "nessun ordine", None, struttura)
+                continue
+            report["riepilogo"][asset] = struttura["motivo"] + (
+                " (in coda da " + str(eta // 60) + " min)" if voce else "")
+            continue
+        if ha_zona and struttura["ok"]:
+            # Confermata: il punto esce dalla coda (se c'era) e segue la strada normale.
+            coda.pop(chiave_punto(struttura, asset), None)
+        elif not ha_zona:
+            report["riepilogo"][asset] = struttura.get("motivo", "dato non disponibile")
             continue
         candidato = calcola_candidato(struttura, pip.get(asset))
         report["candidati"] += 1
@@ -400,6 +477,7 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
     report["eventi"] = eventi
     if scrivi:
         stato["chiavi"] = sorted(chiavi)
+        stato["coda"] = stato.get("coda", {})
         stato["ordini"][oggi] = inviati_oggi
         salva(stato, eventi, report)
     return report
@@ -432,3 +510,9 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def test_stop_troppo_corto_viene_scartato():
+    c = {"rr": 2.0, "rr_costi": 2.0, "stop_pip": 1.0}
+    ok, m = ala.valida(c)
+    assert not ok and any("pip <" in x for x in m), m
