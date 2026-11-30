@@ -1615,6 +1615,108 @@ def serve_login_page():
     return FileResponse(path, media_type="text/html", headers=_NO_CACHE_HEADERS)
 
 
+# ===================== DATI LIVE DEL MONITOR IN SOLA LETTURA =====================
+# Autorizzazione esplicita del proprietario (30 novembre 2026): far arrivare all'app i dati del
+# monitor live tramite UNA GET. Questa rotta NON scrive nulla, NON fa POST, NON invia ordini e
+# NON parla con MT5: legge soltanto il file prodotto da laboratorio/ricerca_strategie/
+# monitor_live_opportunita.py. Il contenuto e' passato attraverso cosi' com'e' (elenco completo),
+# senza ricalcoli e senza tagli: chi decide e' l'app, non il ponte.
+_NOME_OPPORTUNITA_LIVE = "OPPORTUNITA_LIVE.json"
+_REL_OPPORTUNITA_LIVE = os.path.join(
+    "laboratorio", "ricerca_strategie", "risultati", _NOME_OPPORTUNITA_LIVE)
+
+
+def _radice_progetto():
+    """Radice del repository sorgente: questo file sta in <radice>/installer_build/build/."""
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _percorso_opportunita_live():
+    """Risolve il file del monitor senza dare per scontato da dove giri il ponte.
+
+    Ordine: (1) override esplicito FBL_OPPORTUNITA_LIVE (percorso completo, utile per chi ha
+    l'installer e tiene il monitor in un'altra cartella, e per i test): se e' dichiarato fa
+    FEDE, anche se il file non c'e', altrimenti un file vecchio del repository maschererebbe
+    il dato mancante; (2) FALLBACK DEL PROPRIETARIO: il suo checkout del progetto nella home,
+    perche' il Setup installato gira da AppData\\Local\\Programs e li' il JSON del repo non
+    c'e' - NON e' un percorso universale, e' una convenzione di questa macchina; (3) radice
+    del progetto calcolata da __file__ (sviluppo sorgente); (4) cartella di lavoro corrente.
+    Se nessun percorso automatico esiste si restituisce il principale: la rotta risponde
+    ok=false invece di inventare un dato.
+    """
+    override = (os.environ.get("FBL_OPPORTUNITA_LIVE") or "").strip()
+    if override:
+        return override
+    # Fallback del proprietario, non regola generale: la home si chiede a Path.home(), mai
+    # scritta a mano. Se il sistema non sa dove sia la home, si passa oltre senza rompere
+    # la rotta (valgono ancora i due fallback sorgente).
+    try:
+        from pathlib import Path
+        radice_home = str(Path.home() / "Documents" / "GitHub" / "Forex-Backtest.LAB")
+    except (OSError, RuntimeError):
+        radice_home = None
+    principale = os.path.join(_radice_progetto(), _REL_OPPORTUNITA_LIVE)
+    candidati = ([os.path.join(radice_home, _REL_OPPORTUNITA_LIVE)] if radice_home else []) + [
+        principale, os.path.join(os.getcwd(), _REL_OPPORTUNITA_LIVE)]
+    for candidato in candidati:
+        if os.path.isfile(candidato):
+            return candidato
+    return principale
+
+
+@app.get("/live/opportunita")
+def live_opportunita():
+    """Elenco completo delle opportunita' del monitor. GET, sola lettura, nessun effetto.
+
+    Formato: {"ok":true,"fonte":"OPPORTUNITA_LIVE.json","aggiornato_utc":<dal JSON>,
+              "conteggio":N,"opportunita":[...]}.
+    Il JSON scritto dal monitor e' una lista di voci con `timestamp_utc`: `aggiornato_utc` e'
+    quindi il massimo timestamp presente nel file, non l'orologio del ponte. Se in futuro il
+    monitor scrivesse un oggetto con `aggiornato_utc` e `opportunita`, si legge quel campo.
+
+    SCELTA DI STATO: file mancante o invalido -> HTTP 200 con ok=false ed elenco vuoto. L'app
+    riceve sempre lo stesso shape e puo' dire "dato non disponibile" senza gestire un 503.
+    Header no-store espliciti, come per /app.html: il browser non deve mai servire un elenco
+    vecchio di quello che il monitor ha scritto.
+    """
+    _errore = None
+    try:
+        with open(_percorso_opportunita_live(), "r", encoding="utf-8") as _f:
+            _dati = json.load(_f)
+        if isinstance(_dati, dict):
+            _elenco = _dati.get("opportunita")
+            if _elenco is None:
+                _elenco = _dati.get("opportunita_live")
+            _aggiornato = _dati.get("aggiornato_utc")
+        elif isinstance(_dati, list):
+            _elenco = _dati
+            _stampi = [v.get("timestamp_utc") for v in _elenco
+                       if isinstance(v, dict) and isinstance(v.get("timestamp_utc"), str)]
+            _aggiornato = max(_stampi) if _stampi else None
+        else:
+            _elenco, _aggiornato = None, None
+        if not isinstance(_elenco, list):
+            _errore = "OPPORTUNITA_LIVE.json non contiene un elenco di opportunita'"
+    except FileNotFoundError:
+        _errore = "OPPORTUNITA_LIVE.json non trovata: nessun dato live disponibile"
+    except (ValueError, UnicodeDecodeError):
+        _errore = "OPPORTUNITA_LIVE.json non valido: nessun dato live disponibile"
+    except OSError as _e:
+        _errore = "lettura di OPPORTUNITA_LIVE.json non riuscita: %s" % type(_e).__name__
+
+    if _errore:
+        _risposta = {"ok": False, "errore": _errore, "opportunita": []}
+    else:
+        _risposta = {
+            "ok": True,
+            "fonte": _NOME_OPPORTUNITA_LIVE,
+            "aggiornato_utc": _aggiornato,
+            "conteggio": len(_elenco),
+            "opportunita": _elenco,
+        }
+    return JSONResponse(content=_risposta, headers=_NO_CACHE_HEADERS)
+
+
 class ConnectRequest(BaseModel):
     login: int
     password: str
@@ -1662,12 +1764,31 @@ class ModifyPendingRequest(BaseModel):
     tp: Optional[float] = None
 
 
+_bridge_account_last = {"login": None, "server": None, "changed_at": None}
+
+
 @app.get("/health")
 def health():
     # `app` dice QUALE app il ponte sta servendo e da dove l'ha presa. Serve a non indovinare:
     # il difetto piu' lungo di questo progetto e' stato un utente che usava una versione vecchia
     # senza saperlo, e segnalava difetti gia' corretti.
-    return {"status": "ok", "app": versione_servita()}
+    out = {"status": "ok", "app": versione_servita()}
+    try:
+        info = mt5.account_info() if mt5 else None
+        if info is not None:
+            login = getattr(info, "login", None)
+            server = getattr(info, "server", None)
+            login_s = str(login) if login is not None else None
+            server_s = str(server) if server is not None else None
+            if login_s != _bridge_account_last.get("login") or server_s != _bridge_account_last.get("server"):
+                _bridge_account_last["login"] = login_s
+                _bridge_account_last["server"] = server_s
+                _bridge_account_last["changed_at"] = time.time()
+            out["mt5_account"] = {"login": login_s, "server": server_s, "name": str(getattr(info, "name", "") or "")}
+            out["mt5_account_changed_at"] = _bridge_account_last.get("changed_at")
+    except Exception:
+        pass
+    return out
 
 
 @app.post("/aggiorna-app")

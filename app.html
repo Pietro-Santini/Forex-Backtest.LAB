@@ -3389,6 +3389,10 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
          <button type="button" id="chartSettingsTabHeatmap" class="fbSettingsNavItem" data-settings-tab="heatmap">🌡️ Heatmap</button>
          <button type="button" id="chartSettingsTabRegistrazione" class="fbSettingsNavItem" data-settings-tab="registrazione">⏺️ Registrazione</button>
          <button type="button" id="chartSettingsTabAudio" class="fbSettingsNavItem" data-settings-tab="audio">🔊 Audio</button>
+          <!-- v2.2.143 — sessione DEDICATA al settaggio del bot delle posizioni automatiche.
+               Sezione propria (data-settings-tab="bot"), separata da tutte le altre: nessun
+               controllo delle altre sezioni viene toccato. Il master e' SPENTO di default. -->
+          <button type="button" id="chartSettingsTabBot" class="fbSettingsNavItem" data-settings-tab="bot" title="Configurazione del bot automatico: generale, sessioni, per indicatore, analisi in tempo reale">🤖 Bot automatico</button>
          <!-- RICHIESTO ESPLICITAMENTE: "il pulsante dentro al grafico live/mt5 lo inseriamo
               all'interno delle impostazioni direttamente dentro al grafico" — spostato qui dentro
               come voce di navigazione in fondo (prima era un pulsante a sé nella toolbar del
@@ -3972,6 +3976,40 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         </label>
         <button type="button" id="mt5ConnectSoundPreviewBtn" class="toolBtn" style="margin-top:8px;width:auto;padding:4px 10px">▶ Ascolta il suono di collegamento</button>
          </div>
+          <!-- v2.2.143 — PANNELLO DEDICATO DEL BOT AUTOMATICO. Scrive solo la chiave
+               `fbl_bot_auto_impostazioni`: nessun POST, nessun ordine, nessuna preferenza generale.
+               I valori per indicatore sono inizializzati dai parametri GIA' esistenti. -->
+          <div data-settings-panel="bot" style="display:none">
+            <div class="fbSettingsSectionTitle">🤖 Bot automatico — configurazione dedicata</div>
+            <div class="hint" style="margin:-4px 0 10px">Sezione separata dal resto delle impostazioni. Il master e' SPENTO di default e ogni futuro invio richiede un conto DEMO verificato. Nessun ordine viene inviato da questo pannello.</div>
+            <div class="fbSettingsSectionTitle">Generale</div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:8px"><input type="checkbox" id="fblBotMasterChk"> Master bot automatico (SPENTO di default)</label>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Rischio % per trade</label><input id="fblBotRischioPct" type="number" step="0.01" min="0" style="width:90px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Tetto posizioni per asset</label><input id="fblBotTettoAsset" type="number" step="1" min="1" style="width:90px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Tetto giornaliero</label><input id="fblBotTettoGiornaliero" type="number" step="1" min="1" style="width:90px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">RR minimo</label><input id="fblBotRrMin" type="number" step="0.1" min="0" style="width:90px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Distanza stop minima</label><input id="fblBotStopMin" type="number" step="0.1" min="0" style="width:90px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Scarto prezzo massimo</label><input id="fblBotScartoMax" type="number" step="0.01" min="0" style="width:90px"></div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px"><input type="checkbox" id="fblBotChiudiPrimaSessione"> Chiudi prima dell'apertura della sessione</label>
+            <div class="fbSettingsSectionTitle">Sessioni e orari</div>
+            <div id="fblBotDstNote" class="hint" style="margin:-4px 0 10px">Orari in UTC. DST dichiarato: Europa/Rome = CET (UTC+1) d'inverno, CEST (UTC+2) d'estate; gli orari sotto NON cambiano con l'ora legale.</div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Sydney (UTC)</label><input id="fblBotSessionSydney" type="text" style="width:150px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Tokyo (UTC)</label><input id="fblBotSessionTokyo" type="text" style="width:150px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Londra (UTC)</label><input id="fblBotSessionLondra" type="text" style="width:150px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">New York (UTC)</label><input id="fblBotSessionNy" type="text" style="width:150px"></div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Finestra prima apertura (min)</label><input id="fblBotFinestraMin" type="number" step="1" min="0" style="width:90px"></div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px"><input type="checkbox" id="fblBotNotizieHighChk"> Non aprire durante notizie High</label>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Finestra notizie High (min)</label><input id="fblBotNotizieMin" type="number" step="1" min="0" style="width:90px"></div>
+            <div class="fbSettingsSectionTitle">Per indicatore / strategia</div>
+            <div id="fblBotIndicatori"></div>
+            <div class="fbSettingsSectionTitle">Analisi in tempo reale e machine learning</div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Intervallo refresh (ms)</label><input id="fblBotRefreshMs" type="number" step="1000" min="1000" style="width:110px"></div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px"><input type="checkbox" id="fblBotMostraConfrontoChk"> Mostra il confronto con le analisi in tempo reale</label>
+            <div id="fblBotMlBox" style="margin-top:8px;padding:8px;border:1px solid #273647;border-radius:7px;background:#0e1620;font-size:11.5px;white-space:pre-wrap;max-height:180px;overflow:auto">dato non disponibile</div>
+            <button type="button" id="fblBotMlApplicaBtn" class="toolBtn" style="margin-top:8px;width:auto;padding:4px 10px" title="Scelto manualmente dall utente: NON applicato automaticamente">Applica dai dati ML (scelta manuale)</button>
+            <div class="hint" style="margin-top:6px">Il pulsante sopra e' una scelta MANUALE dell'utente: nessuna raccomandazione ML viene applicata in automatico.</div>
+            <div style="margin-top:12px;display:flex;gap:8px"><button type="button" id="fblBotSalvaBtn" class="toolBtn" style="background:#1e3a52;border-color:#3ea6ff">💾 Salva impostazioni bot</button><button type="button" id="fblBotMlRicaricaBtn" class="toolBtn">🔄 Rileggi lezioni ML</button></div>
+          </div>
        </div>
      </div>
    </div>
@@ -4374,7 +4412,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
          spiegate e simulazione dichiarata come tale). Non apre ordini, non chiude posizioni.
          Sta fra i comandi del grafico e resta raggiungibile nella finestra PIP perche' il
          toolbar viene SPOSTATO (stesso nodo), non copiato. -->
-    <button id="fblOppGraficoBtn" type="button" class="toolBtn" title="Mostra le opportunità evidenziate a grafico (sola lettura, nessun ordine)">🔎 Visualizza opportunità a grafico</button>
+    <button id="fblOppGraficoBtn" type="button" class="toolBtn" title="Disegna le opportunità live sul grafico e apre il confronto analisi / osservazioni (sola lettura, nessun ordine)">🔎 Visualizza opportunità a grafico</button>
     <button id="fblPannelloDecisioniBtn" type="button" class="toolBtn" title="Apri la tabella flottante delle decisioni live (sola lettura: SIMULAZIONE / DATO LIVE, NON ORDINE REALE)">📋 Decisioni live</button>
     <!-- TABELLA FLOTTANTE DELLE DECISIONI LIVE (v2.2.142). Pannello di SOLA LETTURA:
          non fa POST, non chiama ordini, non salva preferenze. L'unico timer vive finche'
@@ -4386,11 +4424,50 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         <span style="color:#ffcf8b;font-weight:700">NON ORDINE REALE</span>
         <label style="display:flex;align-items:center;gap:5px"><input id="fblGestioneDemoToggle" type="checkbox"> Gestione automatica demo (spenta di default)</label>
         <input id="fblDecisioniFiltro" type="text" placeholder="Filtra per asset o parola chiave" style="flex:1;min-width:180px;background:#121b26;color:#dbe6f2;border:1px solid #2b3543;border-radius:6px;padding:5px 7px">
+        <button id="fblDecisioniDisegnaBtn" type="button" class="toolBtn" title="Disegna le analisi di questa tabella direttamente sul grafico (sola lettura, nessun ordine)">📐 Disegna sul grafico</button>
         <button id="fblDecisioniChiudiBtn" type="button" class="toolBtn">✕ Chiudi</button>
+      </div>
+      <div id="fblDecisioniLegenda" style="margin-bottom:7px;color:#9fb0c4;font-size:11px">
+        <b>Stati:</b> non ancora validato = segnale presente ma non ancora controllato · in osservazione = segnale letto, nessuna azione · in costruzione = formazione rilevata, parametri in definizione · in attesa di conferma = checklist da completare · segnale scartato (motivo) = controlli non superati · in corso = segnale attivo · confermato = validazione completata · chiuso = esito finale. «dato non disponibile» vale SOLO per numeri assenti.
+      </div>
+      <!-- Setup in formazione coesistenti: frecce di navigazione, senza ordini e senza
+           modificare lo stato dei setup. Uno solo => frecce disabilitate. -->
+      <div style="margin-bottom:8px;padding:8px;border:1px solid #273647;border-radius:7px;background:#0e1620">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:5px">
+          <b style="color:#9fd0ff">Setup in formazione</b>
+          <button id="fblSetupPrecBtn" type="button" class="toolBtn" title="Setup precedente (sola lettura)" disabled>◀</button>
+          <span id="fblSetupContatore" style="color:#ffcf8b">0 / 0</span>
+          <button id="fblSetupSuccBtn" type="button" class="toolBtn" title="Setup successivo (sola lettura)" disabled>▶</button>
+        </div>
+        <div id="fblSetupDettaglio" style="white-space:pre-wrap;font-size:11px;color:#dbe6f2">Nessun setup in formazione (dato non disponibile).</div>
       </div>
       <div id="fblDecisioniContatori" style="margin-bottom:7px;color:#9fb0c4"></div>
       <table id="fblDecisioniTabella" style="width:100%;border-collapse:collapse;font-size:11px"><thead></thead><tbody id="fblDecisioniCorpo"></tbody></table>
-      <div style="margin-top:7px;color:#8b96a5">Fonte disponibile: canale ombra / registro motore in localStorage, la stessa usata dall overlay a grafico. Il JSON del monitor non e' servito su :8000 (misurato: 404).</div>
+      <div style="margin-top:7px;color:#8b96a5">Fonte disponibile: GET /live/opportunita (no-store) quando il ponte la serve; altrimenti canale ombra / registro motore in localStorage, dichiarato nella barra di stato. Sola lettura.</div>
+    </div>
+    <!-- v2.2.143 — CONFRONTO: due colonne, aperto dallo STESSO pulsante del grafico.
+         Sinistra: analisi dell agente letta dalla fonte live. Destra: osservazioni del
+         proprietario, salvate SOLO in localStorage con chiave dedicata. Nessun ordine. -->
+    <div id="fblConfrontoPanel" style="display:none;position:fixed;left:14px;top:14px;width:min(820px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;z-index:9501;background:#0b1117;border:1px solid #3ea6ff;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.65);font-size:12px;color:#dbe6f2">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <b>🔎 Confronto opportunità — analisi / osservazioni</b>
+        <span style="color:#8fe0b6;font-weight:700">SOLA LETTURA</span>
+        <span style="color:#ffcf8b">nessun ordine inviato da questo pannello</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div style="border:1px solid #273647;border-radius:7px;padding:8px;background:#0e1620">
+          <b style="color:#9fd0ff">Analisi dell agente</b>
+          <div id="fblConfrontoAnalisi" style="white-space:pre-wrap;margin-top:6px;max-height:42vh;overflow:auto;font-size:11px"></div>
+        </div>
+        <div style="border:1px solid #273647;border-radius:7px;padding:8px;background:#0e1620">
+          <b style="color:#9fd0ff">Osservazioni del proprietario</b>
+          <div id="fblConfrontoOsservazioni">
+            <textarea id="fblConfrontoNota" rows="8" placeholder="Scrivi qui la tua osservazione (nota locale, solo su questo dispositivo)" style="width:100%;box-sizing:border-box;background:#121b26;color:#dbe6f2;border:1px solid #2b3543;border-radius:6px;padding:6px;font-size:11px"></textarea>
+            <button id="fblConfrontoSalvaBtn" type="button" class="toolBtn" style="margin-top:6px">💾 Salva nota locale</button>
+          </div>
+        </div>
+      </div>
+      <div id="fblConfrontoFonte" style="margin-top:7px;color:#8b96a5;font-size:11px"></div>
     </div>
     <span id="toolLinesWrap" style="position:relative;display:inline-flex;align-items:center;gap:2px">
      <button id="toolLines" class="toolBtn" title="Strumenti linea: scegli la tipologia (Linea di tendenza, Raggio, Infolinea, Linea estesa, Angolo trend, Linea orizzontale, Raggio orizzontale, Linea verticale, Linea trasversale) e clicca sul grafico per disegnarla">
@@ -4548,7 +4625,6 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
      <option value="amd_fvg_trade">AMD FVG Trade Setup</option>
      <option value="amd_poc_trade">AMD POC Trade Setup</option>
      <option value="complex_hs">Complex H&amp;S</option>
-     <option value="gann_method">Gann Method</option>
      <option value="mss_sweep_fib">MSS Sweep Fib Retrace</option>
      <option value="no_wick_retest">No-Wick Retest Levels</option>
      <option value="open10_key_levels">10am Open Key Levels</option>
@@ -5725,8 +5801,10 @@ function fblAttribuisciSegnale(pos){
   pos.tgSala=fblNomeSala(voce);
   pos.tgSegnaleId=voce.id;
   pos.tgAMano=true;        // aperta a mano DOPO quel segnale: il perche' si legge nella targhetta
+  const n=fblJournalNomeStrategia(voce,0);   // nome reale del segnale, se dichiarato
+  if(n)pos.strategiaNome=n;
   if(pos.mt5Ticket!=null&&typeof mt5RicordaSegnale==='function')
-   mt5RicordaSegnale(pos.mt5Ticket,{tgSala:pos.tgSala,tgSegnaleId:pos.tgSegnaleId});
+   mt5RicordaSegnale(pos.mt5Ticket,{tgSala:pos.tgSala,tgSegnaleId:pos.tgSegnaleId,strategiaNome:n||null});
  }catch(e){}
  return pos;
 }
@@ -14565,7 +14643,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.142';
+const FBL_VERSIONE='2.2.143';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -17696,8 +17774,24 @@ function serializeIndicators(list){
  });
  return out;
 }
+// STUDIO RIMOSSO: le vecchie voci gia' salvate nei localStorage del proprietario NON vengono
+// cancellate: vengono IGNORATE al caricamento, senza errori e senza indicatori fantasma.
+// Tutto il resto della configurazione salvata resta intatto.
+const FBL_INDICATORI_RIMOSSI=new Set(['gann_method']);
+let fblIndicatoriIgnorati=[], fblIndicatoriIgnoratiTesto='';
 function hydrateIndicators(list){
- return serializeIndicators(list).filter(ind=>!!INDICATOR_DEFS[ind.key]||ind.key==='custom_script'||ind.key==='ai_converted').map(ind=>({...ind,calc:{ref:null,builtTo:-1}}));
+  fblIndicatoriIgnorati=[];
+  const tenuti=serializeIndicators(list).filter(ind=>{
+    if(FBL_INDICATORI_RIMOSSI.has(ind.key)){
+      if(!fblIndicatoriIgnorati.includes(ind.key))fblIndicatoriIgnorati.push(ind.key);
+      return false;
+    }
+    return !!INDICATOR_DEFS[ind.key]||ind.key==='custom_script'||ind.key==='ai_converted';
+  });
+  fblIndicatoriIgnoratiTesto=fblIndicatoriIgnorati.length
+    ?('voci obsolete ignorate (dati dell utente NON cancellati): '+fblIndicatoriIgnorati.join(', '))
+    :'';
+  return tenuti.map(ind=>({...ind,calc:{ref:null,builtTo:-1}}));
 }
 function stashIndicatorsForMode(mode){
  if(!mode)return;
@@ -18664,7 +18758,8 @@ const AMD_FVG_TRADE_DEF = {
       st.tr = []; st.atr = []; st.sessOn = [];
       st.accHigh = NaN; st.accLow = NaN; st.accStart = NaN; st.accEnd = NaN;
       st.mH = false; st.mL = false; st.ext = NaN;
-      st.tradeActive = false; st.trade = null;
+      st.tradeActive = false; st.trade = null; st.setupAttivi = [];
+      try{ fblSetupRegistroAggiorna([]); }catch(e){}
       st.zones = []; st.manBoxes = []; st.fvgBoxes = []; st.trades = []; st.labels = [];
       const diffs = [];
       for (let k = 1; k < Math.min(rows.length, 300); k++) {
@@ -19582,453 +19677,6 @@ function chsBuildSettings(ind, paramsRow, mk) {
 //  - Non ancora collaudato dentro l'app (bash laboratorio/collauda.sh).
 
 // ============================================================================
-// Gann Method — porting COMPLETO dello script Pine v6 (LuxAlgo) per Forex Backtest LAB
-//
-// Formato di INDICATOR_DEFS (app.html): { label, defaultParams(), compute(), render(), buildSettings() }
-//
-
-const GANN_DAY = 86400000;
-const GANN_MAX_PIVOTS = 60;
-const GANN_SCALE_SWING = 'Anchor Swing (Range / Time)';
-const GANN_SCALE_ATR = 'ATR at Anchor';
-const GANN_SCALE_MANUAL = 'Manual';
-const GANN_DIV_KEY = 'Key (1/4, 1/3, 1/2, 2/3, 3/4)';
-const GANN_DIV_EIGHTHS = 'Eighths';
-const GANN_DIV_BOTH = 'Eighths & Thirds';
-
-// ATR come ta.atr (Wilder), una volta per barra.
-function gannAtr(rows, len) {
-  const tr = [], atr = [];
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    tr[i] = i === 0 ? r.high - r.low
-      : Math.max(r.high - r.low, Math.abs(r.high - rows[i - 1].close), Math.abs(r.low - rows[i - 1].close));
-    if (i < len - 1) atr[i] = NaN;
-    else if (i === len - 1) { let s = 0; for (let k = 0; k < len; k++) s += tr[k]; atr[i] = s / len; }
-    else atr[i] = atr[i - 1] + (tr[i] - atr[i - 1]) / len;
-  }
-  return atr;
-}
-
-// Frazioni delle divisioni, come buildFractions() in Pine.
-function gannFractions(div) {
-  if (div === GANN_DIV_EIGHTHS) return [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875];
-  if (div === GANN_DIV_BOTH) return [0.125, 0.25, 1 / 3, 0.375, 0.5, 0.625, 2 / 3, 0.75, 0.875];
-  return [0.25, 1 / 3, 0.5, 2 / 3, 0.75];
-}
-// Nome frazione, come fracName() in Pine.
-function gannFracName(f) {
-  const map = {0.125: '1/8', 0.25: '1/4', 0.375: '3/8', 0.5: '1/2', 0.625: '5/8', 0.75: '3/4', 0.875: '7/8'};
-  if (map[f]) return map[f];
-  if (Math.abs(f - 1 / 3) < 0.001) return '1/3';
-  if (Math.abs(f - 2 / 3) < 0.001) return '2/3';
-  return String(+f.toFixed(3));
-}
-
-// Ultimo pivot confermato di un tipo (1 = massimo, -1 = minimo): {p, b} o NaN.
-function gannLastPivot(st, typ) {
-  for (let k = st.pivType.length - 1; k >= 0; k--) {
-    if (st.pivType[k] === typ) return {p: st.pivPrice[k], b: st.pivBar[k]};
-  }
-  return {p: NaN, b: NaN};
-}
-
-// Registra un pivot confermato e il tratto dal pivot precedente (come addPivot in Pine).
-function gannAddPivot(st, p, b, typ, showSwings) {
-  if (st.pivPrice.length > 0 && showSwings) {
-    const last = st.pivPrice.length - 1;
-    st.swingSegs.push({x1: st.pivBar[last], y1: st.pivPrice[last], x2: b, y2: p});
-    if (st.swingSegs.length > GANN_MAX_PIVOTS) st.swingSegs.shift();
-  }
-  st.pivPrice.push(p); st.pivBar.push(b); st.pivType.push(typ);
-  if (st.pivPrice.length > GANN_MAX_PIVOTS) { st.pivPrice.shift(); st.pivBar.shift(); st.pivType.shift(); }
-}
-
-const GANN_METHOD_DEF = {
-  label: 'Gann Method',
-  buildSettings: (ind, paramsRow, mk) => gannBuildSettings(ind, paramsRow, mk),
-  defaultParams: () => ({
-    swingBars: 2, showSwings: true, showTrend: true,
-    scale: GANN_SCALE_SWING, atrLen: 14, atrMult: 0.5, manualUnit: 1.0,
-    show21: true, show41: false,
-    divisions: GANN_DIV_KEY, showDiv: true,
-    showSquare: true, counts: '90, 180, 360',
-    showDash: true, dashPos: 'Top Right', dashSize: 'Small',
-    bullColor: '#089981', bearColor: '#f23645', swingColor: '#787b86', midColor: '#ff9800', squareColor: '#ffd700'
-  }),
-
-  // Calcolo incrementale nello stesso ordine dello script:
-  // 1) grafico di oscillazione  2) regola di trend e ancore  3) scala 1×1  4) incroci e conteggi.
-  // Il disegno della geometria usa lo stato finale (in Pine avviene solo sull'ultima barra).
-  compute(rows, upToIdx, ind) {
-    const p = ind.params, st = ind.calc;
-    if (st.serie !== rowsSerie() || st.builtParamsKey !== JSON.stringify(p) || upToIdx < st.builtTo) {
-      st.serie = rowsSerie(); st.builtParamsKey = JSON.stringify(p); st.builtTo = -1;
-      st.atr = gannAtr(rows, Math.max(1, p.atrLen | 0));
-      st.ms = [];
-      st.up = 0; st.dn = 0; st.swingDir = 0;
-      st.legHigh = NaN; st.legHighBar = NaN; st.lowAfterHigh = NaN; st.lowAfterHighBar = NaN;
-      st.legLow = NaN; st.legLowBar = NaN; st.highAfterLow = NaN; st.highAfterLowBar = NaN;
-      st.pivPrice = []; st.pivBar = []; st.pivType = [];
-      st.swingSegs = [];
-      st.trend = 0;
-      st.extHigh = NaN; st.extHighBar = NaN; st.extLow = NaN; st.extLowBar = NaN;
-      st.anchorPrice = NaN; st.anchorBar = NaN; st.refPrice = NaN; st.refBar = NaN;
-      st.unit = NaN; st.anchorTime = NaN;
-      st.countDays = String(p.counts).split(',').map(s => parseFloat(s)).filter(d => d > 0).map(d => Math.floor(d));
-      st.countBars = st.countDays.map(() => NaN);
-      st.trendEvents = []; st.flip = []; st.flipDir = [];
-      st.level11Arr = []; st.anchorArr = []; st.closeArr = [];
-      st.ready = false;
-    }
-    const swingBars = Math.max(1, p.swingBars | 0);
-
-    for (let i = st.builtTo + 1; i <= upToIdx; i++) {
-      const r = rows[i];
-      const prev = i > 0 ? rows[i - 1] : null;
-      st.ms[i] = new Date(r.date).getTime();
-      const atrV = st.atr[i];
-
-      // 1) Grafico di oscillazione (barre interne ignorate).
-      const inside = i > 0 && r.high <= prev.high && r.low >= prev.low;
-      if (i > 0 && !inside) {
-        st.up = r.high > prev.high ? st.up + 1 : 0;
-        st.dn = r.low < prev.low ? st.dn + 1 : 0;
-      }
-      if (isNaN(st.legHigh) || r.high > st.legHigh) {
-        st.legHigh = r.high; st.legHighBar = i; st.lowAfterHigh = r.low; st.lowAfterHighBar = i;
-      } else if (r.low < st.lowAfterHigh) { st.lowAfterHigh = r.low; st.lowAfterHighBar = i; }
-      if (isNaN(st.legLow) || r.low < st.legLow) {
-        st.legLow = r.low; st.legLowBar = i; st.highAfterLow = r.high; st.highAfterLowBar = i;
-      } else if (r.high > st.highAfterLow) { st.highAfterLow = r.high; st.highAfterLowBar = i; }
-
-      let swingTop = false, swingBottom = false;
-      if (st.swingDir >= 0 && st.dn >= swingBars && st.legHighBar < i) {
-        if (st.swingDir === 1) { gannAddPivot(st, st.legHigh, st.legHighBar, 1, p.showSwings); swingTop = true; }
-        st.swingDir = -1;
-        st.legLow = st.lowAfterHigh; st.legLowBar = st.lowAfterHighBar;
-        st.highAfterLow = r.high; st.highAfterLowBar = i;
-        st.up = 0;
-      } else if (st.swingDir <= 0 && st.up >= swingBars && st.legLowBar < i) {
-        if (st.swingDir === -1) { gannAddPivot(st, st.legLow, st.legLowBar, -1, p.showSwings); swingBottom = true; }
-        st.swingDir = 1;
-        st.legHigh = st.highAfterLow; st.legHighBar = st.highAfterLowBar;
-        st.lowAfterHigh = r.low; st.lowAfterHighBar = i;
-        st.dn = 0;
-      }
-
-      // 2) Regola di trend: chiusura sopra l'ultimo massimo di oscillazione (rialzo) o sotto l'ultimo minimo (ribasso).
-      const lastTop = gannLastPivot(st, 1), lastBot = gannLastPivot(st, -1);
-      if (isNaN(st.extHigh) || r.high > st.extHigh) { st.extHigh = r.high; st.extHighBar = i; }
-      if (isNaN(st.extLow) || r.low < st.extLow) { st.extLow = r.low; st.extLowBar = i; }
-
-      let trendUp = false, trendDown = false;
-      if (st.trend <= 0 && !isNaN(lastTop.p) && r.close > lastTop.p) trendUp = true;
-      else if (st.trend >= 0 && !isNaN(lastBot.p) && r.close < lastBot.p) trendDown = true;
-
-      if (trendUp || trendDown) {
-        st.refPrice = st.anchorPrice; st.refBar = st.anchorBar;
-        st.anchorPrice = trendUp ? st.extLow : st.extHigh;
-        st.anchorBar = trendUp ? st.extLowBar : st.extHighBar;
-        st.anchorTime = st.ms[st.anchorBar];
-        // Conteggi di calendario ripartono dal nuovo ancoraggio: prima barra che raggiunge ogni data.
-        for (let k = 0; k < st.countDays.length; k++) {
-          st.countBars[k] = NaN;
-          const target = st.anchorTime + st.countDays[k] * GANN_DAY;
-          for (let j = st.anchorBar; j <= i; j++) {
-            if (st.ms[j] >= target) { st.countBars[k] = j; break; }
-          }
-        }
-        st.trend = trendUp ? 1 : -1;
-        // Riparte l'estremo opposto dall'ancoraggio.
-        if (trendUp) {
-          let hh = r.high, hb = i;
-          for (let k = 0; k <= i - st.anchorBar; k++) {
-            const idx = i - k;
-            if (rows[idx].high > hh) { hh = rows[idx].high; hb = idx; }
-          }
-          st.extHigh = hh; st.extHighBar = hb; st.extLow = r.low; st.extLowBar = i;
-        } else {
-          let ll = r.low, lb = i;
-          for (let k = 0; k <= i - st.anchorBar; k++) {
-            const idx = i - k;
-            if (rows[idx].low < ll) { ll = rows[idx].low; lb = idx; }
-          }
-          st.extLow = ll; st.extLowBar = lb; st.extHigh = r.high; st.extHighBar = i;
-        }
-        // Scala 1×1, fissata all'ancoraggio.
-        const rangeSize = isNaN(st.refPrice) ? NaN : Math.abs(st.anchorPrice - st.refPrice);
-        const rangeBars = isNaN(st.refBar) ? NaN : Math.abs(st.anchorBar - st.refBar);
-        const aAtr = st.atr[st.anchorBar] * p.atrMult;
-        if (p.scale === GANN_SCALE_SWING) st.unit = (!isNaN(rangeSize) && rangeBars > 0) ? rangeSize / rangeBars : aAtr;
-        else if (p.scale === GANN_SCALE_ATR) st.unit = aAtr;
-        else st.unit = p.manualUnit;
-      }
-
-      // Stato del trend, scala e linee calcolate su questa barra.
-      const ready = !isNaN(st.anchorPrice) && !isNaN(st.refPrice) && !isNaN(st.unit) && st.unit > 0;
-      st.ready = ready;
-      st.rangeSz = ready ? Math.abs(st.anchorPrice - st.refPrice) : NaN;
-      st.rangeBars = ready ? Math.abs(st.anchorBar - st.refBar) : NaN;
-      st.squareBar = ready ? st.anchorBar + st.rangeBars : NaN;
-      st.mid = ready ? (st.anchorPrice + st.refPrice) / 2 : NaN;
-      st.level11 = ready ? st.anchorPrice + st.trend * st.unit * (i - st.anchorBar) : NaN;
-      st.level11Arr[i] = st.level11; st.anchorArr[i] = st.anchorBar; st.closeArr[i] = r.close;
-
-      // 3) Incroci dell'1×1 e del 50% mentre l'ancoraggio resta lo stesso.
-      const stable = ready && i > 0 && st.anchorArr[i - 1] === st.anchorBar && !isNaN(st.level11Arr[i - 1]);
-      const pc = prev ? prev.close : NaN;
-      st.cross11 = stable && ((r.close > st.level11 && pc <= st.level11Arr[i - 1]) || (r.close < st.level11 && pc >= st.level11Arr[i - 1]));
-      st.crossMid = stable && ((r.close > st.mid && pc <= st.mid) || (r.close < st.mid && pc >= st.mid));
-      st.squareHit = ready && i === st.squareBar;
-
-      // Conteggio di calendario raggiunto su questa barra.
-      st.countHit = false;
-      if (ready) {
-        for (let k = 0; k < st.countDays.length; k++) {
-          if (isNaN(st.countBars[k]) && st.ms[i] >= st.anchorTime + st.countDays[k] * GANN_DAY) {
-            st.countBars[k] = i; st.countHit = true;
-          }
-        }
-      }
-
-      st.trendUp = trendUp; st.trendDown = trendDown;
-      st.swingTop = swingTop; st.swingBottom = swingBottom;
-      if (p.showTrend && (trendUp || trendDown)) {
-        st.trendEvents.push({bar: i, up: trendUp, price: trendUp ? r.low - 0.5 * atrV : r.high + 0.5 * atrV, lastTop: lastTop.p, lastBot: lastBot.p});
-      }
-      // Stop a gradini: ultimo swing sull'altro lato.
-      st.flip[i] = (trendUp || trendDown) ? NaN : st.trend === 1 ? lastBot.p : st.trend === -1 ? lastTop.p : NaN;
-      st.flipDir[i] = st.trend;
-      st.builtTo = i;
-    }
-  },
-
-  render(ctx, ind, rows, dataStart, dataEnd, xAbs, y, pad, h) {
-    const st = ind.calc, p = ind.params;
-    if (!st || st.builtTo < 0) return;
-    const last = st.builtTo;
-    const x = i => xAbs(i);
-    const bullC = p.bullColor, bearC = p.bearColor;
-    const segLine = (x1, y1, x2, y2, color, alpha, width, dashed) => {
-      ctx.save();
-      ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width;
-      if (dashed) ctx.setLineDash([6, 4]); else if (dashed === false) ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(x(x1), y(y1)); ctx.lineTo(x(x2), y(y2)); ctx.stroke();
-      ctx.restore();
-    };
-    const txt = (s, xx, yy, color, align, size) => {
-      ctx.save();
-      ctx.fillStyle = color; ctx.font = scaledFont(size || '10px system-ui');
-      ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(s, xx, yy);
-      ctx.restore();
-    };
-
-    // Grafico di oscillazione confermato.
-    if (p.showSwings) {
-      for (const s of st.swingSegs) segLine(s.x1, s.y1, s.x2, s.y2, p.swingColor, 0.85, 1, false);
-      // Tratto ancora in sviluppo, tratteggiato.
-      if (st.pivPrice.length > 0) {
-        const up = st.swingDir === 1;
-        const endBar = up ? st.legHighBar : st.legLowBar, endPrice = up ? st.legHigh : st.legLow;
-        const lb = st.pivBar.length - 1;
-        segLine(st.pivBar[lb], st.pivPrice[lb], endBar, endPrice, p.swingColor, 0.85, 1, true);
-      }
-    }
-
-    // Trend e stop a gradini.
-    if (p.showTrend) {
-      for (let j = 0; j < last; j++) {
-        const a = st.flip[j], b = st.flip[j + 1];
-        if (isNaN(a) || isNaN(b)) continue;
-        const c = st.flipDir[j] === 1 ? bullC : bearC;
-        segLine(j, a, j + 1, a, c, 0.55, 1, false);
-        if (a !== b) segLine(j + 1, a, j + 1, b, c, 0.55, 1, false);
-      }
-      for (const e of st.trendEvents) {
-        if (e.bar < dataStart || e.bar > dataEnd) continue;
-        const c = e.up ? bullC : bearC;
-        txt(e.up ? 'Trend ▲' : 'Trend ▼', x(e.bar), y(e.price), c, 'center', 'bold 10px system-ui');
-      }
-    }
-
-    // Divisioni del range e bordi, fino a 8 barre oltre l'ultima.
-    if (st.ready) {
-      const dirSign = st.trend;
-      const fanC = dirSign === 1 ? bullC : bearC;
-      const xEnd = last + 8;
-      const lo = Math.min(st.anchorPrice, st.refPrice);
-      const rangeSz = st.rangeSz;
-
-      if (p.showDiv) {
-        for (const f of gannFractions(p.divisions)) {
-          const lvl = lo + f * rangeSz;
-          const isMid = f === 0.5;
-          const c = isMid ? p.midColor : p.swingColor;
-          segLine(Math.min(st.anchorBar, st.refBar), lvl, xEnd, lvl, c, isMid ? 0.9 : 0.75, 1, isMid);
-          txt(gannFracName(f) + '  ' + lvl.toFixed(5), x(xEnd) - 4, y(lvl) - 6, c, 'right', '9px system-ui');
-        }
-        segLine(st.refBar, st.refPrice, xEnd, st.refPrice, p.swingColor, 0.6, 1, false);
-      }
-
-      // Angoli dall'ancoraggio.
-      const ratios = [[1, '1×1']];
-      if (p.show21) ratios.push([2, '2×1'], [0.5, '1×2']);
-      if (p.show41) ratios.push([4, '4×1'], [0.25, '1×4']);
-      const edge = dirSign === 1 ? Math.max(st.anchorPrice, st.refPrice) + 0.25 * rangeSz
-        : Math.min(st.anchorPrice, st.refPrice) - 0.25 * rangeSz;
-      for (const [r, name] of ratios) {
-        const main = r === 1;
-        let x2 = xEnd;
-        let y2 = st.anchorPrice + dirSign * st.unit * r * (xEnd - st.anchorBar);
-        if ((dirSign === 1 && y2 > edge) || (dirSign === -1 && y2 < edge)) {
-          x2 = st.anchorBar + Math.round((edge - st.anchorPrice) / (dirSign * st.unit * r));
-          y2 = st.anchorPrice + dirSign * st.unit * r * (x2 - st.anchorBar);
-        }
-        segLine(st.anchorBar, st.anchorPrice, x2, y2, fanC, main ? 1 : 0.65, main ? 2 : 1, !main);
-        txt(name, x(x2) + 4, y(y2), fanC, 'left', '9px system-ui');
-      }
-
-      // Quadrato prezzo-tempo: stessa durata dello swing di ancoraggio.
-      if (p.showSquare && st.squareBar <= last + 20) {
-        const top = Math.max(st.anchorPrice, st.refPrice), bot = Math.min(st.anchorPrice, st.refPrice);
-        segLine(st.squareBar, bot, st.squareBar, top, p.squareColor, 1, 2, true);
-        txt('Time = Range', x(st.squareBar), y(dirSign === 1 ? top : bot) + (dirSign === 1 ? -8 : 8), p.squareColor, 'center', '9px system-ui');
-      }
-
-      // Conteggi di calendario raggiunti.
-      for (let k = 0; k < st.countDays.length; k++) {
-        const cb = st.countBars[k];
-        if (isNaN(cb)) continue;
-        const top = Math.max(st.anchorPrice, st.refPrice), bot = Math.min(st.anchorPrice, st.refPrice);
-        segLine(cb, bot, cb, top, p.squareColor, 0.45, 1, true);
-        txt(st.countDays[k] + 'd', x(cb), y(dirSign === 1 ? bot : top) + (dirSign === 1 ? 8 : -8), p.squareColor, 'center', '9px system-ui');
-      }
-
-      // Ancoraggio.
-      ctx.save();
-      ctx.fillStyle = fanC;
-      ctx.beginPath(); ctx.arc(x(st.anchorBar), y(st.anchorPrice), 3, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-
-    // Dashboard (angolo scelto). Richiede le dimensioni del canvas.
-    if (p.showDash && st.ready) gannDrawDashboard(ctx, st, p, rows, last);
-  }
-};
-
-// Dashboard: stesse 7 righe della tabella Pine.
-function gannDrawDashboard(ctx, st, p, rows, last) {
-  const W = (ctx.canvas.clientWidth || ctx.canvas.width || 600);
-  const H = (ctx.canvas.clientHeight || ctx.canvas.height || 400);
-  const fs = p.dashSize === 'Tiny' ? 9 : p.dashSize === 'Normal' ? 12 : 10;
-  const close = rows[last].close;
-  const time = st.ms[last];
-  const dirSign = st.trend;
-  const level11 = st.level11;
-  const strong = dirSign === 1 ? close >= level11 : close <= level11;
-  const trendText = st.trend === 1 ? 'Up' : st.trend === -1 ? 'Down' : '-';
-  const trendColor = st.trend === 1 ? p.bullColor : st.trend === -1 ? p.bearColor : '#DBDBDB';
-  const unitSrc = p.scale === GANN_SCALE_SWING ? 'swing' : p.scale === GANN_SCALE_ATR ? 'ATR' : 'manual';
-  const vs11 = (close >= level11 ? 'Above 1×1' : 'Below 1×1') + (strong ? ', strong' : ', weak');
-
-  let divText = '-';
-  const frac = (close - Math.min(st.anchorPrice, st.refPrice)) / st.rangeSz;
-  if (frac > 1) divText = 'Above range';
-  else if (frac < 0) divText = 'Below range';
-  else {
-    let below = NaN, above = NaN;
-    for (const f of [0, 1, ...gannFractions(p.divisions)]) {
-      if (f <= frac && (isNaN(below) || f > below)) below = f;
-      if (f >= frac && (isNaN(above) || f < above)) above = f;
-    }
-    const b = below === 0 ? '0' : below === 1 ? '1' : gannFracName(below);
-    const a = above === 1 ? '1' : above === 0 ? '0' : gannFracName(above);
-    divText = b + ' to ' + a;
-  }
-  const sq = st.squareBar > last ? 'In ' + (st.squareBar - last) + ' bars'
-    : st.squareBar === last ? 'This bar' : (last - st.squareBar) + ' bars ago';
-  let nextText = '-';
-  for (let k = 0; k < st.countDays.length; k++) {
-    if (isNaN(st.countBars[k])) {
-      const left = Math.ceil((st.anchorTime + st.countDays[k] * GANN_DAY - time) / GANN_DAY);
-      nextText = st.countDays[k] + 'd in ' + left + ' days';
-      break;
-    }
-  }
-  const rows7 = [
-    ['Swing Trend', trendText, trendColor],
-    ['1×1 per Bar', st.unit.toFixed(5) + ' (' + unitSrc + ')', '#DBDBDB'],
-    ['Price vs 1×1', vs11, strong ? trendColor : p.midColor],
-    ['Division', divText, '#DBDBDB'],
-    ['Time = Range', sq, p.squareColor],
-    ['Next Count', nextText, p.squareColor]
-  ];
-  const pw = 230, rh = fs + 8, ph = rh * (rows7.length + 1) + 8;
-  // L'ANGOLO LO DECIDE LA REGOLA UNICA (18 novembre 2026): qui si prendeva `W - pw - 8`, cioe'
-  // il bordo del canvas, e il pannello finiva sotto la scala dei prezzi - vedi
-  // fblAngoloRiquadroGrafico.
-  const _ang = fblAngoloRiquadroGrafico(W, H, pw, ph, p.dashPos, 8);
-  const bx = _ang.bx, by = _ang.by;
-  ctx.save();
-  ctx.globalAlpha = 0.9; ctx.fillStyle = '#161616'; ctx.fillRect(bx, by, pw, ph);
-  ctx.globalAlpha = 1; ctx.strokeStyle = '#2E2E2E'; ctx.strokeRect(bx, by, pw, ph);
-  ctx.font = fs + 'px system-ui'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#DBDBDB'; ctx.textAlign = 'left';
-  ctx.fillText('Gann Method', bx + 6, by + rh / 2 + 4);
-  ctx.fillStyle = '#808080'; ctx.textAlign = 'right';
-  ctx.fillText(p.swingBars + '-bar swings', bx + pw - 6, by + rh / 2 + 4);
-  rows7.forEach((rw, k) => {
-    const yy = by + rh * (k + 1) + rh / 2 + 4;
-    ctx.fillStyle = '#808080'; ctx.textAlign = 'left'; ctx.fillText(rw[0], bx + 6, yy);
-    ctx.fillStyle = rw[2]; ctx.textAlign = 'right'; ctx.fillText(rw[1], bx + pw - 6, yy);
-  });
-  ctx.restore();
-}
-
-// IMPOSTAZIONI — ogni parametro compare qui una sola volta e resta modificabile a mano.
-const GANN_SETTINGS = [
-  {type: 'num', key: 'swingBars', label: 'Barre swing', min: 1, max: 10},
-  {type: 'check', key: 'showSwings', label: 'Linea swing'},
-  {type: 'check', key: 'showTrend', label: 'Cambi di trend'},
-  {type: 'select', key: 'scale', label: 'Scala 1×1', options: [GANN_SCALE_SWING, GANN_SCALE_ATR, GANN_SCALE_MANUAL]},
-  {type: 'num', key: 'atrLen', label: 'ATR lunghezza', min: 1, max: 500},
-  {type: 'num', key: 'atrMult', label: 'ATR moltiplicatore', min: 0.05, max: 20, step: 0.05},
-  {type: 'num', key: 'manualUnit', label: 'Prezzo per barra', min: 0.0000001, max: 1000000, step: 0.0001},
-  {type: 'check', key: 'show21', label: '2×1 e 1×2'},
-  {type: 'check', key: 'show41', label: '4×1 e 1×4'},
-  {type: 'select', key: 'divisions', label: 'Divisioni', options: [GANN_DIV_KEY, GANN_DIV_EIGHTHS, GANN_DIV_BOTH]},
-  {type: 'check', key: 'showDiv', label: 'Mostra divisioni'},
-  {type: 'check', key: 'showSquare', label: 'Quadrato prezzo-tempo'},
-  {type: 'text', key: 'counts', label: 'Conteggi giorni'},
-  {type: 'check', key: 'showDash', label: 'Dashboard'},
-  {type: 'select', key: 'dashPos', label: 'Posizione', options: ['Top Right', 'Top Left', 'Bottom Right', 'Bottom Left']},
-  {type: 'select', key: 'dashSize', label: 'Dimensione', options: ['Tiny', 'Small', 'Normal']},
-  {type: 'color', key: 'bullColor', label: 'Su'},
-  {type: 'color', key: 'bearColor', label: 'Giù'},
-  {type: 'color', key: 'swingColor', label: 'Swing e divisioni'},
-  {type: 'color', key: 'midColor', label: '50%'},
-  {type: 'color', key: 'squareColor', label: 'Quadrato'}
-];
-function gannBuildSettings(ind, paramsRow, mk) {
-  GANN_SETTINGS.forEach(s => {
-    if (s.type === 'num') paramsRow.appendChild(mk.mkNum(s.label, s.key, s.min, s.max, s.step));
-    else if (s.type === 'check') paramsRow.appendChild(mk.mkCheck(s.label, s.key));
-    else if (s.type === 'color') paramsRow.appendChild(mk.mkColor(s.label, s.key));
-    else if (s.type === 'select') paramsRow.appendChild(mk.mkSelect(s.label, s.key, s.options));
-    else if (s.type === 'text' && mk.mkText) paramsRow.appendChild(mk.mkText(s.label, s.key));
-  });
-}
-
-// NOTE
-//  - Gli alert dello script non sono generati (l'app non ha alert). Non sono nel pannello.
-//  - Il campo "Conteggi giorni" è testo libero: serve un helper mkText in app.html; senza, il valore resta quello di default.
-//  - La dashboard è disegnata sul canvas nell'angolo scelto, con le dimensioni del canvas (clientWidth/clientHeight): da verificare all'integrazione.
-//  - Le etichette di Pine sono disegnate come testo; le linee estese oltre l'ultima barra (+8) richiedono che xAbs funzioni fuori dai dati.
-//  - Non ancora collaudato dentro l'app (bash laboratorio/collauda.sh).
-
-// ============================================================================
 // MSS Sweep Fib Retrace — porting COMPLETO dello script Pine v6 per Forex Backtest LAB
 //
 // Formato di INDICATOR_DEFS (app.html): { label, defaultParams(), compute(), render(), buildSettings() }
@@ -20349,15 +19997,126 @@ function nowickEma(values, len) {
 // autoOpenDemo + diretta/replay + MT5 collegato + conto NON reale) e la posizione la apre
 // bosAutoApriOpsSetup(), la stessa funzione del pullback. Avere due regole per la stessa
 // domanda e' gia' costato due giorni di diagnosi (cervello/BUG.md): qui non si ripete.
-function noWickAutoApri(st, p, t, i) {
+// BUG RISOLTO (30 novembre 2026, tre posizioni XAUUSD alle 04:42:02 / 04:42:04 / 04:42:14):
+// la chiave era `'nowick-'+i+'-'+dir`, cioe' l'INDICE RELATIVO della candela. Quando `compute`
+// ricalcola la serie (serie/parametri/ATR cambiati) lo stesso istante puo' avere indici diversi:
+// tre setupId diversi per la stessa barra -> tre ordini. La chiave usa ora il TEMPO ASSOLUTO
+// della barra, che non cambia se cambia l'indice o lo stop di pochi centesimi.
+// Senza tempo assoluto NON si apre: si journals il motivo «dato non disponibile».
+let fblNoWickAutoBlocchi=[];
+// -------------------------------------------------------------------------------------
+// SETUP IN FORMAZIONE COESISTENTI (30 novembre 2026): prima `st.trade` era UNO solo e il
+// segnale successivo lo sovrascriveva anche se il primo non aveva finito di validarsi.
+// Ora ogni setup ha chiave stabile (tempo assoluto della candela + direzione), stato proprio e
+// scadenza esplicita (30 barre). I setup chiusi non vengono mai toccati.
+// -------------------------------------------------------------------------------------
+const FBL_SETUP_SCADENZA_BARRE=30;
+let fblSetupAttiviRegistro=[], fblSetupIndice=0;
+function fblSetupChiave(barDate,dir){
+  const ms=(barDate!=null)?Date.parse(barDate):NaN;
+  return 'setup-'+(Number.isFinite(ms)?ms:'sconosciuta')+'-'+(dir===1?'L':'S');
+}
+function fblSetupNuovo(st,t,barDate){
+  if(!st||!t)return null;
+  if(!Array.isArray(st.setupAttivi))st.setupAttivi=[];
+  const id=fblSetupChiave(barDate,t.dir);
+  if(st.setupAttivi.some(x=>x&&x.id===id))return null;   // dedup per chiave stabile
+  // Lo STESSO oggetto resta in `st.trades` e in `st.setupAttivi`: altrimenti il break-even
+  // agirebbe sulla copia e il trade disegnato nel Journal resterebbe con lo stop vecchio.
+  const s=Object.assign(t,{id,stato:'in costruzione',
+    motivo:'formazione rilevata, validazione non completata',creato:Date.now(),
+    checklist:t.checklist||null});
+  st.setupAttivi.push(s);
+  fblSetupRegistroAggiorna(st.setupAttivi);
+  return s;
+}
+function fblSetupRegistroAggiorna(lista){
+  // Il pannello mostra solo i setup NON chiusi, in ordine di creazione.
+  const attivi=(Array.isArray(lista)?lista:[]).filter(x=>x&&!x.closed&&x.stato!=='chiuso').slice(-8);
+  const chiavi=new Set(attivi.map(x=>x.id));
+  fblSetupAttiviRegistro=(fblSetupAttiviRegistro||[]).filter(x=>chiavi.has(x.id));
+  for(const x of attivi)if(!fblSetupAttiviRegistro.some(y=>y.id===x.id))fblSetupAttiviRegistro.push(x);
+  fblSetupAttiviRegistro=fblSetupAttiviRegistro.slice(-8);
+  if(fblSetupIndice>=fblSetupAttiviRegistro.length)fblSetupIndice=0;
+  try{ fblSetupRender(); }catch(e){}
+}
+function fblSetupApplicaScadenza(lista,i){
+  for(const t of (Array.isArray(lista)?lista:[])){
+    if(!t||t.closed)continue;
+    if(i-t.entryBar>FBL_SETUP_SCADENZA_BARRE){
+      t.closed=true; t.exit='SCADENZA'; t.exitBar=i;
+      t.stato='scartato'; t.motivo='scadenza: '+FBL_SETUP_SCADENZA_BARRE+' barre senza conferma';
+    }
+  }
+  fblSetupRegistroAggiorna(lista);
+}
+function fblSetupChiudi(id,esito){
+  for(const s of (fblSetupAttiviRegistro||[]))if(s&&s.id===id){ s.closed=true; s.stato='chiuso'; s.motivo=esito||'chiusura dichiarata'; }
+  fblSetupAttiviRegistro=fblSetupAttiviRegistro.filter(x=>x&&!x.closed);
+  if(fblSetupIndice>=fblSetupAttiviRegistro.length)fblSetupIndice=0;
+  try{ fblSetupRender(); }catch(e){}
+}
+function fblSetupChecklistTesto(chk){
+  if(!chk||typeof chk!=='object')return 'checklist non disponibile';
+  const valori=Array.isArray(chk)?chk.map((c,i)=>[String((c&&c.nome)||('controllo '+(i+1))),c])
+    :Object.keys(chk).map(k=>[k,chk[k]]);
+  let ok=0, no=0, att=0;
+  for(const [,c] of valori){
+    const e=String((c&&typeof c==='object')?(c.esito!=null?c.esito:c.stato):c||'').toLowerCase();
+    if(/^(ok|superato|passato|si|verde)$/.test(e))ok++;
+    else if(/^(fallito|fallita|no|rosso|ko)$/.test(e))no++;
+    else att++;
+  }
+  return (valori.length===22?'Checklist 22 punti':'checklist parziale: '+valori.length+' controlli')
+    +': '+ok+' superati / '+no+' falliti / '+att+' attenzione';
+}
+function fblSetupRender(){
+  const box=$('fblSetupDettaglio'); if(!box)return;
+  const conta=$('fblSetupContatore'), prec=$('fblSetupPrecBtn'), succ=$('fblSetupSuccBtn');
+  const n=fblSetupAttiviRegistro.length;
+  if(!n){
+    box.textContent='Nessun setup in formazione (dato non disponibile).';
+    if(conta)conta.textContent='0 / 0';
+    if(prec)prec.disabled=true; if(succ)succ.disabled=true;
+    return;
+  }
+  if(fblSetupIndice>=n)fblSetupIndice=0;
+  const s=fblSetupAttiviRegistro[fblSetupIndice]||{};
+  const chk=s.checklist;
+  const checklistTxt=fblSetupChecklistTesto(chk);
+  box.textContent=[
+    'ID: '+(s.id||'dato non disponibile'),
+    'Stato: '+(s.stato||'in costruzione')+' — '+(s.motivo||'dato non disponibile'),
+    'Strategia: '+(s.nome||s.nomeRegola||'dato non disponibile'),
+    'Direzione: '+(s.dir===1?'LONG':(s.dir===-1?'SHORT':'in attesa di conferma')),
+    'Entrata: '+(s.entry!=null?fmtPrice(s.entry):'dato non disponibile'),
+    'Stop: '+(s.stop!=null?fmtPrice(s.stop):'dato non disponibile'),
+    'Target: '+(s.target!=null?fmtPrice(s.target):(s.tp!=null?fmtPrice(s.tp):'dato non disponibile')),
+    'Timeframe: '+(s.tf||'dato non disponibile'),
+    'Checklist: '+checklistTxt
+  ].join('\n');
+  if(conta)conta.textContent=(fblSetupIndice+1)+' / '+n;
+  if(prec)prec.disabled=n<2; if(succ)succ.disabled=n<2;
+}
+function noWickAutoApri(st, p, t, i, barDate) {
   try {
+    const dataBarra=(barDate!=null?barDate:((rows&&rows[i]&&rows[i].date)||null));
+    const msBarra=dataBarra?Date.parse(dataBarra):NaN;
+    if(!Number.isFinite(msBarra)){
+      const motivo='No-Wick: data della candela non disponibile, apertura automatica bloccata (dato non disponibile)';
+      fblNoWickAutoBlocchi.push({at:Date.now(),motivo});
+      if(fblNoWickAutoBlocchi.length>50)fblNoWickAutoBlocchi.shift();
+      try{ $('status').textContent=motivo; }catch(e){}
+      return;
+    }
     if (!bosPuoAutoAprireDemo(p) && !fblPuoAprireSulConto(p, 'nowick') && !bosPuoAutoAprireStorico(p)) return;
-    const setupId = 'nowick-' + i + '-' + (t.dir === 1 ? 'L' : 'S');
+    const setupId = 'nowick-' + msBarra + '-' + (t.dir === 1 ? 'L' : 'S');
     if (st._autoFatti && st._autoFatti[setupId]) return;
     if (!st._autoFatti) st._autoFatti = {};
     st._autoFatti[setupId] = true;
     const op = {
-      nome: 'nowick', indicatore: 'nowick', barra: i, setupId, dir: t.dir, entry: t.entry, sl: t.stop, tp: t.target,
+      nome: 'nowick', indicatore: 'nowick', barra: i, barTime: msBarra, setupId,
+      dir: t.dir, entry: t.entry, sl: t.stop, tp: t.target,
       lotto: scalettaLotto(t.entry, t.stop, {assoluto: Math.max(0.01, +p.rischioOperazione || 0.5)})
     };
     bosAutoApriOpsSetup({ops: [op]}, p, setupId, i);
@@ -20467,33 +20226,22 @@ const NO_WICK_RETEST_DEF = {
         }
       }
 
-      // 1) Gestione del trade attivo (lo stop ha priorità se entrambi nella stessa barra).
-      const wasActive = st.tradeActive;
-      if (st.tradeActive) {
-        const t = st.trade;
+      // 1) Gestione di TUTTI i setup in formazione: il secondo non sovrascrive il primo.
+      // Ogni setup ha stato proprio e chiave stabile (tempo assoluto + direzione).
+      if (!Array.isArray(st.setupAttivi)) st.setupAttivi = [];
+      const wasActive = st.setupAttivi.some(x => x && !x.closed);
+      st.tradeActive = wasActive;
+      st.trade = st.setupAttivi.find(x => x && !x.closed) || st.trade;
+      for (const t of st.setupAttivi) {
+        if (!t || t.closed) continue;
+        t.stato = 'in attesa di conferma';
         t.to = Math.max(i, t.entryBar + 1);
         if (i > t.entryBar) {
           const stopHit = t.dir === 1 ? r.low <= t.stop : r.high >= t.stop;
           const tgtHit = t.dir === 1 ? r.high >= t.target : r.low <= t.target;
-          if (stopHit) { st.tradeActive = false; t.closed = true; t.exit = 'SL'; t.exitBar = i; }
-          else if (tgtHit) { st.tradeActive = false; t.closed = true; t.exit = 'TP'; t.exitBar = i; }
-          // BREAK-EVEN: NIENTE REGOLA NUOVA. Soglia e livello li calcolano le stesse due
-          // funzioni del pullback, bosLivelloBreakEven(..., 1) e bosPassoBreakEven(), sugli
-          // stessi parametri bePerc1 (% del cammino verso il target, 0 = spento) e bePips1
-          // (pip oltre l'entrata). Lo stop si muove SOLO in meglio, mai indietro.
-          //
-          // QUELLO CHE DICONO I NUMERI, scritto qui perche' non vada perso: 42 varianti di
-          // gestione dell'uscita misurate su 1.373.103 barre vere di XAUUSD; il break-even e
-          // il trailing hanno PEGGIORATO i risultati in OGNI variante provata
-          // (ricerca_sweep/RISULTATI-NOWICK.md, «Secondo giro»), come era gia' successo sulla
-          // liquidity sweep (ricerca_sweep/RISULTATI.md). Questo non e' un miglioramento mai
-          // verificato: e' verificato, e in perdita. C'e' per parita' col pullback, spento.
-          //
-          // L'ordine conta: prima si guarda se la barra ha preso stop o target con lo stop
-          // che aveva all'apertura della barra, POI si sposta a pareggio. Spostarlo prima
-          // farebbe chiudere a pareggio operazioni che su quella stessa barra lo stop vero
-          // non aveva ancora toccato.
-          if (st.tradeActive && !t.beFatto) {
+          if (stopHit) { t.closed = true; t.exit = 'SL'; t.exitBar = i; t.stato = 'chiuso'; t.motivo = 'stop toccato'; }
+          else if (tgtHit) { t.closed = true; t.exit = 'TP'; t.exitBar = i; t.stato = 'confermato'; t.motivo = 'target raggiunto'; }
+          if (!t.closed && !t.beFatto) {
             const beLiv = bosLivelloBreakEven(p, t.dir, t.entry, t.target, 1);
             if (Number.isFinite(beLiv)) {
               const arrivato = t.dir === 1 ? (r.high >= beLiv) : (r.low <= beLiv);
@@ -20504,8 +20252,7 @@ const NO_WICK_RETEST_DEF = {
                 if (t.dir === 1 ? (nuovoSl > t.stop) : (nuovoSl < t.stop)) {
                   t.stopIniziale = t.stop;
                   t.stop = Number(nuovoSl.toFixed(8));
-                  t.beFatto = true; t.beBarra = i;
-                  t.beLivello = beLiv;
+                  t.beFatto = true; t.beBarra = i; t.beLivello = beLiv;
                   if (t._op) { t._op.sl = t.stop; t._op.be1Fatto = true; try { bosSyncAutoPos(t._op); } catch (e) {} }
                 }
               }
@@ -20513,6 +20260,7 @@ const NO_WICK_RETEST_DEF = {
           }
         }
       }
+      fblSetupApplicaScadenza(st.setupAttivi,i);
 
       // 2) Miglior livello toccato: il più vicino all'apertura, tra i più recenti in caso di parità.
       let selIdx = -1, selDist = NaN, selPrice = NaN, selDir = 0;
@@ -20546,11 +20294,16 @@ const NO_WICK_RETEST_DEF = {
         const target = selDir === 1 ? selPrice + reward : selPrice - reward;
         const stop = selDir === 1 ? selPrice - risk : selPrice + risk;
         const t = {dir: selDir, entryBar: i, entry: selPrice, target, stop, to: i + 1, closed: false, exit: null, exitBar: null};
-        st.trades.push(t); st.trade = t; st.tradeActive = true;
+        st.trades.push(t);
+        const ns = fblSetupNuovo(st, t, m[i] && m[i].date);
+        if (ns) t._setupId = ns.id;
+        st.trade = st.setupAttivi.find(x => x && !x.closed) || t;   // mai sovrascrivere il primo
+        st.tradeActive = true;
         st.events.push({bar: i, dir: selDir});
         while (st.trades.length > histN) st.trades.shift();
         while (st.entryLines.length > histN) st.entryLines.shift();
-        noWickAutoApri(st, p, t, i);
+        // La chiave di dedup usa l'istante della barra, non l'indice relativo (vedi noWickAutoApri).
+        noWickAutoApri(st, p, t, i, m[i] && m[i].date);
       }
 
       // 5) Nuovo livello senza stoppino (candela confermata).
@@ -22241,7 +21994,7 @@ function bosPosAuto(op){
     return pos || null;
   }catch(e){ return null; }
 }
-function bosSyncAutoPos(op){
+function bosSyncAutoPos(op, saltareSyncMt5){
   try{
     const pos=bosPosAuto(op); if(!pos) return;
     let changed=false;
@@ -22250,7 +22003,8 @@ function bosSyncAutoPos(op){
     if(changed){ try{ syncTradeLevels(); }catch(e){} try{ refreshTradeRiskModel(); }catch(e){} try{ refreshTradeLevelUI(); }catch(e){} try{ update(); }catch(e){} try{ draw(); }catch(e){} }
     // Posizione VERA su MT5 (aperta in automatico sul conto demo): il break-even dell'indicatore
     // deve arrivare anche sul conto, non solo nell'app.
-    if(changed && pos.mt5Ticket!=null){ try{ syncMt5PositionLevels(pos); }catch(e){} }
+    // Il break-even gestisce lui il POST e il suo esito: qui non va fatto due volte.
+    if(changed && pos.mt5Ticket!=null && !saltareSyncMt5){ try{ syncMt5PositionLevels(pos); }catch(e){} }
   }catch(e){}
 }
 function bosChiudiAutoPos(op, reason, price){
@@ -22557,6 +22311,48 @@ function bosApriPullback(st, p, s, r, i) {
 // BE1 (pullback): bePerc1/bePips1. Scatta -> sposta ENTRAMBE a entry_pullback + pips1
 // BE2 (conferma): bePerc2/bePips2. SOLO dopo extConfirmed -> sposta SOLO pos2 a livello_rottura + pips2
 // ===============================================================
+// Applica uno stop migliorato. Se la posizione e' REALE il flag "fatto" si mette SOLO dopo
+// che il POST /order/modify e' riuscito: se fallisce si ripristina lo stop vecchio e si
+// ritenta al tick successivo (il flag resta false). Nessun peggioramento dello stop.
+function bosSegnaBreakEven(o, campoFatto, nuovoSl, st, motivo) {
+  if (!o || o[campoFatto] || o[campoFatto + 'InCorso']) return;
+  const pos = bosPosAuto(o);
+  const reale = !!(pos && pos.mt5Ticket != null);
+  // Una posizione VERA si può toccare solo su conto DEMO verificato: sul reale nessun
+  // POST e nessuna modifica, nemmeno se l'indicatore ha raggiunto il livello BE.
+  if (reale && !(mt5AccountInfo && mt5AccountInfo.reale === false && liveModeActive && !liveReplayActive)) return;
+  const vecchio = o.sl, vecchioIniziale = o.slIniziale;
+  o.slIniziale = o.sl;
+  o.sl = Number(Number(nuovoSl).toFixed(8));
+  // L'app si aggiorna subito; il POST lo manda una sola volta dal sync qui sotto.
+  bosSyncAutoPos(o, true);
+  if (!reale) {
+    o[campoFatto] = true; o[campoFatto + 'Barra'] = st.builtTo + 1;
+    return;
+  }
+  o[campoFatto + 'InCorso'] = true;
+  Promise.resolve(syncMt5PositionLevels(pos, motivo)).then(ok => {
+    o[campoFatto + 'InCorso'] = false;
+    if (ok === true) {
+      o[campoFatto] = true; o[campoFatto + 'Barra'] = st.builtTo + 1;
+      bosSyncAutoPos(o, true);
+    } else {
+      o.sl = vecchio; o.slIniziale = vecchioIniziale;
+      if (pos) pos.sl = vecchio;
+      bosSyncAutoPos(o, true);
+    }
+  }).catch(() => {
+    o[campoFatto + 'InCorso'] = false;
+    o.sl = vecchio; o.slIniziale = vecchioIniziale;
+    if (pos) pos.sl = vecchio;
+  });
+}
+
+// ===============================================================
+// DOPPIO BREAK-EVEN (21 novembre 2026)
+// BE1 (pullback): bePerc1/bePips1. Scatta -> sposta ENTRAMBE a entry_pullback + pips1
+// BE2 (conferma): bePerc2/bePips2. SOLO dopo extConfirmed -> sposta SOLO pos2 a livello_rottura + pips2
+// ===============================================================
 function bosApplicaBreakEven(st, p, r) {
   const passo = bosPassoBreakEven(p);
   const pips1 = Math.max(0, Number(p.bePips1) || 0);
@@ -22569,20 +22365,14 @@ function bosApplicaBreakEven(st, p, r) {
         const arrivato1 = o.dir === 1 ? (r.high >= o.beLivello1) : (r.low <= o.beLivello1);
         if (arrivato1) {
           const nuovoSl1 = o.dir === 1 ? (o.entry + pips1 * passo) : (o.entry - pips1 * passo);
-          if (o.dir === 1 ? (nuovoSl1 > o.sl) : (nuovoSl1 < o.sl)) {
-            o.slIniziale = o.sl; o.sl = Number(nuovoSl1.toFixed(8));
-            o.be1Fatto = true; o.be1Barra = st.builtTo + 1;
-            bosSyncAutoPos(o);
-          }
-          // Applica ANCHE a conferma (se non ha già BE1)
+          const migliora1 = o.dir === 1 ? (nuovoSl1 > o.sl) : (nuovoSl1 < o.sl);
+          if (migliora1) bosSegnaBreakEven(o, 'be1Fatto', nuovoSl1, st, 'BE1 pullback ' + o.setupId);
+          // Applica ANCHE a conferma (stesso setupId), con la sua entrata e i suoi pip.
           const op2 = (st.ops || []).find(x => x.nome === 'conferma' && x.setupId === o.setupId);
-          if (op2 && !op2.be1Fatto) {
+          if (op2 && !op2.be1Fatto && !op2.be1FattoInCorso) {
             const nuovoSl2 = op2.dir === 1 ? (op2.entry + pips1 * passo) : (op2.entry - pips1 * passo);
-            if (op2.dir === 1 ? (nuovoSl2 > op2.sl) : (nuovoSl2 < op2.sl)) {
-              op2.slIniziale = op2.sl; op2.sl = Number(nuovoSl2.toFixed(8));
-              op2.be1Fatto = true; op2.be1Barra = st.builtTo + 1;
-              bosSyncAutoPos(op2);
-            }
+            const migliora2 = op2.dir === 1 ? (nuovoSl2 > op2.sl) : (nuovoSl2 < op2.sl);
+            if (migliora2) bosSegnaBreakEven(op2, 'be1Fatto', nuovoSl2, st, 'BE1 conferma ' + o.setupId);
           }
         }
       }
@@ -22590,8 +22380,7 @@ function bosApplicaBreakEven(st, p, r) {
 
     // ----- BE2: POSIZIONE CONFERMA -----
     if (o.nome === 'conferma') {
-      // BE2 scatta SOLO se la rottura è confermata (extConfirmed del setup)
-      // Controlla sia setups attivi che snaps (completati)
+      // BE2 scatta SOLO se la rottura e' confermata (extConfirmed del setup).
       const setupAttivo = (st.setups || []).find(s => s.id === o.setupId);
       const setupCompletato = (st.snaps || []).find(s => s.id === o.setupId);
       const setupRif = setupAttivo || setupCompletato;
@@ -22603,11 +22392,8 @@ function bosApplicaBreakEven(st, p, r) {
           const livelloRottura = o.livelloRotturaConfermata;
           if (Number.isFinite(livelloRottura)) {
             const nuovoSl = o.dir === 1 ? (livelloRottura + pips2 * passo) : (livelloRottura - pips2 * passo);
-            if (o.dir === 1 ? (nuovoSl > o.sl) : (nuovoSl < o.sl)) {
-              o.slIniziale = o.sl; o.sl = Number(nuovoSl.toFixed(8));
-              o.be2Fatto = true; o.be2Barra = st.builtTo + 1;
-              bosSyncAutoPos(o);
-            }
+            const migliora = o.dir === 1 ? (nuovoSl > o.sl) : (nuovoSl < o.sl);
+            if (migliora) bosSegnaBreakEven(o, 'be2Fatto', nuovoSl, st, 'BE2 conferma ' + o.setupId);
           }
         }
       }
@@ -22945,6 +22731,13 @@ const VALID_BOS_PULLBACK_DEF = {
       st.bullBos = bullBos; st.bearBos = bearBos;
       const _formingBar = (liveModeActive && !liveReplayActive) ? (rows.length - 1) : (liveReplayActive && replayForm && Number.isFinite(replayForm.idx) ? replayForm.idx : -1);
       st.builtTo = (i === _formingBar) ? i - 1 : i;
+    }
+    // CAUSA MISURATA del BE mancato: bosApplicaBreakEven era DENTRO il ciclo incrementale.
+    // In diretta la candela si aggiorna senza cambiare indice: `upToIdx` resta uguale a
+    // `st.builtTo`, il ciclo non gira e lo stop non viene mai spostato. Si valuta quindi
+    // ad OGNI chiamata sull'istante corrente (i flag evitano applicazioni doppie).
+    if (upToIdx >= 0 && rows[upToIdx]) {
+      try { bosApplicaBreakEven(st, p, rows[upToIdx]); } catch (e) {}
     }
   },
 
@@ -24693,7 +24486,7 @@ INDICATOR_DEFS.xau_sweep_v2=XAUSWEEP_DEF;
 INDICATOR_DEFS.amd_fvg_trade=AMD_FVG_TRADE_DEF;
 INDICATOR_DEFS.amd_poc_trade=AMD_POC_TRADE_DEF;
 INDICATOR_DEFS.complex_hs=COMPLEX_HS_DEF;
-INDICATOR_DEFS.gann_method=GANN_METHOD_DEF;
+// Voce rimossa dal registro indicatori: studio senza configurazioni robuste.
 INDICATOR_DEFS.mss_sweep_fib=MSS_SWEEP_FIB_DEF;
 INDICATOR_DEFS.no_wick_retest=NO_WICK_RETEST_DEF;
 INDICATOR_DEFS.open10_key_levels=OPEN10_KEY_LEVELS_DEF;
@@ -24870,7 +24663,8 @@ function fblMotoreApri(reg, sig, rowsTf, k){
   // L'ombra resta la foto del segnale: qui non si cambia il lotto ne' una guardia.
   const meta={bosAuto:true, bosSetupId:op.setupId, bosNome:reg.id, origin:'MOTORE_AUTO',
               autoIndicatore:reg.id, autoTF:reg.tf, autoBe:reg.be, autoRischio:rischio, autoBeFatto:false,
-              autoBarra:rowsTf[k].date, segnaEntrata:entry, segnaStop:stop};
+              autoBarra:rowsTf[k].date, segnaEntrata:entry, segnaStop:stop,
+              strategiaNome:reg.nome||reg.id||null};
   return fblAutoInviaOrdineDemo({autoOpenDemo:true}, asset, op, {entry, sl:stop, tp, lots:lotti, chiave, meta});
 }
 
@@ -27686,8 +27480,48 @@ let fblOppGraficoAttivo=false;
 // Registro di cio' che l'ultimo giro HA DISEGNATO: serve al banco per misurare il comportamento
 // (non basta cercare una stringa nel sorgente). Si azzera a ogni disegno con overlay acceso.
 let fblOppGraficoRender=[];
+// v2.2.143 — stato della fonte LIVE (dichiarato sempre, anche quando la rotta manca).
+let fblLiveOppFonte='', fblLiveOppAggiornatoUtc=null, fblLiveOppErrore='';
+let fblLiveOppTimer=null, fblLiveOppInCorso=false;
+const FBL_LIVE_OPP_ROTTA='/live/opportunita', FBL_LIVE_OPP_REFRESH_MS=15000;
+const FBL_CONFRONTO_NOTA_CHIAVE='fbl_confronto_note';
 function fblOppGraficoPrezzo(v){ return (v!=null&&Number.isFinite(Number(v))&&Number(v)>0)?Number(v):null; }
 function fblOppGraficoTesto(v,predef){ return (v!=null&&String(v).trim())?String(v).trim():predef; }
+// v2.2.143 — CONCETTI ICT DICHIARATI NEI DATI (pagina Instagram condivisa).
+// Le etichette NON sono un elenco fisso disegnato a prescindere: ogni tagcompare solo se il
+// concetto e' presente nel segnale (campi `concetti`/`ict`/`tags`, formazione, zone, motivazione).
+// L'elenco resta vuoto quando i dati non dichiarano nessun concetto: nessuna analisi inventata.
+const FBL_ICT_VOCI=[
+  ['Liquidity sweep / equal highs-lows',/liquidit|liquidity|sweep|equal high|equal low|ugual/i],
+  ['ChoCH / MSS',/choch|mss|cambio di struttura|change of structure|bos|structure break/i],
+  ['Displacement',/displacement|impulso|spinta/i],
+  ['Order Block',/order block|orderblock|ob\b/i],
+  ['FVG / IFVG',/fvg|ifvg|fair value|inefficien/i],
+  ['Breaker',/breaker|rotto|broken/i],
+  ['Rejection wick',/rejection|wick|rifiuto|shadow/i],
+  ['Premium / Discount',/premium|discount|premio|sconto|equilibrio/i],
+  ['Session H/L',/session|sessione|londra|new york|tokyo|asia/i],
+  ['Prev-day H/L',/prev|giorno precedente|day high|day low|pdh|pdl/i],
+  ['POC / VAH / VAL',/poc|vah|val|volume profile|profile/i]
+];
+function fblIctConcetti(o){
+  if(!o||typeof o!=='object')return [];
+  const parti=[];
+  const aggiungi=v=>{
+    if(v==null)return;
+    if(Array.isArray(v)){ v.forEach(aggiungi); return; }
+    if(typeof v==='object'){ Object.keys(v).forEach(k=>{ aggiungi(k); if(v[k]!=null&&typeof v[k]!=='object')aggiungi(v[k]); }); return; }
+    const s=String(v).trim(); if(s)parti.push(s);
+  };
+  aggiungi(o.concetti); aggiungi(o.ict); aggiungi(o.tags); aggiungi(o.concettiIct);
+  aggiungi(o.formazione); aggiungi(o.nome_formazione); aggiungi(o.nomeRegola);
+  aggiungi(o.perche); aggiungi(o.motivoValidazione);
+  if(Array.isArray(o.zone))o.zone.forEach(z=>{ if(z){ aggiungi(z.nome); aggiungi(z.tipo); } });
+  const testo=parti.join(' | ');
+  const fuori=[];
+  for(const [etichetta,re] of FBL_ICT_VOCI)if(re.test(testo))fuori.push(etichetta);
+  return fuori;
+}
 function fblOppGraficoImposta(elenco){
   const ora=Date.now();
   const lista=(Array.isArray(elenco)?elenco:[]).map((o,i)=>{
@@ -27740,6 +27574,7 @@ function fblOppGraficoImposta(elenco){
       rr:(o.rr!=null&&Number.isFinite(Number(o.rr)))?Number(o.rr):null,
       confidenza:fblOppGraficoTesto(o.confidenza,null),
       asset:fblOppGraficoTesto(o.asset,null), barra:o.barra||null, t,
+      ict:fblIctConcetti(o), fonte:fblOppGraficoTesto(o.fonte,null),
       candela:{open:contesto.open,high:contesto.high,low:contesto.low,close:contesto.close},
       storico:(o.storico&&typeof o.storico==='object')?o.storico:null};
   }).filter(Boolean);
@@ -27867,6 +27702,56 @@ function fblOppGraficoDisegna(ctx,g){
       ctx.fillText(didascalia,Math.min(ax+10,g.w-g.pad.r-190),yy+(dove==='ingresso'?-11:16));
       fblOppGraficoRender.push({tipo:'freccia',dove,direzione:su?'su':'giu',didascalia,prezzo});
     }
+    // Trendline collegata alle SPIKE: usa solo le ombre DICHIARATE nei dati (o quelle della
+    // candela del segnale). Nessuna ombra inventata, nessun hit-rect nuovo.
+    const cc=o.candela||{}, cO=fblOppGraficoPrezzo(cc.open), cC=fblOppGraficoPrezzo(cc.close),
+          cH=fblOppGraficoPrezzo(cc.high), cL=fblOppGraficoPrezzo(cc.low);
+    const spike=(o.spike&&typeof o.spike==='object')?o.spike:null;
+    const spikeAlto=spike?fblOppGraficoPrezzo(spike.high)
+      :((cO!=null&&cC!=null&&cH!=null)?cH-Math.max(cO,cC):null);
+    const spikeBasso=spike?fblOppGraficoPrezzo(spike.low)
+      :((cO!=null&&cC!=null&&cL!=null)?Math.min(cO,cC)-cL:null);
+    const prezzoSpike=(spikeAlto!=null&&spikeAlto>0)?cH:((spikeBasso!=null&&spikeBasso>0)?cL:null);
+    if(prezzoSpike!=null){
+      const ys=g.y(prezzoSpike);
+      if(ys>=g.pad.t&&ys<=g.h-g.pad.b){
+        ctx.save(); ctx.strokeStyle='#c792ea'; ctx.lineWidth=1.6;
+        ctx.beginPath(); ctx.moveTo(Math.max(g.pad.l,ax-14),ys+10); ctx.lineTo(Math.min(g.w-g.pad.r,ax+22),ys-10); ctx.stroke();
+        ctx.font=scaledFont('10px Arial'); ctx.fillStyle='#c792ea';
+        ctx.fillText('spike '+(spikeAlto!=null&&spikeAlto>0?'high':'low')+' '+fmtPrice(prezzoSpike),ax+12,ys-12);
+        ctx.restore();
+        fblOppGraficoRender.push({tipo:'spike',prezzo:prezzoSpike,lato:(spikeAlto!=null&&spikeAlto>0)?'alto':'basso'});
+      }
+    }
+    // Ritracciamento Fibonacci dai prezzi REALI del segnale: swing high/low = massimo fra
+    // target/entry/candela e minimo fra stop/entry/candela. 0,5 e' la gold zone dichiarata.
+    const sh=[o.tp,o.entry,cH].filter(v=>v!=null&&Number.isFinite(Number(v))&&Number(v)>0);
+    const sl=[o.stop,o.entry,cL].filter(v=>v!=null&&Number.isFinite(Number(v))&&Number(v)>0);
+    const maxS=sh.length?Math.max.apply(null,sh):null, minS=sl.length?Math.min.apply(null,sl):null;
+    if(maxS!=null&&minS!=null&&maxS>minS){
+      const rapporti=[0,0.236,0.382,0.5,0.618,1], livelli=[];
+      ctx.save(); ctx.font=scaledFont('9.5px Arial');
+      for(const r of rapporti){
+        const prezzo=maxS-(maxS-minS)*r, yy=g.y(prezzo);
+        livelli.push({r,prezzo});
+        if(yy<g.pad.t||yy>g.h-g.pad.b)continue;
+        ctx.strokeStyle=(r===0.5)?'#ffd36e':'rgba(140,170,210,0.6)'; ctx.lineWidth=(r===0.5)?1.8:1;
+        ctx.setLineDash(r===0.5?[]:[4,4]);
+        ctx.beginPath(); ctx.moveTo(g.pad.l,yy); ctx.lineTo(g.w-g.pad.r,yy); ctx.stroke();
+        ctx.setLineDash([]);
+        if(r===0.5||r===0.618){
+          ctx.fillStyle=(r===0.5)?'#ffd36e':'#bfe0ff';
+          const testo=r===0.5
+            ?'gold zone = metà esatta del ritracciamento (0,5)'
+            :'aspetta che ritraccia fino a '+fmtPrice(prezzo);
+          ctx.fillText(testo,g.pad.l+8,yy-4);
+        }
+      }
+      ctx.restore();
+      const gold=livelli.find(x=>x.r===0.5), wait=livelli.find(x=>x.r===0.618);
+      fblOppGraficoRender.push({tipo:'fib',gold:gold?gold.prezzo:null,
+        wait:wait?wait.prezzo:null,livelli});
+    }
     // Prezzo che si aggiorna a ogni disegno/tick: non e' una stima, e' l'ultima chiusura vera.
     const prezzoOra=rows.length&&rows[idx]!=null?Number(rows[idx].close):null;
     if(prezzoOra!=null&&Number.isFinite(prezzoOra))
@@ -27878,6 +27763,10 @@ function fblOppGraficoDisegna(ctx,g){
       'SIMULAZIONE non è una previsione']
       .concat(fblOppGraficoPercorso(o));
     if(prezzoOra!=null&&Number.isFinite(prezzoOra))righe.push('Prezzo corrente: '+fmtPrice(prezzoOra)+' (aggiornato a ogni disegno)');
+    const concetti=Array.isArray(o.ict)?o.ict:[];
+    if(concetti.length)righe.push('Concetti ICT: '+concetti.join(' | '));
+    if(fblLiveOppFonte)righe.push('Fonte: '+fblLiveOppFonte);
+    righe.push('Formazione: '+(o.formazione||'dato non disponibile'));
     const lineH=14, boxW=Math.min(400,Math.max(250,g.cw*0.44)), boxH=righe.length*lineH+12;
     const bx=Math.max(g.pad.l+6,g.w-g.pad.r-boxW-8), by=g.pad.t+8;
     ctx.save();
@@ -27891,6 +27780,27 @@ function fblOppGraficoDisegna(ctx,g){
     });
     ctx.restore();
     fblOppGraficoRender.push({tipo:'box',nome:o.nome,righe});
+    // Tag dei concetti ICT DICHIARATI nei dati: rettangoli piccoli e testo, sul grafico.
+    if(concetti.length){
+      fblOppGraficoRender.push({tipo:'ict',concetti});
+      ctx.save(); ctx.font=scaledFont('10px Arial'); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+      let cx=g.pad.l+8, cy=g.h-g.pad.b-12;
+      for(const c of concetti){
+        const etichetta='ICT '+c, w=ctx.measureText(etichetta).width+10;
+        if(cx+w>g.w-g.pad.r){ cx=g.pad.l+8; cy-=16; }
+        ctx.fillStyle='rgba(62,166,255,0.22)'; ctx.fillRect(cx,cy-11,w,14);
+        ctx.strokeStyle='rgba(62,166,255,0.7)'; ctx.lineWidth=1; ctx.strokeRect(cx+0.5,cy-10.5,w-1,13);
+        ctx.fillStyle='#bfe0ff'; ctx.fillText(etichetta,cx+5,cy);
+        cx+=w+5;
+      }
+      ctx.restore();
+    }
+  }
+  if(fblLiveOppFonte)fblOppGraficoRender.push({tipo:'fonte',testo:'Fonte: '+fblLiveOppFonte});
+  if(fblLiveOppAggiornatoUtc){
+    const tAgg=Date.parse(fblLiveOppAggiornatoUtc);
+    if(Number.isFinite(tAgg)&&ora-tAgg>FBL_OPP_GRAFICO_SCADENZA_MS)
+      fblOppGraficoRender.push({tipo:'scadenza',testo:'dati non freschi: '+fblLiveOppAggiornatoUtc});
   }
   ctx.restore();
 }
@@ -27898,8 +27808,119 @@ function fblOppGraficoPulsanteAggiorna(){
   const btn=$('fblOppGraficoBtn'); if(!btn)return;
   btn.classList.toggle('active',fblOppGraficoAttivo);
   btn.style.opacity=fblOppGraficoAttivo?'1':'.55';
-  btn.title=fblOppGraficoAttivo?'Nascondi le opportunità evidenziate a grafico'
-    :'Mostra le opportunità evidenziate a grafico (sola lettura, nessun ordine)';
+  btn.title=fblOppGraficoAttivo?'Nascondi le opportunità evidenziate a grafico e il confronto'
+    :'Mostra le opportunità evidenziate a grafico e il confronto (sola lettura, nessun ordine)';
+}
+
+// =====================================================================================
+// v2.2.143 — SORGENTE LIVE /live/opportunita + CONFRONTO AGENTE / PROPRIETARIO.
+//
+// Il ponte sta aggiungendo GET /live/opportunita con Cache-Control: no-store e corpo
+// {ok,fonte,aggiornato_utc,conteggio,opportunita}. Questa e' l'UNICA fonte nuova: se la rotta
+// non c'e' (404) o sbaglia, si cade sui dati localStorage GIÀ usati da fblOppGrafico (canale
+// ombra + registro motore) e la fonte di ripiego viene detta nella barra di stato. Nessun dato
+// viene calcolato o inventato, nessun POST, nessun timer nuovo a ogni tick.
+// Il pannello di confronto salva SOLO una nota locale in `fbl_confronto_note`: mai preferenze,
+// mai ordini, mai dati del conto.
+// =====================================================================================
+function fblLiveOppStatoTesto(){
+  let t='Fonte opportunità: '+(fblLiveOppFonte||'non ancora letta');
+  if(fblLiveOppErrore)t+=' — '+fblLiveOppErrore+' (rotta non disponibile, ripiego dichiarato)';
+  if(fblLiveOppAggiornatoUtc){
+    t+=' — aggiornato UTC '+fblLiveOppAggiornatoUtc;
+    const eta=Date.now()-Date.parse(fblLiveOppAggiornatoUtc);
+    if(Number.isFinite(eta)&&eta>FBL_OPP_GRAFICO_SCADENZA_MS)t+=' — DATI NON FRESCHI';
+  }
+  return t+' (sola lettura, nessun ordine).';
+}
+async function fblLiveOppAggiorna(){
+  if(fblLiveOppInCorso)return {fonte:fblLiveOppFonte,errore:fblLiveOppErrore,
+    aggiornato_utc:fblLiveOppAggiornatoUtc,conteggio:fblOppGrafico.length,inCorso:true};
+  fblLiveOppInCorso=true;
+  try{
+    let resp=null;
+    try{ resp=await fetchMt5WithTimeout(FBL_LIVE_OPP_ROTTA,{method:'GET',cache:'no-store'},8000); }
+    catch(e){ resp={ok:false,message:String((e&&e.message)||e)}; }
+    const dati=(resp&&resp.ok&&resp.data&&typeof resp.data==='object')?resp.data:null;
+    const elenco=(dati&&Array.isArray(dati.opportunita))?dati.opportunita:null;
+    if(elenco){
+      fblLiveOppFonte=String(dati.fonte||FBL_LIVE_OPP_ROTTA);
+      fblLiveOppAggiornatoUtc=(dati.aggiornato_utc!=null)?String(dati.aggiornato_utc):null;
+      fblLiveOppErrore='';
+      // Un solo array, con dedup per id: due refresh non possono duplicare le zone a grafico.
+      const visti=new Set();
+      const puliti=[];
+      for(const o of elenco){
+        if(!o||typeof o!=='object')continue;
+        const k=String(o.id||o.ombraId||[o.asset,o.barra,o.nome].join('|'));
+        if(visti.has(k))continue;
+        visti.add(k);
+        puliti.push(Object.assign({},o,{fonte:fblLiveOppFonte}));
+      }
+      fblOppGraficoImposta(puliti);
+    }else{
+      let locali=[];
+      try{ if(typeof fblOmbraLeggi==='function')locali=locali.concat(fblOmbraLeggi()); }catch(e){}
+      try{ if(typeof FBL_MOTORE_REGISTRO_CHIAVE!=='undefined')locali=locali.concat(fblMotoreLeggi(FBL_MOTORE_REGISTRO_CHIAVE)); }catch(e){}
+      fblLiveOppFonte='localStorage (canale ombra / registro motore)';
+      fblLiveOppAggiornatoUtc=null;
+      fblLiveOppErrore=(resp&&resp.message)?String(resp.message):'rotta non disponibile';
+      fblOppGraficoImposta(locali.map(o=>Object.assign({},o,{fonte:fblLiveOppFonte})));
+    }
+    const esito={fonte:fblLiveOppFonte,errore:fblLiveOppErrore,
+      aggiornato_utc:fblLiveOppAggiornatoUtc,conteggio:fblOppGrafico.length};
+    try{ $('status').textContent=fblLiveOppStatoTesto(); }catch(e){}
+    fblConfrontoRender();
+    return esito;
+  }finally{ fblLiveOppInCorso=false; }
+}
+// UN solo intervallo, creato quando si accende l overlay e distrutto quando si spegne.
+// Non gira dentro draw(): a ogni tick il grafico si limita a ridisegnare lo stato gia' letto.
+function fblLiveOppTimerAvvia(){
+  if(fblLiveOppTimer)return;
+  fblLiveOppTimer=setInterval(()=>{
+    if(!fblOppGraficoAttivo)return;
+    Promise.resolve(fblLiveOppAggiorna()).then(()=>{
+      try{ if(fblOppGraficoAttivo)draw(); }catch(e){}
+    }).catch(()=>{});
+  },FBL_LIVE_OPP_REFRESH_MS);
+}
+function fblLiveOppTimerFerma(){
+  if(fblLiveOppTimer){ clearInterval(fblLiveOppTimer); fblLiveOppTimer=null; }
+}
+function fblConfrontoNotaLeggi(){
+  try{ const o=JSON.parse(localStorage.getItem(FBL_CONFRONTO_NOTA_CHIAVE)||'{}');
+    return (o&&typeof o==='object')?String(o.nota||''):''; }catch(e){ return ''; }
+}
+function fblConfrontoRender(){
+  const box=$('fblConfrontoAnalisi'); if(!box)return;
+  if(!fblOppGrafico.length){ box.textContent='Nessuna analisi disponibile (dato non disponibile).'; }
+  else{
+    box.textContent=fblOppGrafico.slice(0,3).map(o=>[
+      'Strategia: '+o.nome,
+      'Formazione: '+(o.formazione||'dato non disponibile'),
+      'Motivo: '+(o.perche||'dato non disponibile'),
+      'Controlli: '+(o.checklist?fblOppGraficoChecklistTesto(o.checklist):'dato non disponibile'),
+      'Concetti ICT: '+((o.ict&&o.ict.length)?o.ict.join(' | '):'dato non disponibile'),
+      'Livelli: entrata '+(o.entry!=null?fmtPrice(o.entry):'dato non disponibile')
+        +' · stop '+(o.stop!=null?fmtPrice(o.stop):'dato non disponibile')
+        +' · target '+(o.tp!=null?fmtPrice(o.tp):'dato non disponibile')
+    ].join('\n')).join('\n\n');
+  }
+  const ta=$('fblConfrontoNota'); if(ta&&!ta.value)ta.value=fblConfrontoNotaLeggi();
+  const fonte=$('fblConfrontoFonte'); if(fonte)fonte.textContent=fblLiveOppStatoTesto();
+}
+function fblConfrontoSalvaNota(){
+  const ta=$('fblConfrontoNota'); if(!ta)return false;
+  try{
+    let o={};
+    try{ const g=JSON.parse(localStorage.getItem(FBL_CONFRONTO_NOTA_CHIAVE)||'{}'); if(g&&typeof g==='object')o=g; }catch(e){}
+    const chiave=fblOppGrafico.length?String(fblOppGrafico[0].id||''):'generale';
+    o[chiave]=String(ta.value||'');
+    localStorage.setItem(FBL_CONFRONTO_NOTA_CHIAVE,JSON.stringify(o));
+    try{ $('status').textContent='Nota locale del confronto salvata (solo su questo dispositivo, nessun ordine).'; }catch(e){}
+    return true;
+  }catch(e){ return false; }
 }
 
 // =====================================================================================
@@ -27917,11 +27938,11 @@ function fblOppGraficoPulsanteAggiorna(){
 // e' richiamata dal disegno con un intervallo minimo di 60 secondi.
 // =====================================================================================
 const FBL_DECISIONI_MAX=300, FBL_DECISIONI_REFRESH_MS=30000, FBL_GESTIONE_DEMO_MIN_MS=60000;
-const FBL_DECISIONI_TESTATE=['Ora UTC','Asset','Timeframe','Formazione / metodo','Direzione',
+const FBL_DECISIONI_TESTATE=['Ora UTC → Roma locale','Asset','Timeframe','Formazione / metodo','Direzione',
   'Ingresso','Stop','Target','RR nominale','RR dopo costi','Rischio EUR','Lotti',
   'Confidenza','Stato','Perché sì','Perché no'];
 let fblPannelloDecisioniAttivo=false, fblDecisioniTimer=null, fblDecisioniInizializzato=false;
-let fblDecisioniRighe=[], fblDecisioniTotale=0, fblDecisioniOrdineCrescente=false, fblDecisioniFiltro='';
+let fblDecisioniRighe=[], fblDecisioniFonti=[], fblDecisioniTotale=0, fblDecisioniOrdineCrescente=false, fblDecisioniFiltro='';
 let fblGestioneDemoOn=false, fblGestioneDemoUltimoGiro=0, fblGestioneDemoMotivoUltimo='';
 let fblGestioneDemoJournal=[], fblGestioneDemoFatte=new Set();
 let fblSaleDemoFatte={libero:new Set(),prop:new Set()}, fblSaleDemoMotivoUltimo='';
@@ -27943,13 +27964,24 @@ function fblDecFmt(v,dec){
   if(n==null)return 'dato non disponibile';
   return n.toLocaleString('it-IT',{minimumFractionDigits:dec,maximumFractionDigits:dec});
 }
+// v2.2.143 — L'ORARIO MOSTRATO E' QUELLO LOCALE DI ROMA (Europe/Rome), non quello UTC del
+// segnale. L'UTC resta nel titolo/tooltip della cella, per chi deve confrontare i log del ponte.
+// La conversione passa SEMPRE da Intl con timeZone esplicita: mai un offset scritto a mano,
+// perche' Roma cambia ora d'estate e d'inverno.
 function fblDecOra(o){
   const g=(o.timestamp_utc!=null?o.timestamp_utc:(o.barra_utc!=null?o.barra_utc:
     (o.t!=null?o.t:(o.timestamp!=null?o.timestamp:o.barra))));
-  if(g==null||g==='')return 'dato non disponibile';
+  const vuoto={testo:'dato non disponibile',iso:'',utc:'',t:0};
+  if(g==null||g==='')return vuoto;
   const t=(typeof g==='string')?Date.parse(g):Number(g);
-  if(!Number.isFinite(t))return 'dato non disponibile';
-  return new Date(t).toISOString().slice(11,19)+' UTC';
+  if(!Number.isFinite(t))return vuoto;
+  let locale='dato non disponibile';
+  try{
+    locale=new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',
+      minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(t));
+  }catch(e){}
+  const iso=new Date(t).toISOString();
+  return {testo:locale,iso,utc:iso.slice(11,19),t};
 }
 // I perche' NON sono frasi scritte a mano: vengono dai controlli presenti nei dati e dal motivo
 // gia' dichiarato dal monitor. Stato non riconosciuto resta "attenzione", non diventa un si'.
@@ -27970,9 +28002,29 @@ function fblDecChecklist(o){
     sorgente.forEach((c,i)=>esamina(String((c&&c.nome)||('controllo '+(i+1))),c));
   }
   const motivi=(o.motivo!=null&&String(o.motivo).trim())?[String(o.motivo).trim()]:[];
-  return {si:si.length?si.join(' | '):'dato non disponibile',
-    no:(motivi.concat(no,att)).length?(motivi.concat(no,att)).join(' | '):'dato non disponibile',
+  // Le colonne qualitative NON dicono «dato non disponibile»: dicono lo stato della validazione.
+  return {si:si.length?si.join(' | '):'in attesa di conferma',
+    no:(motivi.concat(no,att)).length?(motivi.concat(no,att)).join(' | '):'in osservazione',
     falliti:no.length,attenzione:att.length,totale:si.length+no.length+att.length};
+}
+// v2.2.143 — VOCABOLARIO DI STATO: ogni riga ha SEMPRE uno stato e una motivazione leggibile.
+// «dato non disponibile» resta solo per i numeri assenti, non per lo stato generale.
+function fblDecStato(o,chk){
+  const grezzo=String((o.stato!=null?o.stato:(o.esito!=null?o.esito:''))).trim().toLowerCase();
+  const motivo=String((o.motivo!=null?o.motivo:(o.perche!=null?o.perche:
+    (o.motivoValidazione!=null?o.motivoValidazione:'')))).trim();
+  const con=motivo?motivo:'dato non disponibile';
+  let stato='';
+  if(/scartat|rifiutat|reject/.test(grezzo))stato='segnale scartato'+(motivo?' ('+motivo+')':'');
+  else if(/chius/.test(grezzo))stato='chiuso';
+  else if(/confermat|validat/.test(grezzo))stato='confermato';
+  else if(/in corso|aperto|open/.test(grezzo))stato='in corso';
+  else if(/osservat/.test(grezzo))stato='in osservazione';
+  else if(chk&&chk.totale>0&&chk.falliti>0)stato='segnale scartato (checklist con controlli falliti)';
+  else if(chk&&chk.totale>0&&chk.attenzione>0)stato='in attesa di conferma';
+  else if(o.formazione||o.nome_formazione||o.nomeRegola||o.regola||o.nome)stato='in costruzione';
+  else stato='non ancora validato';
+  return {stato:stato+(grezzo?(' · '+grezzo):''),motivo:con,grezzo};
 }
 function fblDecisioniNormale(o){
   if(!o||typeof o!=='object')return null;
@@ -27987,19 +28039,20 @@ function fblDecisioniNormale(o){
   const dirTxt=(d===1||q==='BUY'||q==='LONG')?'LONG':((d===-1||q==='SELL'||q==='SHORT')?'SHORT':'dato non disponibile');
   const rrDopo=(o.rr_dopo_costi!=null?o.rr_dopo_costi:(o.rrDopoCosti!=null?o.rrDopoCosti:(o.rr_netto!=null?o.rr_netto:null)));
   const rischio=fblDecNumero(o.rischio_euro_ipotetico!=null?o.rischio_euro_ipotetico:o.rischioEuro);
-  const tG=fblDecOra(o), t=/(UTC)/.test(tG)?Date.parse(o.timestamp_utc||o.barra_utc||o.t||o.timestamp||o.barra):NaN;
-  return {id:String(o.ombraId||o.id||''), t:Number.isFinite(t)?t:0, ora:tG,
-    asset:(o.asset!=null&&String(o.asset).trim())?String(o.asset).trim():'dato non disponibile',
-    tf:(o.timeframe!=null?o.timeframe:(o.tf!=null?o.tf:null))||'dato non disponibile',
-    formazione:(o.nome_formazione!=null?o.nome_formazione:(o.formazione!=null?o.formazione:(o.nomeRegola!=null?o.nomeRegola:(o.regola!=null?o.regola:o.nome))))||'dato non disponibile',
-    direzione:dirTxt,
+  const tm=fblDecOra(o), st=fblDecStato(o,chk);
+  return {id:String(o.ombraId||o.id||''), t:tm.t, ora:tm.testo, utc:tm.utc, iso:tm.iso,
+    asset:(o.asset!=null&&String(o.asset).trim())?String(o.asset).trim():'non ancora validato',
+    tf:(o.timeframe!=null?o.timeframe:(o.tf!=null?o.tf:null))||'in costruzione',
+    formazione:(o.nome_formazione!=null?o.nome_formazione:(o.formazione!=null?o.formazione:(o.nomeRegola!=null?o.nomeRegola:(o.regola!=null?o.regola:o.nome))))||'in costruzione',
+    direzione:dirTxt==='dato non disponibile'?'in attesa di conferma':dirTxt,
     ingresso:fblDecFmt(o.entry!=null?o.entry:pr.entry,2),
     stop:fblDecFmt(o.stop!=null?o.stop:(o.sl!=null?o.sl:pr.stop),2),
     target:fblDecFmt(o.tp!=null?o.tp:pr.tp,2),
     rr:fblDecFmt(o.rr,2), rrDopo:fblDecFmt(rrDopo,2),
     rischio:rischio==null?'dato non disponibile':rischio.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',
     lotti:fblDecFmt(o.lotti_ipotetici!=null?o.lotti_ipotetici:o.lotti,6),
-    confidenza:confTxt, stato:(o.stato!=null?String(o.stato):(o.esito!=null?String(o.esito):'dato non disponibile')),
+    confidenza:(confTxt==='dato non disponibile'?'in osservazione':confTxt),
+    stato:st.stato, motivo:st.motivo,
     si:chk.si, no:chk.no, falliti:chk.falliti, totale:chk.totale};
 }
 function fblDecisioniRicarica(){
@@ -28007,15 +28060,20 @@ function fblDecisioniRicarica(){
   try{ if(typeof fblOmbraLeggi==='function')dalCanale=dalCanale.concat(fblOmbraLeggi()); }catch(e){}
   try{ if(typeof FBL_MOTORE_REGISTRO_CHIAVE!=='undefined')dalCanale=dalCanale.concat(fblMotoreLeggi(FBL_MOTORE_REGISTRO_CHIAVE)); }catch(e){}
   try{ if(Array.isArray(fblOppGrafico))dalCanale=dalCanale.concat(fblOppGrafico); }catch(e){}
-  const noti=new Set(), out=[];
+  const noti=new Set(), out=[], fonti=[];
   for(const o of dalCanale){
     const r=fblDecisioniNormale(o); if(!r)continue;
     const k=r.id||[r.asset,r.ora,r.formazione,r.ingresso].join('|');
-    if(noti.has(k))continue; noti.add(k); out.push(r);
+    if(noti.has(k))continue; noti.add(k); out.push(r); fonti.push(o);
   }
-  out.sort((a,b)=>(b.t-a.t)||String(b.asset).localeCompare(String(a.asset)));
+  // Le fonti restano affiancate alle righe: il pulsante «Disegna sul grafico» usa i dati veri,
+  // non le stringhe già formattate della tabella.
+  const indici=out.map((r,i)=>({r,i})).sort((a,b)=>(b.r.t-a.r.t)||String(b.r.asset).localeCompare(String(a.r.asset)));
+  const ordinati=[], fontiOrdinate=[];
+  for(const {i} of indici){ ordinati.push(out[i]); fontiOrdinate.push(fonti[i]); }
   fblDecisioniTotale=out.length;
-  fblDecisioniRighe=out.slice(0,FBL_DECISIONI_MAX);
+  fblDecisioniRighe=ordinati.slice(0,FBL_DECISIONI_MAX);
+  fblDecisioniFonti=fontiOrdinate.slice(0,FBL_DECISIONI_MAX);
   fblDecisioniRender();
   return fblDecisioniRighe.length;
 }
@@ -28028,7 +28086,7 @@ function fblDecisioniRender(){
     FBL_DECISIONI_TESTATE.forEach((testo,i)=>{
       const th=document.createElement('th'); th.textContent=testo;
       th.style.cssText='border-bottom:1px solid #3ea6ff;padding:5px 6px;text-align:left;white-space:nowrap;color:#9fd0ff';
-      if(i===0){ th.title='Clicca per invertire l ordinamento'; th.style.cursor='pointer';
+      if(i===0){ th.title='Ora locale Roma (Europe/Rome), convertita dal timestamp UTC; clicca per invertire l ordinamento'; th.style.cursor='pointer';
         th.addEventListener('click',()=>{ fblDecisioniOrdineCrescente=!fblDecisioniOrdineCrescente; fblDecisioniRender(); }); }
       trh.appendChild(th);
     });
@@ -28043,8 +28101,17 @@ function fblDecisioniRender(){
   for(const r of righe){
     const tr=document.createElement('tr');
     [r.ora,r.asset,r.tf,r.formazione,r.direzione,r.ingresso,r.stop,r.target,r.rr,r.rrDopo,
-      r.rischio,r.lotti,r.confidenza,r.stato,r.si,r.no].forEach(testo=>{
-      const td=document.createElement('td'); td.textContent=String(testo);
+      r.rischio,r.lotti,r.confidenza,r.stato,r.si,r.no].forEach((testo,colonna)=>{
+      const td=document.createElement('td');
+      if(colonna===0){
+        // Ora locale Roma in primo piano; UTC lasciato come origine dichiarata e nel tooltip.
+        td.textContent=r.iso?(r.ora+' · '+r.utc+' UTC'):r.ora;
+        td.title=r.iso?('Ora locale Roma (Europe/Rome): '+r.ora+' · origine UTC: '+r.iso):'dato non disponibile';
+      }else if(colonna===13){
+        // Stato e motivazione: mai una sequenza di «dato non disponibile».
+        td.textContent=String(testo)+((r.motivo&&!/^dato non disponibile$/i.test(r.motivo))?(' — '+r.motivo):'');
+        td.title='Stato dichiarato dalla fonte del segnale';
+      }else td.textContent=String(testo);
       td.style.cssText='border-bottom:1px solid #1c2530;padding:4px 6px;vertical-align:top;min-width:70px'; tr.appendChild(td);
     });
     corpo.appendChild(tr);
@@ -28058,6 +28125,7 @@ function fblPannelloDecisioniApri(){
   fblPannelloDecisioniAttivo=true;
   const p=$('fblPannelloDecisioni'); if(p)p.style.display='block';
   fblDecisioniRicarica();
+  try{ fblSetupRender(); }catch(e){}
   if(!fblDecisioniTimer)fblDecisioniTimer=setInterval(()=>{ try{ fblDecisioniRicarica(); }catch(e){} },FBL_DECISIONI_REFRESH_MS);
   try{ $('status').textContent='Tabella decisioni live aperta (SIMULAZIONE / DATO LIVE, NON ORDINE REALE).'; }catch(e){}
 }
@@ -28072,8 +28140,32 @@ function fblPannelloDecisioniInizializza(){
   const btn=$('fblPannelloDecisioniBtn');
   if(btn)btn.addEventListener('click',()=>{ if(fblPannelloDecisioniAttivo)fblPannelloDecisioniChiudi(); else fblPannelloDecisioniApri(); });
   const chiudi=$('fblDecisioniChiudiBtn'); if(chiudi)chiudi.addEventListener('click',fblPannelloDecisioniChiudi);
+  // Riusa L'OVERLAY gia' esistente: il pannello non introduce un secondo disegnatore.
+  const disegna=$('fblDecisioniDisegnaBtn');
+  if(disegna)disegna.addEventListener('click',()=>{
+    if(!fblDecisioniFonti.length){ try{ $('status').textContent='Nessuna analisi da disegnare (dato non disponibile).'; }catch(e){} return; }
+    fblOppGraficoImposta(fblDecisioniFonti.slice(0,FBL_OPP_GRAFICO_MAX));
+    fblOppGraficoAttivo=true;
+    fblOppGraficoPulsanteAggiorna();
+    const p=$('fblConfrontoPanel'); if(p)p.style.display='block';
+    try{ fblConfrontoRender(); }catch(e){}
+    fblLiveOppTimerAvvia();
+    draw();
+    try{ $('status').textContent='Analisi delle decisioni disegnate sul grafico (sola lettura, nessun ordine).'; }catch(e){}
+  });
   const filtro=$('fblDecisioniFiltro');
   if(filtro)filtro.addEventListener('input',()=>{ fblDecisioniFiltro=filtro.value||''; fblDecisioniRender(); });
+  // Le frecce scorrono solo la vista: non aprono ordini e non cambiano gli stati.
+  $('fblSetupPrecBtn')?.addEventListener('click',()=>{
+    if(fblSetupAttiviRegistro.length<2)return;
+    fblSetupIndice=(fblSetupIndice-1+fblSetupAttiviRegistro.length)%fblSetupAttiviRegistro.length;
+    fblSetupRender();
+  });
+  $('fblSetupSuccBtn')?.addEventListener('click',()=>{
+    if(fblSetupAttiviRegistro.length<2)return;
+    fblSetupIndice=(fblSetupIndice+1)%fblSetupAttiviRegistro.length;
+    fblSetupRender();
+  });
   const cb=$('fblGestioneDemoToggle');
   if(cb)cb.addEventListener('change',()=>{ fblGestioneDemoOn=!!cb.checked;
     try{ $('status').textContent=fblGestioneDemoOn?'Gestione automatica demo ACCESA (solo conto DEMO verificato).':'Gestione automatica demo SPENTA.'; }catch(e){} });
@@ -28238,7 +28330,8 @@ function fblSaleInviaDemo(voce){
   fblGestioneDemoJournal.push({at:Date.now(),azione:'ORDINE_DEMO_SALE',ticket:null,asset,
     motivoNumerico:'rischio 0,50% - confidenza alta - profilo '+profilo,prezzo:entry});
   const meta={saleDemo:true,demoGestione:true,strutturaValida:true,origine:'demo_sale',
-    profilo,confidenza:'alta',rischio:0.5,segnalazioneId:id,slIniziale:sl};
+    profilo,confidenza:'alta',rischio:0.5,segnalazioneId:id,slIniziale:sl,
+    strategiaNome:fblJournalNomeStrategia(voce,0)||null};
   try{ Promise.resolve(placeRealMt5Order(dir,{sym:asset,prezzo:entry,lots:lotti,sl,tp,
     senzaConferma:true,ritornaTicket:true,meta})).then(ticket=>{
       if(ticket==null||ticket===false){
@@ -28247,7 +28340,8 @@ function fblSaleInviaDemo(voce){
           prezzo:entry,esito:'fallito'});
         return;
       }
-      fblSaleDemoTicketMeta[String(ticket)]={profilo,id,asset,slIniziale:sl,at:Date.now()};
+      fblSaleDemoTicketMeta[String(ticket)]={profilo,id,asset,slIniziale:sl,at:Date.now(),
+        strategiaNome:fblJournalNomeStrategia(voce,0)||null};
       const pos=(Array.isArray(positions)?positions:[]).find(p=>p&&String(p.mt5Ticket)===String(ticket));
       if(pos)Object.assign(pos,{demoGestione:true,strutturaValida:true,origine:'demo_sale',
         profilo,segnalazioneId:id,slIniziale:(pos.slIniziale!=null?pos.slIniziale:sl)});
@@ -34413,13 +34507,73 @@ function fblUnisciRigaMt5(dest,src){
 // Ritorna {riga,aggiunta}: 'riga' e' quella da usare d'ora in poi (la nuova appena scritta, o
 // la vecchia aggiornata), 'aggiunta' dice se e' finita DAVVERO nel Journal - cosi' chi chiama
 // non conta due volte lo stesso profitto nell'equity curve.
+// v2.2.143 — IL CAMPO "Strategia" DEL TRADE JOURNAL VIENE RIEMPITO DAL SEGNALE.
+// Il select e il salvataggio esistono gia' (vedi journalStrategySelect e il listener change):
+// qui si valorizza il campo quando il trade nasce, con il NOME REALE dichiarato nei dati del
+// segnale. Nessun nome fabbricato: se non c'e', il campo resta vuoto e si dice «dato non
+// disponibile». Una scelta gia' fatta a mano NON viene mai sovrascritta.
+const FBL_STRATEGIA_CAMPI=['strategy','strategiaNome','strategia','nomeStrategia','nomeRegola',
+  'nome','nome_formazione','regola','formazione','nomeFormazione','bosNome'];
+function fblJournalNomeStrategia(fonte, profondita){
+  if(!fonte||typeof fonte!=='object'||profondita>3)return '';
+  for(const k of FBL_STRATEGIA_CAMPI){
+    const v=fonte[k];
+    if(v!=null&&typeof v!=='object'){
+      const s=String(v).trim();
+      if(s)return s;
+    }
+  }
+  for(const k of ['segnale','meta']){
+    if(fonte[k]&&typeof fonte[k]==='object'){
+      const n=fblJournalNomeStrategia(fonte[k],(profondita||0)+1);
+      if(n)return n;
+    }
+  }
+  const id=String(fonte.ombraId||fonte.tgSegnaleId||fonte.segnalazioneId||fonte.setupId||'');
+  if(id){
+    const sorgenti=[];
+    try{ sorgenti.push.apply(sorgenti,fblOmbraLeggi()); }catch(e){}
+    try{ if(typeof FBL_MOTORE_REGISTRO_CHIAVE!=='undefined')sorgenti.push.apply(sorgenti,fblMotoreLeggi(FBL_MOTORE_REGISTRO_CHIAVE)); }catch(e){}
+    for(const s of sorgenti){
+      if(!s||typeof s!=='object')continue;
+      if(String(s.ombraId||s.id||'')!==id)continue;
+      const n=fblJournalNomeStrategia(s,(profondita||0)+1);
+      if(n)return n;
+    }
+  }
+  const ticket=String(fonte.mt5Ticket==null?'':fonte.mt5Ticket);
+  if(ticket){
+    try{ const m=mt5TgMeta[ticket]; if(m){ const n=fblJournalNomeStrategia(m,(profondita||0)+1); if(n)return n; } }catch(e){}
+    try{ const m=fblSaleDemoTicketMeta[ticket]; if(m){ const n=fblJournalNomeStrategia(m,(profondita||0)+1); if(n)return n; } }catch(e){}
+  }
+  try{ if(fonte.tgGruppo&&tgStrategie[fonte.tgGruppo]){
+    const n=fblJournalNomeStrategia(tgStrategie[fonte.tgGruppo],(profondita||0)+1); if(n)return n;
+  } }catch(e){}
+  return '';
+}
+function fblJournalAssegnaStrategia(dest,fonte){
+  if(!dest||typeof dest!=='object')return dest;
+  // REGOLA DI PRECEDENZA: se l utente ha gia' scelto, quella scelta e' definitiva.
+  if(dest.strategy!=null&&String(dest.strategy).trim())return dest;
+  const nome=fblJournalNomeStrategia(fonte||dest,0);
+  if(nome){
+    dest.strategy=nome;
+    try{ if(!tradeStrategies.includes(nome)){ tradeStrategies.push(nome); journalStrategyOptionsDirty=true; } }catch(e){}
+  }else{
+    // Nessun nome nei dati: campo vuoto e dichiarazione esplicita, mai "Senza strategia".
+    dest.strategy='';
+    dest.strategyNota='dato non disponibile';
+  }
+  try{ scheduleSave(); }catch(e){}
+  return dest;
+}
 function fblRegistraTradeMt5(riga, arr){
   try{
     const dst=Array.isArray(arr)?arr:trades;
-    if(!riga||riga.mt5Ticket==null){ dst.push(riga); return {riga,aggiunta:true}; }
+    if(!riga||riga.mt5Ticket==null){ if(riga)fblJournalAssegnaStrategia(riga,riga); dst.push(riga); return {riga,aggiunta:true}; }
     const login=riga.mt5Login!=null?riga.mt5Login:((currentMt5AccountTag()||{}).mt5Login);
     const gia=dst.find(t=>fblTradeMt5Stesso(t,riga.mt5Ticket,login));
-    if(!gia){ dst.push(riga); return {riga,aggiunta:true}; }
+    if(!gia){ fblJournalAssegnaStrategia(riga,riga); dst.push(riga); return {riga,aggiunta:true}; }
     // Lo stesso ticket e' gia' nel Journal: NON si aggiunge una seconda riga.
     if(fblRigaMt5Vuota(gia)&&!fblRigaMt5Vuota(riga)){
       // Ma se quella che c'era era rimasta con i valori a 0, dentro i dati veri di questa.
@@ -34428,6 +34582,7 @@ function fblRegistraTradeMt5(riga, arr){
       });
     }
     fblUnisciRigaMt5(gia,riga);
+    fblJournalAssegnaStrategia(gia,riga);
     return {riga:gia,aggiunta:false};
   }catch(e){ (Array.isArray(arr)?arr:trades).push(riga); return {riga,aggiunta:true}; }
 }
@@ -36453,10 +36608,12 @@ if(liveReplayActive){ $('status').textContent='In replay le operazioni sono solo
  fetchMt5Positions();
 }
 let mt5SyncInFlightTickets=new Set();
-async function syncMt5PositionLevels(pos){
- if(!pos||pos.mt5Ticket==null)return;
+// Restituisce true solo se il POST /order/modify e' riuscito: chi applica un break-even
+// automatico deve poter ritentare al tick successivo se la modifica sul conto e' fallita.
+async function syncMt5PositionLevels(pos, motivo){
+ if(!pos||pos.mt5Ticket==null)return false;
  const ticket=pos.mt5Ticket;
- if(mt5SyncInFlightTickets.has(ticket))return;
+ if(mt5SyncInFlightTickets.has(ticket))return false;
  mt5SyncInFlightTickets.add(ticket);
  $('status').textContent=`Aggiornamento SL/TP sul conto MT5 (ticket ${ticket})…`;
  const result=await fetchMt5WithTimeout('/order/modify',{
@@ -36466,10 +36623,16 @@ async function syncMt5PositionLevels(pos){
  mt5SyncInFlightTickets.delete(ticket);
  if(result.ok){
    $('status').textContent=`✅ SL/TP aggiornati anche sul conto MT5 (ticket ${ticket}).`;
- }else{
-   $('status').textContent=`⚠️ SL/TP aggiornati solo in app: la modifica sul conto MT5 (ticket ${ticket}) non è riuscita — ${result.message}`;
+   fetchMt5Positions();
+   return true;
  }
+ const errore=(result&&result.message)?String(result.message):'modifica SL/TP non riuscita';
+ $('status').textContent=`⚠️ SL/TP aggiornati solo in app: la modifica sul conto MT5 (ticket ${ticket}) non è riuscita — ${errore}`;
+ // Stessa disciplina della gestione demo: il fallimento va journalato con il suo motivo
+ // e NON viene segnato come fatto, cosi' il break-even puo' ritentare.
+ try{ fblGestioneDemoErrore('MODIFICA_LIVELLI',pos,motivo||'sincronizzazione livelli',errore); }catch(e){}
  fetchMt5Positions();
+ return false;
 }
 // Stesso principio di syncMt5PositionLevels ma per un ordine PENDENTE reale (non ancora
 // scattato): specchia entrata/SL/TP sul conto MT5 dopo che l'utente li trascina/modifica sul
@@ -41574,8 +41737,188 @@ $$('#chartSettingsModalOverlay .fbSettingsNavItem[data-settings-tab]').forEach(n
      p.style.display=(p.dataset.settingsPanel===tab)?'':'none';
    });
    if(tab==='registrazione'){ try{ registratoreDisegna(); }catch(e){} }
+   if(tab==='bot'){ try{ fblBotSettingsRender(); }catch(e){} }
  });
 });
+// =====================================================================================
+// v2.2.143 — SESSIONE DEDICATA AL BOT DELLE POSIZIONI AUTOMATICHE.
+// Tutti i valori vivono in UNA chiave dedicata (`fbl_bot_auto_impostazioni`), distinta dalle
+// preferenze generali: il pannello non fa POST, non invia ordini, non tocca le altre sezioni.
+// I valori iniziali per indicatore SI leggono dai parametri gia' esistenti di INDICATOR_DEFS
+// e di FBL_MOTORE_REGOLE: nessun numero inventato. Le lezioni ML sono SOLO lette, mai applicate
+// da sole: il pulsante «applica» registra una scelta MANUALE dell'utente.
+// =====================================================================================
+const FBL_BOT_IMPOSTAZIONI_CHIAVE='fbl_bot_auto_impostazioni';
+const FBL_BOT_ML_PERCORSO='laboratorio/ricerca_strategie/risultati/ML_POST_TRADE.md';
+let fblBotCache=null, fblBotMlTesto='dato non disponibile';
+function fblBotNumero(v,predef){ const n=Number(v); return Number.isFinite(n)?n:predef; }
+function fblBotUnisci(base,extra){
+  const out=Object.assign({},base);
+  if(!extra||typeof extra!=='object')return out;
+  for(const k of Object.keys(base)){
+    if(base[k]&&typeof base[k]==='object'&&!Array.isArray(base[k]))out[k]=fblBotUnisci(base[k],extra[k]);
+    else if(extra[k]!=null)out[k]=extra[k];
+  }
+  return out;
+}
+// I valori di fabbrica NON sono scritti a mano: vengono dai default reali degli indicatori.
+function fblBotDefaultIndicatore(chiave,regola){
+  if(regola)return {enabled:false,tf:'M'+regola.tf,rischioPct:0.5,rrMinimo:fblBotNumero(regola.obiettivoR,2),
+    stopMinimo:0,sessioni:'londra,newyork',nomeStrategia:regola.nome||chiave};
+  try{
+    const def=(typeof INDICATOR_DEFS!=='undefined'?INDICATOR_DEFS:{})[chiave];
+    if(def&&typeof def.defaultParams==='function'){
+      const p=def.defaultParams();
+      const rr=chiave==='no_wick_retest'
+        ?fblBotNumero(Number(p.tpAtr)/Math.max(1e-9,Number(p.slAtr)),2)
+        :fblBotNumero(p.rrTarget,2);
+      return {enabled:!!p.autoOpenDemo,
+        tf:(typeof currentTF!=='undefined'&&Number(currentTF)>0)?('M'+currentTF):'M5',
+        rischioPct:fblBotNumero(p.rischioOperazione,0.5), rrMinimo:rr,
+        stopMinimo:fblBotNumero(p.liqBufferPips!=null?p.liqBufferPips:0,0),
+        sessioni:'londra,newyork', nomeStrategia:(def.label||chiave)};
+    }
+  }catch(e){}
+  return {enabled:false,tf:'M5',rischioPct:0.5,rrMinimo:2,stopMinimo:0,
+    sessioni:'londra,newyork',nomeStrategia:chiave};
+}
+function fblBotDefault(){
+  const indicatori={};
+  ['valid_bos_pullback','no_wick_retest'].forEach(k=>{ indicatori[k]=fblBotDefaultIndicatore(k,null); });
+  indicatori['motore_regole']=fblBotDefaultIndicatore('motore_regole',null);
+  (typeof FBL_MOTORE_REGOLE!=='undefined'?FBL_MOTORE_REGOLE:[]).forEach(reg=>{
+    indicatori['motore_'+reg.id]=fblBotDefaultIndicatore('motore_'+reg.id,reg);
+  });
+  return {master:false,
+    generale:{rischioPct:0.5,tettoAsset:3,tettoGiornaliero:5,rrMinimo:1.5,
+      stopMinimo:0,scartoMax:0.2,chiudiPrimaSessione:false},
+    sessioni:{sydney:'22:00-07:00',tokyo:'00:00-09:00',londra:'07:00-16:00',newyork:'12:00-21:00',
+      dst:'CET UTC+1 / CEST UTC+2 (Europa/Rome); orari espressi in UTC',finestraMinuti:15,
+      notizieHighBlocca:true,notizieHighMinuti:30},
+    indicatori,
+    analisi:{refreshMs:15000,mostraConfronto:true},
+    ml:{sceltaManuale:false,ultimoTesto:'dato non disponibile'}};
+}
+function fblBotLeggi(){ try{ const o=JSON.parse(localStorage.getItem(FBL_BOT_IMPOSTAZIONI_CHIAVE)||'null');
+  return (o&&typeof o==='object')?o:null; }catch(e){ return null; } }
+function fblBotDati(){
+  if(!fblBotCache)fblBotCache=fblBotUnisci(fblBotDefault(),fblBotLeggi());
+  return fblBotCache;
+}
+// Verifica DEMO da usare prima di qualunque FUTURO invio: non apre niente, solo risponde.
+function fblBotVerificaDemo(){
+  try{
+    const d=fblBotDati();
+    if(d.master!==true)return false;
+    if(!liveModeActive||liveReplayActive||!mt5Connected)return false;
+    return !!(mt5AccountInfo&&mt5AccountInfo.reale===false);
+  }catch(e){ return false; }
+}
+function fblBotImpostaValore(id,valore){
+  const el=$(id); if(!el)return;
+  if(el.type==='checkbox')el.checked=!!valore;
+  else el.value=(valore==null?'':String(valore));
+}
+function fblBotRenderIndicatori(d){
+  const box=$('fblBotIndicatori'); if(!box)return;
+  const righe=[];
+  for(const k of Object.keys(d.indicatori)){
+    const v=d.indicatori[k]||{}, nome=k.replace(/^motore_/,'Regola motore: ');
+    const id=k.replace(/[^A-Za-z0-9_]/g,'_');
+    righe.push('<div style="border:1px solid #273647;border-radius:7px;padding:8px;margin-bottom:8px">'
+      +'<b style="color:#9fd0ff">'+escapeHtmlLite(nome)+'</b>'
+      +'<label style="display:flex;gap:6px;align-items:center;margin-top:5px"><input type="checkbox" id="fblBotInd_'+id+'_enabled"'
+      +(v.enabled?' checked':'')+'> abilita apertura automatica</label>'
+      +'<div class="fbOptRow"><label style="flex:none;min-width:110px">Timeframe</label><input id="fblBotInd_'+id+'_tf" value="'+escapeHtmlLite(v.tf||'M5')+'" style="width:90px"></div>'
+      +'<div class="fbOptRow"><label style="flex:none;min-width:110px">Rischio %</label><input id="fblBotInd_'+id+'_rischio" type="number" step="0.01" value="'+escapeHtmlLite(v.rischioPct)+'" style="width:90px"></div>'
+      +'<div class="fbOptRow"><label style="flex:none;min-width:110px">RR minimo</label><input id="fblBotInd_'+id+'_rr" type="number" step="0.1" value="'+escapeHtmlLite(v.rrMinimo)+'" style="width:90px"></div>'
+      +'<div class="fbOptRow"><label style="flex:none;min-width:110px">Stop minimo</label><input id="fblBotInd_'+id+'_stop" type="number" step="0.1" value="'+escapeHtmlLite(v.stopMinimo)+'" style="width:90px"></div>'
+      +'<div class="fbOptRow"><label style="flex:none;min-width:110px">Sessioni ammesse</label><input id="fblBotInd_'+id+'_sessioni" value="'+escapeHtmlLite(v.sessioni||'')+'" style="width:170px"></div>'
+      +'<div class="fbOptRow"><label style="flex:none;min-width:110px">Nome strategia (Journal)</label><input id="fblBotInd_'+id+'_nome" value="'+escapeHtmlLite(v.nomeStrategia||'')+'" style="width:190px"></div>'
+      +'</div>');
+  }
+  box.innerHTML=righe.join('');
+}
+function fblBotSettingsRender(){
+  const d=fblBotDati(), g=d.generale||{}, s=d.sessioni||{}, a=d.analisi||{};
+  fblBotImpostaValore('fblBotMasterChk',d.master);
+  fblBotImpostaValore('fblBotRischioPct',g.rischioPct); fblBotImpostaValore('fblBotTettoAsset',g.tettoAsset);
+  fblBotImpostaValore('fblBotTettoGiornaliero',g.tettoGiornaliero); fblBotImpostaValore('fblBotRrMin',g.rrMinimo);
+  fblBotImpostaValore('fblBotStopMin',g.stopMinimo); fblBotImpostaValore('fblBotScartoMax',g.scartoMax);
+  fblBotImpostaValore('fblBotChiudiPrimaSessione',g.chiudiPrimaSessione);
+  fblBotImpostaValore('fblBotSessionSydney',s.sydney); fblBotImpostaValore('fblBotSessionTokyo',s.tokyo);
+  fblBotImpostaValore('fblBotSessionLondra',s.londra); fblBotImpostaValore('fblBotSessionNy',s.newyork);
+  fblBotImpostaValore('fblBotFinestraMin',s.finestraMinuti); fblBotImpostaValore('fblBotNotizieHighChk',s.notizieHighBlocca);
+  fblBotImpostaValore('fblBotNotizieMin',s.notizieHighMinuti);
+  fblBotImpostaValore('fblBotRefreshMs',a.refreshMs); fblBotImpostaValore('fblBotMostraConfrontoChk',a.mostraConfronto);
+  const dst=$('fblBotDstNote'); if(dst&&s.dst)dst.textContent='Orari in UTC. DST dichiarato: '+s.dst;
+  fblBotRenderIndicatori(d);
+  const ml=$('fblBotMlBox'); if(ml)ml.textContent=(d.ml&&d.ml.ultimoTesto)?d.ml.ultimoTesto:'dato non disponibile';
+}
+function fblBotLeggiValore(id){ const el=$(id); return el?el.value:null; }
+function fblBotLeggiChk(id){ const el=$(id); return el?!!el.checked:false; }
+function fblBotSettingsSalva(){
+  const d=fblBotDati();
+  d.master=fblBotLeggiChk('fblBotMasterChk');
+  d.generale={rischioPct:fblBotNumero(fblBotLeggiValore('fblBotRischioPct'),0.5),
+    tettoAsset:fblBotNumero(fblBotLeggiValore('fblBotTettoAsset'),3),
+    tettoGiornaliero:fblBotNumero(fblBotLeggiValore('fblBotTettoGiornaliero'),5),
+    rrMinimo:fblBotNumero(fblBotLeggiValore('fblBotRrMin'),1.5),
+    stopMinimo:fblBotNumero(fblBotLeggiValore('fblBotStopMin'),0),
+    scartoMax:fblBotNumero(fblBotLeggiValore('fblBotScartoMax'),0.2),
+    chiudiPrimaSessione:fblBotLeggiChk('fblBotChiudiPrimaSessione')};
+  d.sessioni={sydney:String(fblBotLeggiValore('fblBotSessionSydney')||''),
+    tokyo:String(fblBotLeggiValore('fblBotSessionTokyo')||''),
+    londra:String(fblBotLeggiValore('fblBotSessionLondra')||''),
+    newyork:String(fblBotLeggiValore('fblBotSessionNy')||''),
+    dst:'CET UTC+1 / CEST UTC+2 (Europa/Rome); orari espressi in UTC',
+    finestraMinuti:fblBotNumero(fblBotLeggiValore('fblBotFinestraMin'),15),
+    notizieHighBlocca:fblBotLeggiChk('fblBotNotizieHighChk'),
+    notizieHighMinuti:fblBotNumero(fblBotLeggiValore('fblBotNotizieMin'),30)};
+  for(const k of Object.keys(d.indicatori)){
+    const id=k.replace(/[^A-Za-z0-9_]/g,'_'), v=d.indicatori[k];
+    v.enabled=fblBotLeggiChk('fblBotInd_'+id+'_enabled');
+    v.tf=String(fblBotLeggiValore('fblBotInd_'+id+'_tf')||v.tf||'M5');
+    v.rischioPct=fblBotNumero(fblBotLeggiValore('fblBotInd_'+id+'_rischio'),v.rischioPct);
+    v.rrMinimo=fblBotNumero(fblBotLeggiValore('fblBotInd_'+id+'_rr'),v.rrMinimo);
+    v.stopMinimo=fblBotNumero(fblBotLeggiValore('fblBotInd_'+id+'_stop'),v.stopMinimo);
+    v.sessioni=String(fblBotLeggiValore('fblBotInd_'+id+'_sessioni')||v.sessioni||'');
+    v.nomeStrategia=String(fblBotLeggiValore('fblBotInd_'+id+'_nome')||v.nomeStrategia||'');
+  }
+  d.analisi={refreshMs:fblBotNumero(fblBotLeggiValore('fblBotRefreshMs'),15000),
+    mostraConfronto:fblBotLeggiChk('fblBotMostraConfrontoChk')};
+  try{ localStorage.setItem(FBL_BOT_IMPOSTAZIONI_CHIAVE,JSON.stringify(d)); }catch(e){ return false; }
+  try{ $('status').textContent='Impostazioni del bot salvate in una chiave dedicata (nessun ordine, nessun POST).'; }catch(e){}
+  return true;
+}
+async function fblBotMlLeggi(){
+  try{
+    const res=await fetch(FBL_BOT_ML_PERCORSO,{method:'GET',cache:'no-store'});
+    if(!res||res.ok===false)return 'dato non disponibile';
+    const testo=await res.text();
+    if(!testo||!String(testo).trim())return 'dato non disponibile';
+    const righe=String(testo).split(/\r?\n/).filter(l=>/^\s*[-*]\s+/.test(l)||/lezione|lesson/i.test(l)).slice(-8);
+    return righe.length?righe.join('\n'):'dato non disponibile';
+  }catch(e){ return 'dato non disponibile'; }
+}
+async function fblBotMlRicarica(){
+  fblBotMlTesto=await fblBotMlLeggi();
+  const box=$('fblBotMlBox'); if(box)box.textContent=fblBotMlTesto;
+  try{ fblBotDati().ml.ultimoTesto=fblBotMlTesto; }catch(e){}
+  return fblBotMlTesto;
+}
+function fblBotMlApplicaManuale(){
+  // Scelta ESPLICITA dell utente: nessuna azione automatica, nessun ordine, nessun POST.
+  try{
+    const d=fblBotDati(); d.ml.sceltaManuale=true;
+    localStorage.setItem(FBL_BOT_IMPOSTAZIONI_CHIAVE,JSON.stringify(d));
+  }catch(e){}
+  try{ $('status').textContent='Lezioni ML segnate come scelta manuale: non applicate in automatico.'; }catch(e){}
+}
+$('fblBotSalvaBtn')?.addEventListener('click',()=>{ try{ fblBotSettingsSalva(); }catch(e){} });
+$('fblBotMlRicaricaBtn')?.addEventListener('click',()=>{ fblBotMlRicarica().catch(()=>{}); });
+$('fblBotMlApplicaBtn')?.addEventListener('click',()=>{ fblBotMlApplicaManuale(); });
+
 // ===================== Scheda "🔔 Alarm" — popolazione select suoni/lista personalizzati,
 // caricamento file audio dal PC, checkbox+permesso Web Notification. Vedi il blocco
 // ALARM_DEFAULT_SOUNDS/playAlarmSound/checkAlarmLines più sopra nello script per la parte
@@ -50530,6 +50873,8 @@ $('togglePositionsBtn')?.addEventListener('click',()=>{
 // quindi il listener sopravvive senza duplicarsi. Niente scheduleSave: e' una vista, non una
 // preferenza che agisce sul conto.
 fblOppGraficoPulsanteAggiorna();
+$('fblConfrontoSalvaBtn')?.addEventListener('click',()=>{ try{ fblConfrontoSalvaNota(); }catch(e){} });
+try{ fblConfrontoRender(); }catch(e){}
 fblPannelloDecisioniInizializza();
 $('fblOppGraficoBtn')?.addEventListener('click',()=>{
   if(!fblOppGraficoAttivo){
@@ -50537,17 +50882,30 @@ $('fblOppGraficoBtn')?.addEventListener('click',()=>{
     if(!fblOppGrafico.length){
       fblOppGraficoRender=[{tipo:'avviso',testo:'Nessuna opportunità disponibile'}];
       fblOppGraficoPulsanteAggiorna();
-      try{ $('status').textContent='Nessuna opportunità disponibile'; }catch(e){}
+      try{ $('status').textContent=fblLiveOppStatoTesto()+' Nessuna opportunità disponibile'; }catch(e){}
       return;
     }
+    fblOppGraficoAttivo=true;
+    fblOppGraficoPulsanteAggiorna();
+    const pann=$('fblConfrontoPanel'); if(pann)pann.style.display='block';
+    try{ fblConfrontoRender(); }catch(e){}
+    fblLiveOppTimerAvvia();
+    draw();
+    // La lettura della rotta live e' asincrona: il disegno parte subito coi dati gia' noti e
+    // si aggiorna quando la risposta arriva. Nessun timer per risposta, nessun accumulo.
+    Promise.resolve(fblLiveOppAggiorna()).then(()=>{
+      try{ if(fblOppGraficoAttivo)draw(); }catch(e){}
+    }).catch(()=>{});
+    try{ $('status').textContent='Opportunità a grafico visibili (simulazione, nessun ordine). '+fblLiveOppStatoTesto(); }catch(e){}
+    return;
   }
-  fblOppGraficoAttivo=!fblOppGraficoAttivo;
-  if(!fblOppGraficoAttivo)fblOppGraficoRender=[];
+  fblOppGraficoAttivo=false;
+  fblOppGraficoRender=[];
   fblOppGraficoPulsanteAggiorna();
+  const pann=$('fblConfrontoPanel'); if(pann)pann.style.display='none';
+  fblLiveOppTimerFerma();
   draw();
-  try{ $('status').textContent=fblOppGraficoAttivo
-    ?'Opportunità a grafico visibili (simulazione, nessun ordine).'
-    :'Opportunità a grafico nascoste.'; }catch(e){}
+  try{ $('status').textContent='Opportunità a grafico nascoste.'; }catch(e){}
 });
 function updateToggleTpSlZoneFillBtn(){
  const btn=$('toggleTpSlZoneFillBtn'); if(!btn)return;
@@ -52886,17 +53244,23 @@ function fblMt5TgMetaUnisci(arrivata){
  }catch(e){ return 0; }
 }
 function mt5RicordaSegnale(ticket,meta){
- if(ticket==null||!meta||!meta.tgSala)return;
- mt5TgMeta[String(ticket)]={tgSala:meta.tgSala,tgGruppo:meta.tgGruppo||null,tgTpIndice:meta.tgTpIndice||null,tgSegnaleId:meta.tgSegnaleId||null,il:Date.now()};
+ if(ticket==null||!meta||(!meta.tgSala&&!meta.strategiaNome))return;
+ mt5TgMeta[String(ticket)]={tgSala:meta.tgSala||null,tgGruppo:meta.tgGruppo||null,tgTpIndice:meta.tgTpIndice||null,tgSegnaleId:meta.tgSegnaleId||null,strategiaNome:meta.strategiaNome||null,il:Date.now()};
  // Oltre 2000 ticket si tolgono i piu' vecchi: e' un'etichetta, non un archivio.
  const k=Object.keys(mt5TgMeta);
  if(k.length>2000){ k.sort((a,b)=>(mt5TgMeta[a].il||0)-(mt5TgMeta[b].il||0)).slice(0,k.length-2000).forEach(x=>delete mt5TgMeta[x]); }
  try{ localStorage.setItem(MT5_TG_META_KEY,JSON.stringify(mt5TgMeta)); }catch(e){}
 }
 function mt5ApplicaSegnale(obj){
- if(!obj||obj.mt5Ticket==null||obj.tgSala)return obj;
+ if(!obj||obj.mt5Ticket==null)return obj;
  const m=mt5TgMeta[String(obj.mt5Ticket)];
- if(m){ obj.tgSala=m.tgSala; if(m.tgGruppo&&!obj.tgGruppo)obj.tgGruppo=m.tgGruppo; if(m.tgTpIndice)obj.tgTpIndice=m.tgTpIndice; if(m.tgSegnaleId)obj.tgSegnaleId=m.tgSegnaleId; }
+ if(!m)return obj;
+ // Si riempiono SOLO i buchi: una provenienza gia' nota non viene mai sovrascritta.
+ if(!obj.tgSala&&m.tgSala)obj.tgSala=m.tgSala;
+ if(m.tgGruppo&&!obj.tgGruppo)obj.tgGruppo=m.tgGruppo;
+ if(m.tgTpIndice&&!obj.tgTpIndice)obj.tgTpIndice=m.tgTpIndice;
+ if(m.tgSegnaleId&&!obj.tgSegnaleId)obj.tgSegnaleId=m.tgSegnaleId;
+ if(m.strategiaNome&&!obj.strategiaNome&&!obj.strategy)obj.strategiaNome=m.strategiaNome;
  return obj;
 }
 // Apertura VERA dal broker: orario al millisecondo e prezzo di esecuzione. openTF=1 perche'
@@ -56037,9 +56401,9 @@ function chartPadR(w){ return PRICE_AXIS_W+cobSvpExtraWidth(w); }
 // disegnare la tabella dietro all'asse del prezzo».
 //
 // MISURATO: la regola c'era gia' - ma in UN indicatore solo. La dashboard ICT si ancorava con
-// `chartPadR(W)` e poi si riportava dentro l'area; quella del Gann si ancorava a `W - larghezza
-// - 8`, cioe' al bordo del CANVAS, che comprende la striscia della scala prezzi: a destra
-// finiva sotto i numeri. Due regole diverse per la stessa cosa, e la seconda sbagliata.
+// `chartPadR(W)` e poi si riportava dentro l'area; un altro pannello si ancorava al bordo del
+// CANVAS, che comprende la striscia della scala prezzi: a destra finiva sotto i numeri.
+// Due regole diverse per la stessa cosa, e la seconda sbagliata.
 //
 // Da qui in poi la regola e' una sola, e vale anche per gli indicatori di domani: si chiede a
 // questa funzione dove mettere l'angolo. `dove` accetta sia 'top_right' sia 'Top Right'.
@@ -62691,6 +63055,8 @@ async function krakenRicostruisciGiornale(){
    // Si vede che non e' stata registrata dal vivo: utile quando i numeri sembrano strani.
    krakenRicostruita:true
   });
+  // Ricostruzione dal server: nessun segnale associato, non si inventa una strategia.
+  fblJournalAssegnaStrategia(trades[trades.length-1],null);
   aggiunte++;
  });
  if(aggiunte){
@@ -62767,6 +63133,7 @@ async function krakenRegistraChiusura(id,st){
   tgSala:(st.sala&&st.sala!=='Manuale')?st.sala:undefined,krakenConto:krakenNome(),krakenSimbolo:st.simbolo,
   plUsd:Math.round(plUsd*100)/100,valutaConto:'USD',cambioEurUsd:cambio||null,plStimato:stimato||undefined,
   chiusureParziali:chiusure.length||undefined};
+ fblJournalAssegnaStrategia(t,st);
  trades.push(t);
  try{ fblNotionDopoChiusura(t); }catch(e){}
  try{ journalStrategyOptionsDirty=true; }catch(e){}
@@ -64888,7 +65255,9 @@ function closeTradeInSession(sessionKey,session,reason,price,pos){
  const balanceBefore=(session.equity&&session.equity.length)?session.equity[session.equity.length-1]:(num($('capital').value)||10000);
  const pct=balanceBefore!==0?(pl/balanceBefore*100):0;
  const account=balanceBefore+pl;
- trades.push({...pos,exit:price,result:reason,pl,pct,pips,account,closedAt:new Date().toISOString(),closeTF:pos.openTF||currentTF,mode:sessionKey});
+ const _rigaChiusa={...pos,exit:price,result:reason,pl,pct,pips,account,closedAt:new Date().toISOString(),closeTF:pos.openTF||currentTF,mode:sessionKey};
+ fblJournalAssegnaStrategia(_rigaChiusa,pos);
+ trades.push(_rigaChiusa);
  try{ fblNotionDopoChiusura(trades[trades.length-1]); }catch(e){}
  session.positions=(session.positions||[]).filter(p=>p!==pos);
  if(session.active===pos)session.active=null;

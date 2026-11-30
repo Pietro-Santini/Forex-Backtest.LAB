@@ -7,9 +7,9 @@
 //
 // MISURATO: la regola esisteva gia' - ma in UN indicatore solo. La dashboard ICT (v precedente)
 // calcola il suo angolo con `chartPadR(W)` e poi «clampa» il riquadro dentro l'area di disegno;
-// quella del Gann invece si ancorava a `W - larghezza - 8`, cioe' al bordo del CANVAS, che
-// comprende la striscia della scala prezzi: a destra finiva sotto i numeri. Due regole diverse
-// per la stessa cosa, e la seconda sbagliata.
+// un altro pannello si ancorava invece al bordo del CANVAS, che comprende la striscia della
+// scala prezzi: a destra finiva sotto i numeri. Due regole diverse per la stessa cosa, e la
+// seconda sbagliata.
 //
 // DA QUI IN POI LA REGOLA E' UNA SOLA, `fblAngoloRiquadroGrafico()`, e questo banco la sorveglia
 // per TUTTI gli indicatori che hanno un riquadro, quelli di domani compresi: la prova non elenca
@@ -79,11 +79,11 @@ test('ogni indicatore che disegna un riquadro resta dentro l area', async () => 
         measureText(t){ return {width: String(t).length * 6}; },
         fillRect(x,y,w,h){ disegnati.push({tipo:'rect', destra:Math.min(x+w, this._taglio)}); },
         strokeRect(x,y,w,h){ disegnati.push({tipo:'rect', destra:Math.min(x+w, this._taglio)}); },
-        fillText(t,x,y){ disegnati.push({tipo:'text', destra:Math.min(x + String(t).length*6, this._taglio)}); }
+        fillText(t,x,y){ disegnati.push({tipo:'text', testo:String(t), destra:Math.min(x + String(t).length*6, this._taglio)}); }
       };
       const y = (p) => 300 - (p - 100) * 10;
       const xAbs = (i) => 60 + (i - 0) * 2;
-      const fuori = {}; let larghi = 0; const provati = [];
+      const fuori = {}; let larghi = 0; let testiGann = 0; const provati = [];
       for (const key of Object.keys(INDICATOR_DEFS)) {
         const def = INDICATOR_DEFS[key];
         if (typeof def.render !== 'function') continue;
@@ -99,24 +99,28 @@ test('ogni indicatore che disegna un riquadro resta dentro l area', async () => 
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W - padR, H); ctx.clip();
         try { def.render(ctx, ind, R, 0, R.length-1, xAbs, y, {l:60,r:padR,t:18,b:44}, H); } catch(e) {}
         ctx.restore();
+        testiGann += disegnati.filter(d => d.tipo==='text' && /Gann/i.test(d.testo)).length;
         const _l = disegnati.filter(d => d.tipo==='rect' && d.destra > 150).length;
         if (_l) { larghi += _l; provati.push(key); }
         // margine di tolleranza 1 px: i bordi si disegnano a volte a mezzo pixel
         const oltre = disegnati.filter(d => d.destra > W - padR + 1);
         if (oltre.length) fuori[key] = {quanti: oltre.length, massimo: Math.round(Math.max(...oltre.map(d=>d.destra))), limite: W - padR};
       }
-      return {fuori, padR, larghi, provati};
+      // Controllo esplicito dopo la rimozione: nessun riquadro/testo dello studio soppresso.
+      const registroSuppresso = Object.keys(INDICATOR_DEFS).filter(k => /gann/i.test(k));
+      return {fuori, padR, larghi, provati, testiSuppressione:testiGann, registroSuppresso};
     });
     // AUTOCONTROLLO ANTI-BANCO-MUTO: se nessun indicatore ha disegnato niente di largo, questa
     // prova non sta misurando il riquadro di nessuno e il suo verde non vale niente.
     assert.ok(r.larghi > 0,
       'nessun indicatore ha disegnato un riquadro: la prova non sta misurando niente');
     // IL LIMITE DI QUESTA PROVA, detto invece che nascosto: misura solo gli indicatori che in
-    // questo contesto finto riescono davvero a disegnare. Alcuni (il Gann, per esempio) mostrano
-    // il pannello solo quando il loro stato interno e' «pronto», e qui non lo diventano: per
-    // quelli vale la prova qui sopra, che misura la REGOLA invece del disegno. Se un giorno
-    // questo elenco si allunga, la copertura e' cresciuta.
+    // questo contesto finto riescono davvero a disegnare. Per gli altri vale la prova qui sopra,
+    // che misura la REGOLA invece del disegno. Se un giorno questo elenco si allunga, la
+    // copertura e' cresciuta.
     console.log('   indicatori con un riquadro misurato: ' + JSON.stringify(r.provati));
+    assert.deepEqual(r.registroSuppresso, [], 'nessuno studio soppresso resta in INDICATOR_DEFS');
+    assert.equal(r.testiSuppressione, 0, 'nessun riquadro o testo dello studio soppresso');
     assert.deepEqual(r.fuori, {},
       'questi indicatori disegnano oltre il bordo dell\'area, cioe\' sotto i prezzi: '
       + JSON.stringify(r.fuori, null, 1));

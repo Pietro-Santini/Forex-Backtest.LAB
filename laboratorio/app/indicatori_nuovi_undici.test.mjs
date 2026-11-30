@@ -13,8 +13,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {apriApp} from './aiuti.mjs';
 
+// Il Metodo Gann e' stato rimosso su decisione esplicita del proprietario (0 configurazioni
+// robuste, PnL -6.669.552 EUR su 563.410 trade): non e' piu' negli undici ne' nel menu.
 const NUOVI = [
-  'amd_fvg_trade', 'amd_poc_trade', 'complex_hs', 'gann_method', 'mss_sweep_fib',
+  'amd_fvg_trade', 'amd_poc_trade', 'complex_hs', 'mss_sweep_fib',
   'no_wick_retest', 'open10_key_levels', 'sweeps_ifvg', 'trendline_liquidity',
   'triangles', 'valid_bos_pullback',
 ];
@@ -36,7 +38,7 @@ function PREPARA(n) {
   return R;
 }
 
-test('tutti e undici si aggiungono, si calcolano e si disegnano senza rompersi', async () => {
+test('tutti i dieci rimasti si aggiungono, si calcolano e si disegnano senza rompersi', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate((chiavi) => {
@@ -96,7 +98,7 @@ test('tutti e undici si aggiungono, si calcolano e si disegnano senza rompersi',
       if (!v.etichetta) rotti.push(k + ': senza etichetta, nel menu comparirebbe vuoto');
       if (!v.haBuildSettings) rotti.push(k + ': senza buildSettings, il pannello resterebbe vuoto');
     }
-    console.log('undici indicatori:', JSON.stringify(r, null, 1).slice(0, 1500));
+    console.log('indicatori rimasti:', JSON.stringify(r, null, 1).slice(0, 1500));
     assert.deepEqual(rotti, [], 'indicatori che non funzionano:\n  ' + rotti.join('\n  '));
     assert.deepEqual(errori, [], 'nessun errore di pagina');
   } finally { await browser.close(); }
@@ -183,5 +185,34 @@ test('PROVA DI CONTROLLO: tornando indietro nel replay il calcolo si rifa, non r
     assert.deepEqual(avanti, [],
       'questi indicatori restano calcolati OLTRE la candela del replay (look-ahead): ' +
       JSON.stringify(r));
+  } finally { await browser.close(); }
+});
+
+test("Gann assente: non e' nel menu ne' nel registro, e una vecchia voce salvata viene ignorata", async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(() => {
+      const sel = document.getElementById('indicatorSelect');
+      const valori = sel ? [].slice.call(sel.options).map(o => o.value) : [];
+      const testi = sel ? [].slice.call(sel.options).map(o => o.textContent) : [];
+      const vecchie = [{id: 1, key: 'gann_method', params: {swingBars: 3}},
+        {id: 2, key: 'valid_bos_pullback', params: {rrTarget: 3}}];
+      const caricate = hydrateIndicators(vecchie);
+      return {
+        nelMenu: valori.includes('gann_method'),
+        etichetta: testi.some(t => /Gann/i.test(t)),
+        nelRegistro: Object.prototype.hasOwnProperty.call(INDICATOR_DEFS, 'gann_method'),
+        caricate: caricate.map(x => x.key),
+        parametriIntatti: caricate.map(x => x.params),
+        grezzoIntatto: vecchie.map(x => x.key)
+      };
+    });
+    assert.equal(r.nelMenu, false, 'nessuna voce Gann nel menu');
+    assert.equal(r.etichetta, false, 'nessuna etichetta Gann nel menu');
+    assert.equal(r.nelRegistro, false, 'nessuna registrazione Gann in INDICATOR_DEFS');
+    assert.deepEqual(r.caricate, ['valid_bos_pullback'], 'la vecchia voce va ignorata');
+    assert.deepEqual(r.parametriIntatti, [{rrTarget: 3}], 'le altre configurazioni restano');
+    assert.deepEqual(r.grezzoIntatto, ['gann_method', 'valid_bos_pullback'], 'i dati salvati non si cancellano');
+    assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
