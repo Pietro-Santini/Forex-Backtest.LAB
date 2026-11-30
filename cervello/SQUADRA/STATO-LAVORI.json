@@ -1,0 +1,913 @@
+{
+  "versione": 1,
+  "aggiornato_utc": "2026-11-30T08:25:00Z",
+  "autore": "regista",
+  "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
+  "legenda_stato": [
+    "da_fare",
+    "in_corso",
+    "fatto",
+    "bloccato",
+    "rinviato"
+  ],
+  "squadra": {
+    "regista": "coordina, assegna, pubblica, parla col proprietario",
+    "app": "app.html, sw.js, installer.iss, laboratorio/app",
+    "bot": "laboratorio/ricerca_strategie/*.py, esecutore, loop, osservatore",
+    "ponte": "installer_build/build/bridge.py, laboratorio/ponte (solo autorizzato)",
+    "ricerca": "studi, backtest, report in risultati/",
+    "memoria": "cervello/, PROGETTO.md, DIARIO.md, file condivisi",
+    "collaudo": "laboratorio/collauda.sh, sola esecuzione"
+  },
+  "vincoli": [
+    "solo demo, mai conto reale",
+    "nessuna chiusura senza ordine del proprietario",
+    "una posizione per strategia+asset salvo scaletta TP",
+    "app aggiornata solo dal pulsante del proprietario",
+    "un file un padrone",
+    "ogni correzione ha un test di comportamento",
+    "conta il collaudo di GitHub",
+    "nessun numero inventato: se manca, dato non disponibile + motivo"
+  ],
+  "fasi": [
+    {
+      "id": "F0",
+      "nome": "Fondamenta della squadra",
+      "porta": "sei file presenti, JSON valido, zero ordini"
+    },
+    {
+      "id": "F1",
+      "nome": "Macchina H24 accesa e sorvegliata",
+      "porta": "esecutore+loop+osservatore+controllo per 60 minuti senza errori"
+    },
+    {
+      "id": "F2",
+      "nome": "Analista automatico sul grafico",
+      "porta": "banchi verdi, collaudo 0, GitHub verde"
+    },
+    {
+      "id": "F3",
+      "nome": "Gestione posizioni in tempo reale",
+      "porta": "nessun livello modificato senza journal"
+    },
+    {
+      "id": "F4",
+      "nome": "Apprendimento e notizie",
+      "porta": "ogni suggerimento con numero e fonte"
+    },
+    {
+      "id": "F5",
+      "nome": "Residui del 24 novembre",
+      "porta": "una voce per release, banco dedicato, GitHub verde"
+    },
+    {
+      "id": "F6",
+      "nome": "Verdetto di robustezza",
+      "porta": "30 trade attribuiti per strategia"
+    }
+  ],
+  "schede": [
+    {
+      "id": "F0.1",
+      "fase": "F0",
+      "titolo": "Piano strutturale",
+      "agente": "memoria",
+      "stato": "fatto",
+      "file": [
+        "cervello/SQUADRA/PIANO-STRUTTURALE.md"
+      ],
+      "test": "lettura del proprietario",
+      "porta": "approvazione",
+      "misura_prima": "piano assente",
+      "misura_dopo": "7 fasi, 49 schede",
+      "esito": "scritto",
+      "blocco": null
+    },
+    {
+      "id": "F0.2",
+      "fase": "F0",
+      "titolo": "Schede di lavoro",
+      "agente": "memoria",
+      "stato": "fatto",
+      "file": [
+        "cervello/SQUADRA/SCHEDE-LAVORO.md"
+      ],
+      "test": "ogni fase del piano ha schede",
+      "porta": "copertura 100%",
+      "misura_prima": "0 schede",
+      "misura_dopo": "49 schede su 7 fasi",
+      "esito": "scritto",
+      "blocco": null
+    },
+    {
+      "id": "F0.3",
+      "fase": "F0",
+      "titolo": "Stato macchina-leggibile",
+      "agente": "memoria",
+      "stato": "fatto",
+      "file": [
+        "cervello/SQUADRA/STATO-LAVORI.json"
+      ],
+      "test": "json.load",
+      "porta": "JSON valido",
+      "misura_prima": "assente",
+      "misura_dopo": "48 schede",
+      "esito": "scritto",
+      "blocco": null
+    },
+    {
+      "id": "F0.4",
+      "fase": "F0",
+      "titolo": "Protocollo agenti",
+      "agente": "memoria",
+      "stato": "fatto",
+      "file": [
+        "cervello/SQUADRA/PROTOCOLLO-AGENTI.md"
+      ],
+      "test": "mappa file completa",
+      "porta": "letto dal regista",
+      "misura_prima": "assente",
+      "misura_dopo": "7 ruoli, 8 regole",
+      "esito": "scritto",
+      "blocco": null
+    },
+    {
+      "id": "F0.5",
+      "fase": "F0",
+      "titolo": "Registro confronti",
+      "agente": "regista",
+      "stato": "fatto",
+      "file": [
+        "cervello/SQUADRA/REGISTRO-CONFRONTI.md"
+      ],
+      "test": "prima voce C-001",
+      "porta": "presente",
+      "misura_prima": "assente",
+      "misura_dopo": "5 voci (C-001..C-005)",
+      "esito": "scritto",
+      "blocco": null
+    },
+    {
+      "id": "F0.6",
+      "fase": "F0",
+      "titolo": "Cruscotto H24",
+      "agente": "bot",
+      "stato": "fatto",
+      "file": [
+        "cervello/SQUADRA/CRUSCOTTO-H24.md"
+      ],
+      "test": "automazioni lette dall'API, non ricordate",
+      "porta": "elenco reale",
+      "misura_prima": "elenco a memoria (5+1)",
+      "misura_dopo": "7 automazioni (5 attive, 2 in pausa); ML rotta sostituita",
+      "esito": "cruscotto riletto da API e processi",
+      "blocco": null
+    },
+    {
+      "id": "F0.7",
+      "fase": "F0",
+      "titolo": "Puntatore in PROGETTO.md",
+      "agente": "memoria",
+      "stato": "fatto",
+      "file": [
+        "PROGETTO.md"
+      ],
+      "test": "riga che rimanda a SQUADRA/",
+      "porta": "presente",
+      "misura_prima": null,
+      "misura_dopo": "sezione 9.12 aggiunta",
+      "esito": "PROGETTO.md riga 1306",
+      "blocco": "attende la fine del riordino di PROGETTO.md in corso"
+    },
+    {
+      "id": "F1.1",
+      "fase": "F1",
+      "titolo": "Avviare apertura_live_loop.py",
+      "agente": "bot",
+      "stato": "bloccato",
+      "file": [
+        "laboratorio/ricerca_strategie/apertura_live_loop.py"
+      ],
+      "test": "log primo ciclo",
+      "porta": "1 ciclo pulito, 0 chiusure",
+      "misura_prima": "loop non avviato",
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": "attende resoconto del proprietario prima dell'avvio"
+    },
+    {
+      "id": "F1.2",
+      "fase": "F1",
+      "titolo": "Verificare esecutore con regola 12",
+      "agente": "bot",
+      "stato": "fatto",
+      "file": [
+        "esecutore_demo_loop.py",
+        "esecutore_demo_live.py"
+      ],
+      "test": "una_posizione_test.py",
+      "porta": "18/18",
+      "misura_prima": "regola assente",
+      "misura_dopo": "18/18, 3 prove rosse se disattivata",
+      "esito": "riavviato, 28 posizioni non chiuse",
+      "blocco": null
+    },
+    {
+      "id": "F1.3",
+      "fase": "F1",
+      "titolo": "Osservatore per ticket ogni minuto",
+      "agente": "bot",
+      "stato": "fatto",
+      "file": [
+        "osserva_trade_live.py"
+      ],
+      "test": "selftest 19/19 + seconda corsa",
+      "porta": "idempotente",
+      "misura_prima": "0 eventi",
+      "misura_dopo": "33 eventi, poi 0",
+      "esito": "automazione aut_22b434a40001dq7ibkCPB8Zvo3 ogni 1 minuto",
+      "blocco": null
+    },
+    {
+      "id": "F1.4",
+      "fase": "F1",
+      "titolo": "Controllo H24 posizioni con chiusura automatica demo solo in profitto",
+      "agente": "bot",
+      "stato": "fatto",
+      "file": [
+        "laboratorio/ricerca_strategie/controllo_posizioni_live.py",
+        "laboratorio/ricerca_strategie/controllo_posizioni_test.py"
+      ],
+      "test": "evento per posizione con stato struttura",
+      "porta": "rifiuto su reale e in perdita, journal su demo in profitto",
+      "misura_prima": "nessun controllo automatico delle posizioni",
+      "misura_dopo": "26 posizioni lette, 26 eventi con motivo, 0 POST; 26/26 prove verdi",
+      "esito": "controllo_posizioni_live.py + test; automazione aut_22b82f023001Wzx7x2R7f1wQ81 ogni 1 minuto",
+      "blocco": null
+    },
+    {
+      "id": "F1.5",
+      "fase": "F1",
+      "titolo": "Cruscotto H24 reale",
+      "agente": "regista",
+      "stato": "fatto",
+      "file": [
+        "cervello/SQUADRA/CRUSCOTTO-H24.md"
+      ],
+      "test": "confronto API",
+      "porta": "100% automazioni elencate",
+      "misura_prima": null,
+      "misura_dopo": "API letta: 5 attive + 1 creata ML + 1 creata controllo",
+      "esito": "CRUSCOTTO-H24.md aggiornato",
+      "blocco": null
+    },
+    {
+      "id": "F1.6",
+      "fase": "F1",
+      "titolo": "Allineare sezione 8 alle aperture vere",
+      "agente": "memoria",
+      "stato": "da_fare",
+      "file": [
+        "PROGETTO.md"
+      ],
+      "test": "numeri da /positions",
+      "porta": "nessun numero vecchio",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F1.7",
+      "fase": "F1",
+      "titolo": "Sostituire l'automazione ML rotta con script Python silenzioso",
+      "agente": "bot",
+      "stato": "fatto",
+      "file": [
+        "laboratorio/ricerca_strategie/ml_post_trade.py"
+      ],
+      "test": "selftest + rigenerazione ML_POST_TRADE.md",
+      "porta": "runCount > 0 e file con timestamp nuovo",
+      "misura_prima": "aut_22a9186c0002S0Ej4bIhLkbu55 runCount 0, lastOutcome failed",
+      "misura_dopo": "ml_post_trade.py eseguito: 91 posizioni (26 aperte, 65 chiuse), 0 ordini, ML_POST_TRADE.md 397182 byte",
+      "esito": "automazione rotta aut_22a9186c0002S0Ej4bIhLkbu55 messa in pausa; nuova aut_22b82f020001Cc66Nws11V4A3I ogni 10 minuti",
+      "blocco": null
+    },
+    {
+      "id": "F2.1",
+      "fase": "F2",
+      "titolo": "Tunnel di liquidita e trendline",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco su candele fisse",
+      "porta": "punti attesi = disegnati",
+      "misura_prima": "banco 0/12",
+      "misura_dopo": "12/12 nuovi + 71/71 collegati",
+      "esito": "analista automatico in app.html; ogni oggetto con motivo e confidenza",
+      "blocco": null
+    },
+    {
+      "id": "F2.2",
+      "fase": "F2",
+      "titolo": "BOS e CHoCH",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco serie sintetica",
+      "porta": "1 BOS atteso, 0 falsi",
+      "misura_prima": "banco 0/12",
+      "misura_dopo": "12/12 nuovi + 71/71 collegati",
+      "esito": "analista automatico in app.html; ogni oggetto con motivo e confidenza",
+      "blocco": null
+    },
+    {
+      "id": "F2.3",
+      "fase": "F2",
+      "titolo": "FVG",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco 3 candele",
+      "porta": "area e mitigazione corrette",
+      "misura_prima": "banco 0/12",
+      "misura_dopo": "12/12 nuovi + 71/71 collegati",
+      "esito": "analista automatico in app.html; ogni oggetto con motivo e confidenza",
+      "blocco": null
+    },
+    {
+      "id": "F2.4",
+      "fase": "F2",
+      "titolo": "Order Block",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco caso costruito",
+      "porta": "zona corretta",
+      "misura_prima": "banco 0/12",
+      "misura_dopo": "12/12 nuovi + 71/71 collegati",
+      "esito": "analista automatico in app.html; ogni oggetto con motivo e confidenza",
+      "blocco": null
+    },
+    {
+      "id": "F2.5",
+      "fase": "F2",
+      "titolo": "Zone chiave e linee",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco geometrico",
+      "porta": "rettangoli e livelli coerenti",
+      "misura_prima": "banco 0/12",
+      "misura_dopo": "12/12 nuovi + 71/71 collegati",
+      "esito": "analista automatico in app.html; ogni oggetto con motivo e confidenza",
+      "blocco": null
+    },
+    {
+      "id": "F2.6",
+      "fase": "F2",
+      "titolo": "Disegno automatico e mostra/nascondi",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco pannello",
+      "porta": "toggle e geometria salvata",
+      "misura_prima": "banco 0/12",
+      "misura_dopo": "12/12 nuovi + 71/71 collegati",
+      "esito": "analista automatico in app.html; ogni oggetto con motivo e confidenza",
+      "blocco": null
+    },
+    {
+      "id": "F2.7",
+      "fase": "F2",
+      "titolo": "Perche e disegnato",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco motivi",
+      "porta": "0 oggetti senza motivo",
+      "misura_prima": "banco 0/12",
+      "misura_dopo": "12/12 nuovi + 71/71 collegati",
+      "esito": "analista automatico in app.html; ogni oggetto con motivo e confidenza",
+      "blocco": null
+    },
+    {
+      "id": "F2.8",
+      "fase": "F2",
+      "titolo": "Pubblicazione 2.2.145",
+      "agente": "regista",
+      "stato": "in_corso",
+      "file": [
+        "app.html",
+        "sw.js",
+        "installer_build/installer.iss"
+      ],
+      "test": "collaudo + GitHub",
+      "porta": "Falliti: 0, run verde",
+      "misura_prima": "collaudo precedente verde sulla 2.2.144",
+      "misura_dopo": null,
+      "esito": "versioni alzate a 2.2.145; collaudo completo avviato",
+      "blocco": null
+    },
+    {
+      "id": "F3.1",
+      "fase": "F3",
+      "titolo": "BE automatico per strategia e journal",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco due posizioni Pullback",
+      "porta": "entrambe spostate, journal scritto",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F3.2",
+      "fase": "F3",
+      "titolo": "Scaletta TP1/TP2/TP3 con gestione stop",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco scaletta",
+      "porta": "dopo TP1 stop a BE",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F3.3",
+      "fase": "F3",
+      "titolo": "Chiusura anticipata su invalidazione",
+      "agente": "app+bot",
+      "stato": "da_fare",
+      "file": [
+        "app.html",
+        "controllo_posizioni_live.py"
+      ],
+      "test": "banco invalidazione",
+      "porta": "proposta, non ordine",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F3.4",
+      "fase": "F3",
+      "titolo": "Trailing dichiarato per strategia",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco trailing",
+      "porta": "non allarga mai lo stop",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F3.5",
+      "fase": "F3",
+      "titolo": "Journal unico delle modifiche",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco journal",
+      "porta": "una riga per modifica",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F3.6",
+      "fase": "F3",
+      "titolo": "Pubblicazione 2.2.146",
+      "agente": "regista",
+      "stato": "da_fare",
+      "file": [
+        "versione"
+      ],
+      "test": "collaudo + GitHub",
+      "porta": "verde",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F4.1",
+      "fase": "F4",
+      "titolo": "Dataset unico dei trade",
+      "agente": "bot",
+      "stato": "da_fare",
+      "file": [
+        "osserva_trade_eventi.json"
+      ],
+      "test": "campi dichiarati",
+      "porta": "1 record per trade",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F4.2",
+      "fase": "F4",
+      "titolo": "Apprendimento per sessione/strategia/indicatore",
+      "agente": "ricerca",
+      "stato": "da_fare",
+      "file": [
+        "ML_POST_TRADE.md"
+      ],
+      "test": "numeri ripetibili",
+      "porta": "fonti citate",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F4.3",
+      "fase": "F4",
+      "titolo": "Suggerimenti TP/SL/BE in shadow",
+      "agente": "ricerca",
+      "stato": "da_fare",
+      "file": [
+        "report dedicato"
+      ],
+      "test": "confronto regola attuale vs suggerita",
+      "porta": "nessun numero inventato",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F4.4",
+      "fase": "F4",
+      "titolo": "Deriva backtest vs live",
+      "agente": "ricerca",
+      "stato": "da_fare",
+      "file": [
+        "ANALISI-RENDIMENTI-COMPLETA.md"
+      ],
+      "test": "scostamento misurato",
+      "porta": "per strategia",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F4.5",
+      "fase": "F4",
+      "titolo": "Notizie come filtro live",
+      "agente": "app+ponte",
+      "stato": "da_fare",
+      "file": [
+        "app.html",
+        "/news"
+      ],
+      "test": "feed fermo -> dato non disponibile",
+      "porta": "nessun filtro inventato",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F4.6",
+      "fase": "F4",
+      "titolo": "Rigenerare file condivisi",
+      "agente": "bot",
+      "stato": "da_fare",
+      "file": [
+        "ESITI_TRADE_CONDIVISI.json"
+      ],
+      "test": "timestamp aggiornato",
+      "porta": "automatico",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.1",
+      "fase": "F5",
+      "titolo": "8.5.13 split grafico sessione+asset con migrazione",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco split",
+      "porta": "dati vecchi leggibili",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.2",
+      "fase": "F5",
+      "titolo": "8.5.14 template finestre",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco finestre",
+      "porta": "verde",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.3",
+      "fase": "F5",
+      "titolo": "8.5.15 copia impostazioni conto a conto",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco copia",
+      "porta": "nessuna sovrascrittura a sorpresa",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.4",
+      "fase": "F5",
+      "titolo": "8.5.18 aggiornamento APK guidato",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "prova descritta",
+      "porta": "nessun avvio automatico",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.5",
+      "fase": "F5",
+      "titolo": "8.1.4 Journal in replay",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco journal replay",
+      "porta": "una sola riga nel Journal globale",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.6",
+      "fase": "F5",
+      "titolo": "8.6.19 campionatore memoria 60s/240 righe",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco campionatore",
+      "porta": "verde",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.7",
+      "fase": "F5",
+      "titolo": "8.6.20 pulizia book al cambio asset",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco pulizia",
+      "porta": "verde",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.8",
+      "fase": "F5",
+      "titolo": "8.6.23 conteggio byte",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "app.html"
+      ],
+      "test": "banco conteggio",
+      "porta": "verde",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.9",
+      "fase": "F5",
+      "titolo": "Parita BOS Pullback (verita = app)",
+      "agente": "ricerca",
+      "stato": "da_fare",
+      "file": [
+        "sperimentazione_pullback/"
+      ],
+      "test": "confronto uscite e macchina stati",
+      "porta": "scostamento 0 sul campione",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.10",
+      "fase": "F5",
+      "titolo": "asset-library.html errore",
+      "agente": "app",
+      "stato": "da_fare",
+      "file": [
+        "asset-library.html"
+      ],
+      "test": "banco asset library",
+      "porta": "verde, app intatta",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F5.11",
+      "fase": "F5",
+      "titolo": "POST /order/break-even senza ticket",
+      "agente": "ponte",
+      "stato": "bloccato",
+      "file": [
+        "installer_build/build/bridge.py"
+      ],
+      "test": "pytest",
+      "porta": "serve autorizzazione esplicita",
+      "misura_prima": "riga 5060 chiama order_modify senza ticket",
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": "attende autorizzazione del proprietario"
+    },
+    {
+      "id": "F6.1",
+      "fase": "F6",
+      "titolo": "Contare 30 trade demo chiusi per strategia",
+      "agente": "ricerca",
+      "stato": "da_fare",
+      "file": [
+        "val_live_stato.json"
+      ],
+      "test": "conteggio attribuito",
+      "porta": "30 per strategia",
+      "misura_prima": "0 strategie con 30 trade attribuiti",
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F6.2",
+      "fase": "F6",
+      "titolo": "Expectancy netta e win rate vs loss rate",
+      "agente": "ricerca",
+      "stato": "da_fare",
+      "file": [
+        "report"
+      ],
+      "test": "numeri per strategia",
+      "porta": "expectancy > 0 e WR > LR",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F6.3",
+      "fase": "F6",
+      "titolo": "Promuovere, osservare o scartare",
+      "agente": "regista",
+      "stato": "da_fare",
+      "file": [
+        "PROGETTO.md"
+      ],
+      "test": "decisione scritta",
+      "porta": "firma del proprietario",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    },
+    {
+      "id": "F6.4",
+      "fase": "F6",
+      "titolo": "Aggiornare analisi con numeri live",
+      "agente": "ricerca",
+      "stato": "da_fare",
+      "file": [
+        "ANALISI-RENDIMENTI-COMPLETA.md"
+      ],
+      "test": "live distinto dal backtest",
+      "porta": "colonne separate",
+      "misura_prima": null,
+      "misura_dopo": null,
+      "esito": null,
+      "blocco": null
+    }
+  ],
+  "decisioni_30_11": [
+    "Fase 1 + Fase 2 in parallelo (bot su Python, app su app.html)",
+    "Chiusura anticipata automatica solo demo e solo in profitto (REGOLE.md 14)",
+    "Versione 2.2.145 in preparazione: analista automatico sul grafico"
+  ],
+  "automazioni_attive": [
+    {
+      "id": "aut_22b82f023001Wzx7x2R7f1wQ81",
+      "nome": "Controllo H24 posizioni",
+      "ogni": "1 minuto",
+      "azione": "controllo_posizioni_live.py con FBL_CHIUSURA_AUTOMATICA=1"
+    },
+    {
+      "id": "aut_22b434a40001dq7ibkCPB8Zvo3",
+      "nome": "Osserva ogni trade demo",
+      "ogni": "1 minuto"
+    },
+    {
+      "id": "aut_22a116cb600187d6gIFf8GwuSR",
+      "nome": "Analisi continua",
+      "ogni": "5 minuti"
+    },
+    {
+      "id": "aut_22a7bfb1e001Nwx3pCecJ0egov",
+      "nome": "Aggiorna analisi live",
+      "ogni": "5 minuti"
+    },
+    {
+      "id": "aut_22a7bfb22001lMVo0Ag5edqqyW",
+      "nome": "Stato live demo",
+      "ogni": "10 minuti"
+    },
+    {
+      "id": "aut_22b82f020001Cc66Nws11V4A3I",
+      "nome": "ML post-trade reale",
+      "ogni": "10 minuti"
+    }
+  ],
+  "automazioni_in_pausa": [
+    {
+      "id": "aut_22a9186c0002S0Ej4bIhLkbu55",
+      "motivo": "attiva ma rotta: runCount 0, failed"
+    },
+    {
+      "id": "aut_22985088f00183MeOg6udZC7YB",
+      "motivo": "prompt che scriveva in chat"
+    },
+    {
+      "id": "aut_229b415ac001N4a19QBV54jHSi",
+      "motivo": "prompt che scriveva in chat"
+    }
+  ]
+}

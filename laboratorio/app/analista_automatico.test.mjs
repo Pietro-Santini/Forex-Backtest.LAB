@@ -1,0 +1,237 @@
+// v2.2.145 — ANALISTA AUTOMATICO: tunnel, BOS, CHoCH, FVG, Order Block, zone chiave.
+// Il banco misura il COMPORTAMENTO: oggetti calcolati da candele note, motivi e confidenza,
+// interruttori salvati, nessun oggetto inventato con dati insufficienti, zero POST.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {apriApp} from './aiuti.mjs';
+
+const SERIE = function (tipo) {
+  const t0 = Date.now() - 90 * 60000;
+  const R = [];
+  for (let i = 0; i < 60; i++) {
+    let base = 100 + Math.sin(i / 5) * 0.6;
+    if (tipo === 'trend') base = 100 + i * 0.4 + (i % 4 === 0 ? -0.8 : (i % 4 === 2 ? 0.8 : 0));
+    let h = base + 0.5, l = base - 0.5, o = base, c = base + 0.1;
+    if (tipo === 'fvg' && i === 58) { l = 103; h = 103.6; c = 103.3; }
+    if (tipo === 'bos' && i === 59) { o = 104; c = 108; h = 108.4; l = 103.8; }
+    if (tipo === 'bosob' && i === 57) { o = 106; c = 104.5; h = 106.2; l = 104.2; }
+    if (tipo === 'bosob' && i === 59) { o = 104; c = 108; h = 108.4; l = 103.8; }
+    if (tipo === 'laterale') { h = 100.5; l = 99.5; o = 100; c = 100; }
+    R.push({date: new Date(t0 + i * 60000).toISOString(), open: o, high: h, low: l, close: c, volume: 10});
+  }
+  return R;
+};
+
+const PREPARA = function () {
+  rows = SERIE('base'); baseRows = rows; idx = rows.length - 1; viewEnd = rows.length;
+  currentAssetKey = 'XAUUSD'; rowsAssetKey = 'XAUUSD';
+  document.getElementById('decimals').value = '2'; fblScadeDecimali();
+  liveModeActive = false; liveReplayActive = false; mt5Connected = false;
+  window.__post = [];
+  const vecchioFetch = window.fetch;
+  window.fetch = function (u, op) {
+    if (op && String(op.method || '').toUpperCase() === 'POST') window.__post.push(String(u));
+    return vecchioFetch ? vecchioFetch(u, op) : Promise.resolve({ok: false});
+  };
+  try { localStorage.removeItem('fbl_analista_voci'); } catch (e) {}
+};
+
+const SORGENTE = `
+const SERIE = ${SERIE.toString()};
+const PREPARA = ${PREPARA.toString()};
+`;
+
+const calcola = `(()=>{ ${SORGENTE} PREPARA();
+  var a=fblAnalistaCalcola(SERIE(TIPO),59,{finestra:20,minimo:40});
+  return a;
+})()`;
+
+async function apri(tipo) {
+  const contesto = await apriApp();
+  // TIPO e' una costante sostituita prima della valutazione.
+  return contesto;
+}
+
+test('1. dati insufficienti: zero oggetti e motivo esplicito', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('base').slice(0,10),9,{finestra:20,minimo:40});
+      return {n:a.oggetti.length,ok:a.sufficienti,motivo:a.motivo};
+    })()`);
+    assert.equal(r.n, 0);
+    assert.equal(r.ok, false);
+    assert.match(r.motivo, /dati insufficienti/);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('2. FVG rialzista su gap a tre candele noto', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('fvg'),59,{finestra:20,minimo:40});
+      return a.oggetti.filter(function(o){return o.famiglia==='fvg';});
+    })()`);
+    assert.equal(r.length, 1, JSON.stringify(r));
+    assert.match(r[0].etichetta, /rialzista/);
+    assert.ok(r[0].prezzoB > r[0].prezzoA);
+    assert.match(r[0].motivo, /minimo della terza/);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('3. serie senza gap non produce FVG', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('base'),59,{finestra:20,minimo:40});
+      return a.oggetti.filter(function(o){return o.famiglia==='fvg';}).length;
+    })()`);
+    assert.equal(r, 0);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('4. BOS rialzista quando la chiusura supera il massimo delle precedenti', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('bos'),59,{finestra:20,minimo:40});
+      return a.oggetti.filter(function(o){return o.famiglia==='bos';});
+    })()`);
+    assert.equal(r.length, 1, JSON.stringify(r));
+    assert.match(r[0].etichetta, /rialzista/);
+    assert.match(r[0].motivo, /sopra il massimo/);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('5. serie laterale non produce BOS', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('laterale'),59,{finestra:20,minimo:40});
+      return a.oggetti.filter(function(o){return o.famiglia==='bos';}).length;
+    })()`);
+    assert.equal(r, 0);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('6. Order block e invalidazione compaiono con il BOS', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('bosob'),59,{finestra:20,minimo:40});
+      return {ob:a.oggetti.filter(function(o){return o.famiglia==='ob';}),
+              inv:a.oggetti.filter(function(o){return o.famiglia==='invalidazione';})};
+    })()`);
+    assert.ok(r.ob.length >= 1, JSON.stringify(r));
+    assert.ok(r.ob[0].prezzoB > r.ob[0].prezzoA, 'zona con estremi reali');
+    assert.equal(r.inv.length, 1);
+    assert.match(r.inv[0].motivo, /controllare le posizioni aperte/);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('7. tunnel richiede piu punti e li collega solo se ordinati', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var pochi=fblAnalistaCalcola(SERIE('trend').slice(0,15),14,{finestra:20,minimo:40});
+      var molti=fblAnalistaCalcola(SERIE('trend'),59,{finestra:40,minimo:40});
+      return {pochi:pochi.oggetti.filter(function(o){return o.famiglia==='tunnel';}).length,
+              molti:molti.oggetti.filter(function(o){return o.famiglia==='tunnel';}).length,
+              descrizioni:molti.oggetti.filter(function(o){return o.famiglia==='tunnel';}).map(function(o){return o.motivo;})};
+    })()`);
+    assert.equal(r.pochi, 0);
+    assert.equal(r.molti, 2, JSON.stringify(r));
+    assert.ok(r.descrizioni.every(function(d){return /minimi|massimi/.test(d);}));
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('8. ogni oggetto ha motivo non vuoto e confidenza numerica', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('bosob'),59,{finestra:20,minimo:40});
+      return a.oggetti.map(function(o){return {f:o.famiglia,m:o.motivo,c:o.confidenza};});
+    })()`);
+    assert.ok(r.length >= 4, JSON.stringify(r));
+    for (const o of r) {
+      assert.ok(o.m && o.m.trim().length > 15, 'motivo mancante per ' + o.f);
+      assert.ok(Number.isFinite(o.c) && o.c > 0 && o.c <= 100, 'confidenza non numerica per ' + o.f);
+    }
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('9. zone chiave con minimo, massimo ed equilibrio', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      var a=fblAnalistaCalcola(SERIE('base'),59,{finestra:20,minimo:40});
+      return a.oggetti.filter(function(o){return o.famiglia==='zone';});
+    })()`);
+    assert.equal(r.length, 2, JSON.stringify(r));
+    assert.match(r[0].motivo, /intervallo di/);
+    assert.match(r[1].etichetta, /Equilibrio/);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('10. il disegno automatico popola il registro degli oggetti', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      rows=SERIE('bosob'); idx=rows.length-1;
+      fblOppGraficoAttivo=true;
+      fblOppGraficoDisegna(document.getElementById('chart').getContext('2d'),{
+        pad:{l:60,t:20,r:80,b:40},w:900,h:500,cw:760,
+        y:function(p){return 250-(p-100)*5;},xDaTempo:function(d){return 60+(d.getTime()%80000)/100;}
+      });
+      return {disegnati:fblOppGraficoRender.filter(function(x){return x.tipo==='analista';}).length,
+              ultimo:fblAnalistaUltimo.sufficienti};
+    })()`);
+    assert.ok(r.ultimo);
+    assert.ok(r.disegnati >= 4, JSON.stringify(r));
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('11. interruttori disattivano le famiglie e salvano la scelta', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      fblPannelloDecisioniInizializza();
+      var caselle=document.querySelectorAll('[data-fbl-analista]');
+      var n=caselle.length;
+      for(var i=0;i<caselle.length;i++){ caselle[i].checked=false; caselle[i].dispatchEvent(new Event('change')); }
+      var salvato=JSON.parse(localStorage.getItem('fbl_analista_voci')||'{}');
+      var falseCount=Object.keys(salvato).filter(function(k){return salvato[k]===false;}).length;
+      return {n:n,falseCount:falseCount};
+    })()`);
+    assert.equal(r.n, 6);
+    assert.equal(r.falseCount, 6, JSON.stringify(r));
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('12. l analista non invia ordini ne POST', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
+      rows=SERIE('bosob'); idx=rows.length-1;
+      fblOppGraficoAttivo=true;
+      fblOppGraficoDisegna(document.getElementById('chart').getContext('2d'),{
+        pad:{l:60,t:20,r:80,b:40},w:900,h:500,cw:760,
+        y:function(p){return 250-(p-100)*5;},xDaTempo:function(d){return 60+(d.getTime()%80000)/100;}
+      });
+      return window.__post;
+    })()`);
+    assert.deepEqual(r, []);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});

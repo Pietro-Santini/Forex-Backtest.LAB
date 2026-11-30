@@ -342,3 +342,17 @@ Prima di ogni commit si guarda `git diff --stat` sui file di `cervello/`: se com
 - **Tracciabilità totale**: ogni apertura, modifica e chiusura va scritta nei file condivisi
   (`ESITI_TRADE_CONDIVISI.*`, `ML_POST_TRADE.*`, `REGISTRO_TRADE_LIVE.*`, `osserva_trade_eventi.*`),
   così gli agenti di background H24 possono migliorare insieme front end, back end, live e storico.
+## 14. Chiusura anticipata automatica — solo demo, solo in profitto (deciso il 30 novembre 2026)
+
+Il proprietario ha scelto, fra tre opzioni, la numero 2:
+
+- **La chiusura anticipata automatica è ammessa SOLO se tutte queste condizioni sono vere**:
+  1. il conto è **demo** (`reale=false` e `trade_mode=0`), verificato prima di agire;
+  2. la posizione è **in profitto** al momento della chiusura (profitto netto > 0);
+  3. la struttura che ha giustificato l'ingresso **si è invalidata**, con motivo misurato.
+- **Mai in perdita**: se la posizione è in perdita, il sistema può solo scrivere una proposta, non chiudere.
+- **Mai su conto reale**: se il conto non è demo, la funzione si rifiuta e scrive il motivo.
+- **Tetto giornaliero** delle chiusure automatiche (default 20, dichiarato nello script); raggiunto il tetto, solo proposte.
+- **Journal obbligatorio** per ogni chiusura: ticket, simbolo, direzione, profitto al momento, struttura rotta, motivo, istante UTC, esito HTTP.
+- **File**: `laboratorio/ricerca_strategie/chiudi_su_invalidazione.py` (o nome equivalente), con selftest che dimostrano il rifiuto su conto reale, il rifiuto in perdita e l'accettazione in profitto su demo simulato.
+- La regola §12 resta valida per tutto il resto: nessun agente chiude una posizione **in perdita** o **senza invalidazione** senza ordine esplicito del proprietario.

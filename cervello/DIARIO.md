@@ -1,5 +1,42 @@
 # DIARIO
 
+## SESSIONE DEL 30 NOVEMBRE 2026 (08:12Z) - Fase 1 e Fase 2 completate
+- **Controllo posizioni H24**: creato `laboratorio/ricerca_strategie/controllo_posizioni_live.py`.
+  Chiusura automatica SOLO con conto demo verificato, P/L netto > 0, struttura invalidata su 20
+  candele M1 complete, interruttore e tetto giornaliero. 26 prove verdi, tre diventate rosse
+  disattivando le guardie. Corsa reale in proposta: 26 posizioni lette, 26 eventi motivati, 0 POST.
+  Automazione `aut_22b82f023001Wzx7x2R7f1wQ81` ogni minuto con interruttore acceso.
+- **ML riparato**: vecchia automazione `aut_22a9186c0002S0Ej4bIhLkbu55` messa in pausa (runCount 0,
+  failed); nuova `aut_22b82f020001Cc66Nws11V4A3I` ogni 10 minuti. Esecuzione manuale di
+  `ml_post_trade.py`: 91 posizioni (26 aperte, 65 chiuse), 0 ordini, `ML_POST_TRADE.md` riscritto.
+- **v2.2.145 in preparazione**: analista automatico in `app.html`. Disegna tunnel di liquidita e
+  trendline, BOS, CHoCH, FVG, Order Block, zone chiave con equilibrio. Ogni oggetto ha motivo e
+  confidenza dichiarata (non statistica); con dati insufficienti non disegna e dice perche'.
+  Interruttori per famiglia salvati in localStorage. Banco nuovo 12/12 (prima 11 falliti),
+  collegati 71/71, sintassi 0 errori. Versioni alzate; collaudo completo in corso.
+- Due sub-agenti si sono fermati per il limite del modello gratuito prima di scrivere qualsiasi
+  file: il lavoro e' stato ripreso direttamente dal regista, senza perdite ne sovrapposizioni.
+
+## SESSIONE DEL 30 NOVEMBRE 2026 (09:05Z) — piano strutturale e squadra H24
+- Il proprietario ha chiesto un **piano strutturale unico** e file passabili tra intelligenze.
+  Creata la cartella `cervello/SQUADRA/` con: `PIANO-STRUTTURALE.md` (7 fasi con porte di uscita),
+  `SCHEDE-LAVORO.md` (49 schede), `STATO-LAVORI.json` (stato macchina-leggibile),
+  `PROTOCOLLO-AGENTI.md` (un file un padrone, formato report), `REGISTRO-CONFRONTI.md` (lavagna),
+  `CRUSCOTTO-H24.md` (automazioni lette dall'API, non ricordate). Puntatore in `PROGETTO.md` §9.12.
+- **Decisione del proprietario**: Fase 1 + Fase 2 in parallelo. Avviati due agenti su file separati:
+  agente bot su `laboratorio/ricerca_strategie/` (controllo posizioni H24 + ML), agente app su
+  `app.html` (tunnel di liquidita, BOS/CHoCH, FVG, Order Block, zone chiave).
+- **Decisione del proprietario sulla chiusura anticipata**: automatica **solo in demo e solo in
+  profitto**, con invalidazione misurata, journal e tetto giornaliero. Scritta in `cervello/REGOLE.md`
+  §14; mai in perdita, mai su conto reale.
+- **Difetto misurato**: l'automazione ML `aut_22a9186c0002S0Ej4bIhLkbu55` e **attiva ma rotta**
+  (`runCount 0`, `lastOutcome failed`), mentre `ml_post_trade.py` esiste e l'ultimo
+  `ML_POST_TRADE.md` e delle 05:17Z. Va sostituita con un'automazione `shell` (scheda F1.7).
+- **Cruscotto reale al 07:59Z**: 5 automazioni attive (1 rotta), 2 in pausa, 2 processi Python
+  (`monitor_live_opportunita.py` PID 10964, `esecutore_demo_loop.py` PID 32936); `apertura_live_loop.py`
+  non ancora avviato.
+
+
 ## REGOLA NUOVA — 30 novembre 2026 (da leggere prima di ogni lavoro)
 - Il proprietario ha stabilito: **una sola posizione aperta per indicatore/strategia e asset**; le
   multiple solo se fanno parte di una **scaletta di take profit dichiarata** (TP1/TP2/TP3 con
