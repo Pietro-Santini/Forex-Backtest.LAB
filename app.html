@@ -4375,6 +4375,23 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
          Sta fra i comandi del grafico e resta raggiungibile nella finestra PIP perche' il
          toolbar viene SPOSTATO (stesso nodo), non copiato. -->
     <button id="fblOppGraficoBtn" type="button" class="toolBtn" title="Mostra le opportunità evidenziate a grafico (sola lettura, nessun ordine)">🔎 Visualizza opportunità a grafico</button>
+    <button id="fblPannelloDecisioniBtn" type="button" class="toolBtn" title="Apri la tabella flottante delle decisioni live (sola lettura: SIMULAZIONE / DATO LIVE, NON ORDINE REALE)">📋 Decisioni live</button>
+    <!-- TABELLA FLOTTANTE DELLE DECISIONI LIVE (v2.2.142). Pannello di SOLA LETTURA:
+         non fa POST, non chiama ordini, non salva preferenze. L'unico timer vive finche'
+         il pannello e' aperto e viene distrutto alla chiusura. -->
+    <div id="fblPannelloDecisioni" style="display:none;position:fixed;right:14px;top:14px;width:min(1180px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto;z-index:9500;background:#0b1117;border:1px solid #3ea6ff;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.65);font-size:12px;color:#dbe6f2">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <b>📋 Decisioni live — tabella completa</b>
+        <span style="color:#8fe0b6;font-weight:700">SIMULAZIONE / DATO LIVE</span>
+        <span style="color:#ffcf8b;font-weight:700">NON ORDINE REALE</span>
+        <label style="display:flex;align-items:center;gap:5px"><input id="fblGestioneDemoToggle" type="checkbox"> Gestione automatica demo (spenta di default)</label>
+        <input id="fblDecisioniFiltro" type="text" placeholder="Filtra per asset o parola chiave" style="flex:1;min-width:180px;background:#121b26;color:#dbe6f2;border:1px solid #2b3543;border-radius:6px;padding:5px 7px">
+        <button id="fblDecisioniChiudiBtn" type="button" class="toolBtn">✕ Chiudi</button>
+      </div>
+      <div id="fblDecisioniContatori" style="margin-bottom:7px;color:#9fb0c4"></div>
+      <table id="fblDecisioniTabella" style="width:100%;border-collapse:collapse;font-size:11px"><thead></thead><tbody id="fblDecisioniCorpo"></tbody></table>
+      <div style="margin-top:7px;color:#8b96a5">Fonte disponibile: canale ombra / registro motore in localStorage, la stessa usata dall overlay a grafico. Il JSON del monitor non e' servito su :8000 (misurato: 404).</div>
+    </div>
     <span id="toolLinesWrap" style="position:relative;display:inline-flex;align-items:center;gap:2px">
      <button id="toolLines" class="toolBtn" title="Strumenti linea: scegli la tipologia (Linea di tendenza, Raggio, Infolinea, Linea estesa, Angolo trend, Linea orizzontale, Raggio orizzontale, Linea verticale, Linea trasversale) e clicca sul grafico per disegnarla">
        <svg id="toolLinesIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
@@ -14548,7 +14565,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.141';
+const FBL_VERSIONE='2.2.142';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -27884,6 +27901,368 @@ function fblOppGraficoPulsanteAggiorna(){
   btn.title=fblOppGraficoAttivo?'Nascondi le opportunità evidenziate a grafico'
     :'Mostra le opportunità evidenziate a grafico (sola lettura, nessun ordine)';
 }
+
+// =====================================================================================
+// v2.2.142 — TABELLA DELLE DECISIONI LIVE, GESTIONE AUTOMATICA DEMO, ORDINI DALLE SALE.
+//
+// FONTE (misurata, non inventata): :8000/health risponde 200, ma
+// /laboratorio/ricerca_strategie/risultati/OPPORTUNITA_LIVE.json risponde 404 perche' il ponte
+// serve solo i file statici di installer_build/build. Quindi il pannello NON inventa endpoint:
+// legge la fonte GIA' usata dall overlay fblOppGrafico (fblOmbraLeggi + registro del motore).
+// Il refresh e' dalla fonte disponibile; nessun dato viene calcolato se manca lo storico.
+//
+// Il pannello e' una VISTA: nessun POST, nessuna funzione ordine, nessuna preferenza salvata.
+// Un solo intervallo, creato all apertura e distrutto alla chiusura; tetto di 300 righe visibili
+// con contatore del totale. La gestione demo ha un interruttore SPENTO e non usa nuovi timer:
+// e' richiamata dal disegno con un intervallo minimo di 60 secondi.
+// =====================================================================================
+const FBL_DECISIONI_MAX=300, FBL_DECISIONI_REFRESH_MS=30000, FBL_GESTIONE_DEMO_MIN_MS=60000;
+const FBL_DECISIONI_TESTATE=['Ora UTC','Asset','Timeframe','Formazione / metodo','Direzione',
+  'Ingresso','Stop','Target','RR nominale','RR dopo costi','Rischio EUR','Lotti',
+  'Confidenza','Stato','Perché sì','Perché no'];
+let fblPannelloDecisioniAttivo=false, fblDecisioniTimer=null, fblDecisioniInizializzato=false;
+let fblDecisioniRighe=[], fblDecisioniTotale=0, fblDecisioniOrdineCrescente=false, fblDecisioniFiltro='';
+let fblGestioneDemoOn=false, fblGestioneDemoUltimoGiro=0, fblGestioneDemoMotivoUltimo='';
+let fblGestioneDemoJournal=[], fblGestioneDemoFatte=new Set();
+let fblSaleDemoFatte={libero:new Set(),prop:new Set()}, fblSaleDemoMotivoUltimo='';
+// Per un asset DIVERSO da quello a grafico la posizione non nasce dentro placeRealMt5Order:
+// arriva dopo, dalla fotografia /positions del ponte. Il ticket ricevuto dall'ordine conserva
+// quindi i flag della nostra apertura e li rimette sulla posizione appena appare in positions[].
+const fblSaleDemoTicketMeta={};
+
+// Un valore ASSENTE resta assente: Number(null) fa 0 e 0 passa Number.isFinite (lezione pagata
+// quattro volte in questo progetto). Qui si scarta PRIMA di convertire.
+function fblDecNumero(v){
+  if(v==null||v==='')return null;
+  if(typeof v==='number')return Number.isFinite(v)&&v>0?v:null;
+  const s=String(v).trim().replace(/\s/g,''); if(!s)return null;
+  const n=Number(s.replace(',','.')); return Number.isFinite(n)&&n>0?n:null;
+}
+function fblDecFmt(v,dec){
+  const n=fblDecNumero(v);
+  if(n==null)return 'dato non disponibile';
+  return n.toLocaleString('it-IT',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+}
+function fblDecOra(o){
+  const g=(o.timestamp_utc!=null?o.timestamp_utc:(o.barra_utc!=null?o.barra_utc:
+    (o.t!=null?o.t:(o.timestamp!=null?o.timestamp:o.barra))));
+  if(g==null||g==='')return 'dato non disponibile';
+  const t=(typeof g==='string')?Date.parse(g):Number(g);
+  if(!Number.isFinite(t))return 'dato non disponibile';
+  return new Date(t).toISOString().slice(11,19)+' UTC';
+}
+// I perche' NON sono frasi scritte a mano: vengono dai controlli presenti nei dati e dal motivo
+// gia' dichiarato dal monitor. Stato non riconosciuto resta "attenzione", non diventa un si'.
+function fblDecChecklist(o){
+  const sorgente=(o.checklist!=null?o.checklist:o.controlli);
+  const si=[], no=[], att=[];
+  const esamina=(nome,c)=>{
+    const esito=String((c&&typeof c==='object')?(c.esito!=null?c.esito:c.stato):c||'').toLowerCase();
+    const nota=(c&&typeof c==='object'&&c.nota!=null)?String(c.nota).trim():'';
+    const testo=nome+(nota?(': '+nota):'');
+    if(/^(ok|superato|passato|si|verde)$/.test(esito))si.push(testo);
+    else if(/^(fallito|fallita|no|rosso|ko)$/.test(esito))no.push(testo);
+    else att.push(testo);
+  };
+  if(sorgente&&typeof sorgente==='object'&&!Array.isArray(sorgente)){
+    for(const k of Object.keys(sorgente))esamina(k,sorgente[k]);
+  }else if(Array.isArray(sorgente)){
+    sorgente.forEach((c,i)=>esamina(String((c&&c.nome)||('controllo '+(i+1))),c));
+  }
+  const motivi=(o.motivo!=null&&String(o.motivo).trim())?[String(o.motivo).trim()]:[];
+  return {si:si.length?si.join(' | '):'dato non disponibile',
+    no:(motivi.concat(no,att)).length?(motivi.concat(no,att)).join(' | '):'dato non disponibile',
+    falliti:no.length,attenzione:att.length,totale:si.length+no.length+att.length};
+}
+function fblDecisioniNormale(o){
+  if(!o||typeof o!=='object')return null;
+  const pr=(o.prezzi&&typeof o.prezzi==='object')?o.prezzi:{};
+  const chk=fblDecChecklist(o);
+  const conf=o.confidenza;
+  const confTxt=(conf&&typeof conf==='object')
+    ?String(conf.etichetta||'dato non disponibile')+(conf.punteggio!=null?(' ('+conf.punteggio+'/100)'):'')
+    :((conf!=null&&String(conf).trim())?String(conf).trim():'dato non disponibile');
+  const d=(o.direzione!=null?o.direzione:o.dir);
+  const q=String(d).trim().toUpperCase();
+  const dirTxt=(d===1||q==='BUY'||q==='LONG')?'LONG':((d===-1||q==='SELL'||q==='SHORT')?'SHORT':'dato non disponibile');
+  const rrDopo=(o.rr_dopo_costi!=null?o.rr_dopo_costi:(o.rrDopoCosti!=null?o.rrDopoCosti:(o.rr_netto!=null?o.rr_netto:null)));
+  const rischio=fblDecNumero(o.rischio_euro_ipotetico!=null?o.rischio_euro_ipotetico:o.rischioEuro);
+  const tG=fblDecOra(o), t=/(UTC)/.test(tG)?Date.parse(o.timestamp_utc||o.barra_utc||o.t||o.timestamp||o.barra):NaN;
+  return {id:String(o.ombraId||o.id||''), t:Number.isFinite(t)?t:0, ora:tG,
+    asset:(o.asset!=null&&String(o.asset).trim())?String(o.asset).trim():'dato non disponibile',
+    tf:(o.timeframe!=null?o.timeframe:(o.tf!=null?o.tf:null))||'dato non disponibile',
+    formazione:(o.nome_formazione!=null?o.nome_formazione:(o.formazione!=null?o.formazione:(o.nomeRegola!=null?o.nomeRegola:(o.regola!=null?o.regola:o.nome))))||'dato non disponibile',
+    direzione:dirTxt,
+    ingresso:fblDecFmt(o.entry!=null?o.entry:pr.entry,2),
+    stop:fblDecFmt(o.stop!=null?o.stop:(o.sl!=null?o.sl:pr.stop),2),
+    target:fblDecFmt(o.tp!=null?o.tp:pr.tp,2),
+    rr:fblDecFmt(o.rr,2), rrDopo:fblDecFmt(rrDopo,2),
+    rischio:rischio==null?'dato non disponibile':rischio.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR',
+    lotti:fblDecFmt(o.lotti_ipotetici!=null?o.lotti_ipotetici:o.lotti,6),
+    confidenza:confTxt, stato:(o.stato!=null?String(o.stato):(o.esito!=null?String(o.esito):'dato non disponibile')),
+    si:chk.si, no:chk.no, falliti:chk.falliti, totale:chk.totale};
+}
+function fblDecisioniRicarica(){
+  let dalCanale=[];
+  try{ if(typeof fblOmbraLeggi==='function')dalCanale=dalCanale.concat(fblOmbraLeggi()); }catch(e){}
+  try{ if(typeof FBL_MOTORE_REGISTRO_CHIAVE!=='undefined')dalCanale=dalCanale.concat(fblMotoreLeggi(FBL_MOTORE_REGISTRO_CHIAVE)); }catch(e){}
+  try{ if(Array.isArray(fblOppGrafico))dalCanale=dalCanale.concat(fblOppGrafico); }catch(e){}
+  const noti=new Set(), out=[];
+  for(const o of dalCanale){
+    const r=fblDecisioniNormale(o); if(!r)continue;
+    const k=r.id||[r.asset,r.ora,r.formazione,r.ingresso].join('|');
+    if(noti.has(k))continue; noti.add(k); out.push(r);
+  }
+  out.sort((a,b)=>(b.t-a.t)||String(b.asset).localeCompare(String(a.asset)));
+  fblDecisioniTotale=out.length;
+  fblDecisioniRighe=out.slice(0,FBL_DECISIONI_MAX);
+  fblDecisioniRender();
+  return fblDecisioniRighe.length;
+}
+function fblDecisioniRender(){
+  const tabella=$('fblDecisioniTabella'); if(!tabella)return;
+  const thead=tabella.querySelector('thead'), corpo=$('fblDecisioniCorpo');
+  if(!thead||!corpo)return;
+  if(!thead.firstChild){
+    const trh=document.createElement('tr');
+    FBL_DECISIONI_TESTATE.forEach((testo,i)=>{
+      const th=document.createElement('th'); th.textContent=testo;
+      th.style.cssText='border-bottom:1px solid #3ea6ff;padding:5px 6px;text-align:left;white-space:nowrap;color:#9fd0ff';
+      if(i===0){ th.title='Clicca per invertire l ordinamento'; th.style.cursor='pointer';
+        th.addEventListener('click',()=>{ fblDecisioniOrdineCrescente=!fblDecisioniOrdineCrescente; fblDecisioniRender(); }); }
+      trh.appendChild(th);
+    });
+    thead.appendChild(trh);
+  }
+  corpo.textContent='';
+  let righe=fblDecisioniRighe.slice();
+  if(fblDecisioniOrdineCrescente)righe.sort((a,b)=>(a.t-b.t)||String(a.asset).localeCompare(String(b.asset)));
+  const filtro=String(fblDecisioniFiltro||'').trim().toLowerCase();
+  if(filtro)righe=righe.filter(r=>[r.ora,r.asset,r.tf,r.formazione,r.direzione,r.ingresso,r.stop,r.target,
+    r.rr,r.rrDopo,r.rischio,r.lotti,r.confidenza,r.stato,r.si,r.no].some(x=>String(x).toLowerCase().includes(filtro)));
+  for(const r of righe){
+    const tr=document.createElement('tr');
+    [r.ora,r.asset,r.tf,r.formazione,r.direzione,r.ingresso,r.stop,r.target,r.rr,r.rrDopo,
+      r.rischio,r.lotti,r.confidenza,r.stato,r.si,r.no].forEach(testo=>{
+      const td=document.createElement('td'); td.textContent=String(testo);
+      td.style.cssText='border-bottom:1px solid #1c2530;padding:4px 6px;vertical-align:top;min-width:70px'; tr.appendChild(td);
+    });
+    corpo.appendChild(tr);
+  }
+  const scartate=fblDecisioniRighe.filter(r=>/scartat/i.test(r.stato)).length;
+  const osservate=fblDecisioniRighe.filter(r=>/osservat/i.test(r.stato)).length;
+  const c=$('fblDecisioniContatori');
+  if(c)c.textContent=righe.length+' righe mostrate di '+fblDecisioniTotale+' totali · '+scartate+' scartate · '+osservate+' osservate · refresh '+Math.round(FBL_DECISIONI_REFRESH_MS/1000)+' s · limite '+FBL_DECISIONI_MAX+' righe';
+}
+function fblPannelloDecisioniApri(){
+  fblPannelloDecisioniAttivo=true;
+  const p=$('fblPannelloDecisioni'); if(p)p.style.display='block';
+  fblDecisioniRicarica();
+  if(!fblDecisioniTimer)fblDecisioniTimer=setInterval(()=>{ try{ fblDecisioniRicarica(); }catch(e){} },FBL_DECISIONI_REFRESH_MS);
+  try{ $('status').textContent='Tabella decisioni live aperta (SIMULAZIONE / DATO LIVE, NON ORDINE REALE).'; }catch(e){}
+}
+function fblPannelloDecisioniChiudi(){
+  fblPannelloDecisioniAttivo=false;
+  if(fblDecisioniTimer){ clearInterval(fblDecisioniTimer); fblDecisioniTimer=null; }
+  const p=$('fblPannelloDecisioni'); if(p)p.style.display='none';
+}
+function fblPannelloDecisioniInizializza(){
+  if(fblDecisioniInizializzato)return;
+  fblDecisioniInizializzato=true;
+  const btn=$('fblPannelloDecisioniBtn');
+  if(btn)btn.addEventListener('click',()=>{ if(fblPannelloDecisioniAttivo)fblPannelloDecisioniChiudi(); else fblPannelloDecisioniApri(); });
+  const chiudi=$('fblDecisioniChiudiBtn'); if(chiudi)chiudi.addEventListener('click',fblPannelloDecisioniChiudi);
+  const filtro=$('fblDecisioniFiltro');
+  if(filtro)filtro.addEventListener('input',()=>{ fblDecisioniFiltro=filtro.value||''; fblDecisioniRender(); });
+  const cb=$('fblGestioneDemoToggle');
+  if(cb)cb.addEventListener('change',()=>{ fblGestioneDemoOn=!!cb.checked;
+    try{ $('status').textContent=fblGestioneDemoOn?'Gestione automatica demo ACCESA (solo conto DEMO verificato).':'Gestione automatica demo SPENTA.'; }catch(e){} });
+}
+
+// ---- A) GESTIONE AUTOMATICA IN DEMO (interruttore SPENTO di default) -----------------
+function fblGestioneDemoAttiva(){ return fblGestioneDemoOn===true; }
+function fblGestioneDemoVerificaConto(){
+  const no=m=>{ fblGestioneDemoMotivoUltimo=m; return false; };
+  try{
+    if(!mt5Connected)return no('MT5 non collegato: nessuna azione automatica');
+    if(!liveModeActive||liveReplayActive)return no('solo in diretta, mai in replay');
+    if(fblTipoConto()!=='demo'||!mt5AccountInfo||mt5AccountInfo.reale!==false)
+      return no('conto NON verificato DEMO: nessuna azione automatica');
+    return true;
+  }catch(e){ return no('conto NON verificato DEMO: '+String(e&&e.message||e)); }
+}
+function fblGestioneDemoJournalAggiungi(r){
+  fblGestioneDemoJournal.push(r);
+  if(fblGestioneDemoJournal.length>300)fblGestioneDemoJournal=fblGestioneDemoJournal.slice(-300);
+  return r;
+}
+function fblGestioneDemoScriviJournal(azione,pos,motivoNumerico){
+  return fblGestioneDemoJournalAggiungi({at:Date.now(),azione,ticket:pos.mt5Ticket,asset:pos.asset,
+    motivoNumerico,prezzo:fblDecNumero(pos.prezzo)});
+}
+// Un POST in volo non puo' essere rispedito dal giro successivo, ma un POST FALLITO non deve
+// mai segnare la chiave di dedup: il ritento e' la cura, non un doppione.
+const fblGestioneDemoInFlight=new Set();
+function fblGestioneDemoErrore(azione,pos,motivoNumerico,errore){
+  return fblGestioneDemoJournalAggiungi({at:Date.now(),azione:'ERRORE_'+azione,
+    ticket:pos.mt5Ticket,asset:pos.asset,motivoNumerico:motivoNumerico+' - NON ritentato in automatico: '+errore,
+    prezzo:fblDecNumero(pos.prezzo),esito:'fallito'});
+}
+async function fblGestioneDemoModifica(pos,nuovoSl,tp,azione,motivoNumerico){
+  const k=String(pos.mt5Ticket)+'|'+azione;
+  if(fblGestioneDemoFatte.has(k)||fblGestioneDemoInFlight.has(k))return false;
+  fblGestioneDemoInFlight.add(k);
+  try{
+    const r=await fetchMt5WithTimeout('/order/modify',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ticket:pos.mt5Ticket,sl:nuovoSl,tp})});
+    if(!r||r.ok===false){
+      fblGestioneDemoErrore(azione,pos,motivoNumerico,String((r&&r.message)||'risposta non valida dal ponte'));
+      return false;   // dedup NON segnata: il prossimo giro puo' ritentare
+    }
+    fblGestioneDemoFatte.add(k);                 // solo dopo il successo del POST
+    fblGestioneDemoScriviJournal(azione,pos,motivoNumerico);
+    pos.sl=nuovoSl; pos.slAt=Date.now();
+    return true;
+  }catch(e){
+    fblGestioneDemoErrore(azione,pos,motivoNumerico,String(e&&e.message||e));
+    return false;
+  }finally{ fblGestioneDemoInFlight.delete(k); }
+}
+async function fblGestioneDemoChiudi(pos,motivo,numerico,falliti,totale){
+  const k=String(pos.mt5Ticket)+'|chiudi';
+  if(fblGestioneDemoFatte.has(k)||fblGestioneDemoInFlight.has(k))return false;
+  fblGestioneDemoInFlight.add(k);
+  try{
+    const r=await closeMt5PositionReal(pos,motivo,{senzaConferma:true,motivoNumerico:numerico});
+    if(r===false){
+      fblGestioneDemoErrore('CHIUSURA_ANTICIPATA',pos,falliti+'/'+totale+' controlli falliti','chiusura non riuscita');
+      return false;
+    }
+    fblGestioneDemoFatte.add(k);
+    fblGestioneDemoScriviJournal('CHIUSURA_ANTICIPATA',pos,falliti+'/'+totale+' controlli falliti');
+    return true;
+  }catch(e){
+    fblGestioneDemoErrore('CHIUSURA_ANTICIPATA',pos,falliti+'/'+totale+' controlli falliti',String(e&&e.message||e));
+    return false;
+  }finally{ fblGestioneDemoInFlight.delete(k); }
+}
+async function fblGestioneDemoGiro(){
+  if(!fblGestioneDemoAttiva())return 0;
+  if(!fblGestioneDemoVerificaConto())return 0;
+  let n=0;
+  for(const pos of (Array.isArray(positions)?positions:[])){
+    if(!pos||pos.mt5Ticket==null)continue;
+    // La posizione puo' arrivare da fetchMt5Positions (asset non a grafico): i flag viaggiano
+    // col ticket, non col referimento all'oggetto locale creato all'invio dell'ordine.
+    const reg=fblSaleDemoTicketMeta[String(pos.mt5Ticket)];
+    if(reg&&pos.demoGestione!==true)Object.assign(pos,{demoGestione:true,strutturaValida:true,
+      origine:'demo_sale',profilo:reg.profilo,segnalazioneId:reg.id,
+      slIniziale:(pos.slIniziale!=null?pos.slIniziale:reg.slIniziale)});
+    if(pos.demoGestione!==true)continue;  // mai posizioni manuali
+    const entry=fblDecNumero(pos.entry), sl=fblDecNumero(pos.sl), tp=fblDecNumero(pos.tp);
+    const iniziale=fblDecNumero(pos.slIniziale!=null?pos.slIniziale:pos.sl);
+    const prezzo=fblDecNumero(pos.prezzo!=null?pos.prezzo:(typeof currentPrice==='function'?currentPrice():null));
+    if(entry==null||sl==null||tp==null||iniziale==null||prezzo==null)continue;  // mai valori null
+    const buy=String(pos.side).toUpperCase()==='BUY';
+    // Il rischio iniziale e' quello della posizione, non la distanza dallo stop GIA' migliorato:
+    // con lo stop a pareggio un R calcolato dallo stop corrente sarebbe zero e il profit-lock
+    // non partirebbe mai (pos.slIniziale e' il campo gia' usato dal progetto).
+    const r=Math.abs(entry-iniziale); if(!(r>0))continue;
+    const R=(buy?prezzo-entry:entry-prezzo)/r;
+    const cf=String(pos.mt5Ticket);
+    // Struttura non valida: chiusura anticipata PRIMA del target, con motivo numerico nel Journal.
+    if(pos.strutturaValida===false&&Number(pos.controlliFalliti)>0&&
+       (buy?prezzo<tp:prezzo>tp)){
+      const falliti=Number(pos.controlliFalliti), totale=Number(pos.controlliTotali)||22;
+      const motivo='CHIUSURA_ANTICIPATA_STRUTTURA:'+falliti+'/'+totale;
+      if(await fblGestioneDemoChiudi(pos,motivo,falliti+'/'+totale,falliti,totale))n++;
+      continue;
+    }
+    // UNO step per giro: a R>=2 salta direttamente lo stop-profit, altrimenti il break-even.
+    // Prima del fix partivano due POST nello stesso giro e l'esito finale dipendeva dall'ordine
+    // di arrivo dei due /order/modify sul bridge.
+    const profit=buy?entry+r:entry-r;
+    const profitOk=(buy?sl<profit:sl>profit)&&(buy?profit<prezzo:profit>prezzo);
+    const be=entry;
+    const beOk=(buy?sl<be:sl>be)&&(buy?be<prezzo:be>prezzo);
+    if(R>=2&&profitOk){
+      if(await fblGestioneDemoModifica(pos,profit,tp,'STOP_PROFIT','R=2,00 (2R)'))n++;
+    }else if(R>=1&&beOk){
+      if(await fblGestioneDemoModifica(pos,be,tp,'BREAK_EVEN','R=1,00 (1R)'))n++;
+    }
+  }
+  return n;
+}
+
+// ---- B) ORDINI DEMO DAL PANNELLO SALE -----------------------------------------------
+function fblSaleProfilo(){ try{ return isPropFirmMode?'prop':'libero'; }catch(e){ return 'libero'; } }
+function fblSaleConfidenzaAlta(voce){
+  let v=(voce&&voce.confidenza!=null)?voce.confidenza:null;
+  if(v==null&&voce&&voce.segnale)v=voce.segnale.confidenza;
+  if(v==null)return false;
+  if(typeof v==='object')return String(v.etichetta||'').trim().toLowerCase()==='alta';
+  return String(v).trim().toLowerCase()==='alta';
+}
+function fblSaleInviaDemo(voce){
+  fblSaleDemoMotivoUltimo='';
+  const no=m=>{ fblSaleDemoMotivoUltimo=m; return false; };
+  if(!fblSaleConfidenzaAlta(voce))return no('confidenza non alta: nessun ordine demo');
+  const rischio=Number(voce&&voce.rischio);
+  if(!Number.isFinite(rischio)||Math.abs(rischio-0.5)>1e-9)
+    return no('rischio diverso da 0,50%: nessun ordine demo');
+  if(!fblGestioneDemoVerificaConto())return no(fblGestioneDemoMotivoUltimo+' (ordine demo)');
+  const profilo=fblSaleProfilo();
+  const id=String((voce&&(voce.id||voce.ombraId))||'');
+  const chiave=profilo+'|'+id;
+  if(!fblSaleDemoFatte[profilo])fblSaleDemoFatte[profilo]=new Set();
+  if(fblSaleDemoFatte[profilo].has(chiave))return no('segnale gia inviato su questo profilo');
+  const seg=(voce&&voce.segnale)||{};
+  const asset=String(seg.strumento||'').trim();
+  const entry=fblDecNumero(seg.entrata), sl=fblDecNumero(seg.stop_loss);
+  const tp=(Array.isArray(seg.take_profit)&&seg.take_profit.length)?fblDecNumero(seg.take_profit[0]):null;
+  if(!asset||entry==null||sl==null||tp==null)return no('dati del segnale incompleti o null: nessun ordine');
+  const q=String(seg.direzione||'').trim().toUpperCase();
+  const dir=(q==='BUY'||q==='LONG')?'BUY':((q==='SELL'||q==='SHORT')?'SELL':null);
+  if(!dir)return no('direzione del segnale non nota: nessun ordine');
+  if(dir==='BUY'?!((sl<entry)&&(tp>entry)):!((sl>entry)&&(tp<entry)))
+    return no('stop o target dal lato sbagliato: nessun ordine');
+  const aperte=(Array.isArray(positions)?positions:[]).filter(p=>p&&String(p.asset)===asset).length;
+  if(aperte>=5)return no('tetto di 5 posizioni per asset gia raggiunto su '+asset);
+  // Verifica DEMO IMMEDIATA, subito prima dell invio: se il conto e' cambiato nel frattempo,
+  // l ordine non parte. Non basta la verifica fatta all inizio della funzione.
+  if(!fblGestioneDemoVerificaConto())return no('verifica DEMO fallita subito prima dell invio: nessun ordine');
+  let lotti=0.01;
+  try{ const l=scalettaLotto(entry,sl,{assoluto:rischio}); const z=Number(l&&l.lotti); if(z>0)lotti=z; }catch(e){}
+  fblSaleDemoFatte[profilo].add(chiave);
+  fblGestioneDemoJournal.push({at:Date.now(),azione:'ORDINE_DEMO_SALE',ticket:null,asset,
+    motivoNumerico:'rischio 0,50% - confidenza alta - profilo '+profilo,prezzo:entry});
+  const meta={saleDemo:true,demoGestione:true,strutturaValida:true,origine:'demo_sale',
+    profilo,confidenza:'alta',rischio:0.5,segnalazioneId:id,slIniziale:sl};
+  try{ Promise.resolve(placeRealMt5Order(dir,{sym:asset,prezzo:entry,lots:lotti,sl,tp,
+    senzaConferma:true,ritornaTicket:true,meta})).then(ticket=>{
+      if(ticket==null||ticket===false){
+        fblGestioneDemoJournalAggiungi({at:Date.now(),azione:'ERRORE_ORDINE_DEMO_SALE',ticket:null,
+          asset,motivoNumerico:'ordine demo non confermato dal ponte - profilo '+profilo,
+          prezzo:entry,esito:'fallito'});
+        return;
+      }
+      fblSaleDemoTicketMeta[String(ticket)]={profilo,id,asset,slIniziale:sl,at:Date.now()};
+      const pos=(Array.isArray(positions)?positions:[]).find(p=>p&&String(p.mt5Ticket)===String(ticket));
+      if(pos)Object.assign(pos,{demoGestione:true,strutturaValida:true,origine:'demo_sale',
+        profilo,segnalazioneId:id,slIniziale:(pos.slIniziale!=null?pos.slIniziale:sl)});
+    }).catch(e=>{
+      fblGestioneDemoJournalAggiungi({at:Date.now(),azione:'ERRORE_ORDINE_DEMO_SALE',ticket:null,
+        asset,motivoNumerico:'invio ordine demo fallito: '+String(e&&e.message||e),
+        prezzo:entry,esito:'fallito'});
+    }); }catch(e){
+      fblGestioneDemoJournalAggiungi({at:Date.now(),azione:'ERRORE_ORDINE_DEMO_SALE',ticket:null,
+        asset,motivoNumerico:'invio ordine demo fallito: '+String(e&&e.message||e),
+        prezzo:entry,esito:'fallito'});
+    }
+  try{ $('status').textContent='Ordine DEMO ('+profilo+') inviato per '+asset+' solo dopo verifica conto demo.'; }catch(e){}
+  return true;
+}
 function draw(){
  fblScadeDecimali();
  let _tSez=performance.now();   // vedi fblSezFine
@@ -27896,6 +28275,16 @@ function draw(){
  // non in testa a draw(): quell'apertura e' sorvegliata dal banco replay_posizioni, che pretende
  // posStoriaAggiornaTutte subito dopo fblScadeDecimali - e quella regola viene prima di questa.
  try{ fblUltimoDisegnoAt=Date.now(); }catch(e){}
+  // v2.2.142: gestione automatica demo, senza timer nuovi. Il throttle e' a tempo, non a battiti,
+  // perche' i timer delle schede nascoste rallentano (lezione gia' pagata in questo file).
+  try{ if(fblGestioneDemoAttiva()&&Date.now()-fblGestioneDemoUltimoGiro>=FBL_GESTIONE_DEMO_MIN_MS){
+    fblGestioneDemoUltimoGiro=Date.now();
+    Promise.resolve(fblGestioneDemoGiro()).catch(e=>{
+      // Un errore inatteso del giro va nel Journal, non nel vuoto: il silenzio e' il difetto.
+      try{ fblGestioneDemoJournalAggiungi({at:Date.now(),azione:'ERRORE_GIRO',ticket:null,asset:null,
+        motivoNumerico:'giro di gestione demo fallito: '+String(e&&e.message||e),esito:'fallito'}); }catch(_){}
+    });
+  } }catch(e){}
  // PROFILI VOLUMETRICI AL MINUTO (vedi fblSerieM1PerProfilo): se il grafico non e' a 1 minuto,
  // si assicura in sottofondo la serie a un minuto dello stesso asset. Non blocca niente: finche'
  // non c'e', i profili si calcolano come prima; quando arriva, un ridisegno li aggiorna.
@@ -43811,7 +44200,12 @@ function tgRenderPannello(){
    const n=Math.max(1,tps.length);
    const apri=tgBottone(n===1?'Apri 1 posizione':('Apri '+n+' posizioni'),true);
    apri.addEventListener('click',()=>{ tgApriConfigurazione(voce); });
-   const via=tgBottone('Ignora');
+   const demo=tgBottone('🧪 Apri demo 0,50%');
+    demo.setAttribute('data-fbl-sale-demo','1');
+    demo.title='Solo con confidenza alta, conto DEMO verificato e meno di 5 posizioni sullo stesso asset';
+    demo.addEventListener('click',()=>{ fblSaleInviaDemo(voce); });
+    azioni.appendChild(demo);
+    const via=tgBottone('Ignora');
    via.addEventListener('click',()=>{ voce.stato='ignorato'; tgAggiornaPulsante(); tgRenderPannello(); });
    azioni.appendChild(apri); azioni.appendChild(via);
   }else{
@@ -50136,6 +50530,7 @@ $('togglePositionsBtn')?.addEventListener('click',()=>{
 // quindi il listener sopravvive senza duplicarsi. Niente scheduleSave: e' una vista, non una
 // preferenza che agisce sul conto.
 fblOppGraficoPulsanteAggiorna();
+fblPannelloDecisioniInizializza();
 $('fblOppGraficoBtn')?.addEventListener('click',()=>{
   if(!fblOppGraficoAttivo){
     try{ fblOppGraficoRicarica(); }catch(e){}
