@@ -1,5 +1,31 @@
 # BUG
 
+## 2026-12-01 - Ponte (8000) morto dopo ~10 minuti: `math` non importato (curato e pubblicato)
+- **Sintomo** (segnalato dal proprietario, più volte): «mt5 si collega in maniera automatica dopo
+  un po' di tempo, cioè non risponde più il ponte di collegamento... devo per forza chiudere
+  l'applicazione e riavviare tutti i processi». Misurato il 01/12: porta 8000 non risponde
+  (127.0.0.1 e localhost rifiutati), processo `ForexBacktestLAB.exe` vivo ma senza listener,
+  feed server (8001) regolare e candele fresche, MT5 quindi collegato.
+- **Causa misurata nel log dell'app** (`ForexBacktestLAB.log`, coda):
+  `File "bridge.py", line 4405, in get_positions` → `line 4697, in _offset_server_cache` →
+  **`NameError: name 'math' is not defined`**. `/positions` la chiama a ogni giro (2 s) e
+  `_offset_server_cache` ha una cache di 10 minuti: finché la cache è fresca risponde, alla
+  prima misura trascorsa la cache va a finire sul NameError e il servizio muore. È esattamente
+  il «dopo un po' di tempo» della segnalazione. La versione installata sul PC (exe del
+  30/11 19:52) è precedente alla cura.
+- **Cura**: `import math` in `installer_build/build/bridge.py` (commit `17e3b8d`, pubblicato).
+  Controllo aggiuntivo fatto con un analizzatore AST su tutto il file: nessun altro nome usato e
+  mai definito/importato (19 nomi segnalati, tutti falsi positivi dell'analizzatore: spacchetti
+  di tuple e variabili di comprensione).
+- **Per il PC del proprietario**: la cura è su GitHub, ma **non è installata**: finché non monta
+  il Setup nuovo il ponte continuerà a morire a ogni giro. Con il Setup nuovo arrivano anche
+  l'auto-ripristino MT5 e `/impostazioni-bot`.
+- **Regola**: l'agente NON riavvia il ponte né l'app; il riavvio e l'installazione sono del
+  proprietario.
+- **Prova**: `laboratorio/ponte/test_etichetta_ea.py` (10/10) esercita `/deal_reason`, che passa
+  da `_offset_server_cache`: con `math` mancante il banco cadeva con lo stesso NameError. Ponte
+  completo 458/458.
+
 ## 2026-11-24 - App non si collega più a MT5 dopo riavvio del ponte
 - **Sintomo**: app desktop non collegata a MT5; pulsante "Connetti" non rispondeva. Feed server (8001) vedeva l'account, ponte (8000) no.
 - **Causa**: ponte riavviato senza `mt5.initialize()` nel suo processo (due processi separati). Non era il browser né le credenziali.
