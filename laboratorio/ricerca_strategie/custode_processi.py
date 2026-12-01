@@ -17,9 +17,14 @@ COSA FA (e cosa NON fa):
 - controlla anche la FRESCHEZZA del dato: se il file delle opportunita' non si aggiorna da troppo
   tempo, il processo viene riavviato (un processo vivo ma bloccato e' peggio di uno morto);
 - controlla i SERVIZI (feed :8001 e ponte :8000) con una GET di sola lettura e scrive l'esito;
-- NON riavvia MAI l'applicazione o il ponte da solo: quello lo decide il proprietario. Se il
-  servizio non risponde, il custode lo scrive nel registro e (se il proprietario ha dato
-  l'autorizzazione esplicita nella configurazione) puo' riavviare l'app;
+- di DEFAULT non riavvia MAI l'applicazione o il ponte da solo: quello lo decide il
+  proprietario. Se il servizio non risponde, il custode lo scrive nel registro e, SOLO se
+  `autorizza_riavvio_app: true` e' scritto esplicitamente in custode_processi.json (resta
+  `false` all'installazione: va acceso a mano dal proprietario), cerca ForexBacktestLAB.exe nei
+  percorsi di installazione noti e lo rilancia (con un tempo minimo fra due tentativi,
+  `riavvio_app_cooldown_sec`, per non insistere a vuoto se l'eseguibile non riparte). Un
+  servizio gia' trovato "non risponde" dal controllo GET e' per definizione gia' fermo: questo
+  riavvio non interrompe nulla che stesse funzionando (vedi cervello/NON-INTERROMPERE-MAI-MT5.md);
 - nessun POST, nessun ordine, nessuna scrittura nell'applicazione in uso, nessuna credenziale.
 
 Uso:
@@ -206,6 +211,114 @@ def servizio_risponde(url: str, timeout: int = 8) -> tuple[bool, str]:
         return False, f"{type(exc).__name__}: {exc}"
 
 
+# LA SENTINELLA CHIESTA DAL PROPRIETARIO (1 dicembre 2026, sera): «si interrompe da un momento
+# all'altro senza motivo... voglio trovare il colpevole». Finora, quando il ponte smetteva di
+# rispondere, restava solo scritto "non risponde": nessuna prova di COSA fosse successo in quel
+# momento (il processo era morto? vivo ma bloccato? la porta tenuta da un altro?). Questa
+# fotografia si scatta SUBITO, al primo istante in cui /health non risponde, prima che il
+# proprietario chiuda e riapra tutto cancellando le tracce. Sola lettura: tasklist e netstat,
+# nessuna scrittura sul sistema, nessun ordine.
+PROVE_ARRESTO_LOG = RISULTATI / "sentinella_arresti.log"
+_NOMI_PROCESSI_NOTI = ("ForexBacktestLAB.exe", "Mt5FeedServer.exe", "SegnaliBridge.exe", "python.exe")
+
+
+def _istantanea_processi_noti() -> str:
+    if os.name != "nt":
+        return "(tasklist non disponibile fuori da Windows)"
+    righe = []
+    for nome in _NOMI_PROCESSI_NOTI:
+        try:
+            out = subprocess.run(
+                ["tasklist", "/FI", f"IMAGENAME eq {nome}", "/FO", "CSV", "/V"],
+                capture_output=True, text=True, timeout=15)
+            for riga in (out.stdout or "").splitlines()[1:]:  # salta l'intestazione CSV
+                if riga.strip():
+                    righe.append(f"{nome}: {riga}")
+        except Exception as exc:
+            righe.append(f"{nome}: tasklist fallito ({type(exc).__name__}: {exc})")
+    return "\n".join(righe) if righe else "nessun processo noto trovato in esecuzione"
+
+
+def _istantanea_porta(porta: int) -> str:
+    try:
+        out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=15)
+        righe = [r for r in (out.stdout or "").splitlines() if f":{porta} " in r]
+        return "\n".join(righe) if righe else f"porta {porta}: nessuna riga in netstat (nessuno la tiene)"
+    except Exception as exc:
+        return f"porta {porta}: netstat fallito ({type(exc).__name__}: {exc})"
+
+
+def cattura_prove_arresto(nome_servizio: str, url: str, errore: str, porta: int | None = None) -> None:
+    """Scrive una fotografia dei processi/porte al momento esatto in cui un servizio non
+    risponde. Non solleva mai: una prova mancata non deve mai bloccare il giro del custode."""
+    try:
+        RISULTATI.mkdir(parents=True, exist_ok=True)
+        pezzi = [
+            f"=== {ora_iso()} — {nome_servizio} NON RISPONDE ({url}) ===",
+            f"errore: {errore}",
+            "--- processi noti (tasklist) ---",
+            _istantanea_processi_noti(),
+        ]
+        if porta:
+            pezzi.append(f"--- chi tiene la porta {porta} (netstat) ---")
+            pezzi.append(_istantanea_porta(porta))
+        pezzi.append("")
+        with open(PROVE_ARRESTO_LOG, "a", encoding="utf-8") as f:
+            f.write("\n".join(pezzi) + "\n")
+    except Exception as exc:
+        try:
+            scrivi_log(f"CATTURA PROVE fallita per {nome_servizio}: {type(exc).__name__}: {exc}")
+        except Exception:
+            pass
+
+
+# MISURATO (1 dicembre 2026, sera): il ramo "autorizzato" qui sotto esisteva solo come log —
+# "RIAVVIO APP richiesto dal proprietario nella configurazione" — nessun codice lo eseguiva
+# davvero. Con autorizza_riavvio_app=true (il proprietario lo decide, resta false di default)
+# il custode ora sa anche TROVARE e RILANCIARE l'eseguibile installato: cerca ForexBacktestLAB.exe
+# nei percorsi standard del Setup (PrivilegesRequired=lowest + {autopf} in installer.iss risolve
+# in %LOCALAPPDATA%\Programs quando non gira da amministratore, come sul PC del proprietario; si
+# controlla anche Program Files per un'eventuale installazione da amministratore). Riavviare un
+# servizio che il controllo GET ha gia' trovato NON RISPONDENTE non interrompe nulla che stesse
+# funzionando (vedi cervello/NON-INTERROMPERE-MAI-MT5.md): qui si parte da un ponte gia' morto.
+def _percorsi_eseguibile_app(nome_exe: str) -> list[Path]:
+    candidati = []
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        candidati.append(Path(local) / "Programs" / "Forex Backtest LAB" / nome_exe)
+    program_files = os.environ.get("ProgramFiles")
+    if program_files:
+        candidati.append(Path(program_files) / "Forex Backtest LAB" / nome_exe)
+    program_files_x86 = os.environ.get("ProgramFiles(x86)")
+    if program_files_x86:
+        candidati.append(Path(program_files_x86) / "Forex Backtest LAB" / nome_exe)
+    return candidati
+
+
+def trova_eseguibile_app(nome_exe: str = "ForexBacktestLAB.exe") -> Path | None:
+    for candidato in _percorsi_eseguibile_app(nome_exe):
+        if candidato.is_file():
+            return candidato
+    return None
+
+
+def riavvia_app_exe(nome_exe: str = "ForexBacktestLAB.exe") -> tuple[bool, str]:
+    """Rilancia l'eseguibile installato (processo staccato, sopravvive al custode). True/messaggio."""
+    eseguibile = trova_eseguibile_app(nome_exe)
+    if eseguibile is None:
+        return False, f"{nome_exe} non trovato nei percorsi di installazione noti"
+    try:
+        if os.name == "nt":
+            subprocess.Popen([str(eseguibile)], cwd=str(eseguibile.parent),
+                             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+                             | getattr(subprocess, "DETACHED_PROCESS", 0))
+        else:
+            subprocess.Popen([str(eseguibile)], cwd=str(eseguibile.parent), start_new_session=True)
+        return True, f"rilanciato {eseguibile}"
+    except Exception as exc:
+        return False, f"rilancio fallito: {type(exc).__name__}: {exc}"
+
+
 def un_giro(config: dict, stato: dict) -> dict:
     """Un giro completo di controlli. Nessuna eccezione deve interrompere il giro."""
     rapporto = {"at": ora_iso(), "processi": [], "servizi": [], "riavvii": [], "errori": []}
@@ -241,14 +354,39 @@ def un_giro(config: dict, stato: dict) -> dict:
         nome, url = voce.get("nome"), voce.get("url")
         if not nome or not url:
             continue
+        era_ok = stato.get("servi", {}).get(nome, {}).get("ok", True)
         ok, errore = servizio_risponde(url)
         stato.setdefault("servi", {})[nome] = {"ok": ok, "at": ora_iso(), "errore": errore}
         rapporto["servizi"].append({"nome": nome, "ok": ok, "errore": errore})
         if not ok:
             scrivi_log(f"SERVIZIO {nome} NON RISPONDE: {errore}")
+            if era_ok:
+                # Solo al PRIMO giro in cui si trova rotto: e' l'istante in cui si trovano le
+                # prove vere, non venti minuti dopo quando il proprietario ha gia' riavviato
+                # tutto e i processi di quel momento non ci sono piu'.
+                _porta = None
+                try:
+                    _porta = int(url.split(":")[-1].split("/")[0])
+                except (ValueError, IndexError):
+                    pass
+                cattura_prove_arresto(nome, url, errore, _porta)
             if voce.get("riavvio_app") and config.get("autorizza_riavvio_app"):
-                scrivi_log(f"RIAVVIO APP richiesto dal proprietario nella configurazione ({nome}).")
-                rapporto["riavvii"].append({"servizio": nome, "autorizzato": True})
+                ultimo = stato.setdefault("ultimo_riavvio_app", {}).get(nome)
+                cooldown = int(config.get("riavvio_app_cooldown_sec", 120))
+                if ultimo and (time.time() - ultimo) < cooldown:
+                    scrivi_log(f"RIAVVIO APP di {nome} saltato: gia' tentato da meno di {cooldown}s.")
+                    rapporto["riavvii"].append({"servizio": nome, "autorizzato": True,
+                                                "esito": "saltato (cooldown)"})
+                else:
+                    stato["ultimo_riavvio_app"][nome] = time.time()
+                    ok_riavvio, messaggio = riavvia_app_exe(voce.get("exe", "ForexBacktestLAB.exe"))
+                    scrivi_log(f"RIAVVIO APP {nome} richiesto dal proprietario nella configurazione: "
+                               f"{'riuscito' if ok_riavvio else 'FALLITO'} - {messaggio}")
+                    stato.setdefault("riavvii", []).append({"at": ora_iso(), "nome": nome,
+                                                             "perche": "servizio non risponde",
+                                                             "riuscito": ok_riavvio, "messaggio": messaggio})
+                    rapporto["riavvii"].append({"servizio": nome, "autorizzato": True,
+                                                "esito": messaggio, "riuscito": ok_riavvio})
             else:
                 rapporto["riavvii"].append({"servizio": nome, "autorizzato": False,
                                             "nota": "nessun riavvio: serve l'autorizzazione del proprietario"})

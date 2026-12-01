@@ -163,6 +163,28 @@ LAVORO RIMASTO (dettagli nella sezione 5 di questo file):
    fallback permanente o viene sostituito dal feed Python: per ora resta fallback (scelta
    presa, non ancora discussa col proprietario se vada cambiata). Resta anche da far
    girare `analista_ict_loop.py` sul PC del proprietario perche' il file esista davvero.
+0bis. **FATTO (1/12 sera, dopo una nuova segnalazione "ad alta priorità" del proprietario)**:
+   - Il ponte che "si spegne e non risponde nemmeno al tentativo di ricollegarsi a MT5":
+     verificato che la causa già misurata l'11 novembre (doppia attesa di 20s, avviatore
+     onefile che si uccideva da solo, doppio avvio del servizio dati) era già corretta dalla
+     **versione 2.2.30** — `cervello/BUG.md` era rimasto erroneamente a "APERTO", corretto.
+     **Trovata una causa NUOVA e reale**: `custode_processi.py` aveva solo un LOG quando il
+     ponte non risponde, nessun riavvio vero — ora `riavvia_app_exe()` cerca
+     `ForexBacktestLAB.exe` nei percorsi del Setup e lo rilancia davvero, ma resta SPENTO
+     finché il proprietario non scrive `"autorizza_riavvio_app": true` a mano in
+     `custode_processi.json` (sua scelta esplicita, non automatica).
+   - Le impostazioni del bot che si resettano ai default: **causa trovata e corretta**.
+     `_IMPOSTAZIONI_BOT_FILE` nel ponte usava un percorso calcolato da `__file__`, che
+     sull'eseguibile installato (.exe PyInstaller onefile) punta dentro `sys._MEIPASS`, una
+     cartella NUOVA a ogni avvio: il file salvato spariva al riavvio successivo, da cui il
+     reset ai default. Corretto con `_cartella_dati_bot()` (accanto all'exe, o
+     `%LOCALAPPDATA%`), stesso schema già usato per gli aggiornamenti dell'app. **Serve un
+     Setup nuovo** perché questa cura arrivi (è dentro `ForexBacktestLAB.exe`, non in
+     `app.html`).
+   - **ANCORA DA FARE**: aprire posizioni anche dalle analisi mostrate nel pannello "Confronto
+     opportunità" (oggi dichiarato sola lettura by design, "nessun ordine inviato da questo
+     pannello" — richiede una decisione di design, non una semplice riga).
+
 2. **Gestione della posizione DOPO l'apertura** (richiesta esplicita, 1/12 tardissimo):
    seguire l'andamento live e valutare chiusura anticipata sia in perdita (prima dello SL,
    se la direzione e' chiaramente sbagliata) sia in profitto (prima del target) — oggi

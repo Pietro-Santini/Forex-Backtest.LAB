@@ -1327,7 +1327,22 @@ copie complete — e va misurata: è esattamente ciò che misura il banco.
 
   **Sul «lascio andare per ore»:** cercata e NON trovata alcuna scadenza o pulizia a tempo dei disegni (ci sono per le notizie, 400 giorni, e per il footprint, 60 giorni — mai per i disegni). Le cose che dipendono dal tempo sono tre: la distanza minima di 60 s fra due scritture del documento condiviso (`GRAFICO_INVIO_MIN_MS`, riga 8147 — **misurato: dopo 4,5 s il disegno è ancora solo in coda**, quindi chi disegna e chiude entro un minuto non lo manda su); la rilettura del documento ogni 60 s (riga 8413), che è il motore che può applicare ORE DOPO una voce più povera (prova TRE) a programma aperto; e il tetto di 3.000 scritture al giorno (riga 1320) che a sessione lunga ferma ogni scrittura sul cloud.
 
-- **APERTO (misurato, non curato) 11 novembre 2026 — Chiudendo e riaprendo, l'app «non risponde»: l'avvio del ponte si trattiene da solo** - `installer_build/build/bridge.py` (`_kill_stale_instances`, righe 965-1008, chiamata DUE volte: righe 3948 e 3971) + `desktop/desktop_shell.py` (`_ensure_backend`, riga 91).
+- **RISOLTO (corretto il giorno stesso, mai aggiornato qui — trovato il 1 dicembre 2026 sera
+  rileggendo questo file dopo una nuova segnalazione identica del proprietario) 11 novembre 2026
+  — Chiudendo e riaprendo, l'app «non risponde»: l'avvio del ponte si trattiene da solo** -
+  `installer_build/build/bridge.py` (`_kill_stale_instances`).
+
+  **VERIFICATO 1 dicembre 2026**: i tre difetti misurati sotto (1, 2, 3) sono gia' corretti nel
+  codice attuale, commit `2a736e6` (**versione 2.2.30**, molto prima della 2.2.147 che il
+  proprietario ha installato): l'avviatore onefile ora e' protetto (`ppid` escluso dal
+  taskkill), il secondo giro di pulizia usa `solo_pid=_pid_prima_dei_nostri` e
+  `aspetta_porte=False` (niente piu' doppia attesa da 20s), il doppio avvio del servizio dati
+  non uccide piu' i propri figli. `laboratorio/ponte/test_riapertura_senza_inchiodare.py`
+  (15 prove) verde. Questo file era rimasto a "APERTO" per debito di documentazione, non perche'
+  il difetto fosse vivo. **Se il proprietario rivede "non risponde" su una versione >= 2.2.30,
+  la causa e' NUOVA e va rimisurata da capo con la procedura sotto: non e' questa.**
+
+  Quello che segue e' la misura originale dell'11 novembre, lasciata intatta per la cronaca.
 
   Parole del proprietario: «quando chiudo l'applicazione poi la vado a riaprire subito dopo, la pagina mi da' sempre forex backtest lab non risponde, e si inchioda».
 

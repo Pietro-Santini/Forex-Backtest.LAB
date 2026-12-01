@@ -40,3 +40,26 @@ def test_campi_mancanti_nel_pannello_non_toccano_quel_singolo_valore():
 
 def test_leggi_impostazioni_bot_torna_none_se_il_ponte_non_risponde():
     assert edl.leggi_impostazioni_bot(bridge="http://127.0.0.1:1", timeout=1) is None
+
+
+# MISURATO (1 dicembre 2026, sera): "verifica che il bot automatico sia attivo" - il campo
+# 'master' del pannello non spegneva mai davvero il motore che apre gli ordini: FBL_ORDINI_DEMO
+# restava '1' fisso in main(), qualunque fosse l'interruttore. Queste prove misurano la cura.
+
+def test_master_spento_disattiva_davvero_l_invio_ordini():
+    base = {"FBL_ORDINI_DEMO": "1", "FBL_MAX_ORDINI_GIORNO": "500"}
+    env = edl.env_da_impostazioni({"master": False, "generale": {}}, base)
+    assert env["FBL_ORDINI_DEMO"] == "0", "master=false deve spegnere l'invio ordini, non solo il pannello"
+
+
+def test_master_acceso_lascia_l_invio_ordini_attivo():
+    base = {"FBL_ORDINI_DEMO": "1", "FBL_MAX_ORDINI_GIORNO": "500"}
+    env = edl.env_da_impostazioni({"master": True, "generale": {}}, base)
+    assert env["FBL_ORDINI_DEMO"] == "1"
+
+
+def test_master_assente_dal_pannello_non_tocca_l_invio_ordini():
+    """Nessuna regressione per chi ha salvato impostazioni prima che esistesse 'master' qui."""
+    base = {"FBL_ORDINI_DEMO": "1", "FBL_MAX_ORDINI_GIORNO": "500"}
+    env = edl.env_da_impostazioni({"generale": {"tettoAsset": 2}}, base)
+    assert env["FBL_ORDINI_DEMO"] == "1"

@@ -129,3 +129,49 @@ def test_health_dichiara_stato_e_non_perde_password():
     assert "NON_MAI_NEL_JSON" not in str(out)
     assert out["status"] == "ok"
     assert "mt5_connesso" in out and "mt5_ripristinato" in out
+
+
+# MISURATO (1 dicembre 2026, sera): SEGNALATO dal proprietario come "il ponte si interrompe
+# senza motivo e quando provo a riconnettermi non risponde". Causa reale: _mt5_ripristina_se_
+# necessario() usciva subito con `mt5_connected` gia' a False (il caso che dovrebbe guarire),
+# senza mai riprovare con le credenziali ancora in RAM. Nessuno dei test sopra lo misurava:
+# tutti partivano da mt5_connected=True (modulo_ponte() lo imposta cosi'). Queste prove
+# coprono esattamente il buco.
+
+def test_gia_scollegato_ma_con_credenziali_in_ram_si_ricollega_da_solo():
+    mod, falso = modulo_ponte()
+    mod.mt5_connected = False  # il caso vero: una chiamata precedente era gia' fallita
+    falso.account_risposta = types.SimpleNamespace(login=10013846026, server="MetaQuotes-Demo")
+    mod._MT5_CREDENZIALI.update({"login": 10013846026, "password": "segreta", "server": "MetaQuotes-Demo"})
+    assert mod._mt5_ripristina_se_necessario() is True, (
+        "con le credenziali ancora in RAM, mt5_connected=False NON deve impedire il recupero")
+    assert falso.init_chiamate == 1 and falso.login_chiamate == 1
+    assert mod.mt5_connected is True
+
+
+def test_gia_scollegato_senza_credenziali_resta_scollegato_senza_inventare():
+    mod, falso = modulo_ponte()
+    mod.mt5_connected = False
+    falso.account_risposta = None
+    assert mod._mt5_ripristina_se_necessario() is False
+    assert falso.login_chiamate == 0
+    assert mod.mt5_connected is False
+
+
+def test_disconnetti_manuale_cancella_le_credenziali_cosi_non_si_riaccende_da_solo(monkeypatch):
+    """Senza questa pulizia, la cura sopra farebbe ricollegare MT5 al primo /health dopo un
+    "Disconnetti" voluto dall'utente - vanificando il pulsante. monkeypatch (non
+    un'assegnazione diretta) ripristina _accesso.richiesta_locale da solo a fine prova: senza,
+    i banchi di test_server_oracle.py che girano dopo questo nello stesso processo troverebbero
+    il controllo della chiave sempre disattivato."""
+    mod, falso = modulo_ponte()
+    mod.mt5_connected = True
+    mod._MT5_CREDENZIALI.update({"login": 10013846026, "password": "segreta", "server": "MetaQuotes-Demo"})
+    finta_richiesta = types.SimpleNamespace(query_params={}, client=types.SimpleNamespace(host="127.0.0.1"))
+    monkeypatch.setattr(mod._accesso, "richiesta_locale", lambda request: True)
+    mod.disconnect(finta_richiesta)
+    assert mod._MT5_CREDENZIALI == {"login": None, "password": None, "server": None}
+    falso.account_risposta = types.SimpleNamespace(login=10013846026, server="MetaQuotes-Demo")
+    assert mod._mt5_ripristina_se_necessario() is False, (
+        "dopo Disconnetti non devono restare credenziali con cui ricollegarsi da solo")
+    assert falso.login_chiamate == 0

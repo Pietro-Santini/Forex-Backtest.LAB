@@ -1,5 +1,60 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (notte, sessione Claude Cloud) — pubblicata 2.2.150: TROVATA la causa vera del ponte che "si interrompe senza motivo"
+
+- **LA CAUSA, misurata dal vivo mentre succedeva** (il proprietario ha mandato log e netstat
+  nell'istante del crollo): `_mt5_ripristina_se_necessario()` — la funzione che dovrebbe
+  "ristabilire il collegamento MT5 caduto" — usciva SUBITO con `return False` se
+  `mt5_connected` era GIA' `False`, cioe' esattamente nel caso che dovrebbe guarire. Il blocco
+  di recupero (chiudi/riapri MT5, login con le credenziali in RAM) era raggiungibile SOLO
+  quando `mt5_connected` era ancora `True` ma `account_info()` gia' `None`. Una volta che una
+  singola chiamata precedente aveva gia' messo `mt5_connected` a `False` (basta un
+  `initialize()`/`login()` falliti una volta, es. un blip di rete o il terminale MT5 che si
+  stava riavviando da solo), NESSUNA chiamata successiva provava piu' a recuperare: serviva
+  per forza un `/connect` manuale completo, e se quel tentativo falliva ("il servizio non
+  risponde") restava bloccato li'.
+  **Prova nel log vero**: `/positions`, `/account`, `/orders`, `/account_history`,
+  `/history_deals` rispondevano tutti `400 Bad Request` ("Non connesso: chiama prima
+  /connect") per ore, mentre `/sw.js`, `/versione-programma`, `/dati/grafico` davano `200 OK`
+  — i dati statici arrivavano, il conto no. E il log di `esecutore_demo_loop.py` mostrava
+  "tutto BLOCCATO (nessuna GET /history, nessuna POST)" dalle 19:54 in poi, 0 candidate
+  eseguibili sempre: il motore si rifiutava di operare, correttamente, perche' non riusciva a
+  leggere il conto — da qui "non vengono aperte piu' posizioni da un po' di tempo".
+  **Cura**: la funzione ora riprova SEMPRE con le credenziali in RAM quando non e' connessa,
+  non solo quando lo era un istante fa. Il pulsante "Disconnetti" ora cancella quelle
+  credenziali (altrimenti riaccenderebbe MT5 da solo dopo una disconnessione voluta — vanificando
+  il pulsante nell'altro senso). 9 nuovi test in `test_mt5_riconnessione_automatica.py`
+  (prima NESSUNO copriva il caso `mt5_connected` gia' `False` con credenziali presenti: tutti
+  partivano da `mt5_connected=True`), 479/479 test del ponte verdi.
+  **Serve un Setup nuovo**: la cura e' in `bridge.py`, dentro `ForexBacktestLAB.exe`.
+- **Durante la caccia**, trovata e corretta anche la causa reale del reset delle impostazioni
+  del bot: `_IMPOSTAZIONI_BOT_FILE` usava un percorso calcolato da `__file__`, che
+  sull'eseguibile installato (PyInstaller onefile) punta dentro `sys._MEIPASS`, una cartella
+  NUOVA a ogni avvio — il file salvato spariva al riavvio successivo. Corretto con
+  `_cartella_dati_bot()` (accanto all'exe, o `%LOCALAPPDATA%`), stesso schema gia' usato per
+  gli aggiornamenti dell'app.
+- **Trovato e corretto** anche: il toggle "master" del pannello non spegneva davvero il motore
+  Python che apre gli ordini (`esecutore_demo_loop.py` teneva `FBL_ORDINI_DEMO='1'` fisso,
+  qualunque fosse l'interruttore). Ora `master:false` passa `FBL_ORDINI_DEMO='0'`.
+- **Sentinella aggiunta** in `custode_processi.py`: al primo istante in cui un servizio
+  (ponte/feed) smette di rispondere, fotografa processi noti (tasklist) e porte (netstat) in
+  `risultati/sentinella_arresti.log` — una volta per caduta, non a ogni giro mentre resta
+  rotto. Il riavvio vero del ponte installato (`riavvia_app_exe`, cerca
+  `ForexBacktestLAB.exe` nei percorsi del Setup) esiste ora in `custode_processi.py`, e il
+  proprietario ha autorizzato esplicitamente in chat ("vai vai ti autorizzo"):
+  `autorizza_riavvio_app` e' passato a `true` la sera stessa.
+- **Misurato dal vivo, utile per dopo**: durante la caccia il custode (PID 5548) sul PC del
+  proprietario risultava "Running" in `tasklist` ma il suo ultimo controllo era di oltre 10
+  minuti prima (fermo, non ciclava piu' ogni 60s come dovrebbe) — ed e' comunque la versione
+  VECCHIA del custode (non conosce `controllo_posizioni`/`analista_ict`, aggiunti oggi: non
+  sono mai partiti sul suo PC). **Resta da fare**: il proprietario deve chiudere quel processo
+  e far ripartire il custode con `custode_processi.json`/`.py` aggiornati, altrimenti nessuna
+  delle cure di oggi (riavvio del ponte, sentinella, soglie nuove) gira davvero.
+- **ANCORA DA FARE** (richiesto oggi, non ancora costruito): chiusura anticipata della
+  posizione prima del cambio sessione (Londra/NewYork/Tokyo/Sydney), con un'analisi vera
+  (profitto attuale, distanza dal target) prima di decidere — oggi "chiudiPrimaSessione" e'
+  solo un interruttore nel pannello, senza nessuna logica collegata in nessun file Python.
+
 ## 1 DICEMBRE 2026 (sera, sessione Claude Cloud) — pubblicata 2.2.149: ANALISI_ICT_LIVE.json collegato al grafico
 
 - **Passo concordato eseguito**: `app.html` ora legge `ANALISI_ICT_LIVE.json` scritto dal

@@ -182,3 +182,149 @@ def test_giro_con_eccezione_non_interrompe_il_custode(tmp_path, monkeypatch):
     # un_giro lascia propagare: a catturare è il ciclo del main(), che resta vivo.
     with pytest.raises(RuntimeError):
         cp.un_giro(cfg, cp.leggi_stato())
+
+
+# MISURATO (1 dicembre 2026, sera): il ramo "autorizzato" esisteva solo come log, nessun codice
+# rilanciava davvero l'eseguibile. Queste prove misurano la nuova riavvia_app_exe() e il suo
+# collegamento in un_giro(), con `autorizza_riavvio_app` acceso ESPLICITAMENTE (resta false di
+# default: la richiesta di riavvio automatico e' una scelta del proprietario, non una conseguenza
+# automatica di aver scritto questo codice).
+
+def test_servizio_rotto_con_autorizzazione_chiama_davvero_il_riavvio(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, monkeypatch, {"autorizza_riavvio_app": True})
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "avvia", lambda script: 1)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "timeout"))
+    chiamate = []
+    monkeypatch.setattr(cp, "riavvia_app_exe", lambda nome_exe="ForexBacktestLAB.exe": (
+        chiamate.append(nome_exe), (True, "rilanciato finto"))[1])
+    r = cp.un_giro(cfg, cp.leggi_stato())
+    assert chiamate == ["ForexBacktestLAB.exe"], "il riavvio autorizzato deve chiamare riavvia_app_exe"
+    assert r["riavvii"][0]["riuscito"] is True
+    assert r["riavvii"][0]["esito"] == "rilanciato finto"
+
+
+def test_senza_autorizzazione_il_riavvio_non_viene_mai_chiamato(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, monkeypatch)  # autorizza_riavvio_app resta False
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "avvia", lambda script: 1)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "timeout"))
+    chiamate = []
+    monkeypatch.setattr(cp, "riavvia_app_exe", lambda nome_exe="ForexBacktestLAB.exe": chiamate.append(nome_exe))
+    cp.un_giro(cfg, cp.leggi_stato())
+    assert chiamate == [], "senza autorizzazione esplicita riavvia_app_exe non va MAI chiamata"
+
+
+def test_riavvio_ripetuto_rispetta_il_cooldown(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, monkeypatch, {"autorizza_riavvio_app": True, "riavvio_app_cooldown_sec": 300})
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "avvia", lambda script: 1)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "timeout"))
+    chiamate = []
+    monkeypatch.setattr(cp, "riavvia_app_exe", lambda nome_exe="ForexBacktestLAB.exe": (
+        chiamate.append(nome_exe), (True, "ok"))[1])
+    stato = cp.leggi_stato()
+    cp.un_giro(cfg, stato)
+    cp.un_giro(cfg, stato)  # stesso stato: il secondo giro è entro il cooldown
+    assert chiamate == ["ForexBacktestLAB.exe"], "due tentativi ravvicinati devono restare uno solo"
+
+
+def test_trova_eseguibile_app_cerca_nei_percorsi_del_setup(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.delenv("ProgramFiles", raising=False)
+    monkeypatch.delenv("ProgramFiles(x86)", raising=False)
+    cartella = tmp_path / "local" / "Programs" / "Forex Backtest LAB"
+    cartella.mkdir(parents=True)
+    esempio = cartella / "ForexBacktestLAB.exe"
+    esempio.write_text("finto")
+    assert cp.trova_eseguibile_app("ForexBacktestLAB.exe") == esempio
+
+
+def test_eseguibile_assente_non_rompe_il_giro(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "vuota"))
+    monkeypatch.delenv("ProgramFiles", raising=False)
+    monkeypatch.delenv("ProgramFiles(x86)", raising=False)
+    ok, messaggio = cp.riavvia_app_exe("ForexBacktestLAB.exe")
+    assert ok is False
+    assert "non trovato" in messaggio
+
+
+# LA SENTINELLA (1 dicembre 2026, sera): «si interrompe senza motivo, voglio trovare il
+# colpevole». Queste prove misurano che la fotografia dei processi/porte si scatta UNA VOLTA
+# SOLA, proprio al momento in cui un servizio passa da ok a rotto — non a ogni giro successivo
+# (il proprietario avrebbe un log enorme e inutile) e non quando il servizio era gia' rotto dal
+# giro precedente (le prove vere sono nell'istante della caduta, non venti minuti dopo).
+
+def test_prima_caduta_di_un_servizio_cattura_le_prove(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, monkeypatch)
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "avvia", lambda script: 1)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "Connection refused"))
+    catture = []
+    monkeypatch.setattr(cp, "cattura_prove_arresto",
+                        lambda nome, url, errore, porta=None: catture.append((nome, porta)))
+    stato = cp.leggi_stato()  # nessun "servi" precedente: il servizio "era_ok" per default
+    cp.un_giro(cfg, stato)
+    assert catture == [("ponte", 8000)], "la prima caduta deve catturare subito le prove"
+
+
+def test_servizio_gia_rotto_non_cattura_di_nuovo(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, monkeypatch)
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "avvia", lambda script: 1)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "Connection refused"))
+    catture = []
+    monkeypatch.setattr(cp, "cattura_prove_arresto",
+                        lambda nome, url, errore, porta=None: catture.append(nome))
+    stato = cp.leggi_stato()
+    cp.un_giro(cfg, stato)   # prima caduta: cattura
+    cp.un_giro(cfg, stato)   # stesso stato, ancora rotto: NON ricattura
+    assert catture == ["ponte"], "una cattura sola per caduta, non una ad ogni giro mentre resta rotto"
+
+
+def test_servizio_che_torna_su_e_ricade_cattura_di_nuovo(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, monkeypatch)
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "avvia", lambda script: 1)
+    catture = []
+    monkeypatch.setattr(cp, "cattura_prove_arresto",
+                        lambda nome, url, errore, porta=None: catture.append(nome))
+    stato = cp.leggi_stato()
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "rotto"))
+    cp.un_giro(cfg, stato)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (True, ""))
+    cp.un_giro(cfg, stato)  # torna su
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "rotto di nuovo"))
+    cp.un_giro(cfg, stato)  # ricade: e' una caduta NUOVA
+    assert catture == ["ponte", "ponte"], "ogni caduta nuova (dopo essere tornato su) va catturata"
+
+
+def test_cattura_prove_arresto_scrive_un_file_con_tasklist_e_netstat(tmp_path, monkeypatch):
+    monkeypatch.setattr(cp, "RISULTATI", tmp_path)
+    monkeypatch.setattr(cp, "PROVE_ARRESTO_LOG", tmp_path / "sentinella_arresti.log")
+    monkeypatch.setattr(cp, "_istantanea_processi_noti", lambda: "ForexBacktestLAB.exe: PID finto 1234")
+    monkeypatch.setattr(cp, "_istantanea_porta", lambda porta: f"porta {porta}: nessuno la tiene (finto)")
+    cp.cattura_prove_arresto("ponte", "http://127.0.0.1:8000/health", "Connection refused", 8000)
+    testo = (tmp_path / "sentinella_arresti.log").read_text(encoding="utf-8")
+    assert "ponte NON RISPONDE" in testo
+    assert "Connection refused" in testo
+    assert "PID finto 1234" in testo
+    assert "porta 8000" in testo
+
+
+def test_cattura_prove_arresto_non_solleva_mai(tmp_path, monkeypatch):
+    """Una prova mancata non deve mai bloccare il giro del custode."""
+    monkeypatch.setattr(cp, "RISULTATI", tmp_path)
+
+    def esplodi():
+        raise RuntimeError("tasklist assente (finto)")
+
+    monkeypatch.setattr(cp, "_istantanea_processi_noti", esplodi)
+    monkeypatch.setattr(cp, "LOG", tmp_path / "custode.log")
+    cp.cattura_prove_arresto("ponte", "http://127.0.0.1:8000/health", "timeout", 8000)  # non deve sollevare

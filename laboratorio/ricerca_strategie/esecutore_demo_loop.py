@@ -36,10 +36,20 @@ def env_da_impostazioni(dati: dict | None, base: dict) -> dict:
     esecutore_demo_live.py gia' legge. Richiesta del proprietario (1 dicembre 2026): i valori
     del pannello restano quelli, non si torna mai a un default nascosto nel loop. 'tettoGiornaliero'
     a 0 = nessun tetto (passato tale e quale: la regola del tetto 0 vive in esecutore_demo_live.py).
-    Senza 'dati' (pannello mai salvato) l'ambiente di base resta invariato: nessuna regressione."""
+    Senza 'dati' (pannello mai salvato) l'ambiente di base resta invariato: nessuna regressione.
+
+    MISURATO (1 dicembre 2026, sera): il campo 'master' del pannello veniva letto SOLO dal
+    motore in-browser (app.html) - questo loop ignorava completamente il campo e teneva
+    FBL_ORDINI_DEMO='1' fisso in main(), qualunque fosse lo stato dell'interruttore. Chi apre
+    il pannello e spegne il master si aspetta che SMETTA di aprire ordini: non accadeva.
+    Con master=false si passa FBL_ORDINI_DEMO='0' (esecutore_demo_live.py smette di inviare,
+    ma continua ad analizzare e scrivere il log, come le altre analisi H24): e' la stessa
+    bandiera che gia' esiste, non un meccanismo nuovo."""
     env = dict(base)
     if not isinstance(dati, dict):
         return env
+    if dati.get("master") is False:
+        env["FBL_ORDINI_DEMO"] = "0"
     generale = dati.get("generale") or {}
     if isinstance(generale.get("tettoAsset"), (int, float)):
         env["FBL_MAX_POSIZIONI_PER_ASSET"] = str(int(generale["tettoAsset"]))

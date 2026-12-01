@@ -1838,15 +1838,30 @@ def _mt5_ripristina_se_necessario():
 
     Ritorna True se MT5 risponde. Chiamata dal percorso caldo: /health, /positions e prima
     di ogni ordine. Nessun thread nuovo, nessuna scrittura su disco, nessuna password nei log.
+
+    MISURATO (1 dicembre 2026, sera): SEGNALATO dal proprietario come "il ponte si interrompe
+    da un momento all'altro... quando provo a riconnettermi mi dice che il servizio non
+    risponde e non riparte in automatico". Causa: questa funzione usciva SUBITO con `return
+    False` se `mt5_connected` era GIA' False — cioe' proprio nel caso che dovrebbe guarire. Il
+    blocco di recupero qui sotto (chiudi/riapri/login con le credenziali in RAM) era quindi
+    raggiungibile SOLO quando mt5_connected era ancora True ma account_info() gia' None: una
+    volta che una qualunque chiamata precedente aveva gia' messo mt5_connected a False (per un
+    initialize()/login() falliti una singola volta, es. un blip di rete), NESSUNA chiamata
+    successiva a /health o /positions tentava mai piu' di recuperare da sola - serviva per
+    forza un /connect manuale completo dall'app, che e' esattamente il punto dove l'utente
+    vedeva "il servizio non risponde". Ora si tenta SEMPRE il recupero con le credenziali in
+    RAM quando non si e' connessi, non solo quando lo si era un istante fa. Il pulsante
+    "Disconnetti" resta efficace: cancella le credenziali in RAM (vedi /disconnect), quindi
+    qui sotto non trova nulla con cui riprovare e resta correttamente disconnesso.
     """
     global mt5_connected
     try:
-        if not mt5_connected:
-            return False
-        info = mt5.account_info()
-        if info is not None:
-            return True
-        # account_info() e' None: il canale e' caduto. Non basta un initialize() sopra uno
+        if mt5_connected:
+            info = mt5.account_info()
+            if info is not None:
+                return True
+        # O non eravamo connessi (es. un tentativo precedente era gia' fallito), o lo eravamo
+        # ma account_info() e' None: il canale e' caduto. Non basta un initialize() sopra uno
         # stato sporco: si chiude e si riapre, poi si fa il login con le credenziali in RAM.
         cre = _MT5_CREDENZIALI
         if cre.get("login") is None or not cre.get("password") or not cre.get("server"):
@@ -1873,7 +1888,38 @@ def _mt5_ripristina_se_necessario():
 # Il proprietario ha chiesto che le scelte del Master e dei singoli indicatori restino salvate
 # quando riavvia l'app. localStorage puo' essere svuotato (aggiornamento, cache, finestra nuova):
 # qui c'e' la copia autorevole, con timestamp, che l'app rilegge all'avvio. Nessuna credenziale.
-_IMPOSTAZIONI_BOT_FILE = os.path.join(_radice_progetto(), "dati", "impostazioni_bot.json")
+#
+# MISURATO (1 dicembre 2026, sera): SEGNALATO dal proprietario come "le impostazioni del bot
+# continuano a resettarsi ai valori di default e non vengono salvate in memoria". Questo file
+# usava `_radice_progetto()`, che calcola la cartella risalendo da `__file__` SENZA distinguere
+# il caso .exe installato: in modalita' onefile PyInstaller `__file__` sta dentro
+# `sys._MEIPASS`, una cartella temporanea NUOVA a ogni singolo avvio (vedi `_app_base_dir()` sopra,
+# che invece gestisce correttamente questo caso). Risultato: `dati/impostazioni_bot.json` veniva
+# scritto dentro quella cartella temporanea e sparita al riavvio successivo — la copia su disco
+# non veniva mai davvero ritrovata, quindi l'app ripartiva sempre dai valori di default.
+# Cura: stessa cartella stabile di `_cartella_app_aggiornata()` (accanto all'eseguibile quando
+# scrivibile, altrimenti %LOCALAPPDATA%), MAI dentro `sys._MEIPASS`.
+def _cartella_dati_bot():
+    if getattr(sys, "frozen", False):
+        candidati = [os.path.join(os.path.dirname(sys.executable), "dati"),
+                     os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                                  "ForexBacktestLAB", "dati")]
+        for c in candidati:
+            try:
+                os.makedirs(c, exist_ok=True)
+                prova = os.path.join(c, ".prova")
+                with open(prova, "w", encoding="utf-8") as f:
+                    f.write("x")
+                os.remove(prova)
+                return c
+            except Exception:
+                continue
+        # nessuna delle due scrivibile: si torna al primo candidato, la rotta dira' l'errore
+        return candidati[0]
+    return os.path.join(_radice_progetto(), "dati")
+
+
+_IMPOSTAZIONI_BOT_FILE = os.path.join(_cartella_dati_bot(), "impostazioni_bot.json")
 
 
 class ImpostazioniBotRequest(BaseModel):
@@ -3932,6 +3978,11 @@ def disconnect(request: Request):
     except Exception:
         pass
     mt5_connected = False
+    # MISURATO (1 dicembre 2026, sera): _mt5_ripristina_se_necessario() ora riprova DAVVERO con
+    # le credenziali in RAM anche quando mt5_connected e' gia' False (vedi li' il perche') - senza
+    # cancellarle qui, il primo /health o /positions dopo un "Disconnetti" VOLUTO le userebbe per
+    # ricollegare MT5 da solo, vanificando il pulsante. Un /connect successivo le rimette.
+    _MT5_CREDENZIALI.update({"login": None, "password": None, "server": None})
     try:
         _try_close_mt5_terminal()
     except Exception:

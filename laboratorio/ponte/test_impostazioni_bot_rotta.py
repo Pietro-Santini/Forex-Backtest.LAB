@@ -144,3 +144,69 @@ def test_due_finestre_la_seconda_legge_cosa_ha_scritto_la_prima(ponte):
     assert letto["dati"]["generale"]["rischioPct"] == 0.25
     assert letto["dati"]["master"] is False
     assert letto["salvato_at"] == "2026-12-01T11:00:00Z", "il timbro è quello dell'ultima scrittura"
+
+
+# MISURATO (1 dicembre 2026, sera): SEGNALATO dal proprietario come "le impostazioni si
+# resettano sempre ai default, non vengono salvate in memoria". Causa: _IMPOSTAZIONI_BOT_FILE
+# usava _radice_progetto(), calcolata da __file__ senza distinguere l'eseguibile installato
+# (.exe PyInstaller onefile): li' __file__ sta in sys._MEIPASS, una cartella NUOVA a ogni
+# avvio -> il file scritto spariva al riavvio successivo. Queste prove misurano direttamente
+# _cartella_dati_bot(), che e' il pezzo corretto: in modalita' "frozen" deve dipendere SOLO da
+# sys.executable (stabile), mai da dove __file__ punta quel giorno.
+
+def _bridge_fresco():
+    if "MetaTrader5" not in sys.modules:
+        sys.modules["MetaTrader5"] = types.SimpleNamespace(
+            initialize=lambda *a, **k: False, shutdown=lambda: None,
+            terminal_info=lambda: None, account_info=lambda: None,
+            last_error=lambda: (0, ""))
+    import bridge
+    return importlib.reload(bridge)
+
+
+def test_cartella_dati_bot_in_sviluppo_resta_quella_del_progetto(monkeypatch):
+    mod = _bridge_fresco()
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    cartella = mod._cartella_dati_bot()
+    assert cartella == os.path.join(mod._radice_progetto(), "dati")
+
+
+def test_cartella_dati_bot_da_exe_installato_dipende_solo_da_sys_executable(monkeypatch, tmp_path):
+    """Il cuore della cura: NON deve dipendere da sys._MEIPASS / __file__, solo da dove sta
+    l'eseguibile. Due cartelle _MEI finte diverse (come ad ogni avvio reale) non devono cambiare
+    il risultato, finche' sys.executable resta lo stesso."""
+    mod = _bridge_fresco()
+    cartella_exe = tmp_path / "Forex Backtest LAB"
+    cartella_exe.mkdir()
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(cartella_exe / "ForexBacktestLAB.exe"), raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_MEI111111"), raising=False)
+    attesa = str(cartella_exe / "dati")
+    assert mod._cartella_dati_bot() == attesa
+    # Un "riavvio" vero avrebbe una cartella _MEI* diversa: il risultato non deve cambiare.
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_MEI999999"), raising=False)
+    assert mod._cartella_dati_bot() == attesa, (
+        "una _MEIPASS diversa (ogni riavvio reale ne crea una nuova) non deve spostare i dati")
+
+
+def test_cartella_dati_bot_da_exe_senza_scrittura_accanto_usa_localappdata(monkeypatch, tmp_path):
+    """Se la cartella accanto all'exe non è scrivibile (es. Program Files da amministratore),
+    si passa a %LOCALAPPDATA%\\ForexBacktestLAB\\dati, mai a sys._MEIPASS."""
+    mod = _bridge_fresco()
+    cartella_exe = tmp_path / "sola_lettura"
+    cartella_exe.mkdir()
+    local = tmp_path / "local"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(cartella_exe / "ForexBacktestLAB.exe"), raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+
+    vero_makedirs = os.makedirs
+
+    def makedirs_finto(percorso, exist_ok=False):
+        if str(percorso) == str(cartella_exe / "dati"):
+            raise PermissionError("accesso negato (finto)")
+        return vero_makedirs(percorso, exist_ok=exist_ok)
+
+    monkeypatch.setattr(os, "makedirs", makedirs_finto)
+    attesa = str(local / "ForexBacktestLAB" / "dati")
+    assert mod._cartella_dati_bot() == attesa
