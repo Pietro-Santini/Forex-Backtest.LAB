@@ -1,5 +1,24 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (notte tardissima, sessione Claude Cloud) — motore ICT: loop H24 + primo studio della pagina Instagram
+
+- Dato ad `analista_ict.py` un loop H24 (`--loop`, 30s, tutti gli asset) che scrive
+  `risultati/ANALISI_ICT_LIVE.json`, collegato al custode (`analista_ict_loop.py`).
+  MISURATO altro bug grave: `analizza_asset()` non passava `fetch` a `carica_serie()` — i
+  test con dati finti colpivano la rete vera. Corretto (commit `e389a78`).
+- Su richiesta del proprietario, letti con Claude in Chrome (account instagram.com/ict,
+  "Inner Circle Trader") due post completi: "Understanding Liquidity" e "ICT Premium /
+  Discount Liquidity Sweep Setup". Appunti ORIGINALI (non copie dei caption, nessuna
+  immagine salvata) in `cervello/ICT-STUDIO/liquidity-premium-discount.md`: i 4 tipi di
+  liquidità (swing, range, equal highs/lows, IRL=FVG), il modello premium/discount, e
+  soprattutto la **sequenza esatta a 7 passi** di un setup (dealing range → premium/discount
+  → sell-side liquidity → sweep → bullish MSS → order block → esecuzione). Confronto con
+  `analista_ict.py`: tutti i rilevatori esistono gia' e sembrano corretti nella definizione,
+  ma manca un rilevatore che verifichi la CATENA causale (sweep → MSS opposto → OB appena
+  prima del displacement) per produrre un oggetto "setup A+" — idea per il prossimo passo,
+  non ancora implementata. Restano da leggere ~137 post su 139 (vedi il file per l'elenco
+  di cosa aprire per primo: Rejection Block, A+ Setup, Asian Range/AMD, Daily Bias).
+
 ## 1 DICEMBRE 2026 (notte tarda, sessione Claude Cloud) — CHoCH e bug di pipeline corretti nel motore ICT, nuove richieste per la prossima sessione
 
 - **`choch_detector()` era uno stub vuoto** (`return out` senza logica) e **non era nemmeno
