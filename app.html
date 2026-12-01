@@ -4007,8 +4007,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
             <div class="fbOptRow"><label style="flex:none;min-width:150px">Intervallo refresh (ms)</label><input id="fblBotRefreshMs" type="number" step="1000" min="1000" style="width:110px"></div>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px"><input type="checkbox" id="fblBotMostraConfrontoChk"> Mostra il confronto con le analisi in tempo reale</label>
             <div id="fblBotMlBox" style="margin-top:8px;padding:8px;border:1px solid #273647;border-radius:7px;background:#0e1620;font-size:11.5px;white-space:pre-wrap;max-height:180px;overflow:auto">dato non disponibile</div>
-            <button type="button" id="fblBotMlApplicaBtn" class="toolBtn" style="margin-top:8px;width:auto;padding:4px 10px" title="Scelto manualmente dall utente: NON applicato automaticamente">Applica dai dati ML (scelta manuale)</button>
-            <div class="hint" style="margin-top:6px">Il pulsante sopra e' una scelta MANUALE dell'utente: nessuna raccomandazione ML viene applicata in automatico.</div>
+            <div class="hint" style="margin-top:6px">Lezioni ML in sola lettura: il machine learning continua da solo in background (nessuna scelta manuale da fare, 1 dicembre 2026).</div>
             <div style="margin-top:12px;display:flex;gap:8px"><button type="button" id="fblBotSalvaBtn" class="toolBtn" style="background:#1e3a52;border-color:#3ea6ff">💾 Salva impostazioni bot</button><button type="button" id="fblBotMlRicaricaBtn" class="toolBtn">🔄 Rileggi lezioni ML</button></div>
           </div>
        </div>
@@ -27685,6 +27684,27 @@ function fblIctConcetti(o){
 const FBL_OPP_INFO_CHIAVE='fbl_opp_info_finestra';
 const FBL_OPP_ATTIVO_CHIAVE='fbl_opp_grafico_attivo';
 let fblOppInfoVoci=[], fblOppInfoIndice=0;
+// FUOCO DELL'ANALISI MOSTRATA A GRAFICO (richiesta del proprietario, 1 dicembre 2026):
+// «scorrendo le varie analisi ci mostra a grafico soltanto l'analisi che abbiamo selezionato di
+// vedere al momento... le altre ce le nasconde e saranno visualizzate soltanto in ordine una
+// alla volta quando scorriamo» — e «ovviamente le altre rimangono attive in background
+// assolutamente». Quindi: è un FILTRO DI VISTA, non uno spegnimento. Monitoraggio, aperture
+// demo, ML e registri continuano per tutte; cambia solo cio' che sta sul grafico.
+let fblDisegniFoco=null;
+function fblDisegniFocoId(o){
+  if(!o)return null;
+  if(o.sorgenteId!=null&&String(o.sorgenteId)!=='')return String(o.sorgenteId);
+  if(o.id!=null&&String(o.id)!=='')return String(o.id);
+  if(o.ombraId!=null&&String(o.ombraId)!=='')return String(o.ombraId);
+  // Stessa identita' con cui l'analista deduplica i suoi oggetti (famiglia + etichetta + tempo).
+  if(o.etichetta!=null)return [o.famiglia,o.etichetta,o.tA,o.prezzoA,o.prezzoB].join('|');
+  return o.nome!=null?String(o.nome):null;
+}
+function fblDisegniFocoDaVoce(){
+  const v=fblOppInfoVoci[fblOppInfoIndice];
+  fblDisegniFoco=(v&&v.sorgenteId!=null)?String(v.sorgenteId):null;
+  try{ if(typeof draw==='function')draw(); }catch(e){}
+}
 let fblOppInfoGeo=(function(){
   const base={visibile:false,left:Math.max(14,window.innerWidth-470),top:14,width:440,height:330};
   try{ const g=JSON.parse(localStorage.getItem(FBL_OPP_INFO_CHIAVE)||'null');
@@ -27702,7 +27722,12 @@ function fblOppInfoGeoApplica(){
   p.style.width=Math.round(fblOppInfoGeo.width)+'px'; p.style.height=Math.round(fblOppInfoGeo.height)+'px';
 }
 function fblOppInfoMostra(){ fblOppInfoGeo.visibile=true; fblOppInfoGeoApplica(); fblOppInfoGeoSalva(); }
-function fblOppInfoNascondi(){ fblOppInfoGeo.visibile=false; fblOppInfoGeoApplica(); fblOppInfoGeoSalva(); }
+function fblOppInfoNascondi(){
+  fblOppInfoGeo.visibile=false; fblOppInfoGeoApplica(); fblOppInfoGeoSalva();
+  // Chiudendo il pannello torna il disegno di TUTTE le analisi (il fuoco era solo una vista).
+  fblDisegniFoco=null;
+  try{ if(typeof draw==='function')draw(); }catch(e){}
+}
 function fblOppSessioneDaTempo(ms){
   if(!Number.isFinite(ms))return 'sessione non dichiarata';
   const h=new Date(ms).getUTCHours();
@@ -28117,6 +28142,9 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
   }
   for(const o of analisi.oggetti){
     if(o.famiglia!=='invalidazione'&&!attive[o.famiglia])continue;
+    // Fuoco attivo: a grafico va SOLO l'analisi selezionata nel pannello (le altre restano
+    // attive in background: monitoraggio, aperture demo e ML non si fermano).
+    if(fblDisegniFoco!=null&&fblDisegniFocoId(o)!==fblDisegniFoco)continue;
     const col=colore(o.famiglia);
     const y1=g.y(o.prezzoA),y2=g.y(o.prezzoB);
     if(!Number.isFinite(y1)||!Number.isFinite(y2))continue;
@@ -28185,6 +28213,9 @@ function fblOppGraficoDisegna(ctx,g){
     ctx.fillStyle=g.lineColor; ctx.fillText(testo,g.pad.l+8,g.pad.t+15);
   }
   for(const o of tutti){
+    // Stesso filtro di vista delle analisi dell'analista: con il fuoco attivo si disegna solo
+    // l'opportunita' selezionata nel pannello (le altre restano attive in background).
+    if(fblDisegniFoco!=null&&fblDisegniFocoId(o)!==fblDisegniFoco)continue;
     const aggiorna=aggiornabili.indexOf(o)>=0;
     // Zone chiave: premio/sconto, order block, FVG/IFVG, POC/VAH/VAL, sessione e giorno prima.
     for(const z of o.zone){
@@ -28313,7 +28344,7 @@ function fblOppGraficoDisegna(ctx,g){
   try{
     const dettagli=[];
     if(fblAnalistaUltimo&&fblAnalistaUltimo.oggetti)fblAnalistaUltimo.oggetti.forEach(function(x){
-      dettagli.push({titolo:'Analista · '+x.etichetta,righe:[
+      dettagli.push({titolo:'Analista · '+x.etichetta,sorgenteId:fblDisegniFocoId(x),righe:[
         'Strategia: '+x.famiglia+' — '+x.etichetta,
         'Perché disegnato: '+x.motivo,
         'Confidenza: '+x.confidenza+'/100 (dichiarata dalla regola, non statistica)',
@@ -28323,7 +28354,7 @@ function fblOppGraficoDisegna(ctx,g){
       ]});
     });
     for(const o of tutti.slice(0,3))dettagli.push({titolo:'Segnale · '+(o.nome||'senza nome'),
-      righe:fblOppInfoRighe(o,ora,fblAnalistaUltimo)});
+      sorgenteId:fblDisegniFocoId(o),righe:fblOppInfoRighe(o,ora,fblAnalistaUltimo)});
     fblOppInfoAggiorna(dettagli);
     // NON mostrare automaticamente: il proprietario apre il pannello con il pulsante dedicato.
     // fblOppInfoMostra();
@@ -42763,7 +42794,7 @@ function fblBotDefault(){
       notizieHighBlocca:true,notizieHighMinuti:30},
     indicatori,
     analisi:{refreshMs:15000,mostraConfronto:true},
-    ml:{sceltaManuale:false,ultimoTesto:'dato non disponibile'}};
+    ml:{ultimoTesto:'dato non disponibile'}};
 }
 function fblBotLeggi(){ try{ const o=JSON.parse(localStorage.getItem(FBL_BOT_IMPOSTAZIONI_CHIAVE)||'null');
   return (o&&typeof o==='object')?o:null; }catch(e){ return null; } }
@@ -42908,17 +42939,12 @@ async function fblBotMlRicarica(){
   try{ fblBotDati().ml.ultimoTesto=fblBotMlTesto; }catch(e){}
   return fblBotMlTesto;
 }
-function fblBotMlApplicaManuale(){
-  // Scelta ESPLICITA dell utente: nessuna azione automatica, nessun ordine, nessun POST.
-  try{
-    const d=fblBotDati(); d.ml.sceltaManuale=true;
-    localStorage.setItem(FBL_BOT_IMPOSTAZIONI_CHIAVE,JSON.stringify(d));
-  }catch(e){}
-  try{ $('status').textContent='Lezioni ML segnate come scelta manuale: non applicate in automatico.'; }catch(e){}
-}
+// Il pannello mostra le lezioni ML in SOLA LETTURA (1 dicembre 2026, richiesta del proprietario):
+// «non può disattivare il ml automatico quello deve restare, secondo me non serve a nulla quel
+// parametro manuale». Non c'è più nessun pulsante «applica» e nessuna scelta manuale: il machine
+// learning gira da solo in background e qui si legge l'esito.
 $('fblBotSalvaBtn')?.addEventListener('click',()=>{ try{ fblBotSettingsSalva(); }catch(e){} });
 $('fblBotMlRicaricaBtn')?.addEventListener('click',()=>{ fblBotMlRicarica().catch(()=>{}); });
-$('fblBotMlApplicaBtn')?.addEventListener('click',()=>{ fblBotMlApplicaManuale(); });
 
 // ===================== Scheda "🔔 Alarm" — popolazione select suoni/lista personalizzati,
 // caricamento file audio dal PC, checkbox+permesso Web Notification. Vedi il blocco
@@ -51892,11 +51918,14 @@ fblPannelloDecisioniInizializza();
     if(fblOppInfoVoci.length<2)return;
     fblOppInfoIndice=(fblOppInfoIndice-1+fblOppInfoVoci.length)%fblOppInfoVoci.length;
     fblOppInfoRender();
+    // Scorrendo cambia anche cio' che il grafico mostra: solo l'analisi selezionata.
+    fblDisegniFocoDaVoce();
   });
   document.getElementById('fblOppInfoSuccBtn')?.addEventListener('click',()=>{
     if(fblOppInfoVoci.length<2)return;
     fblOppInfoIndice=(fblOppInfoIndice+1)%fblOppInfoVoci.length;
     fblOppInfoRender();
+    fblDisegniFocoDaVoce();
   });
   const titolo=document.getElementById('fblOppInfoTitolo');
   let trascina=null;

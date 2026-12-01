@@ -154,24 +154,27 @@ test('4. orari di sessione in UTC con DST dichiarato', async () => {
   } finally { await browser.close(); }
 });
 
-test('5. ML assente: «dato non disponibile», nessuna applicazione automatica', async () => {
+test('5. ML in sola lettura: lezione assente = «dato non disponibile», nessuna scelta manuale', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate(`(async()=>{ ${SORGENTE}
       APRI_SEZIONE();
       var testo=await fblBotMlRicarica();
       var box=document.getElementById('fblBotMlBox').textContent;
-      var prima=JSON.parse(localStorage.getItem(FBL_BOT_IMPOSTAZIONI_CHIAVE)||'{}');
-      document.getElementById('fblBotMlApplicaBtn').click();
-      var dopo=JSON.parse(localStorage.getItem(FBL_BOT_IMPOSTAZIONI_CHIAVE)||'{}');
+      var pulsanteApplica=document.getElementById('fblBotMlApplicaBtn');
+      var pulsanteRileggi=document.getElementById('fblBotMlRicaricaBtn');
+      var chiavi=Object.keys(localStorage).sort();
       return {testo:testo, box:box,
-        sceltaPrima:!!(prima.ml&&prima.ml.sceltaManuale),
-        sceltaDopo:!!(dopo.ml&&dopo.ml.sceltaManuale)};
+        pulsanteApplica:pulsanteApplica?pulsanteApplica.textContent:null,
+        pulsanteRileggi:!!pulsanteRileggi, chiavi:chiavi};
     })()`);
     assert.equal(r.testo, 'dato non disponibile');
     assert.equal(r.box, 'dato non disponibile');
-    assert.equal(r.sceltaPrima, false, 'nessuna applicazione automatica');
-    assert.equal(r.sceltaDopo, true, 'il pulsante registra SOLO una scelta manuale');
+    // Il parametro manuale non esiste piu' (richiesta del proprietario, 1 dicembre 2026): il
+    // machine learning resta AUTOMATICO e il pannello mostra l'esito in sola lettura.
+    assert.equal(r.pulsanteApplica, null, 'il pulsante "applica (scelta manuale)" non deve esistere');
+    assert.equal(r.pulsanteRileggi, true, 'il rileggi lezioni ML resta: la lettura si, la scelta manuale no');
+    assert.ok(!r.chiavi.some(function(k){return /scelta/i.test(k);}), 'nessuna chiave di scelta manuale: ' + JSON.stringify(r.chiavi));
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
@@ -183,7 +186,6 @@ test('6. nessun POST, nessun ordine e nessuna nuova chiave di preferenza', async
       APRI_SEZIONE();
       document.getElementById('fblBotRischioPct').value='0.6';
       document.getElementById('fblBotSalvaBtn').click();
-      document.getElementById('fblBotMlApplicaBtn').click();
       var dopo=Object.keys(localStorage).sort();
       return {chiamate:window.__chiamate,
         nuove:dopo.filter(function(k){return window.__prima.indexOf(k)<0;}),

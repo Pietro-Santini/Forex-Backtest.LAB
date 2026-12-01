@@ -151,7 +151,6 @@ test('6. nessun POST e nessun ordine dal pannello delle sessioni master', async 
       document.getElementById('fblBotSessionSydney').value='23:00-08:00';
       document.getElementById('fblBotSessionLondra').value='07:30-16:30';
       document.getElementById('fblBotSalvaBtn').click();
-      document.getElementById('fblBotMlApplicaBtn').click();
       const dopo=Object.keys(localStorage).sort();
       return {chiamate:window.__chiamate,
         nuove:dopo.filter(function(k){return window.__prima.indexOf(k)<0;}),
