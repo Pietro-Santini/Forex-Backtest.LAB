@@ -52,6 +52,14 @@
   chiusa nello stesso giro: `nowick_dedup_tempo_assoluto.test.mjs` usava livelli finti con
   RR 0,15 — portati a RR 1,5 (quel banco misura il dedup, non i livelli). Collaudo completo
   rilanciato il 01/12 dopo la cura.
+- **v2.2.147 PUBBLICATA** (commit `8ff8790`, push `71d5b95..8ff8790`) dopo il collaudo completo
+  verde: su `origin/main` verificati `FBL_VERSIONE` 2.2.147, `CACHE_NAME`
+  `forex-backtest-lab-v2.2.147`, installer 2.2.147. Collaudo GitHub in corso (run 46589539295):
+  la versione e' confermata solo quando anche quello e' verde. Specchio Desktop allineato a mano
+  con i soli `app.html` e `sw.js` (commit `8b19a01`).
+- **Sicurezza**: nella cartella dello specchio Desktop ci sono file con chiavi API
+  (`API KEY ANTHROPIC.txt`, `API_KEY_GENERALE-OMNIROUTE.txt`): non toccati e non committati;
+  segnalato al proprietario di spostarli fuori da qualsiasi cartella di repository.
 - **Zero ordini reali, zero chiusure forzate, zero aggiornamenti dell'app in uso, zero
   riavvii del ponte.** Prossima mossa: collaudo completo verde → pubblicazione; poi la cura
   dell'etichetta "EA" e la ripresa dell'obiettivo primario H24 (analista ICT multi-timeframe).

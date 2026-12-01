@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-12-01T08:05:00Z",
+  "aggiornato_utc": "2026-12-01T09:20:00Z",
   "autore": "regista",
   "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
   "legenda_stato": [
@@ -1113,5 +1113,26 @@
   "prove_flaky": [
     "ombra_multi_asset.test.mjs prova 11: verde in isolamento (2,17; 0,304/0,330), rossa solo nel collaudo completo",
     "segnali_meno_posizioni.test.mjs: verde in isolamento 10/10, tgPiano non riprodotto"
+  ],
+  "pubblicazione_ultima": {
+    "versione": "2.2.147",
+    "commit": "8ff8790",
+    "push": "71d5b95..8ff8790 -> origin/main",
+    "verificato_origin_main": [
+      "FBL_VERSIONE 2.2.147",
+      "CACHE_NAME forex-backtest-lab-v2.2.147",
+      "installer MyAppVersion 2.2.147"
+    ],
+    "collaudo_locale": "verde (Falliti: 0) 2026-12-01T05:57Z",
+    "collaudo_github": "in corso run 46589539295 per 8ff8790; da confermare",
+    "specchio_desktop": "8b19a01 (solo app.html e sw.js)",
+    "da_fare_preprietario": [
+      "premere Aggiorna nell'app (2.2.146 -> 2.2.147)",
+      "installare il Setup nuovo per l'auto-ripristino MT5 e /impostazioni-bot",
+      "spostare fuori dai repository i file con chiavi API sullo specchio Desktop"
+    ]
+  },
+  "avvisi_sicurezza": [
+    "sullo specchio Desktop (trading/backtest app/applicazione) esistono file con chiavi API: API KEY ANTHROPIC.txt e API_KEY_GENERALE-OMNIROUTE.txt - non committati, da spostare"
   ]
 }
