@@ -132,6 +132,37 @@ def test_configurazione_assente_torna_il_default(tmp_path, monkeypatch):
     assert cfg["autorizza_riavvio_app"] is False, "il riavvio dell'app non è mai acceso per default"
 
 
+def test_esecutore_demo_ha_soglia_di_freschezza_sul_proprio_log(tmp_path, monkeypatch):
+    """Richiesta del proprietario (1/12/2026): solo l'esecutore ordini si riavvia da solo se si
+    blocca (vivo ma fermo), non il ponte o l'applicazione. Il default deve avere una soglia reale
+    sul suo log, non piu' 'dato: None' (che non veniva mai considerato stantio)."""
+    cfg = cp.DEFAULT_CONFIG
+    voce = next(p for p in cfg["processi"] if p["nome"] == "esecutore_demo")
+    assert voce["dato"] == "laboratorio/ricerca_strategie/risultati/esecutore_demo_loop.log"
+    assert voce["freschezza_max_sec"] > 0
+    assert cfg["autorizza_riavvio_app"] is False, "il ponte/app restano fuori da questa cura"
+
+
+def test_esecutore_bloccato_ma_vivo_viene_riavviato_senza_toccare_il_ponte(tmp_path, monkeypatch):
+    cfg = _config(tmp_path, monkeypatch)
+    cfg["processi"] = [
+        {"nome": "esecutore_demo", "script": "laboratorio/ricerca_strategie/esecutore_demo_loop.py",
+         "dato": "laboratorio/ricerca_strategie/risultati/esecutore_demo_loop.log",
+         "freschezza_max_sec": 600},
+    ]
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)          # processo vivo...
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: False)  # ...ma log fermo
+    avviati = []
+    monkeypatch.setattr(cp, "avvia", lambda script: avviati.append(script) or 9999)
+    ponte_chiamato = []
+    monkeypatch.setattr(cp, "servizio_risponde",
+                         lambda url, timeout=8: (ponte_chiamato.append(url), (True, ""))[1])
+    r = cp.un_giro(cfg, cp.leggi_stato())
+    assert avviati == ["laboratorio/ricerca_strategie/esecutore_demo_loop.py"]
+    assert r["processi"][0]["azione"] == "riavviato_dato_stantio"
+    assert r["riavvii"] == [], "nessun riavvio di servizi (ponte/app): solo l'esecutore"
+
+
 def test_nessun_ordine_e_nessun_post_nel_custode(tmp_path, monkeypatch):
     """Il custode non ha alcuna funzione di trading: non puo' scrivere sul conto."""
     vietati = [n for n in dir(cp) if any(

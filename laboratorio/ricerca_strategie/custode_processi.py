@@ -57,9 +57,15 @@ DEFAULT_CONFIG = {
          "script": "laboratorio/ricerca_strategie/monitor_live_opportunita.py",
          "dato": "laboratorio/ricerca_strategie/risultati/OPPORTUNITA_LIVE.json",
          "freschezza_max_sec": 180},
+        # Il proprietario (1 dicembre 2026) ha chiarito: il riavvio automatico che vuole e' SOLO
+        # per questa parte (chi esegue gli ordini), non per il ponte o l'applicazione installata
+        # (quelli restano "MAI riavviare da solo", vedi REGOLE.md). Soglia sul proprio log: se
+        # il processo e' vivo ma smette di scrivere per troppo tempo (bloccato, non solo morto),
+        # il custode lo richiama con la sua riga di comando — nessun tocco a ponte/app.
         {"nome": "esecutore_demo",
          "script": "laboratorio/ricerca_strategie/esecutore_demo_loop.py",
-         "dato": None, "freschezza_max_sec": 0},
+         "dato": "laboratorio/ricerca_strategie/risultati/esecutore_demo_loop.log",
+         "freschezza_max_sec": 600},
     ],
     "servizi": [
         {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",

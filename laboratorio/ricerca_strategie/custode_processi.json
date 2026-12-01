@@ -1,0 +1,21 @@
+{
+  "intervallo_sec": 60,
+  "processi": [
+    {"nome": "monitor_opportunita",
+     "script": "laboratorio/ricerca_strategie/monitor_live_opportunita.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/OPPORTUNITA_LIVE.json",
+     "freschezza_max_sec": 180},
+    {"nome": "esecutore_demo",
+     "script": "laboratorio/ricerca_strategie/esecutore_demo_loop.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/esecutore_demo_loop.log",
+     "freschezza_max_sec": 600}
+  ],
+  "servizi": [
+    {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",
+     "riavvio_app": false},
+    {"nome": "ponte", "url": "http://127.0.0.1:8000/health",
+     "riavvio_app": true}
+  ],
+  "autorizza_riavvio_app": false,
+  "_nota": "il proprietario (1 dicembre 2026) ha chiarito: il riavvio automatico vale SOLO per l'esecutore ordini (esecutore_demo), non per il ponte/applicazione. Per questo autorizza_riavvio_app resta false; esecutore_demo ora ha una soglia di freschezza (10 minuti sul proprio log) cosi' viene riavviato per davvero dal custode se si blocca senza morire, non solo se il processo muore."
+}
