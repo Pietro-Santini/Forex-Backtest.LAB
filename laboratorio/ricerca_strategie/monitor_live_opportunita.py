@@ -90,15 +90,41 @@ def iso(ts: int | float) -> str:
 
 
 def scrivi_atomico(percorso: str, testo: str) -> None:
-    """Scrive su file temporaneo nella stessa cartella, poi rename atomico."""
-    cartella = os.path.dirname(percorso)
+    """Scrittura atomica CHE NON MUORE se il file e' momentaneamente occupato.
+
+    MISURATO (30 novembre 2026): il monitor e' morto alle 08:10:44Z con
+    ``PermissionError: [WinError 5] Accesso negato`` su ``os.replace`` - un
+    ``os.replace`` puo' fallire per un attimo quando un altro processo (indice
+    di Windows, antivirus, una lettura dell'app) tiene aperto il file di
+    destinazione. Morire per quello voleva dire restare con i dati fermi e il
+    pannello dell'app che dice «DATI NON FRESCHI» per sempre. Quindi: si
+    riprova con calma, e se anche il rename rifiuta si scrive DIRETTAMENTE il
+    file (la forma non e' piu' atomica, ma il dato arriva: un file scritto e
+    meglio di un processo morto).
+    """
+    cartella = os.path.dirname(percorso) or "."
     os.makedirs(cartella, exist_ok=True)
     tmp = os.path.join(cartella, f".{os.path.basename(percorso)}.{os.getpid()}.tmp")
-    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
-        f.write(testo)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, percorso)
+    for tentativo in range(3):
+        try:
+            with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+                f.write(testo)
+            os.replace(tmp, percorso)
+            return
+        except PermissionError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            if tentativo < 2:
+                time.sleep(0.4 * (tentativo + 1))
+    # Ripiego: scrittura diretta. Un dato arrivato in ritardo vale piu' di un
+    # processo morto con la scrittura perfetta.
+    try:
+        with open(percorso, "w", encoding="utf-8", newline="\n") as f:
+            f.write(testo)
+    except OSError:
+        pass
 
 
 def scrivi_json(percorso: str, oggetto: object) -> None:
