@@ -16,8 +16,16 @@
   `analista_ict.py`: tutti i rilevatori esistono gia' e sembrano corretti nella definizione,
   ma manca un rilevatore che verifichi la CATENA causale (sweep → MSS opposto → OB appena
   prima del displacement) per produrre un oggetto "setup A+" — idea per il prossimo passo,
-  non ancora implementata. Restano da leggere ~137 post su 139 (vedi il file per l'elenco
-  di cosa aprire per primo: Rejection Block, A+ Setup, Asian Range/AMD, Daily Bias).
+  non ancora implementata.
+- Letto anche "ICT Asian Range Strategy" (9 slide): la sessione asiatica come fase di
+  Accumulation del ciclo AMD, Londra che fa manipulation (sweep di un lato del range
+  asiatico) poi distribution nella direzione opposta; il Market Bias come somma di
+  struttura + higher-timeframe highs/lows + liquidita' interna/esterna (IRL/ERL). Appunti
+  in `cervello/ICT-STUDIO/sessioni-amd-market-bias.md`. Manca in `analista_ict.py` un
+  concetto di "bias del giorno" che unisca questi tre pilastri - pezzo mancante distinto
+  dal "setup sequenziale".
+  Restano da leggere ~135 post su 139 (vedi i due file per l'elenco di cosa aprire per
+  primo: Rejection Block, A+ Setup, Liquidity & Inducement, Daily Bias).
 
 ## 1 DICEMBRE 2026 (notte tarda, sessione Claude Cloud) — CHoCH e bug di pipeline corretti nel motore ICT, nuove richieste per la prossima sessione
 
