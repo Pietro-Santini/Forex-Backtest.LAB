@@ -970,7 +970,8 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
             f"limite di sicurezza {MAX_POSIZIONI} posizioni demo aperte simultanee raggiunto "
             f"(slot disponibili: {slot})"
         )
-    if inviati_oggi >= MAX_ORDINI_GIORNO:
+    # Regola del proprietario (1 dicembre 2026): tetto a 0 = nessun tetto, non esiste.
+    if MAX_ORDINI_GIORNO > 0 and inviati_oggi >= MAX_ORDINI_GIORNO:
         return scarta(f"tetto giornaliero di {MAX_ORDINI_GIORNO} ordini raggiunto ({inviati_oggi} inviati oggi)")
 
     riga["esito"] = "DRY-RUN" if MODALITA == "DRY-RUN" else "INVIATO"
@@ -1299,7 +1300,7 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
         blocchi.append(
             f"tetto di {MAX_POSIZIONI} posizioni demo aperte raggiunto: slot disponibili {slot}"
         )
-    if inviati_oggi >= MAX_ORDINI_GIORNO:
+    if MAX_ORDINI_GIORNO > 0 and inviati_oggi >= MAX_ORDINI_GIORNO:
         blocchi.append(f"tetto giornaliero {MAX_ORDINI_GIORNO} ordini raggiunto ({inviati_oggi})")
 
     if blocchi:
