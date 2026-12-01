@@ -30,6 +30,7 @@ Test rapido:
 
 import datetime
 import json
+import math
 import os
 import re
 import subprocess
@@ -1740,6 +1741,7 @@ class OrderRequest(BaseModel):
 
 class CloseRequest(BaseModel):
     ticket: int
+    motivo: Optional[str] = None   # detto da chi chiude: es. «struttura invalidata, chiusura in profitto»
 
 
 class ModifyRequest(BaseModel):
@@ -3989,6 +3991,103 @@ def _deal_reason_labels():
 
 DEAL_REASON_LABELS = _deal_reason_labels()
 
+# ---------------------------------------------------------------------------
+# GLI ORDINI CHE QUESTO PONTE HA INVIATO (per dire la verità sul motivo "EA").
+#
+# SEGNALATO dal proprietario (30 novembre / 1 dicembre 2026), con screenshot: nel Trade Journal
+# le posizioni chiuse risultavano "EA", l'etichetta che fa pensare a un robot misterioso sul
+# terminale. La verità, misurata e scritta nello stesso endpoint /deal_reason: MT5 classifica
+# con reason=EXPERT QUALSIASI ordine passato dall'API del ponte, aperto o chiuso che sia.
+# Quindi "EA" qui vuol dire «fatto dal nostro ponte», non «fatto da un EA».
+#
+# La cura: il ponte registra gli ordini che invia (ticket della posizione + motivo dichiarato
+# dal chiamante) e /deal_reason e /history_deals rispondono con quel motivo. Un EXPERT di cui
+# il ponte non sa nulla resta "EA": quello è un robot vero sul terminale, e va detto.
+# ---------------------------------------------------------------------------
+_ORDINI_PONTE_FILE = os.path.join(os.path.dirname(_IMPOSTAZIONI_BOT_FILE), "ordini_ponte.json")
+_ORDINI_PONTE = {}
+_ORDINI_PONTE_LOCK = threading.Lock()
+_ORDINI_PONTE_MAX = 500
+
+
+def _ponte_ordini_carica():
+    global _ORDINI_PONTE
+    try:
+        if os.path.isfile(_ORDINI_PONTE_FILE):
+            dati = json.loads(open(_ORDINI_PONTE_FILE, encoding="utf-8").read())
+            if isinstance(dati, dict):
+                _ORDINI_PONTE = {str(k): v for k, v in dati.items() if isinstance(v, dict)}
+    except Exception:
+        _ORDINI_PONTE = {}
+
+
+def _ponte_ordini_salva():
+    try:
+        os.makedirs(os.path.dirname(_ORDINI_PONTE_FILE), exist_ok=True)
+        temporaneo = _ORDINI_PONTE_FILE + ".tmp"
+        with open(temporaneo, "w", encoding="utf-8") as f:
+            f.write(json.dumps(_ORDINI_PONTE, ensure_ascii=False))
+        os.replace(temporaneo, _ORDINI_PONTE_FILE)
+    except Exception:
+        pass
+
+
+def ponte_registra_ordine(ticket, tipo, motivo=None):
+    """Ricorda un ordine INVIATO da questo ponte: ticket posizione, tipo (apertura/chiusura),
+    motivo dichiarato dal chiamante. Senza motivo resta il fatto che l'ordine è nostro."""
+    try:
+        ticket = int(ticket)
+    except Exception:
+        return
+    with _ORDINI_PONTE_LOCK:
+        _ORDINI_PONTE[str(ticket)] = {"tipo": tipo, "motivo": (motivo or None),
+                                      "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        if len(_ORDINI_PONTE) > _ORDINI_PONTE_MAX:
+            for k in list(_ORDINI_PONTE.keys())[:-_ORDINI_PONTE_MAX]:
+                _ORDINI_PONTE.pop(k, None)
+        _ponte_ordini_salva()
+
+
+def ponte_motivo_chiusura(ticket):
+    """Il motivo vero della chiusura, se l'ha chiusa questo ponte; altrimenti None."""
+    try:
+        chiave = str(int(ticket))
+    except Exception:
+        return None
+    with _ORDINI_PONTE_LOCK:
+        voce = _ORDINI_PONTE.get(chiave)
+    if not voce or voce.get("tipo") != "chiusura":
+        return None
+    return voce.get("motivo")
+
+
+def ponte_ha_chiuso(ticket):
+    try:
+        chiave = str(int(ticket))
+    except Exception:
+        return False
+    with _ORDINI_PONTE_LOCK:
+        voce = _ORDINI_PONTE.get(chiave)
+    return bool(voce and voce.get("tipo") == "chiusura")
+
+
+def ponte_etichetta_chiusura(ticket, label):
+    """L'etichetta da mostrare nel Trade Journal per una posizione chiusa.
+    «EA» del ponte diventa il motivo dichiarato da chi ha chiuso (es. «struttura invalidata,
+    chiusura in profitto»), o «PONTE» se la chiusura è nostra ma il motivo non è stato detto.
+    Un EA vero sul terminale resta «EA». SL, TP, MANUAL e STOP OUT non si toccano."""
+    if label != "EA":
+        return label
+    motivo = ponte_motivo_chiusura(ticket)
+    if motivo:
+        return motivo
+    if ponte_ha_chiuso(ticket):
+        return "PONTE"
+    return label
+
+
+_ponte_ordini_carica()
+
 
 def _ensure_trading_allowed():
     """Controllo veloce PRIMA di chiamare order_send(): se AutoTrading/trading sul conto non è
@@ -4631,7 +4730,7 @@ def deal_reason(ticket: int):
     entry_out_values = {v for v in (getattr(mt5, "DEAL_ENTRY_OUT", None), getattr(mt5, "DEAL_ENTRY_OUT_BY", None)) if v is not None}
     if entry_out_values and last.entry not in entry_out_values:
         return {"reason": None, "price": None, "stillOpen": True}
-    label = DEAL_REASON_LABELS.get(last.reason, "MT5")
+    label = ponte_etichetta_chiusura(ticket, DEAL_REASON_LABELS.get(last.reason, "MT5"))
     # RICHIESTO ESPLICITAMENTE ("sincronizziamo perfettamente aperture e chiusure, non possono
     # esserci errori di visualizzazione"): oltre a motivo e prezzo, i dati VERI del deal. Prima
     # l'app usava come orario di chiusura la candela a schermo quando se ne accorgeva, e ricalcolava
@@ -4907,6 +5006,7 @@ def get_history_deals(from_ts: int, to_ts: int):
                     sl = o.sl
                 if getattr(o, "tp", 0):
                     tp = o.tp
+        reason_pos = ponte_etichetta_chiusura(position_id, DEAL_REASON_LABELS.get(close_deal.reason, "MT5"))
         out.append({
             "positionId": position_id,
             "symbol": open_deal.symbol,
@@ -4921,7 +5021,7 @@ def get_history_deals(from_ts: int, to_ts: int):
             "profit": sum(d.profit for d in ds),
             "swap": sum(d.swap for d in ds),
             "commission": sum(d.commission for d in ds),
-            "reason": DEAL_REASON_LABELS.get(close_deal.reason, "MT5"),
+            "reason": reason_pos,
         })
     print(f"[history_deals] finestra {from_ts}..{to_ts}: {len(deals)} deal letti, "
           f"{len(by_position)} posizioni, {len(out)} chiuse restituite (scarto server/UTC {offset}s)")
@@ -5047,6 +5147,7 @@ def order_market(body: OrderRequest):
 
     with _mt5_order_lock:
      result = _send_trying_fillings(request)
+    ponte_registra_ordine(getattr(result, "deal", None), "apertura", body.comment)
     return {"ticket": result.order, "deal": result.deal, "price": result.price, "volume": result.volume}
 
 
@@ -5117,6 +5218,7 @@ def order_market_batch(body: dict):
         if result is None:
             rifiutato = True
             break
+        ponte_registra_ordine(getattr(result, "deal", None), "apertura", comment)
         tickets.append(result.order)
         aperti += 1
 
@@ -5157,6 +5259,7 @@ def order_close(body: CloseRequest):
         "type_filling": _pick_filling_mode(info),
     }
     result = _send_trying_fillings(request)
+    ponte_registra_ordine(body.ticket, "chiusura", body.motivo)
     # IL PARZIALE SI DICHIARA (12 novembre 2026): volume richiesto ed eseguito servono all'app
     # per dire «chiusa a meta'» invece di «chiusa» o, peggio, «rifiutata».
     parziale = (result.retcode == 10010)

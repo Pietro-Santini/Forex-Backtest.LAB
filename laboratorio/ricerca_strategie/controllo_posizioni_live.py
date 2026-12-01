@@ -256,11 +256,15 @@ def get_json(fetch, url: str):
     return dati
 
 
-def post_close(fetch_post, ticket, abilitato: bool):
+def post_close(fetch_post, ticket, abilitato: bool, motivo: str = ""):
     """L'unico punto che puo' scrivere sul conto. Demo e interruttore gia' verificati."""
     if not abilitato:
         raise RuntimeError("POST bloccata: interruttore FBL_CHIUSURA_AUTOMATICA non attivo")
     corpo = {"ticket": int(ticket)}
+    # Il MOTIVO dichiarato viaggia con la chiusura: il ponte lo ricorda e lo restituisce al
+    # posto dell'etichetta "EA" (richiesta R53 del proprietario, 1 dicembre 2026).
+    if motivo:
+        corpo["motivo"] = str(motivo)
     return fetch_post(URL_CLOSE, corpo)
 
 
@@ -405,7 +409,7 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                 esito = "; ".join(m2)
             else:
                 try:
-                    risposta = post_close(fetch_post, ticket, ABILITATO)
+                    risposta = post_close(fetch_post, ticket, ABILITATO, decisione["motivo"])
                     code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP
                     corpo = risposta.get("corpo") if isinstance(risposta, dict) else None
                     retcode = corpo.get("retcode") if isinstance(corpo, dict) else NON_DISP

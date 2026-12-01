@@ -206,7 +206,13 @@ def test_corsa_chiusura_demo_in_profitto_invia_un_post(monkeypatch, tmp_path):
     r = cpl.corsa(fetch, post, ORA)
     assert len(chiamate) == 1
     assert chiamate[0][0] == cpl.URL_CLOSE
-    assert chiamate[0][1] == {"ticket": POS["ticket"]}
+    corpo = chiamate[0][1]
+    assert corpo["ticket"] == POS["ticket"]
+    # Il MOTIVO dichiarato viaggia con la chiusura (richiesta R53 del proprietario): al ponte
+    # serve per dire nel Trade Journal perché la posizione è stata chiusa, al posto di "EA".
+    assert corpo.get("motivo"), "la chiusura deve dichiarare il motivo: " + json.dumps(corpo, ensure_ascii=False)
+    assert "struttura rotta" in corpo["motivo"]
+    assert "P/L netto" in corpo["motivo"]
     assert any(e["azione"] == "chiuso" for e in r["eventi"])
     assert json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))["chiusure"]["2027-01-15"] == 1
 
