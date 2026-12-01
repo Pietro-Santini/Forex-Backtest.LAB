@@ -91,6 +91,7 @@ if [ "$VELOCE" -eq 0 ]; then
   passo posizioni_opposte "$PY" -m pytest -q laboratorio/ricerca_strategie/posizioni_opposte_test.py
   passo tetto_giornaliero_zero "$PY" -m pytest -q laboratorio/ricerca_strategie/tetto_giornaliero_zero_test.py
   passo impostazioni_bot_nel_motore "$PY" -m pytest -q laboratorio/ricerca_strategie/impostazioni_bot_nel_motore_test.py
+  passo choch_detector "$PY" -m pytest -q laboratorio/ricerca_strategie/choch_detector_test.py
 else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"
@@ -99,6 +100,7 @@ else
   riga "- ~ posizioni_opposte (saltato: --veloce)"
   riga "- ~ tetto_giornaliero_zero (saltato: --veloce)"
   riga "- ~ impostazioni_bot_nel_motore (saltato: --veloce)"
+  riga "- ~ choch_detector (saltato: --veloce)"
 fi
 # I TEST DEL BROWSER GIRANO IN PARALLELO, quattro file per volta.
 #

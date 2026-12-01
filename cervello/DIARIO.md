@@ -1,5 +1,56 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (notte tarda, sessione Claude Cloud) — CHoCH e bug di pipeline corretti nel motore ICT, nuove richieste per la prossima sessione
+
+- **`choch_detector()` era uno stub vuoto** (`return out` senza logica) e **non era nemmeno
+  richiamato** da `analizza_asset()`: il CHoCH non veniva mai rilevato. Implementato per
+  davvero (primo BOS in direzione opposta al trend in corso) e collegato alla pipeline.
+- **MISURATO, difetto serio**: `displacement_detector()` usa `median()` ma il modulo non lo
+  importava mai — `analizza_asset()` crashava con `NameError` ogni volta che girava su ≥50
+  candele reali (sempre, nel vivo). La pipeline intera non aveva mai funzionato su dati veri,
+  solo sui piccoli esempi sintetici del selftest. Corretto (`from statistics import median`).
+- **Bug collaterale**: `fvg_detector(candele)` veniva chiamato ed esteso due volte per ogni
+  timeframe, duplicando ogni FVG nell'output. Corretto: un solo calcolo, riusato per IFVG.
+- Nuovo `choch_detector_test.py` (4 prove, una delle quali ha scoperto il bug del median
+  chiamando la pipeline intera con dati veri — non solo le funzioni isolate).
+- Esplorato con 3 agenti in parallelo (lettura sola, nessuna modifica) lo stato di disegno sul
+  grafico, heatmap, footprint, profilo volumetrico, Fibonacci in `app.html`: tutto vive solo
+  lì (nessuno scrive su disco, nessuno leggibile da Python); esiste GIA' un terzo motore ICT
+  in-browser (`fblAnalistaCalcola`/`fblAnalistaDisegna`, righe ~27926-28220) che disegna
+  FVG/BOS/CHoCH/OB/tunnel/zone con un canale persistente (`fblDisegniPersistenti`) pensato
+  apposta per essere alimentato da un motore esterno — la strada decisa: far scrivere
+  `analista_ict.py` (logica migliore, multi-timeframe, confluenze) in un file che l'app legge
+  e traduce nel formato che quel renderer gia' sa disegnare, SENZA toccare il rendering
+  provato. Prossimo passo concordato: dare ad `analista_ict.py` un loop H24 + scrittura su
+  file (stesso schema di `monitor_live_opportunita.py`), poi il lettore in app.html.
+
+### RICHIESTE DEL PROPRIETARIO per le prossime sessioni (1 dicembre 2026, tardissimo)
+
+1. **Gestione della posizione DOPO l'apertura**: seguire l'andamento live e valutare una
+   chiusura anticipata sia in perdita (se la direzione e' chiaramente sbagliata, prima dello
+   SL) sia in profitto (prima del target) — oggi `controllo_posizioni_live.py` guarda solo
+   l'invalidazione struttura per chiudere in profitto; manca il caso "si vede che sta andando
+   nel verso sbagliato, chiudo prima che tocchi lo stop".
+2. **No overtrading**: anche con un tetto alto per asset, restare coerenti con un numero
+   sensato di posizioni aperte contemporaneamente — serve una regola/soglia separata dal
+   tetto puro per asset, non ancora definita.
+3. **Test orientati alle prop firm (conti funded)**: regole/verifiche interne per capire, nei
+   giorni successivi, se l'andamento di una strategia tiene anche per conti in gestione/
+   funded (regole di drawdown giornaliero/totale tipiche delle prop firm), non solo per il
+   demo libero. Il proprietario dice di averlo "specificato in passato" — da ritrovare se
+   esiste gia' una nota/decisione precedente su questo in cervello/ prima di iniziare.
+4. **"Dato non disponibile" troppo frequente** nei pannelli Decisioni Live / Visualizza
+   Opportunita' Grafico / popup: da misurare quali campi mancano davvero e perche' (fonte
+   dati assente? campo mai scritto? timing?), non assumere la causa.
+5. **(segnalato come NON urgente, da fare dopo)** Al cambio asset sul grafico, le etichette
+   TP/SL mostrano pip e P/L in EUR palesemente sballati (es. +18.140€/+96.383€ su USD/JPY),
+   mentre la lista posizioni a sinistra resta coerente col prezzo. Screenshot allegato dal
+   proprietario (01/12, USD/JPY, 1m). Sospetto da MISURARE, non assumere: la riga TP/SL non
+   ricalcola pip_size/valore_unita_euro del nuovo asset al cambio, restando con la
+   conversione dell'asset precedente. Rischio collaterale segnalato dal proprietario: questi
+   numeri sbagliati potrebbero finire anche nel Trade Journal (pip/P/L%) con un conto
+   diverso dalla realta'.
+
 ## 1 DICEMBRE 2026 (notte, sessione Claude Cloud, continuazione) — controllo posizioni collegato H24, impostazioni bot curate
 
 - **MISURATO**: `controllo_posizioni_live.py` (invalidazione struttura su candele M1 chiuse,

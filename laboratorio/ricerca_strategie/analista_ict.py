@@ -27,6 +27,7 @@ import urllib.request
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import median
 from typing import Any, Optional
 
 # ─── costanti dichiarate (dalla SPEC) ───────────────────────────────────
@@ -302,11 +303,32 @@ def bos_detector(candele: list[dict], swings: list[dict]) -> list[dict]:
     return out
 
 def choch_detector(candele: list[dict], swings: list[dict], bos_lista: list[dict]) -> list[dict]:
-    """CHoCH: dopo uno sweep, prima chiusura oltre lo swing secondario."""
-    out = []
-    # Semplificato: CHoCH è BOS nella direzione opposta al trend precedente
-    # Qui implementazione semplificata: CHoCH quando BOS rompe nella direzione opposta
-    # al trend definito dagli swing maggiori
+    """CHoCH (Change of Character): il primo BOS in direzione OPPOSTA al trend in corso.
+
+    MISURATO (1 dicembre 2026): questa funzione esisteva solo come guscio vuoto
+    ('return out' senza nessuna logica) e non era nemmeno richiamata da analizza_asset():
+    il CHoCH non veniva mai rilevato. Un BOS continua il trend (stessa direzione del
+    precedente); un CHoCH e' il primo BOS che va nella direzione contraria, segnale di
+    possibile inversione. 'swings'/'candele' non servono alla logica (gia' incorporati in
+    bos_lista), restano nella firma per compatibilita' col resto del modulo.
+    """
+    out: list[dict] = []
+    bos_ordinati = sorted(bos_lista, key=lambda b: b.get("barra_utc") or "")
+    trend: int | None = None
+    for b in bos_ordinati:
+        direzione = b.get("direzione")
+        if direzione not in (1, -1):
+            continue
+        if trend is not None and direzione != trend:
+            out.append({
+                "nome": "choch", "timeframe": b.get("timeframe", "M1"), "barra_utc": b["barra_utc"],
+                "prezzo_a": b.get("prezzo_a"), "prezzo_b": b.get("prezzo_b"),
+                "motivo": (f"CHoCH: primo BOS {'long' if direzione==1 else 'short'} dopo un trend "
+                           f"{'long' if trend==1 else 'short'} — cambio di carattere, possibile inversione"),
+                "confidenza": "alta", "fonte_post": "Studio 2 post 3 slide 7-8; Studio 4 post 1 slide 8",
+                "direzione": direzione, "livello_rotto": b.get("livello_rotto"),
+            })
+        trend = direzione
     return out
 
 def displacement_detector(candele: list[dict]) -> list[dict]:
@@ -478,12 +500,17 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
         
         # Rilevatori
         oggetti.extend(liquidity_sweep(candele, [eq for eq in equal_highs_lows(swings, TOLL_PIP) if eq["tipo"]=="high" or eq["tipo"]=="low"], pip))
-        oggetti.extend(fvg_detector(candele))
+        # MISURATO: fvg_detector veniva chiamato ed esteso due volte (qui e nelle due righe
+        # sotto), duplicando ogni FVG nell'output. Un solo calcolo, riusato per IFVG.
         fvg_l = fvg_detector(candele)
         oggetti.extend(fvg_l)
         oggetti.extend(ifvg_detector(candele, fvg_l))
         oggetti.extend(order_block_detector(candele, displacement_detector(candele)))
-        oggetti.extend(bos_detector(candele, swing_points(candele, FINESTRA_SWING)))
+        bos_l = bos_detector(candele, swings)
+        oggetti.extend(bos_l)
+        # CHoCH non era mai richiamato: il cambio di carattere (primo BOS in direzione
+        # opposta al trend) non veniva mai rilevato.
+        oggetti.extend(choch_detector(candele, swings, bos_l))
         oggetti.extend(displacement_detector(candele))
         oggetti.extend(premium_discount_detector(candele))
         oggetti.extend(session_high_low(candele))
