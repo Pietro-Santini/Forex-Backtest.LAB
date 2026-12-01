@@ -190,6 +190,11 @@ LAVORO RIMASTO (dettagli nella sezione 5 di questo file):
    se la direzione e' chiaramente sbagliata) sia in profitto (prima del target) — oggi
    `controllo_posizioni_live.py` guarda solo l'invalidazione struttura per chiudere in
    profitto; manca il caso "sta andando nel verso sbagliato, chiudo prima".
+   - **FATTO (1/12 notte inoltrata)**: chiusura anticipata prima del cambio sessione
+     (Sydney/Tokyo/Londra/NewYork), analisi vera su profitto e distanza dal target. Vedi
+     `cervello/DIARIO.md` in testa. Resta aperto il caso simmetrico "sta andando nel verso
+     sbagliato, chiudo prima" (chiusura anticipata in PERDITA quando la direzione e'
+     chiaramente sbagliata, non solo per invalidazione struttura) — non ancora costruito.
    - **AGGIUNTA richiesta dal proprietario (1/12, sera)**: quando ci sono PIÙ posizioni
      aperte sullo stesso asset (es. piu' SELL su XAUUSD) e la struttura cambia prima del
      target, usare un'OPERAZIONE A BLOCCO per chiuderle tutte insieme invece che una per

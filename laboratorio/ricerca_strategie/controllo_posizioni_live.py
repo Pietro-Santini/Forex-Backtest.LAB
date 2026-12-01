@@ -214,15 +214,46 @@ def valuta_struttura(pos: dict, candele: list[dict], pip: float | None = None,
 
 
 def decidi(pl: float, struttura: dict, demo: bool, abilitato: bool,
-           cap_rimanente: int) -> dict:
-    """La decisione: chiusa solo se demo + profitto + invalidazione + interruttore + cap."""
+           cap_rimanente: int, vicino_sessione: bool = False,
+           progresso_target: float | None = None,
+           chiudi_prima_sessione: bool = False) -> dict:
+    """La decisione: chiusa solo se demo + profitto + invalidazione + interruttore + cap.
+
+    RICHIESTO DAL PROPRIETARIO (1 dicembre 2026, notte): chiusura anticipata prima del
+    cambio sessione (Sydney/Tokyo/Londra/NewYork), «sempre a favore, mai a sfavore» - decido
+    io la regola, lasciandogli piena liberta' sul "come": si chiude in anticipo SOLO una
+    posizione gia' in profitto che ha gia' percorso almeno il 60% della distanza fino al
+    proprio take profit, ed e' per questo gia' esposta al rischio di spread che si allarga
+    proprio nei minuti attorno al cambio sessione (fenomeno reale e misurabile su MT5 stesso,
+    citato dal proprietario). Non tocca MAI una posizione in perdita (stessa regola 14), ne'
+    una appena aperta o lontana dal target (li' chiudere prima non sarebbe "a favore", sarebbe
+    rinunciare a un guadagno non ancora maturato) - quelle restano SOLO alla regola di
+    invalidazione struttura, gia' sopra. Questa e' una ragione di chiusura IN PIU', mai in
+    meno: se la struttura e' gia' rotta, vince quella decisione (motivo piu' specifico)."""
     motivi: list[str] = []
     if not demo:
         return {"azione": "rifiutato", "motivo": "conto non demo verificato: nessuna azione"}
     invalidata = struttura.get("invalidata")
-    if invalidata is None:
-        return {"azione": "osservato", "motivo": struttura.get("motivo") or NON_DISP}
-    if invalidata is False:
+    struttura_rotta = invalidata is True
+    if not struttura_rotta:
+        # Nessuna rottura di struttura: l'UNICA altra ragione per chiudere in anticipo e' il
+        # cambio sessione con un profitto gia' vicino al target, mai altro.
+        if (chiudi_prima_sessione and vicino_sessione and pl > 0
+                and isinstance(progresso_target, (int, float)) and progresso_target >= SOGLIA_PROGRESSO_SESSIONE):
+            if not abilitato:
+                return {"azione": "proposta", "motivo":
+                        f"cambio sessione imminente, P/L +{pl:.2f} EUR a {progresso_target*100:.0f}% "
+                        "del target; chiusura non inviata perche' FBL_CHIUSURA_AUTOMATICA non e' 1"}
+            if cap_rimanente <= 0:
+                return {"azione": "proposta", "motivo":
+                        f"cambio sessione imminente, P/L +{pl:.2f} EUR a {progresso_target*100:.0f}% "
+                        f"del target; tetto giornaliero di {MAX_CHIUSURE} chiusure raggiunto"}
+            return {"azione": "da_chiudere", "motivo":
+                    f"cambio sessione imminente: P/L netto +{pl:.2f} EUR gia' al "
+                    f"{progresso_target*100:.0f}% della distanza dal target - si blocca il "
+                    "guadagno prima dell'allargamento dello spread, struttura ancora regge"}
+        if invalidata is None:
+            return {"azione": "osservato", "motivo": struttura.get("motivo") or NON_DISP}
         return {"azione": "osservato", "motivo": "struttura regge: " + struttura["motivo"]}
     if pl <= 0:
         return {"azione": "proposta", "motivo":
@@ -241,6 +272,65 @@ def decidi(pl: float, struttura: dict, demo: bool, abilitato: bool,
     return {"azione": "da_chiudere", "motivo": " | ".join(motivi)}
 
 
+# Quota minima della distanza verso il take profit gia' percorsa, perche' valga la pena
+# bloccare il guadagno prima del cambio sessione invece di lasciar correre la posizione.
+# 0.6 = gia' oltre meta' strada: sotto quella soglia chiudere "a favore" non e' credibile
+# (si rinuncerebbe a un guadagno ancora tutto da fare), sopra lo spread che si allarga nei
+# minuti del cambio sessione pesa di piu' del poco che resta fino al target.
+SOGLIA_PROGRESSO_SESSIONE = 0.6
+SOGLIE_SESSIONI_UTC_DEFAULT = {
+    "sydney": "22:00-07:00", "tokyo": "00:00-09:00",
+    "londra": "08:00-17:00", "newyork": "13:00-22:00",
+}
+
+
+def progresso_verso_target(pos: dict) -> float | None:
+    """Quota (0..1, puo' superare 1 se il prezzo e' andato oltre il TP) della distanza fra
+    apertura e take profit gia' percorsa dal prezzo attuale. None se manca un dato dichiarato
+    (TP non impostato, o prezzi non numerici): mai un numero inventato."""
+    apertura = pos.get("price_open")
+    attuale = pos.get("price_current")
+    tp = pos.get("tp")
+    if not all(isinstance(v, (int, float)) for v in (apertura, attuale, tp)) or not tp:
+        return None
+    distanza_totale = tp - apertura
+    if distanza_totale == 0:
+        return None
+    return (attuale - apertura) / distanza_totale
+
+
+def _minuti_da_mezzanotte_utc(hhmm: str) -> int | None:
+    try:
+        h, m = hhmm.strip().split(":")
+        return int(h) * 60 + int(m)
+    except (ValueError, AttributeError):
+        return None
+
+
+def vicino_cambio_sessione(ora_ts: int, sessioni: dict | None = None,
+                           finestra_minuti: int = 15) -> tuple[bool, str]:
+    """True se adesso (UTC) cade entro `finestra_minuti` dall'apertura O dalla chiusura di
+    una qualunque sessione dichiarata. Le sessioni arrivano dal pannello (stessa forma di
+    FBL_BOT_SESSIONI: {"sydney": "HH:MM-HH:MM", ...}, gia' in UTC); senza pannello salvato si
+    usano le fasce standard dichiarate sopra. Un orario scritto male per una sessione non
+    blocca le altre: si segnala nel motivo e si passa oltre."""
+    sessioni = sessioni or SOGLIE_SESSIONI_UTC_DEFAULT
+    adesso = datetime.fromtimestamp(ora_ts, tz=timezone.utc)
+    adesso_min = adesso.hour * 60 + adesso.minute
+    for nome, fascia in sessioni.items():
+        if nome == "finestraMinuti" or not isinstance(fascia, str) or "-" not in fascia:
+            continue
+        inizio_s, fine_s = fascia.split("-", 1)
+        for confine, etichetta in ((inizio_s, "apertura"), (fine_s, "chiusura")):
+            confine_min = _minuti_da_mezzanotte_utc(confine)
+            if confine_min is None:
+                continue
+            distanza = min((adesso_min - confine_min) % 1440, (confine_min - adesso_min) % 1440)
+            if distanza <= finestra_minuti:
+                return True, f"{etichetta} sessione {nome} tra/da {distanza} minuti (UTC)"
+    return False, "nessun cambio sessione entro la finestra configurata"
+
+
 def chiave_evento(ticket: object, barra: object, azione: str) -> str:
     return f"v{VERSIONE_REGOLA}|{ticket}@{barra}@{azione}"
 
@@ -248,6 +338,23 @@ def chiave_evento(ticket: object, barra: object, azione: str) -> str:
 # ---------------------------------------------------------------------------
 # I/O del ponte e journal
 # ---------------------------------------------------------------------------
+
+def leggi_impostazioni_bot(fetch=None, timeout: int = 6) -> dict | None:
+    """GET /impostazioni-bot in sola lettura, stesso schema di esecutore_demo_loop.py. None
+    se non c'e' niente salvato o il ponte non risponde: il chiamante allora NON cambia nulla
+    (le sessioni standard e chiudiPrimaSessione=False restano, nessuna regressione)."""
+    try:
+        if fetch is not None:
+            corpo = get_json(fetch, BRIDGE + "/impostazioni-bot")
+        else:
+            with urllib.request.urlopen(BRIDGE + "/impostazioni-bot", timeout=timeout) as r:
+                corpo = json.loads(r.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    if not isinstance(corpo, dict) or not corpo.get("ok") or not isinstance(corpo.get("dati"), dict):
+        return None
+    return corpo["dati"]
+
 
 def get_json(fetch, url: str):
     dati = fetch(url)
@@ -384,6 +491,19 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
     chiuse_oggi = int(stato.get("chiusure", {}).get(oggi, 0))
     cap = max(0, MAX_CHIUSURE - chiuse_oggi)
 
+    # Impostazioni del pannello, in sola lettura (sessioni + chiudiPrimaSessione): senza
+    # pannello salvato restano le fasce standard e chiudiPrimaSessione=False, nessuna
+    # regressione per chi non ha mai aperto quella scheda.
+    impostazioni_bot = leggi_impostazioni_bot(fetch)
+    generale = (impostazioni_bot or {}).get("generale") or {}
+    sessioni_bot = (impostazioni_bot or {}).get("sessioni") or {}
+    chiudi_prima_sessione = bool(generale.get("chiudiPrimaSessione"))
+    finestra_sessione_min = sessioni_bot.get("finestraMinuti")
+    if not isinstance(finestra_sessione_min, (int, float)) or finestra_sessione_min <= 0:
+        finestra_sessione_min = 15
+    vicino_sessione, motivo_sessione = vicino_cambio_sessione(
+        ora_ts, sessioni_bot or None, int(finestra_sessione_min))
+
     cache: dict[str, tuple[dict | None, str | None]] = {}
     for pos in posizioni:
         ticket = pos.get("ticket")
@@ -397,7 +517,10 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         if err_m1:
             struttura["motivo"] += f"; {err_m1} ({NON_DISP})"
             struttura["invalidata"] = None
-        decisione = decidi(pl, struttura, True, ABILITATO, cap)
+        progresso = progresso_verso_target(pos)
+        decisione = decidi(pl, struttura, True, ABILITATO, cap,
+                           vicino_sessione=vicino_sessione, progresso_target=progresso,
+                           chiudi_prima_sessione=chiudi_prima_sessione)
         azione = decisione["azione"]
         esito = "nessuna chiamata"
         if azione == "da_chiudere":

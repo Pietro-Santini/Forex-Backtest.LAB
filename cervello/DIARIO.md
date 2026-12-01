@@ -1,5 +1,48 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (notte inoltrata, sessione Claude Cloud) — chiusura anticipata prima del cambio sessione, e la sentinella conferma il primo crollo reale
+
+- **Chiusura anticipata prima del cambio sessione**: costruita da zero in
+  `controllo_posizioni_live.py` (richiesta esplicita del proprietario, con piena liberta'
+  sul "come": «sempre a favore, mai a sfavore»). Regola scelta: si chiude in anticipo SOLO
+  se la posizione e' gia' in profitto E ha gia' percorso almeno il 60% della distanza verso
+  il proprio take profit (`SOGLIA_PROGRESSO_SESSIONE`) E siamo entro `finestraMinuti` (dal
+  pannello, default 15) dall'apertura o dalla chiusura di una sessione (Sydney/Tokyo/
+  Londra/NewYork, orari letti dal pannello se salvati, altrimenti fasce UTC standard). Mai
+  in perdita (regola 14), mai su una posizione lontana dal target, mai se "chiudiPrimaSessione"
+  e' spento nel pannello. Se la struttura e' GIA' rotta, resta quella la decisione (motivo piu'
+  specifico): il cambio sessione e' una ragione di chiusura IN PIU', mai una in meno.
+  Tre funzioni nuove: `progresso_verso_target()`, `vicino_cambio_sessione()`, `decidi()`
+  esteso con parametri opzionali (nessuna regressione: i chiamanti vecchi restano identici).
+  Le impostazioni si leggono da `GET /impostazioni-bot` (gia' esistente), stesso schema di
+  `esecutore_demo_loop.py`. 15 nuovi test in `controllo_posizioni_test.py`, 41/41 verdi.
+- **La sentinella (aggiunta poche ore prima) ha gia' catturato il primo crollo reale**:
+  `risultati/sentinella_arresti.log` conteneva gia' una fotografia delle 19:49 UTC — PROPRIO
+  l'istante del crash che il proprietario ha segnalato in diretta. Dettaglio nuovo trovato
+  in quella fotografia: la porta 8000 risultava ANCORA `LISTENING` nello stesso istante in
+  cui `/health` dava "Connection refused" — il ponte non era morto, era BLOCCATO (il processo
+  tiene la porta ma non accetta piu' connessioni). Compatibile con una chiamata MT5 che si
+  blocca e, siccome le chiamate MT5 passano tutte per lo stesso canale IPC verso il terminale,
+  finisce per bloccare l'intero servizio. **Da indagare in una prossima sessione**: non e'
+  ancora una causa misurata, solo un'ipotesi forte dal pattern osservato.
+- **Deciso col proprietario**: da ora, quando segnala un crash, il primo passo e' leggere
+  direttamente `laboratorio/ricerca_strategie/risultati/sentinella_arresti.log` (questa
+  sessione gira sulla stessa macchina del proprietario, il file e' leggibile da qui) invece
+  di chiedere di incollarlo.
+- **Secondo crollo reale, mentre la sessione era ancora aperta**: la sentinella aveva gia'
+  25 avvisi in circa un'ora, ma raggruppati per orario sono in realta' **5 episodi distinti**
+  (19:49, 19:51, 19:55, 20:16, 20:49), ciascuno con piu' rilevazioni entro pochi secondi.
+  Verificato con `Get-CimInstance ... CommandLine` che gira **una sola** copia del custode
+  (PID 5548): l'ipotesi "piu' custode in corsa sullo stesso file di stato" e' SBAGLIATA,
+  resta da capire perche' un solo giro ne produca piu' d'uno ravvicinati - domanda aperta.
+  **La notizia buona, confermata dal proprietario**: con la cura di questa notte gia'
+  installata (2.2.150), il ponte si e' ripreso DA SOLO dopo l'ultimo episodio (20:49), senza
+  bisogno di disconnettersi e riconnettersi a mano - prima richiedeva sempre l'intervento.
+  Il crollo in se' (perche' il ponte smette di rispondere per qualche secondo) resta una
+  causa NON ancora trovata: l'ipotesi forte resta la chiamata MT5 bloccante che stalla
+  l'intero servizio (vedi sopra), ma manca ancora la prova diretta (serve il log applicativo
+  di `bridge.log`/`ForexBacktestLAB.log` nell'istante esatto, non solo tasklist/netstat).
+
 ## 1 DICEMBRE 2026 (notte, sessione Claude Cloud) — pubblicata 2.2.150: TROVATA la causa vera del ponte che "si interrompe senza motivo"
 
 - **LA CAUSA, misurata dal vivo mentre succedeva** (il proprietario ha mandato log e netstat

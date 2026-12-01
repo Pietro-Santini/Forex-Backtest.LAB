@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -261,3 +262,135 @@ def test_corsa_dati_history_mancanti_solo_osservato(monkeypatch, tmp_path):
     r = cpl.corsa(fetch, post, ORA)
     assert chiamate == []
     assert any(e["azione"] == "osservato" and "HTTP 500" in e["motivo"] for e in r["eventi"])
+
+
+# ===================== CHIUSURA ANTICIPATA PRIMA DEL CAMBIO SESSIONE =====================
+# RICHIESTO DAL PROPRIETARIO (1 dicembre 2026, notte): analizzare la posizione (profitto,
+# distanza dal target) prima del cambio sessione (Sydney/Tokyo/Londra/NewYork) e decidere se
+# chiuderla in anticipo. Regola scelta: "sempre a favore, mai a sfavore" - si chiude SOLO se
+# gia' in profitto e gia' oltre il 60% della strada verso il take profit; mai in perdita, mai
+# su una posizione lontana dal target.
+
+def test_progresso_verso_target_buy_a_meta_strada():
+    pos = {"price_open": 100.0, "price_current": 105.0, "tp": 110.0}
+    assert cpl.progresso_verso_target(pos) == pytest.approx(0.5)
+
+
+def test_progresso_verso_target_senza_tp_e_none():
+    assert cpl.progresso_verso_target({"price_open": 100.0, "price_current": 105.0, "tp": None}) is None
+    assert cpl.progresso_verso_target({"price_open": 100.0, "price_current": 105.0}) is None
+
+
+def test_progresso_verso_target_dati_non_numerici_e_none():
+    assert cpl.progresso_verso_target({"price_open": "x", "price_current": 105.0, "tp": 110.0}) is None
+
+
+def test_vicino_cambio_sessione_dentro_la_finestra():
+    # Londra chiude alle 17:00 UTC nelle fasce di default: 16:50 e' a 10 minuti.
+    ora_16_50 = int(datetime(2026, 12, 1, 16, 50, tzinfo=timezone.utc).timestamp())
+    vicino, motivo = cpl.vicino_cambio_sessione(ora_16_50, finestra_minuti=15)
+    assert vicino is True
+    assert "londra" in motivo
+
+
+def test_vicino_cambio_sessione_fuori_dalla_finestra():
+    ora_12_00 = int(datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc).timestamp())
+    vicino, motivo = cpl.vicino_cambio_sessione(ora_12_00, finestra_minuti=15)
+    assert vicino is False
+
+
+def test_vicino_cambio_sessione_usa_le_fasce_del_pannello_non_i_default():
+    sessioni = {"londra": "09:00-10:00", "finestraMinuti": 15}
+    ora_09_58 = int(datetime(2026, 12, 1, 9, 58, tzinfo=timezone.utc).timestamp())
+    vicino, motivo = cpl.vicino_cambio_sessione(ora_09_58, sessioni, finestra_minuti=5)
+    assert vicino is True
+    ora_09_30 = int(datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc).timestamp())
+    vicino2, _ = cpl.vicino_cambio_sessione(ora_09_30, sessioni, finestra_minuti=5)
+    assert vicino2 is False, "le fasce del pannello sostituiscono quelle standard, non si sommano"
+
+
+def test_vicino_cambio_sessione_orario_scritto_male_non_blocca_le_altre():
+    sessioni = {"rotta": "non-un-orario", "londra": "09:00-17:00", "finestraMinuti": 15}
+    ora = int(datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc).timestamp())
+    vicino, motivo = cpl.vicino_cambio_sessione(ora, sessioni, finestra_minuti=15)
+    assert vicino is True
+    assert "londra" in motivo
+
+
+def _struttura_regge():
+    return {"invalidata": False, "motivo": "struttura regge: prova"}
+
+
+def test_decidi_chiude_in_anticipo_se_in_profitto_vicino_al_target_e_sessione_vicina():
+    r = cpl.decidi(50.0, _struttura_regge(), True, True, 10,
+                   vicino_sessione=True, progresso_target=0.75, chiudi_prima_sessione=True)
+    assert r["azione"] == "da_chiudere"
+    assert "cambio sessione" in r["motivo"]
+
+
+def test_decidi_non_chiude_in_anticipo_se_lontano_dal_target():
+    r = cpl.decidi(50.0, _struttura_regge(), True, True, 10,
+                   vicino_sessione=True, progresso_target=0.3, chiudi_prima_sessione=True)
+    assert r["azione"] == "osservato"
+
+
+def test_decidi_non_chiude_in_anticipo_se_non_vicino_a_un_cambio_sessione():
+    r = cpl.decidi(50.0, _struttura_regge(), True, True, 10,
+                   vicino_sessione=False, progresso_target=0.9, chiudi_prima_sessione=True)
+    assert r["azione"] == "osservato"
+
+
+def test_decidi_non_chiude_in_anticipo_se_interruttore_pannello_spento():
+    r = cpl.decidi(50.0, _struttura_regge(), True, True, 10,
+                   vicino_sessione=True, progresso_target=0.9, chiudi_prima_sessione=False)
+    assert r["azione"] == "osservato"
+
+
+def test_decidi_non_chiude_in_anticipo_in_perdita_mai_a_sfavore():
+    r = cpl.decidi(-10.0, _struttura_regge(), True, True, 10,
+                   vicino_sessione=True, progresso_target=0.9, chiudi_prima_sessione=True)
+    assert r["azione"] == "osservato", "regola 14: mai chiusura in perdita, nemmeno per sessione"
+
+
+def test_decidi_cambio_sessione_rispetta_interruttore_globale_e_tetto():
+    r = cpl.decidi(50.0, _struttura_regge(), True, False, 10,
+                   vicino_sessione=True, progresso_target=0.9, chiudi_prima_sessione=True)
+    assert r["azione"] == "proposta"
+    assert "FBL_CHIUSURA_AUTOMATICA" in r["motivo"]
+    r2 = cpl.decidi(50.0, _struttura_regge(), True, True, 0,
+                    vicino_sessione=True, progresso_target=0.9, chiudi_prima_sessione=True)
+    assert r2["azione"] == "proposta"
+    assert "tetto giornaliero" in r2["motivo"]
+
+
+def test_decidi_struttura_rotta_vince_sempre_sul_cambio_sessione():
+    """Se la struttura e' gia' rotta, la decisione (e il motivo) restano quelli della regola
+    14 originale: il cambio sessione e' una ragione IN PIU' per chiudere, mai una in meno."""
+    struttura_rotta = {"invalidata": True, "motivo": "rottura misurata"}
+    r = cpl.decidi(50.0, struttura_rotta, True, True, 10,
+                   vicino_sessione=True, progresso_target=0.1, chiudi_prima_sessione=True)
+    assert r["azione"] == "da_chiudere"
+    assert "struttura rotta" in r["motivo"]
+
+
+def test_corsa_chiude_in_anticipo_con_pannello_che_lo_chiede(monkeypatch, tmp_path):
+    """Giro completo: il pannello (letto da /impostazioni-bot) chiede chiudiPrimaSessione,
+    la posizione e' gia' vicina al target, e siamo dentro la finestra di cambio sessione."""
+    pos_vicina_target = dict(POS, price_open=2050.0, price_current=2059.0, tp=2060.0)
+    fetch_base, post, chiamate = prepara(monkeypatch, tmp_path, pos=pos_vicina_target, abilitato=True)
+    impostazioni = {"ok": True, "dati": {
+        "generale": {"chiudiPrimaSessione": True},
+        "sessioni": {"londra": "09:00-17:00", "finestraMinuti": 15},
+    }}
+
+    def fetch(url):
+        if url.endswith("/impostazioni-bot"):
+            return impostazioni
+        return fetch_base(url)
+
+    monkeypatch.setattr(cpl, "valuta_struttura", lambda *a, **k: _struttura_regge())
+    ora_16_55 = int(datetime(2026, 12, 1, 16, 55, tzinfo=timezone.utc).timestamp())
+    r = cpl.corsa(fetch, post, ora_16_55)
+    assert len(chiamate) == 1
+    assert any(e["azione"] == "chiuso" for e in r["eventi"])
+    assert any("cambio sessione" in e["motivo"] for e in r["eventi"])
