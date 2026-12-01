@@ -42,7 +42,7 @@ class FintoClient:
         await asyncio.sleep(0.2)
 
     async def get_entity(self, c):
-        raise RuntimeError("nessuna chat nella prova")
+        return types.SimpleNamespace(id=123, title=str(c), channel_id=123)
 
     def on(self, *a, **k):
         return lambda f: f
@@ -58,8 +58,13 @@ errori = types.ModuleType("telethon.errors")
 errori.SessionPasswordNeededError = type("SessionPasswordNeededError", (Exception,), {})
 errori.PhoneCodeInvalidError = type("PhoneCodeInvalidError", (Exception,), {})
 finto.errors = errori
+utils = types.ModuleType("telethon.utils")
+utils.get_peer_id = lambda x: getattr(x, "id", 0)
+utils.get_display_name = lambda x: getattr(x, "title", "")
+finto.utils = utils
 sys.modules["telethon"] = finto
 sys.modules["telethon.errors"] = errori
+sys.modules["telethon.utils"] = utils
 
 import segnali_bridge as b  # noqa: E402
 import uvicorn  # noqa: E402
@@ -91,6 +96,17 @@ async def aspetta_stato(ws, condizione, secondi=6.0):
 
 async def principale():
     b.STATO["sim"] = False
+    # config isolata: niente telefono salvato, così il ponte chiede il numero come si aspetta il test
+    import os, tempfile
+    tmp = tempfile.mkdtemp(prefix="provaccesso")
+    cfg_path = os.path.join(tmp, "configurazione.json")
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump({"api_id": 12345, "api_hash": "abc", "telefono": "", "chat": ["@test"], "sessione": os.path.join(tmp, "sess")}, f)
+    b.FILE_CONFIG = cfg_path
+    try:
+        b.CFG = b.carica_configurazione()
+    except Exception:
+        pass
     cfg = uvicorn.Config(b.app, host="127.0.0.1", port=PORTA, log_level="error")
     server = uvicorn.Server(cfg)
     threading.Thread(target=server.run, daemon=True).start()

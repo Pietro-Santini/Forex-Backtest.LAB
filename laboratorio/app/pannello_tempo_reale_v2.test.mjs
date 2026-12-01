@@ -140,7 +140,7 @@ test('4. apertura Decisioni live: disegno automatico senza premere nulla', async
     assert.equal(r.attivo, true, 'l app disegna da sola all apertura');
     assert.ok(r.tipi.includes('zona') && r.tipi.includes('freccia') && r.tipi.includes('linea'),
       'rettangoli, frecce e linee disegnati automaticamente: ' + JSON.stringify(r.tipi));
-    assert.notEqual(r.confronto, 'none', 'il confronto si apre insieme al disegno');
+    assert.equal(r.confronto, 'none', 'il confronto NON si apre con Decisioni live: lo apre solo «Visualizza opportunità a grafico»');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });

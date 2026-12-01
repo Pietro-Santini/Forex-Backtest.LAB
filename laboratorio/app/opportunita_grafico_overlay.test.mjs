@@ -183,8 +183,13 @@ test('3. zone, linee etichettate, frecce spiegate e box compaiono con i valori a
     // Il numero di punti va letto nei dati, non scritto a mano: con 3 controlli dire 22 e' falso.
     assert.ok(!/\b22\b/.test(righe), 'con 3 controlli il box non deve dire "22 punti": ' + righe);
     const canvas = r.testoCanvas.join('\n');
-    assert.ok(canvas.includes('Valid BOS Pullback'), 'il nome della strategia deve andare sul canvas: ' + canvas);
-    assert.ok(canvas.includes('SIMULAZIONE'), 'la simulazione deve essere scritta sul canvas: ' + canvas);
+    // Il proprietario non vuole il riquadro di testo sul grafico: solo il pannello popup.
+    assert.ok(!canvas.includes('checklist non disponibile'),
+      'il box con la checklist non deve essere disegnato sul canvas: ' + canvas);
+    assert.ok(!canvas.includes('Ostacoli futuri'),
+      'il box con gli ostacoli non deve essere disegnato sul canvas: ' + canvas);
+    assert.ok(r.render.some(x => x.tipo === 'box'),
+      'il record del box resta nei dati, ma non viene disegnato');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
@@ -244,19 +249,22 @@ test('6. spegnendo il pulsante l overlay sparisce e non lascia oggetti', async (
   } finally { await browser.close(); }
 });
 
-test('7. le opportunità scadute non sono disegnate e mostrano «fine opportunità»', async () => {
+test('7. le opportunità vecchie restano disegnate, ma non si aggiornano più', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE}
       var o=OPP(); o.t=Date.now()-301000; return AZZIONE([o], true, false); })()`);
     const tipi = r.render.map(x => x.tipo);
+    // Cambio di comportamento voluto (1 dicembre 2026): la vecchiaia NON cancella un disegno.
     for (const t of ['zona', 'linea', 'freccia', 'box']) {
-      assert.ok(!tipi.includes(t), 'un opportunita scaduta non deve disegnare ' + t + ': ' + JSON.stringify(tipi));
+      assert.ok(tipi.includes(t), 'il disegno vecchio deve restare sul grafico: ' + t + ' ' + JSON.stringify(tipi));
     }
     const fine = r.render.find(x => x.tipo === 'fine');
     assert.ok(fine, 'deve comparire la fine opportunita: ' + JSON.stringify(tipi));
     assert.match(fine.testo, /fine opportunità/i);
-    assert.equal(r.n, 0, 'le scadute vanno scartate dall array, non accumulate');
+    assert.ok(tipi.includes('fermo'), 'va dichiarato che l aggiornamento e sospeso: ' + JSON.stringify(tipi));
+    assert.ok(!tipi.includes('prezzo'), 'il prezzo corrente NON va piu aggiornato: ' + JSON.stringify(tipi));
+    assert.ok(r.n >= 1, 'la voce vecchia non va scartata dall array: ' + r.n);
     assert.equal(r.ordini, 0);
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }

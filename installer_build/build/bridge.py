@@ -1723,6 +1723,12 @@ class ConnectRequest(BaseModel):
     server: str
 
 
+# Credenziali MT5 tenute SOLO in memoria del processo: servono a riconnettersi da solo quando
+# il collegamento IPC cade, senza chiedere all'utente di chiudere e riavviare tutto.
+# Non vengono mai scritte su disco, nei log o nelle risposte HTTP.
+_MT5_CREDENZIALI = {"login": None, "password": None, "server": None}
+
+
 class OrderRequest(BaseModel):
     symbol: str
     side: str  # 'BUY' o 'SELL'
@@ -1767,12 +1773,90 @@ class ModifyPendingRequest(BaseModel):
 _bridge_account_last = {"login": None, "server": None, "changed_at": None}
 
 
+def _mt5_ripristina_se_necessario():
+    """Ristabilisce il collegamento MT5 caduto, usando le credenziali date a /connect.
+
+    Ritorna True se MT5 risponde. Chiamata dal percorso caldo: /health, /positions e prima
+    di ogni ordine. Nessun thread nuovo, nessuna scrittura su disco, nessuna password nei log.
+    """
+    global mt5_connected
+    try:
+        if not mt5_connected:
+            return False
+        info = mt5.account_info()
+        if info is not None:
+            return True
+        # account_info() e' None: il canale e' caduto. Non basta un initialize() sopra uno
+        # stato sporco: si chiude e si riapre, poi si fa il login con le credenziali in RAM.
+        cre = _MT5_CREDENZIALI
+        if cre.get("login") is None or not cre.get("password") or not cre.get("server"):
+            mt5_connected = False
+            return False
+        try:
+            mt5.shutdown()
+        except Exception:
+            pass
+        if not mt5.initialize():
+            mt5_connected = False
+            return False
+        if not mt5.login(login=cre["login"], password=cre["password"], server=cre["server"]):
+            mt5_connected = False
+            return False
+        mt5_connected = True
+        return True
+    except Exception:
+        mt5_connected = False
+        return False
+
+
+# IMPOSTAZIONI DEL BOT: una copia sul disco del computer, oltre al localStorage del browser.
+# Il proprietario ha chiesto che le scelte del Master e dei singoli indicatori restino salvate
+# quando riavvia l'app. localStorage puo' essere svuotato (aggiornamento, cache, finestra nuova):
+# qui c'e' la copia autorevole, con timestamp, che l'app rilegge all'avvio. Nessuna credenziale.
+_IMPOSTAZIONI_BOT_FILE = os.path.join(_radice_progetto(), "dati", "impostazioni_bot.json")
+
+
+class ImpostazioniBotRequest(BaseModel):
+    dati: dict
+    salvato_at: Optional[str] = None
+
+
+@app.get("/impostazioni-bot")
+def impostazioni_bot_leggi():
+    try:
+        if not os.path.isfile(_IMPOSTAZIONI_BOT_FILE):
+            return {"ok": True, "dati": None, "salvato_at": None}
+        with open(_IMPOSTAZIONI_BOT_FILE, "r", encoding="utf-8") as f:
+            corpo = json.load(f)
+        return {"ok": True, "dati": corpo.get("dati"), "salvato_at": corpo.get("salvato_at")}
+    except Exception as exc:
+        return {"ok": False, "dati": None, "salvato_at": None, "errore": str(exc)}
+
+
+@app.post("/impostazioni-bot")
+def impostazioni_bot_salva(body: ImpostazioniBotRequest):
+    try:
+        cartella = os.path.dirname(_IMPOSTAZIONI_BOT_FILE)
+        os.makedirs(cartella, exist_ok=True)
+        temporaneo = _IMPOSTAZIONI_BOT_FILE + ".tmp"
+        with open(temporaneo, "w", encoding="utf-8") as f:
+            json.dump({"dati": body.dati, "salvato_at": body.salvato_at or datetime.datetime.now(datetime.timezone.utc).isoformat()},
+                      f, ensure_ascii=False, indent=2)
+        os.replace(temporaneo, _IMPOSTAZIONI_BOT_FILE)
+        return {"ok": True, "file": _IMPOSTAZIONI_BOT_FILE}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Impossibile salvare le impostazioni del bot: {exc}")
+
+
 @app.get("/health")
 def health():
     # `app` dice QUALE app il ponte sta servendo e da dove l'ha presa. Serve a non indovinare:
     # il difetto piu' lungo di questo progetto e' stato un utente che usava una versione vecchia
     # senza saperlo, e segnalava difetti gia' corretti.
-    out = {"status": "ok", "app": versione_servita()}
+    ripristinato = _mt5_ripristina_se_necessario()
+    out = {"status": "ok", "app": versione_servita(),
+           "mt5_connesso": bool(mt5_connected),
+           "mt5_ripristinato": ripristinato}
     try:
         info = mt5.account_info() if mt5 else None
         if info is not None:
@@ -3641,6 +3725,8 @@ def connect(body: ConnectRequest):
         raise HTTPException(status_code=401, detail=f"Login MT5 fallito: {error}")
 
     mt5_connected = True
+    # Ricordate SOLO in RAM per il ripristino automatico: mai su disco, mai nei log.
+    _MT5_CREDENZIALI.update({"login": body.login, "password": body.password, "server": body.server})
 
     # Tentativo automatico di riaccendere "AutoTrading" se il cambio conto lo ha spento (vedi
     # commento su _try_reenable_autotrading più sopra) — poi si rilegge lo stato VERO, non si
@@ -3909,6 +3995,8 @@ def _ensure_trading_allowed():
     permesso, order_send() del pacchetto MetaTrader5 può restare bloccato invece di rispondere
     subito con un errore chiaro — meglio fermarsi qui con un messaggio utile che lasciare
     appesa la richiesta (e il browser) senza spiegazioni."""
+    if not _mt5_ripristina_se_necessario():
+        raise HTTPException(status_code=503, detail="MT5 non connesso: ripristino automatico non riuscito")
     term = mt5.terminal_info()
     if term is not None and not term.trade_allowed:
         raise HTTPException(

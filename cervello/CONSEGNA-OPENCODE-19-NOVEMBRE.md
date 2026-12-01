@@ -661,3 +661,169 @@ accesso. Si assegna **a nome nudo**.
 La sezione 5 di questo documento (Da fare da Claude) e ESAURITA: il blocco MT5 che fermava tutto
 e risolto e pubblicato (v2.2.115, .116, .117). Per cosa resta da fare, migrazione compresa, vedi
 cervello/SCALETTA-25-NOVEMBRE.md.
+
+---
+
+# AGGIORNAMENTO 30 NOVEMBRE / 1 DICEMBRE 2026
+
+Questa e' la **consegna del 24 novembre**: il registro delle modifiche qui sopra (sezione 11) e' la
+regola data dal proprietario quel giorno («ogni modifica va scritta qui, con la data, il punto della
+scaletta, cosa e' stato misurato e cosa resta da fare»). Tutto cio' che era scritto prima resta
+intatto: **si aggiunge solo in fondo**, come prescrive la regola §11 di `REGOLE.md`.
+
+**Il passaggio fra agenti e' ora un registro unico.** Il proprietario ha chiesto, nella sessione
+30/11 - 1/12, che ogni sua richiesta sia trasportata in un file dove le altre intelligenze
+artificiali leggono e verificano. Quel file e'
+`cervello/RICHIESTE-SESSIONE-30-NOVEMBRE.md` (**registro autoritativo**, 36 voci con data, cosa
+fatto, STATO e file di prova). E' dichiarato tale in `PROGETTO.md` §9.13 (repo Migration) e
+indirizzato da `cervello/LEGGIMI.md`. Chi riprende il lavoro legge: questo file, il registro,
+`DIARIO.md` in testa, `REGOLE.md` §12-14.
+
+**Zero ordini in tutta la sessione:** nessun ordine reale, nessuna chiusura forzata da agente,
+nessuna modifica o riavvio dell'applicazione in uso, nessuna chiave letta o scritta. Le corse
+reali sono state in **sola proposta** (26 posizioni lette → 26 eventi motivati → **0 POST**;
+`ml_post_trade.py`: 91 posizioni → **0 ordini**; verdetto Valid BOS Pullback: **0 ordini inviati**).
+
+## Indicatori e strategie completate
+
+- **Valid BOS Pullback — metodo A** (`pb5`): M15, primo ritest, sessione Londra 07-16 UTC, stop e
+  target di struttura, tetto stop 50 pip, rischio 0,5% dell'equity, una posizione alla volta.
+  Storico **+4.049,04 €** su 127 trade (PF 1,4495); sul ponte 2026 −160,97 € su 3 trade. BE dopo 1R
+  e stop-profit 2R **peggiorano** il risultato (rispettivamente +889,60 € e +1.787,35 €): per questo
+  il metodo scelto resta senza gestione automatica. Fonte:
+  `laboratorio/ricerca_strategie/risultati/pb5_report.md` §6, `ANALISI-INDICATORI-SEMPLICE.md` §r.31,
+  `ANALISI-RENDIMENTI-COMPLETA.md` §2 r.39/54.
+- **AMD FVG Trade Setup** (`amd_fvg_trade`): Cinque configurazioni con verdetto esplicito
+  **ROBUSTO** — `V0645`, `N0415`, `N0144`, `N0130`, `V0624` (`amd1_report.md` §7). La famiglia
+  AMD/Asian manipulation di base resta **DEBOLE** (`ANALISI-RENDIMENTI-COMPLETA.md` §2 r.37).
+- **AMD POC Trade Setup** (`amd_poc_trade`) — configurazione **C0546, fedele all'app**, unico AMD POC
+  con verdetto **ROBUSTA**: M5, 20 barre di accumulo, range max 0,60%, TF riferimento 15 min,
+  finestra manipolazione 40, profilo 24 righe, stop/target dell'app, rischio costante 10 €/trade.
+  PF **2,67** storico (815 trade) e **1,55** fuori campione 2026 (71 trade, +166,68 €, DD 0,62%).
+  Fonte: `amd2_report.md` §Conteggi/§Metriche, `ANALISI-RENDIMENTI-COMPLETA.md` §2 r.60 e §3.1 r.60.
+- **Gann rimosso**: 864 configurazioni, **0 ROBUSTE**, PnL netto −6.669.551,84 €; vecchia
+  approssimazione expectancy −12,7326 € su 90.838 eventi, 0 fette positive. Fonte:
+  `gann1_report.md` §Sintesi, `ANALISI-INDICATORI-SEMPLICE.md` §1 e §82.
+- **ICT**: 12 studi, 17 concetti + 5 aggiunte del proprietario, 10 famiglie con nomi reali, combo
+  di indicatori che si confermano a vicenda; panel `ICT_STUDIO_1..4.md`,
+  `ICT-CONCETTI-VERIFICATI.md`, `agente21_report.md`, `DECISIONI-COMPLETE.md` PARTE A/B.
+  Fonte unica dei verdetti: `ANALISI-RENDIMENTI-COMPLETA.md`.
+- **Sessioni**: default in **ora locale Roma** (Sydney 01-08, Tokyo 02-09, Londra 09-16,
+  NY 14:30-00:00), DST dichiarato, nessuna conversione UTC nei campi; sessioni **globali nel
+  Master**, non per indicatore. Prove: `laboratorio/app/bot_sessioni_master.test.mjs`;
+  `oraDiRoma(15,0)` indipendente dal fuso del browser:
+  `laboratorio/app/ora_di_roma_fuso_indipendente.test.mjs` (11 banchi × 3 condizioni, 138 esecuzioni).
+
+##Bot automatico, esecutore H24 e regole nuove
+
+- **Regola §12** — una sola posizione aperta per (strategia/indicatore, asset); multiple solo per
+  scaletta TP dichiarata; dedup su **tempo assoluto della candela + direzione + strategia**, non
+  indice relativo (causa gia' pagata sul No-Wick). Esecutore Python **18/18**
+  (`laboratorio/ricerca_strategie/una_posizione_test.py`), app **6/6**
+  (`laboratorio/app/regola12_una_posizione.test.mjs`); v2.2.146 in working tree, non pubblicata.
+- **Regola §13** — massima liberta' creativa sul **demo**; controllo H24 delle posizioni aperte,
+  notizie in tempo reale se collegabili, Motivo numerico journalato, scrittura sui file condivisi
+  (`ESITI_TRADE_CONDIVISI.*`, `ML_POST_TRADE.*`, `REGISTRO_TRADE_LIVE.*`, `osserva_trade_eventi.*`).
+  Conto reale vietato senza approvazione scritta e nuova misurazione.
+- **Regola §14** — scelta l'opzione 2: chiusura anticipata **solo se conto demo** (`reale=false`,
+  `trade_mode=0`), **solo in profitto** netto > 0 e **solo con invalidazione misurata** su 20
+  candele M1 complete; tetto giornaliero (default 20), journal obbligatorio, mai in perdita, mai
+  su reale. `controllo_posizioni_live.py` + `controllo_posizioni_test.py`: **26 prove verdi**, tre
+  diventate rosse disattivando le guardie.
+- **Tetti**: **5 posizioni per asset diverso** in live demo (le 44 attuali restano); tetto
+  giornaliero di **500 aperture**; **una posizione per strategia+asset** salvo scaletta TP.
+- **Coda di apertura**: `apertura_live_coda.py` + `apertura_live_loop.py`, punto confermato → coda
+  con finestra ~25 minuti, stop strutturale, **giro al minuto**; analista 21 prove
+  (`analista_live_aperture_test.py`).
+- **Interruttore unico d'emergenza** per le aperture automatiche (anche sale Telegram), fail-closed
+  (`laboratorio/app/interruttore_emergenza_aperture.test.mjs`, 3 rosse → 6/6).
+
+##Pannelli e analisi live
+
+- **Analista automatico** in `app.html` (v2.2.145 pubblicata): tunnel di liquidita' e trendline,
+  BOS, CHoCH, FVG, Order Block, zone chiave con equilibrio; ogni oggetto con **motivo e confidenza**
+  dichiarati, con dati insufficienti non disegna e dice perche'. Interruttori per famiglia in
+  `localStorage`. Banco `analista_automatico.test.mjs`: **16 prove**, 11 fallite prima della cura,
+  71/71 banchi collegati verdi, sintassi 0 errori.
+- **Pannello dettagli** navigabile **◀ k/N ▶**, spostabile, ridimensionabile, nascondibile; tasto
+  **Nascondi** e **fullscreen** con classe `.fbModalOverlay` uniforme; **testi dei disegni
+  sovrapposti separati**; **zone chiave specifiche** (resistenza, supporto, imbalance/IFVG,
+  rimbalzo, rottura di struttura). Prove: `pannello_tempo_reale_v2.test.mjs`; commit `71d5b95`
+  (solo `app.html`, 58 inserimenti/14 rimozioni).
+- **APERTO**: tasto Nascondi con **race condition** (chiusura e riapertura in competizione) e
+  **disegni che spariscono tra collegamenti** (preso in carico dall'agente app; causa non ancora
+  misurata).
+- **IN CORSO**: il grafico si apre **solo** dal pulsante «Visualizza opportunita' a grafico»; con
+  le **Decisioni live** c'e' **solo la tabella** e nessun disegno automatico. Fix applicati in
+  `app.html`, **banchi da aggiornare** (`opportunita_grafico_overlay.test.mjs`,
+  `pannello_tempo_reale_v2.test.mjs`).
+
+##Motore di apertura dell'analista
+
+`analista_live_aperture.py` apre in demo sui punti **confermati** (non su barra in formazione), con
+coda dei punti in attesa, stop strutturale e giro al minuto. **21 prove** in
+`analista_live_aperture_test.py`. Stato e automazioni in `cervello/SQUADRA/STATO-LAVORI.json` e
+`CRUSCOTTO-H24.md`. Nessun POST fuori demo.
+
+##Persistenza, MT5 e cose da pubblicare
+
+- **IN CORSO — da pubblicare**: grafico chiuso alle 22 ma MT5 trasmette → mercato aperto finche'
+  arrivano **tick veri**; ultima candela = ultima data da MT5, nessun orario fisso. Patch applicata,
+  **6/6** in `laboratorio/app/chiusura_non_taglia_candele_reali.test.mjs` (file modificato, non
+  committato).
+- **IN CORSO — da pubblicare**: MT5 si scollega e va **riconnesso da solo senza riavvio** del ponte
+  o del programma. Patch a `installer_build/build/bridge.py`, **6/6** in
+  `laboratorio/ponte/test_mt5_riconnessione_automatica.py` (non committato). Modifica al ponte:
+  **serve il Setup nuovo** perche' la cura arrivi fino al PC.
+- **IN CORSO — da verificare**: impostazioni del bot e dei pannelli **salvate al riavvio** e overlay
+  in background anche a app chiusa. Patch bridge + app, banco
+  `laboratorio/ponte/test_impostazioni_bot_persistenti.py` (non committato).
+- **FATTO**: il controllo delle posizioni continua in background senza fermare la sessione live;
+  automazione H24 ogni minuto con interruttore acceso, ML ogni 10 minuti
+  (`aut_22b82f023001Wzx7x2R7f1wQ81`, `aut_22b82f020001Cc66Nws11V4A3I`).
+
+##Rimandi ai file di verifica
+
+- Registro completo, con 36 voci, STATO e file di prova: `cervello/RICHIESTE-SESSIONE-30-NOVEMBRE.md`.
+- Comandi di verifica incrociata (pytest, `node --test`, `sintassi_app.mjs`, `collauda.sh`,
+  controllo di `origin/main`): sezione «VERIFICA INCROCIATA» dello stesso registro.
+- Stato macchina-leggibile e schede di lavoro: `cervello/SQUADRA/STATO-LAVORI.json`,
+  `SCHEDE-LAVORO.md`, `PIANO-STRUTTURALE.md`, `CRUSCOTTO-H24.md`.
+- Diario delle versioni 2.2.125 → 2.2.146 e delle decisioni del 28/29/30 novembre:
+  `cervello/DIARIO.md` (in testa).
+- Regole non negoziabili: `cervello/REGOLE.md` §12, §13, §14 e «MAI AGGIORNARE
+  L'APPLICAZIONE IN USO».
+- Verdetti delle strategie: `laboratorio/ricerca_strategie/risultati/ANALISI-RENDIMENTI-COMPLETA.md`,
+  `ANALISI-INDICATORI-SEMPLICE.md`, `val_pullback_verdetto.md`, `DECISIONI-COMPLETE.md`.
+- **Pubblicazione**: `CACHE_NAME` e `FBL_VERSIONE` si controllano su `origin/main`
+  (`git show origin/main:sw.js | grep CACHE_NAME`); il collaudo che conta e' quello di GitHub.
+  L'aggiornamento dell'app e del Setup lo fa il **proprietario** premendo lui il pulsante.
+
+##AGGIORNAMENTO 1 DICEMBRE 2026 (tardo, sessione OpenCode) — EA, MT5 stabile, livelli delle aperture
+
+- **Causa misurata dell etichetta EA nel Trade Journal** (richiesta del proprietario con screenshot):
+  non e' un robot misterioso. Il ponte classifica DEAL_REASON_EXPERT con l etichetta EA e il
+  commento del ponte (bridge.py, /deal_reason) dice che QUALSIASI ordine passato dall API del ponte
+  viene classificato da MT5 con reason=EXPERT, aperto o chiuso che sia. Chiusura misurata sul
+  ticket 152989380360 (XAUUSD BUY 0,02): aperta 2026-12-01T04:17:47Z, chiusa 05:00Z dal motore 14
+  in profitto (+13,68) prima del target. Conferma del proprietario: e' il comportamento voluto
+  («non importa del target finale ma che venga effettivamente valutato l andamento in tempo reale
+  delle singole posizioni»). Cura in preparazione: il ponte tiene traccia degli ordini che invia
+  lui e restituisce il motivo vero (invalidazione struttura / chiusura in profitto) al posto di EA.
+- **Collegamento MT5**: priorita' del proprietario («mai interrompersi accidentalmente per qualsiasi
+  ragione»). Misurato: ponte 2.2.146 risponde, conto 10013846026@MetaQuotes-Demo collegato. La
+  caduta periodica e' del ponte in esecuzione, che e' la versione senza auto-ripristino: la patch
+  e' pronta e provata (6/6, ponte 447/447) ma serve il Setup nuovo installato dal proprietario.
+- **Aperture con SL/TP troppo vicini all entrata** (chiuse in pochi tick): misurati 268 voci su 500
+  in OPPORTUNITA_LIVE.json con RR da 0,000 a 0,1 e, nel Trade Journal, entrate con SL a 0,28 e TP a
+  0,02 dall entrata. Cura applicata nella porta unica fblAutoInviaOrdineDemo: distanza minima =
+  MAGGIORE fra 3 spread e 10 pip; stop valicato anche dall entrata prevista; target almeno alla
+  stessa distanza dall altra parte; RR nominale minimo 1,5 dichiarato; rifiuto sempre motivato.
+  Banco nuovo laboratorio/app/livelli_aperture_sicuri.test.mjs 6/6.
+- **Banchi verdi dopo le cure**: disegni_persistenti 5/5, opportunita_grafico_overlay 9/9,
+  bot_impostazioni_sessione + bot_sessioni_master 13/13 (POST ammesso SOLO verso /impostazioni-bot),
+  grafico_live_confronto 14/14 (riquadro non piu' dipinto sul canvas; disegni vecchi che restano),
+  nowick_dedup_tempo_assoluto 6/6 (livelli sintetici portati a RR 1,5). Sintassi app: 0 errori.
+  Ponte: 447/447. Collaudo completo rilanciato il 01/12 dopo la cura.
+- **Registro**: cervello/Richieste-SESSIONE-30-NOVEMBRE.md e' a 56 voci (R01-R56) con stato
+  verificabile; il DIARIO del 1 dicembre (tardo) raccoglie tutte le misurazioni di questa sessione.

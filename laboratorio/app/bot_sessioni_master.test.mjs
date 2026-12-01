@@ -158,7 +158,11 @@ test('6. nessun POST e nessun ordine dal pannello delle sessioni master', async 
         chiave:FBL_BOT_IMPOSTAZIONI_CHIAVE};
     })()`);
     assert.equal(r.chiamate.ordini.length, 0, 'nessun ordine generato dal pannello');
-    assert.equal(r.chiamate.fetch.filter(x => x.metodo !== 'GET').length, 0, 'nessun POST');
+    const post=(r.chiamate.fetch||[]).filter(function(x){return String(x.metodo||'').toUpperCase()==='POST';});
+    const postBot=post.filter(function(x){return String(x.url||'').indexOf('/impostazioni-bot')>=0;});
+    assert.deepEqual(post.filter(function(x){return String(x.url||'').indexOf('/impostazioni-bot')<0;}),
+      [], 'il POST consentito deve essere solo verso /impostazioni-bot: ' + JSON.stringify(post));
+    assert.equal(postBot.length, 1, 'la copia autorevole deve fare un solo POST a /impostazioni-bot: ' + JSON.stringify(postBot));
     assert.deepEqual(r.nuove, [r.chiave], 'solo la chiave dedicata: ' + JSON.stringify(r.nuove));
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }

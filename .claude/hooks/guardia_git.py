@@ -84,12 +84,42 @@ for c in git_veri:
         radice = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
         f = os.path.join(radice, "laboratorio", "risultati", "ultimo.md")
         try:
-            verde = "Falliti: 0" in open(f, encoding="utf-8").read() and time.time() - os.path.getmtime(f) < 1800
+            contenuto = open(f, encoding="utf-8").read()
+            verde = "Falliti: 0" in contenuto and time.time() - os.path.getmtime(f) < 1800 and "Collaudo VELOCE" not in contenuto
         except OSError:
             verde = False
         if not verde:
-            print("Bloccato: su main si pubblica solo con il collaudo verde da meno di 30 minuti. "
+            print("Bloccato: su main si pubblica solo con il collaudo COMPLETO verde da meno di 30 minuti. "
+                  "Il collaudo --veloce non vale per la pubblicazione. "
                   "Lancia prima: bash laboratorio/collauda.sh", file=sys.stderr)
+            sys.exit(2)
+        # Conta anche il collaudo di GitHub: locale verde + GitHub rosso/ignoto = non pubblicare.
+        try:
+            gh = subprocess.run(
+                ["gh", "run", "list", "--workflow=collaudo.yml", "--branch", "main", "-L", "1",
+                 "--json", "conclusion,status,headSha,url"],
+                cwd=radice, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+            if gh.returncode != 0:
+                print("Bloccato: non riesco a verificare il collaudo su GitHub (gh run list fallito).\n"
+                      "Serve verde anche su GitHub prima di pushare su main.\n"
+                      + (gh.stderr or gh.stdout or "").strip(), file=sys.stderr)
+                sys.exit(2)
+            import json as _json
+            run = (_json.loads(gh.stdout or "[]") or [None])[0]
+            if not run:
+                print("Bloccato: nessun collaudo GitHub trovato per main. Serve verde anche su GitHub.", file=sys.stderr)
+                sys.exit(2)
+            if run.get("status") != "completed" or run.get("conclusion") != "success":
+                print("Bloccato: l'ultimo collaudo GitHub su main non è verde "
+                      f"(status={run.get('status')}, conclusion={run.get('conclusion')}, sha={run.get('headSha')}).\n"
+                      f"Dettaglio: {run.get('url','')}\n"
+                      "Conta il verde di GitHub, non solo quello locale.", file=sys.stderr)
+                sys.exit(2)
+        except FileNotFoundError:
+            print("Bloccato: `gh` non trovato. Non posso verificare il collaudo GitHub, e serve verde anche lì.", file=sys.stderr)
+            sys.exit(2)
+        except Exception as e:
+            print(f"Bloccato: verifica collaudo GitHub fallita ({e}). Serve verde anche su GitHub.", file=sys.stderr)
             sys.exit(2)
         manca = cache_name_non_alzato(radice)
         if manca:

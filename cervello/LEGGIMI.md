@@ -16,6 +16,8 @@ prossimo giro è dimenticata.
 | `DIARIO.md` | Cosa ha fatto ogni giro di agenti, con l'esito del collaudo | il regista, a fine giro |
 | `PUBBLICARE.md` | **Come si pubblica un aggiornamento** (sito, computer, server) e come funziona il collaudo: la procedura passo passo, anche da fare a mano | chi cambia il modo di pubblicare |
 | `CONSEGNA.md` | **Da leggere per primo se riprendi il lavoro senza aver visto le sessioni precedenti**: com'e' fatto il sistema, cosa e' stato fatto, cosa manca | chi consegna il lavoro |
+| `RICHIESTE-SESSIONE-30-NOVEMBRE.md` | **Registro autoritativo delle richieste del proprietario** (28/29/30 novembre + 1 dicembre): 36 voci con data, richiesta, cosa fatto, STATO e file di prova; procedure di aggiornamento e verifica incrociata | chi coordina; ogni nuova richiesta va aggiunta qui |
+| `CONSEGNA-OPENCODE-19-NOVEMBRE.md` | La **consegna del 24 novembre** (registro modifiche, sezione 11). In fondo: «AGGIORNAMENTO 30 NOVEMBRE / 1 DICEMBRE 2026» con indicatori, strategie, bot H24, pannelli, analista, persistenza e MT5 | chi consegna il lavoro |
 
 ## Protocollo (vale per ogni agente)
 1. **Prima di lavorare:** leggi `METODO.md`, `PROPRIETARIO.md`, `REGOLE.md`, poi `MAPPA.md` e le voci di `BUG.md`/`LEZIONI.md` che

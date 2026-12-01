@@ -168,16 +168,38 @@ test('8. ogni oggetto ha motivo non vuoto e confidenza numerica', async () => {
   } finally { await browser.close(); }
 });
 
-test('9. zone chiave con minimo, massimo ed equilibrio', async () => {
+test('9. zone chiave specifiche: resistenza, supporto, equilibrio e motivi numerici', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
       var a=fblAnalistaCalcola(SERIE('base'),59,{finestra:20,minimo:40});
       return a.oggetti.filter(function(o){return o.famiglia==='zone';});
     })()`);
-    assert.equal(r.length, 2, JSON.stringify(r));
-    assert.match(r[0].motivo, /intervallo di/);
-    assert.match(r[1].etichetta, /Equilibrio/);
+    // Le vecchie voci generiche («Zona chiave recente», «Equilibrio del range») sono state
+    // sostituite da voci specifiche: qui si controlla il comportamento nuovo, non il testo
+    // del sorgente. La serie «base» produce resistenza, supporto e punto medio.
+    const etichette = r.map(function(o){return o.etichetta;});
+    assert.ok(r.length >= 3, JSON.stringify(r));
+    for (const nome of ['Resistenza recente', 'Supporto recente', 'Equilibrio (punto medio)']) {
+      assert.ok(etichette.includes(nome), 'manca la zona "' + nome + '": ' + JSON.stringify(etichette));
+    }
+    assert.ok(!etichette.some(function(x){return /Zona chiave recente|Equilibrio del range/.test(x);}),
+      'le vecchie etichette generiche non devono tornare: ' + JSON.stringify(etichette));
+    for (const o of r) {
+      assert.ok(Number.isFinite(o.prezzoA) && Number.isFinite(o.prezzoB),
+        'la zona deve avere prezzi reali: ' + JSON.stringify(o));
+      assert.ok(o.motivo && o.motivo.trim().length > 15,
+        'ogni zona deve avere un motivo esplicativo: ' + JSON.stringify(o));
+    }
+    // Resistenza e supporto citano il livello numerico calcolato; l equilibrio e' qualitativo
+    // ma ha comunque prezzi reali (verificati sopra).
+    for (const [nome, parola] of [['Resistenza recente', /massimo/i], ['Supporto recente', /minimo/i]]) {
+      const o = r.find(function(x){return x.etichetta===nome;});
+      assert.ok(/\d/.test(o.motivo), 'il motivo deve citare un livello numerico: ' + o.motivo);
+      assert.match(o.motivo, parola, 'motivo non coerente con ' + nome + ': ' + o.motivo);
+    }
+    const equilibrio = r.find(function(x){return x.etichetta==='Equilibrio (punto medio)';});
+    assert.match(equilibrio.motivo, /punto medio/i, 'l equilibrio va motivato: ' + equilibrio.motivo);
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
@@ -236,7 +258,7 @@ test('12. l analista non invia ordini ne POST', async () => {
   } finally { await browser.close(); }
 });
 
-test('13. pannello dettagli: voci multiple e frecce per scorrere le strategie', async () => {
+test('13. pannello dettagli: voci e frecce nei dati, aperto solo su richiesta', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE} PREPARA();
@@ -250,15 +272,20 @@ test('13. pannello dettagli: voci multiple e frecce per scorrere le strategie', 
       var contatore=document.getElementById('fblOppInfoContatore');
       var prima=document.getElementById('fblOppInfoCorpo').textContent;
       var contatorePrima=contatore?contatore.textContent:null;
+      var visibilePrima=p?p.style.display:null;
       if(fblOppInfoVoci.length>1)document.getElementById('fblOppInfoSuccBtn').click();
       var dopo=document.getElementById('fblOppInfoCorpo').textContent;
-      return {n:fblOppInfoVoci.length, visibile:p?p.style.display:null,
+      // Il disegno NON apre il pannello: lo apre solo l azione esplicita dell utente.
+      fblOppInfoMostra();
+      return {n:fblOppInfoVoci.length, visibile:visibilePrima,
+        visibileDopoMostra:p?p.style.display:null,
         contatore:contatorePrima, prima:prima, dopo:dopo};
     })()`);
     assert.ok(r.n >= 2, JSON.stringify(r).slice(0, 300));
-    assert.equal(r.visibile, 'block');
+    assert.equal(r.visibile, 'none', 'il pannello non deve aprirsi da solo con il disegno');
     assert.match(r.contatore, /1 \/ [2-9]/);
-    assert.notEqual(r.prima, r.dopo, 'le frecce devono cambiare dettaglio');
+    assert.notEqual(r.prima, r.dopo, 'le frecce devono cambiare dettaglio anche a pannello chiuso');
+    assert.equal(r.visibileDopoMostra, 'block', 'fblOppInfoMostra deve aprire il pannello');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });

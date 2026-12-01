@@ -14675,7 +14675,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.146';
+const FBL_VERSIONE='2.2.147';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -17215,6 +17215,7 @@ function fblConfineChiusura(){
     // sua (REGOLE.md 4): il mercato e' chiuso solo quando non arrivano piu' dati. Se per questo
     // asset c'e' un tick vero entro il silenzio di 5 minuti, non c'e' nessun taglio da fare.
     try{ if(fblAssetRiceveDatiOra(a))return rows.length; }catch(e){}
+    try{ if(mt5ActiveSymbol && mt5ActiveSymbol!==a && fblAssetRiceveDatiOra(mt5ActiveSymbol))return rows.length; }catch(e){}
     // L'ultimo tick VERO entra nella chiave della cache: se ne arriva uno il confine si ricalcola
     // subito, non al minuto dopo (altrimenti una candela vera resterebbe nascosta per un minuto).
     let _tickReale=0;
@@ -22093,12 +22094,25 @@ function fblAutoAperturaChiave(asset, op, i){
   const r=rows&&rows[Number.isFinite(op.barra)?op.barra:i];
   return [asset, op.indicatore||'bos', op.nome, r?r.date:('i'+i), op.dir].join('|');
 }
+// LIVELLI MINIMI DICHIARATI (1 dicembre 2026). Richiesta del proprietario, registro R56:
+// «imposta TP e SL vicinissimi al prezzo di entrata e quindi nemmeno fa in tempo a cambiare il
+//  prezzo che si chiude subito... i valori devono essere precisi e calcolati su una base che
+//  regge non a caso». Misurato prima della cura: entrate chiuse in 0 secondi (0,94 lotti) e
+// target a 0,02 dall'entrata. Quindi, nella PORTA UNICA delle aperture automatiche:
+//  - lo stop sta dal prezzo ALMENO a questa distanza: tre spread ordinarie E comunque dieci pip
+//    (il maggiore dei due, non il primo che capita: con lo spread piccolo il minimo diventava
+//    di pochi centesimi e lo stop veniva preso dal primo tick);
+//  - il target, se c'e', sta almeno alla stessa distanza dall'altra parte dell'entrata;
+//  - il rapporto rischio/rendimento nominale non scende sotto FBL_RR_MINIMO_AUTO dichiarato.
 function fblStopMinimoAuto(asset){
-  let s=0; try{ s=fblSpreadNormalePrezzo(asset); }catch(e){}
-  if(s>0) return 3*s;
+  let min=0;
+  let sp=0; try{ sp=fblSpreadNormalePrezzo(asset); }catch(e){}
   let pip=0; try{ pip=pipSizeForAsset(asset); }catch(e){}
-  return pip>0 ? 10*pip : 0;
+  if(sp>0)min=Math.max(min,3*sp);
+  if(pip>0)min=Math.max(min,10*pip);
+  return min;
 }
+const FBL_RR_MINIMO_AUTO=1.5;
 // L'INVIO DELL'ORDINE VERO, con le guardie 1-4, in un posto solo: lo usano il pull back e il
 // No-Wick (da bosAutoApriOpsSetup) e il motore in sottofondo (fblMotoreAutoApri). Avere due copie
 // delle protezioni e' il modo sicuro di dimenticarne una nella seconda.
@@ -22171,6 +22185,28 @@ function fblAutoInviaOrdineDemo(p, asset, op, o){
                                    : (sl>prezzoOra && (!Number.isFinite(tp)||tp<prezzoOra));
     if(!latoGiusto){ try{ $('status').textContent='Apertura automatica saltata: il prezzo ha gia\' superato lo stop o l\'obiettivo.'; }catch(e){} return _no('il prezzo ha gia\' superato lo stop o l\'obiettivo'); }   // guardia 2
     if(distOra<minimo){ try{ $('status').textContent='Apertura automatica saltata: stop troppo vicino ('+fblInPip(asset,distOra)+', minimo '+fblInPip(asset,minimo)+').'; }catch(e){} return _no('stop troppo vicino ('+fblInPip(asset,distOra)+', minimo '+fblInPip(asset,minimo)+')'); } // guardia 3
+    // LIVELLI DELLA VOCE, misurati dall'ENTRATA PREVISTA e non dal prezzo di adesso: il
+    // rapporto rischio/rendimento e' una proprieta' del segnale (quanto si rischia e quanto si
+    // prende da quel punto), non di dove sta il prezzo un attimo dopo.
+    const distStopVoce=Math.abs(entry-sl);
+    if(distStopVoce<minimo){ try{ $('status').textContent='Apertura automatica saltata: stop troppo vicino all entrata ('+fblInPip(asset,distStopVoce)+', minimo '+fblInPip(asset,minimo)+').'; }catch(e){}
+      return _no('stop troppo vicino all entrata ('+fblInPip(asset,distStopVoce)+', minimo '+fblInPip(asset,minimo)+')'); }
+    // TARGET MINIMO E RAPPORTO RISCHIO/RENDIMENTO (richiesta R56 del proprietario): «TP e SL
+    // vicinissimi al prezzo di entrata... si chiude subito, i valori devono essere precisi e
+    // calcolati su una base che regge non a caso». Il target, se c'e', non puo' essere a due
+    // passi dall'entrata, e il rapporto nominale target/stop non scende sotto il minimo
+    // dichiarato. Senza target (gestione successiva dei livelli) non si giudica: quello e' un
+    // altro caso, non questo difetto.
+    if(Number.isFinite(tp)){
+      const distTpVoce=Math.abs(tp-entry);
+      if(distTpVoce<minimo){ try{ $('status').textContent='Apertura automatica saltata: target troppo vicino ('+fblInPip(asset,distTpVoce)+', minimo '+fblInPip(asset,minimo)+').'; }catch(e){}
+        return _no('target troppo vicino ('+fblInPip(asset,distTpVoce)+', minimo '+fblInPip(asset,minimo)+')'); }
+      if(distStopVoce>0){
+        const rr=distTpVoce/distStopVoce;
+        if(rr<FBL_RR_MINIMO_AUTO){ try{ $('status').textContent='Apertura automatica saltata: rapporto rischio/rendimento '+rr.toFixed(2)+' sotto il minimo '+FBL_RR_MINIMO_AUTO+'.'; }catch(e){}
+          return _no('rapporto rischio/rendimento '+rr.toFixed(2)+' sotto il minimo '+FBL_RR_MINIMO_AUTO); }
+      }
+    }
     if(!fblPuoAprireSulConto(p, id)) return _no(fblMotivoContoNo(id));    // guardia 1, all'istante dell'invio
     const reale=fblTipoConto()==='reale';
     const meta=Object.assign({}, o.meta||{}, reale?{autoContoReale:true}:{});
@@ -27512,6 +27548,87 @@ let fblOppGraficoAttivo=false;
 // Registro di cio' che l'ultimo giro HA DISEGNATO: serve al banco per misurare il comportamento
 // (non basta cercare una stringa nel sorgente). Si azzera a ogni disegno con overlay acceso.
 let fblOppGraficoRender=[];
+// =====================================================================================
+// PERSISTENZA DEI DISEGNI — 1 dicembre 2026.
+// Il proprietario ha segnalato che i disegni spariscono «dopo un po'» e tra un collegamento
+// e l'altro. Tre cause misurate nel codice: lo split valide/scadute buttava le voci vecchie,
+// fblLiveOppAggiorna sostituiva TUTTO l'array e fblAnalistaUltimo veniva ricalcolato da rows.
+// Ora i disegni vivono in una chiave dedicata: la loro eta' serve SOLO a sospendere
+// l'aggiornamento, non a cancellarli. Dedup per id (overlay) e per famiglia + tempo assoluto
+// (analista), tetto 300 voci. Solo localStorage: nessun POST e nessun ordine.
+// =====================================================================================
+const FBL_DISEGNI_PERSISTENTI_CHIAVE='fbl_disegni_persistenti';
+const FBL_DISEGNI_PERSISTENTI_MAX=300;
+let fblDisegniPersistenti=(function(){
+  try{
+    const g=JSON.parse(localStorage.getItem(FBL_DISEGNI_PERSISTENTI_CHIAVE)||'null');
+    if(Array.isArray(g))return g.filter(function(x){ return x&&typeof x==='object'&&
+      (x.tipo==='overlay'||x.tipo==='analista')&&x.dato&&typeof x.dato==='object'; });
+  }catch(e){}
+  return [];
+})();
+function fblDisegniPersistentiId(v){
+  if(!v||typeof v!=='object')return null;
+  if(v.tipo==='overlay')return 'o|'+String(v.id||(v.dato&&v.dato.id)||'');
+  if(v.tipo==='analista'){
+    const d=v.dato||{};
+    return 'a|'+[d.famiglia,d.etichetta,d.tA,d.prezzoA,d.prezzoB].join('|');
+  }
+  return null;
+}
+function fblDisegniPersistentiTempo(v){
+  const d=(v&&v.dato&&typeof v.dato==='object')?v.dato:{};
+  const t=(v&&v.tipo==='overlay')?d.t:(d.tA!=null?d.tA:d.tB);
+  return Number.isFinite(Number(t))?Number(t):0;
+}
+function fblDisegniPersistentiSalva(){
+  const visti=new Set(), ordinati=[];
+  // Dal piu' recente al piu' vecchio: a parita' di chiave resta la versione piu' nuova.
+  // Chiavi diverse (altro id o altra candela) sono disegni diversi e restano tutti.
+  fblDisegniPersistenti.slice()
+    .sort(function(a,b){ return fblDisegniPersistentiTempo(b)-fblDisegniPersistentiTempo(a); })
+    .forEach(function(v){
+      const k=fblDisegniPersistentiId(v); if(!k||visti.has(k))return;
+      visti.add(k); ordinati.push(v);
+    });
+  fblDisegniPersistenti=ordinati.slice(0,FBL_DISEGNI_PERSISTENTI_MAX);
+  try{ localStorage.setItem(FBL_DISEGNI_PERSISTENTI_CHIAVE,JSON.stringify(fblDisegniPersistenti)); }catch(e){}
+  return fblDisegniPersistenti.length;
+}
+function fblDisegniPersistentiAggiungi(tipo,voci){
+  if(!Array.isArray(voci))return 0;
+  let nuove=0, mutato=false;
+  for(const dato of voci){
+    if(!dato||typeof dato!=='object')continue;
+    const tempo=fblDisegniPersistentiTempo({tipo:tipo,dato:dato});
+    if(!tempo)continue; // senza tempo assoluto non si puo' deduplicare in modo stabile
+    const v={tipo:tipo,id:(tipo==='overlay')?String(dato.id||''):null,t:tempo,dato:dato};
+    const k=fblDisegniPersistentiId(v);
+    const i=fblDisegniPersistenti.findIndex(function(x){ return fblDisegniPersistentiId(x)===k; });
+    if(i<0){ fblDisegniPersistenti.push(v); nuove++; mutato=true; }
+    else if(tempo>fblDisegniPersistentiTempo(fblDisegniPersistenti[i])){
+      fblDisegniPersistenti[i]=v; mutato=true;
+    }
+  }
+  if(mutato)fblDisegniPersistentiSalva();
+  return nuove;
+}
+function fblDisegniPersistentiRicarica(){
+  // Dopo una riconnessione si rilegge il disco: i disegni salvati qui o da un'altra
+  // finestra non devono sparire perche' la sorgente live ha mandato dati diversi.
+  let letto=[];
+  try{
+    const g=JSON.parse(localStorage.getItem(FBL_DISEGNI_PERSISTENTI_CHIAVE)||'null');
+    if(Array.isArray(g))letto=g.filter(function(x){ return x&&typeof x==='object'&&
+      x.dato&&typeof x.dato==='object'; });
+  }catch(e){}
+  fblDisegniPersistenti=fblDisegniPersistenti.concat(letto);
+  return fblDisegniPersistentiSalva();
+}
+function fblDisegniPersistentiVoci(tipo){
+  return fblDisegniPersistenti.filter(function(x){ return x&&x.tipo===tipo&&x.dato; })
+    .map(function(x){ return x.dato; });
+}
 // v2.2.143 — stato della fonte LIVE (dichiarato sempre, anche quando la rotta manca).
 let fblLiveOppFonte='', fblLiveOppAggiornatoUtc=null, fblLiveOppErrore='';
 let fblLiveOppTimer=null, fblLiveOppInCorso=false;
@@ -27566,6 +27683,7 @@ function fblIctConcetti(o){
 // Ogni voce dice strategia, motivo, stato e prossimo passo. I dati assenti_spiegano
 // il motivo, non si limitano a dire «dato non disponibile».
 const FBL_OPP_INFO_CHIAVE='fbl_opp_info_finestra';
+const FBL_OPP_ATTIVO_CHIAVE='fbl_opp_grafico_attivo';
 let fblOppInfoVoci=[], fblOppInfoIndice=0;
 let fblOppInfoGeo=(function(){
   const base={visibile:false,left:Math.max(14,window.innerWidth-470),top:14,width:440,height:330};
@@ -27709,6 +27827,8 @@ function fblOppGraficoImposta(elenco){
   // Un solo array, con tetto: duemila voci del canale ombra non possono trasformare ogni tick
   // in duemila rettangoli. Le piu' recenti restano, le vecchie si scartano.
   fblOppGrafico=lista.sort((a,b)=>b.t-a.t).slice(0,FBL_OPP_GRAFICO_MAX);
+  // Il tetto a 12 serve solo al giro corrente: i disegni veri restano nel deposito dedicato.
+  fblDisegniPersistentiAggiungi('overlay',fblOppGrafico);
   return fblOppGrafico.length;
 }
 // Al momento dell'accensione si legge il canale ombra e il registro opportunita' del motore.
@@ -27958,6 +28078,19 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
   let analisi;
   try{ analisi=fblAnalistaCalcola(serie,indice,{finestra:20}); }
   catch(e){ analisi={oggetti:[],sufficienti:false,motivo:'analisi non calcolabile: '+String(e&&e.message||e)}; }
+  // L'analisi Calcolata da rows e' solo l'ULTIMO giro: senza deposito i disegni delle candele
+  // precedenti sparivano a ogni draw. Si conservano per famiglia + tempo assoluto e si
+  // riuniscono al calcolo fresco, senza duplicare la stessa struttura.
+  try{ fblDisegniPersistentiAggiungi('analista',analisi.oggetti); }catch(e){}
+  const vistiDisegni=new Set(), oggettiUniti=[];
+  for(const x of fblDisegniPersistentiVoci('analista').concat(analisi.oggetti||[])){
+    if(!x||typeof x!=='object')continue;
+    const k=[x.famiglia,x.etichetta,x.tA,x.prezzoA,x.prezzoB].join('|');
+    if(vistiDisegni.has(k))continue;
+    vistiDisegni.add(k); oggettiUniti.push(x);
+  }
+  analisi=Object.assign({},analisi,{oggetti:oggettiUniti,
+    sufficienti:!!(analisi.sufficienti||oggettiUniti.length)});
   fblAnalistaUltimo=analisi;
   try{ document.dispatchEvent(new Event('fbl-analista-aggiornato')); }catch(e){}
   const attive={};
@@ -28034,17 +28167,25 @@ function fblOppGraficoDisegna(ctx,g){
   if(!fblOppGraficoAttivo)return;
   fblOppGraficoRender=[];
   try{ fblAnalistaDisegna(ctx,g,rows,idx); }catch(e){}
-  const ora=Date.now(), valide=[], scadute=[];
-  for(const o of fblOppGrafico){ (ora-o.t>FBL_OPP_GRAFICO_SCADENZA_MS?scadute:valide).push(o); }
-  if(scadute.length)fblOppGrafico=valide;
+  const ora=Date.now(), aggiornabili=[], fermi=[];
+  // I disegni del deposito restano visibili anche quando la sorgente live manda dati diversi:
+  // l'unione per id evita di disegnare due volte lo stesso segnale.
+  const noti=new Set(fblOppGrafico.map(function(o){ return String(o.id||''); }));
+  const persistenti=fblDisegniPersistentiVoci('overlay').filter(function(o){
+    return o&&!noti.has(String(o.id||''));
+  });
+  const tutti=fblOppGrafico.concat(persistenti);
+  // La vecchiaia NON cancella: sospende solo l'aggiornamento del prezzo corrente.
+  for(const o of tutti){ (ora-o.t>FBL_OPP_GRAFICO_SCADENZA_MS?fermi:aggiornabili).push(o); }
   ctx.save();
   ctx.font=scaledFont('10.5px Arial'); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
-  for(const o of scadute){
-    const testo='fine opportunità — '+(o.nome||'opportunità');
+  for(const o of fermi){
+    const testo='fine opportunità — aggiornamento sospeso — '+(o.nome||'opportunità')+' (disegno conservato)';
     fblOppGraficoRender.push({tipo:'fine',nome:o.nome,testo});
     ctx.fillStyle=g.lineColor; ctx.fillText(testo,g.pad.l+8,g.pad.t+15);
   }
-  for(const o of valide){
+  for(const o of tutti){
+    const aggiorna=aggiornabili.indexOf(o)>=0;
     // Zone chiave: premio/sconto, order block, FVG/IFVG, POC/VAH/VAL, sessione e giorno prima.
     for(const z of o.zone){
       const y1=g.y(z.da), y2=g.y(z.a), top=Math.max(g.pad.t,Math.min(y1,y2));
@@ -28137,30 +28278,21 @@ function fblOppGraficoDisegna(ctx,g){
       fblOppGraficoRender.push({tipo:'fib',gold:gold?gold.prezzo:null,
         wait:wait?wait.prezzo:null,livelli});
     }
-    // Prezzo che si aggiorna a ogni disegno/tick: non e' una stima, e' l'ultima chiusura vera.
-    const prezzoOra=rows.length&&rows[idx]!=null?Number(rows[idx].close):null;
+    // Il prezzo corrente si aggiorna solo finche' il disegno e' attivo: quando e' vecchio
+    // si smette di aggiornarlo, ma il disegno resta sul grafico.
+    const prezzoOra=(aggiorna&&rows.length&&rows[idx]!=null)?Number(rows[idx].close):null;
     if(prezzoOra!=null&&Number.isFinite(prezzoOra))
       fblOppGraficoRender.push({tipo:'prezzo',prezzo:prezzoOra});
-    // Box di testo accanto al grafico: nome vero, perche', checklist, ostacoli e simulazione.
+    else if(!aggiorna)fblOppGraficoRender.push({tipo:'fermo',nome:o.nome});
+    // Il pannello di testo NON si disegna più sul canvas (30 novembre 2026): il proprietario
+    // vuole vedere SOLO il pannello popup dei dettagli.Il record resta nei test.
     const righeTutte=fblOppInfoRighe(o,ora,fblAnalistaUltimo);
-    const righe=righeTutte.slice(0,10).concat(['▶ altri dettagli nel pannello (◀ k/N ▶)']);
+    const righe=righeTutte.slice(0,10).concat(['▶ dettagli nel pannello (◀ k/N ▶)']);
     if(prezzoOra!=null&&Number.isFinite(prezzoOra))righe.push('Prezzo corrente: '+fmtPrice(prezzoOra)+' (aggiornato a ogni disegno)');
     const concetti=Array.isArray(o.ict)?o.ict:[];
     if(concetti.length)righe.push('Concetti ICT: '+concetti.join(' | '));
     if(fblLiveOppFonte)righe.push('Fonte: '+fblLiveOppFonte);
     righe.push('Formazione: '+(o.formazione||'dato non disponibile'));
-    const lineH=14, boxW=Math.min(400,Math.max(250,g.cw*0.44)), boxH=righe.length*lineH+12;
-    const bx=Math.max(g.pad.l+6,g.w-g.pad.r-boxW-8), by=g.pad.t+8;
-    ctx.save();
-    ctx.fillStyle='rgba(9,14,20,0.92)'; ctx.fillRect(bx,by,boxW,boxH);
-    ctx.strokeStyle='rgba(62,166,255,0.55)'; ctx.lineWidth=1; ctx.strokeRect(bx+0.5,by+0.5,boxW-1,boxH-1);
-    ctx.font=scaledFont('10.5px Arial'); ctx.textAlign='left'; ctx.fillStyle='#dbe6f2';
-    righe.forEach((r,i)=>{
-      let testo=String(r);
-      while(ctx.measureText(testo).width>boxW-12&&testo.length>6)testo=testo.slice(0,-2)+'…';
-      ctx.fillText(testo,bx+6,by+13+i*lineH);
-    });
-    ctx.restore();
     fblOppGraficoRender.push({tipo:'box',nome:o.nome,righe});
     // Tag dei concetti ICT DICHIARATI nei dati: rettangoli piccoli e testo, sul grafico.
     if(concetti.length){
@@ -28190,7 +28322,7 @@ function fblOppGraficoDisegna(ctx,g){
         'Prossimo passo: apre SOLO se il prezzo conferma il livello su conto demo'
       ]});
     });
-    for(const o of valide.slice(0,3))dettagli.push({titolo:'Segnale · '+(o.nome||'senza nome'),
+    for(const o of tutti.slice(0,3))dettagli.push({titolo:'Segnale · '+(o.nome||'senza nome'),
       righe:fblOppInfoRighe(o,ora,fblAnalistaUltimo)});
     fblOppInfoAggiorna(dettagli);
     // NON mostrare automaticamente: il proprietario apre il pannello con il pulsante dedicato.
@@ -28237,6 +28369,9 @@ async function fblLiveOppAggiorna(){
   if(fblLiveOppInCorso)return {fonte:fblLiveOppFonte,errore:fblLiveOppErrore,
     aggiornato_utc:fblLiveOppAggiornatoUtc,conteggio:fblOppGrafico.length,inCorso:true};
   fblLiveOppInCorso=true;
+  // Ogni nuovo giro della sorgente live e' anche un'occasione per recuperare i disegni
+  // salvati: un refresh con dati diversi NON deve cancellare cio' che e' gia' a grafico.
+  try{ fblDisegniPersistentiRicarica(); }catch(e){}
   try{
     let resp=null;
     try{ resp=await fetchMt5WithTimeout(FBL_LIVE_OPP_ROTTA,{method:'GET',cache:'no-store'},8000); }
@@ -28709,9 +28844,72 @@ function fblPannelloDecisioniChiudi(){
   if(fblDecisioniTimer){ clearInterval(fblDecisioniTimer); fblDecisioniTimer=null; }
   const p=$('fblPannelloDecisioni'); if(p)p.style.display='none';
 }
+const FBL_DECISIONI_GEO_CHIAVE='fbl_decisioni_finestra';
+let fblDecisioniGeo=(function(){
+  const base={left:null,top:14,width:null,height:null};
+  try{ const g=JSON.parse(localStorage.getItem(FBL_DECISIONI_GEO_CHIAVE)||'null');
+    if(g&&typeof g==='object')Object.keys(base).forEach(function(k){
+      if(g[k]!=null&&typeof g[k]===typeof base[k])base[k]=g[k];
+    });
+  }catch(e){}
+  return base;
+})();
+function fblDecisioniGeoApplica(){
+  const p=document.getElementById('fblPannelloDecisioni'); if(!p)return;
+  if(fblDecisioniGeo.left!=null)p.style.left=Math.round(fblDecisioniGeo.left)+'px';
+  if(fblDecisioniGeo.top!=null)p.style.top=Math.round(fblDecisioniGeo.top)+'px';
+  if(fblDecisioniGeo.width!=null)p.style.width=Math.round(fblDecisioniGeo.width)+'px';
+  if(fblDecisioniGeo.height!=null){ p.style.height=Math.round(fblDecisioniGeo.height)+'px'; p.style.maxHeight='none'; }
+}
+function fblDecisioniGeoSalva(){
+  try{ localStorage.setItem(FBL_DECISIONI_GEO_CHIAVE,JSON.stringify(fblDecisioniGeo)); }catch(e){}
+}
 function fblPannelloDecisioniInizializza(){
   if(fblDecisioniInizializzato)return;
   fblDecisioniInizializzato=true;
+  fblDecisioniGeoApplica();
+  (function dragDecisioni(){
+    const p=document.getElementById('fblPannelloDecisioni'); if(!p)return;
+    let trascina=null, ridimensiona=null;
+    const intestazione=p.querySelector('div');
+    if(intestazione)intestazione.addEventListener('mousedown',e=>{
+      if(e.target&&e.target.tagName==='BUTTON')return;
+      if(e.target&&e.target.tagName==='INPUT')return;
+      const r=p.getBoundingClientRect();
+      fblDecisioniGeo.left=r.left; fblDecisioniGeo.top=r.top;
+      trascina={x:e.clientX-r.left,y:e.clientY-r.top};
+      e.preventDefault();
+    });
+    document.addEventListener('mousemove',e=>{
+      if(trascina){
+        fblDecisioniGeo.left=Math.max(0,Math.min(window.innerWidth-120,e.clientX-trascina.x));
+        fblDecisioniGeo.top=Math.max(0,Math.min(window.innerHeight-80,e.clientY-trascina.y));
+        p.style.right='auto'; fblDecisioniGeoApplica();
+      }
+      if(ridimensiona){
+        fblDecisioniGeo.width=Math.max(360,Math.min(window.innerWidth-20,e.clientX-ridimensiona.x));
+        fblDecisioniGeo.height=Math.max(240,Math.min(window.innerHeight-20,e.clientY-ridimensiona.y));
+        fblDecisioniGeoApplica();
+      }
+    });
+    document.addEventListener('mouseup',()=>{
+      if(trascina||ridimensiona){ trascina=null; ridimensiona=null; fblDecisioniGeoSalva(); }
+    });
+    // Maniglia di ridimensionamento in basso a destra, creata una volta.
+    if(!document.getElementById('fblDecisioniResize')){
+      const m=document.createElement('div'); m.id='fblDecisioniResize';
+      m.title='Trascina per ridimensionare';
+      m.style.cssText='position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;'+
+        'background:linear-gradient(135deg,transparent 48%,#3ea6ff 50%,transparent 54%)';
+      m.addEventListener('mousedown',e=>{
+        const r=p.getBoundingClientRect();
+        fblDecisioniGeo.width=r.width; fblDecisioniGeo.height=r.height;
+        ridimensiona={x:e.clientX-r.width,y:e.clientY-r.height};
+        e.preventDefault();
+      });
+      p.appendChild(m);
+    }
+  })();
   const chkDisegna=$('fblDecisioniDisegnaAperturaChk');
   try{ const g=JSON.parse(localStorage.getItem(FBL_DECISIONI_DISEGNA_CHIAVE)||'null');
     if(typeof g==='boolean')fblDecisioniDisegnaApertura=g; }catch(e){}
@@ -42505,7 +42703,7 @@ $$('#chartSettingsModalOverlay .fbSettingsNavItem[data-settings-tab]').forEach(n
      p.style.display=(p.dataset.settingsPanel===tab)?'':'none';
    });
    if(tab==='registrazione'){ try{ registratoreDisegna(); }catch(e){} }
-   if(tab==='bot'){ try{ fblBotSettingsRender(); }catch(e){} }
+   if(tab==='bot'){ try{ fblBotSettingsRender(); fblBotCaricaDalPonte(); }catch(e){} }
  });
 });
 // =====================================================================================
@@ -42621,6 +42819,37 @@ function fblBotSettingsRender(){
   const dst=$('fblBotDstNote'); if(dst&&s.dst)dst.textContent='Orari LOCALI Europa/Rome. DST dichiarato: '+s.dst;
   fblBotRenderIndicatori(d);
   const ml=$('fblBotMlBox'); if(ml)ml.textContent=(d.ml&&d.ml.ultimoTesto)?d.ml.ultimoTesto:'dato non disponibile';
+  // Il pannello reale NON ha id: e' il div con data-settings-panel="bot" (riga ~3982).
+  // $('fblBotImpostazioni') non esiste, quindi l'autosave non era mai collegato.
+  const box=document.querySelector('[data-settings-panel="bot"]'); if(box&&!box.__fblAutosave){
+    box.__fblAutosave=true;
+    box.addEventListener('change',()=>{ fblBotAutosave(); });
+    box.addEventListener('input',()=>{ fblBotAutosave(); });
+  }
+}
+// La copia del ponte e' autorevole: se e'.più recente di quella del browser, la adotta.
+function fblBotCaricaDalPonte(){
+  try{
+    Promise.resolve(fetchMt5WithTimeout('/impostazioni-bot',{method:'GET'},6000)).then(r=>{
+      if(!r||r.ok===false||!r.data||!r.data.ok||!r.data.dati)return;
+      const locale=fblBotLeggi();
+      const tLocale=(locale&&locale.salvato_at)?Date.parse(locale.salvato_at):0;
+      const tPonte=r.data.salvato_at?Date.parse(r.data.salvato_at):0;
+      if(tPonte<=tLocale)return;
+      const d=fblBotUnisci(fblBotDefault(),r.data.dati);
+      d.salvato_at=r.data.salvato_at;
+      fblBotCache=d;
+      try{ localStorage.setItem(FBL_BOT_IMPOSTAZIONI_CHIAVE,JSON.stringify(d)); }catch(e){}
+      fblBotSettingsRender();
+    }).catch(()=>{});
+  }catch(e){}
+}
+// Ogni modifica delle impostazioni si salva da sola: nessun obbligo di premere "Salva".
+let _fblBotAutosaveTimer=null;
+function fblBotAutosave(){
+  if(_fblBotAutosaveTimer)clearTimeout(_fblBotAutosaveTimer);
+  _fblBotAutosaveTimer=setTimeout(()=>{ _fblBotAutosaveTimer=null;
+    try{ fblBotSettingsSalva(); }catch(e){} },400);
 }
 function fblBotLeggiValore(id){ const el=$(id); return el?el.value:null; }
 function fblBotLeggiChk(id){ const el=$(id); return el?!!el.checked:false; }
@@ -42653,8 +42882,14 @@ function fblBotSettingsSalva(){
   }
   d.analisi={refreshMs:fblBotNumero(fblBotLeggiValore('fblBotRefreshMs'),15000),
     mostraConfronto:fblBotLeggiChk('fblBotMostraConfrontoChk')};
+  d.salvato_at=new Date().toISOString();
   try{ localStorage.setItem(FBL_BOT_IMPOSTAZIONI_CHIAVE,JSON.stringify(d)); }catch(e){ return false; }
-  try{ $('status').textContent='Impostazioni del bot salvate in una chiave dedicata (nessun ordine, nessun POST).'; }catch(e){}
+  // Copia autorevole sul computer: sopravvive a cache svuotate e finestre nuove.
+  try{
+    fetchMt5WithTimeout('/impostazioni-bot',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({dati:d,salvato_at:d.salvato_at})}).catch(()=>{});
+  }catch(e){}
+  try{ $('status').textContent='Impostazioni del bot salvate (browser + ponte): restano dopo il riavvio.'; }catch(e){}
   return true;
 }
 async function fblBotMlLeggi(){
@@ -51690,7 +51925,24 @@ fblPannelloDecisioniInizializza();
   });
   document.addEventListener('mouseup',()=>{ if(ridimensiona){ ridimensiona=null; fblOppInfoGeoSalva(); } });
 })();
+(function ripristinaOppAttivo(){
+  // Avvio: i disegni del deposito si ricaricano sempre, anche a overlay spento.
+  try{ fblDisegniPersistentiRicarica(); }catch(e){}
+  let attivo=false;
+  try{ attivo=JSON.parse(localStorage.getItem(FBL_OPP_ATTIVO_CHIAVE)||'false')===true; }catch(e){}
+  if(!attivo)return;
+  // Il monitor delle opportunita' gira nei processi Python H24 anche a app chiusa; qui si
+  // ripristina soltanto la vista dell'app quando viene riaperta.
+  try{ fblOppGraficoRicarica(); }catch(e){}
+  if(!fblOppGrafico.length)return;
+  fblOppGraficoAttivo=true;
+  fblOppGraficoPulsanteAggiorna();
+  try{ fblConfrontoMostra(); }catch(e){}
+  try{ fblOppInfoMostra(); }catch(e){}
+  fblLiveOppTimerAvvia();
+})();
 $('fblOppGraficoBtn')?.addEventListener('click',()=>{
+  try{ localStorage.setItem(FBL_OPP_ATTIVO_CHIAVE,JSON.stringify(!fblOppGraficoAttivo)); }catch(e){}
   if(!fblOppGraficoAttivo){
     try{ fblOppGraficoRicarica(); }catch(e){}
     if(!fblOppGrafico.length){
@@ -61197,6 +61449,8 @@ function connectMt5Stream(symbol){
    if(ws!==mt5FeedWs)return;
    $('status').textContent=`🟢 Streaming Live MT5 attivo: ${symbol}.`;
    lastMt5TickAt=Date.now();
+   // Riconnessione: i disegni salvati tornano a grafico anche se la sorgente e' cambiata.
+   try{ fblDisegniPersistentiRicarica(); }catch(e){}
  };
  ws.onmessage=(ev)=>{
    if(ws!==mt5FeedWs)return;
@@ -65669,6 +65923,14 @@ function fblMercatoFermoOra(asset,t){
  try{ if(binanceSymbolForAsset(asset))return false; }catch(e){}
  if(!liveModeActive)return false;
  const quando=Number.isFinite(t)?t:Date.now();
+ // IL PASSAGGIO DATI COMANDA, L'OROLOGIO PROPONE (30 novembre 2026).
+ // Regola del proprietario: «il mercato e' chiuso fino a quando MT5 non manda piu'
+ // aggiornamenti dei dati delle candele dei prezzi». Se per questo asset stanno arrivando
+ // tick veri adesso, il mercato e' APERTO e l'orario della sessione (le 22:00 di Roma) non
+ // ha voce in capitolo. Prima quel ripiego era primo e dalle 22:00 chiudeva il grafico
+ // mentre MT5 trasmetteva ancora, in tutte le strade che chiamano questa funzione.
+ try{ if(fblAssetRiceveDatiOra(asset))return false; }catch(e){}
+ try{ if(mt5ActiveSymbol && mt5ActiveSymbol!==asset && fblAssetRiceveDatiOra(mt5ActiveSymbol))return false; }catch(e){}
  // =================== L'AUTORITA' VERA: IL PASSAGGIO DATI ===================
  // RICHIESTA DEL PROPRIETARIO (10 novembre 2026): se MT5 continua a mandare dati per
  // l'aggiornamento del grafico il mercato e' aperto; dal momento che si interrompe e non arriva
@@ -69596,6 +69858,9 @@ var __initLocalStateSnapshot=null;
            // qui sopra riceveva già lo stesso trattamento esplicito per lo stesso identico motivo:
            // stessa correzione, stesso posto.
            startNewsPolling();
+           // Riconnessione Live: i disegni persistenti tornano a grafico anche se la
+           // sorgente dei dati e' cambiata durante la riconnessione.
+           try{ fblDisegniPersistentiRicarica(); }catch(e){}
            // forceResetView: un vero ricaricamento della pagina riparte SEMPRE dall'ultima
            // candela, mai da una posizione manuale fissata nella sessione precedente (quella
            // vive solo in RAM e non deve sopravvivere a un refresh, come richiesto).

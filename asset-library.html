@@ -149,12 +149,22 @@ input,select{width:100%;padding:9px;border-radius:8px;border:1px solid #2b3541;b
     // Questo avviso nativo del browser dà la possibilità di restare finché non finisce.
     if(uploadsInFlight>0){ e.preventDefault(); e.returnValue=''; }
   });
+  const FBL_CSV_UPLOAD_MAX_BYTES = 250 * 1024 * 1024; // tetto per singolo file
+  let fblCsvUploadCount = 0;
+  let fblCsvUploadBytes = 0;
   window.fxbtStorage = {
     uid: null,
     ready: new Promise(res => { resolveReady = res; }),
     async uploadFile(asset, fileName, file){
       if(!this.uid){ console.warn('Upload libreria CSV: nessun utente autenticato, upload saltato.'); return false; }
       const statusEl = document.getElementById('cloudUploadStatus');
+      const size = Number(file && file.size) || 0;
+      if(size > FBL_CSV_UPLOAD_MAX_BYTES){
+        const mb = (size/1048576).toFixed(1);
+        if(statusEl) statusEl.textContent = `?? File "${fileName}" troppo grande (${mb} MB). Limite: 250 MB per file.`;
+        console.warn('Upload libreria CSV bloccato: file oltre il tetto', fileName, size);
+        return false;
+      }
       uploadsInFlight++;
       return new Promise(resolve=>{
         const task = uploadBytesResumable(ref(storage, `users/${this.uid}/library/${asset}/${fileName}`), file);
@@ -173,7 +183,10 @@ input,select{width:100%;padding:9px;border-radius:8px;border:1px solid #2b3541;b
           },
           ()=>{
             uploadsInFlight--;
-            if(statusEl) statusEl.textContent = `☁️ File aggiornati nel cloud (ultimo: "${fileName}").`;
+            fblCsvUploadCount += 1;
+            fblCsvUploadBytes += size;
+            const mbTot = (fblCsvUploadBytes/1048576).toFixed(1);
+            if(statusEl) statusEl.textContent = File aggiornati nel cloud (ultimo: ""). Caricati  file,  MB totali in questa sessione.;
             resolve(true);
           }
         );

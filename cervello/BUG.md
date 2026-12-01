@@ -3564,3 +3564,17 @@ passati a `00:00 - 23:00`, che copre l'istante della segnalazione e lascia un'or
 giorno. Era esattamente l'avviso che l'agente in revisione aveva dato — «un calendario di prova
 realistico proverebbe anche la conversione di fuso» — e che avevo lasciato cadere. Un dato di prova
 impossibile fa passare i test per il motivo sbagliato.
+
+### 26 novembre 2026 - VERIFICATO SUL PC DEL PROPRIETARIO (chiude il difetto dei pulsanti muti)
+
+Il proprietario ha premuto Aggiorna ed e passato alla v2.2.117 (confermato dal ponte: /health
+dice versione 2.2.117, copia aggiornata). Alla domanda diretta se i due pulsanti MT5 rispondono
+e se il popup Sblocca i file non esce piu, la risposta e stata: si funziona tutto.
+
+Quindi il difetto del 24 novembre e chiuso end to end: misurato sulla pagina viva, curato,
+collaudato sul banco, pubblicato e ora verificato sul computer dove si era manifestato. Era
+lultimo anello che mancava: fino a ieri tutto era verde sul banco e nessuno laveva visto
+funzionare la dove il difetto viveva.
+
+Nota: il conto collegato ora e 12356550 su Upcomers-Server, non 12346925 come il 24 novembre.
+Segnalato al proprietario; cambia i dati, non la cura.

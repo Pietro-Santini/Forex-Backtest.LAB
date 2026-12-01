@@ -1,10 +1,29 @@
 #!/usr/bin/env bash
 # Collaudo completo di Forex Backtest LAB. Uso: bash laboratorio/collauda.sh
+# Veloce (solo sintassi+versione+test browser selezionati, NON vale per pubblicare):
+#   bash laboratorio/collauda.sh --veloce laboratorio/app/mio.test.mjs
 # Esce con 0 solo se TUTTO passa. Riassunto in laboratorio/risultati/ultimo.md.
 set -u
 cd "$(dirname "$0")/.."
 R=laboratorio/risultati; mkdir -p "$R"
 OUT="$R/ultimo.md"; FALLITI=0
+VELOCE=0; TESTS_BROWSER=()
+for a in "$@"; do
+  case "$a" in
+    --veloce|--fast) VELOCE=1 ;;
+    *.test.mjs|app/*.test.mjs|laboratorio/app/*.test.mjs) TESTS_BROWSER+=("$a") ;;
+    *) TESTS_BROWSER+=("$a") ;;
+  esac
+done
+if [ "$VELOCE" -eq 1 ] && [ ${#TESTS_BROWSER[@]} -eq 0 ]; then
+  while IFS= read -r f; do [ -n "$f" ] && TESTS_BROWSER+=("$f"); done < <(git diff --name-only -- laboratorio/app/*.test.mjs; git ls-files --others --exclude-standard -- laboratorio/app/*.test.mjs)
+fi
+# Normalizza in percorsi relativi a laboratorio/ (node --test si lancia da cd laboratorio)
+NORM_TESTS=()
+for t in "${TESTS_BROWSER[@]}"; do
+  t="${t#laboratorio/}"; t="${t#./}"; NORM_TESTS+=("$t")
+done
+TESTS_BROWSER=("${NORM_TESTS[@]}")
 riga(){ echo "$1" | tee -a "$OUT"; }
 passo(){ # nome, comando...
   local nome="$1"; shift
@@ -37,7 +56,12 @@ if ! "$PY" -c "import pytest" >/dev/null 2>&1; then
 fi
 
 : > "$OUT"
-riga "# Collaudo $(date -u '+%Y-%m-%d %H:%M') UTC — commit $(git rev-parse --short HEAD 2>/dev/null)"
+if [ "$VELOCE" -eq 1 ]; then
+  riga "# Collaudo VELOCE $(date -u '+%Y-%m-%d %H:%M') UTC - commit $(git rev-parse --short HEAD 2>/dev/null)"
+  riga "# Non vale per la pubblicazione: lanciare bash laboratorio/collauda.sh completo."
+else
+  riga "# Collaudo $(date -u '+%Y-%m-%d %H:%M') UTC - commit $(git rev-parse --short HEAD 2>/dev/null)"
+fi
 riga ""
 passo sintassi_app node laboratorio/strumenti/sintassi_app.mjs
 passo versione_sw bash -c 'grep -q "forex-backtest-lab-v[0-9][0-9.]*\"" sw.js'
@@ -54,8 +78,13 @@ passo versione_app_html bash -c '
     echo "sw.js dice $SW ma app.html dice $APP: la versione stampata dai pannelli sarebbe falsa"
     exit 1
   fi'
-passo ponte_python "$PY" -m pytest -q laboratorio/ponte
-passo interprete_segnali bash -c 'cd installer_build/build/segnali_telegram && "$0" test_parser.py && "$0" test_formati_reali.py && "$0" test_syntra_audcad.py' "$PY"
+if [ "$VELOCE" -eq 0 ]; then
+  passo ponte_python "$PY" -m pytest -q laboratorio/ponte
+  passo interprete_segnali bash -c 'cd installer_build/build/segnali_telegram && "$0" test_parser.py && "$0" test_formati_reali.py && "$0" test_syntra_audcad.py && "$0" test_accesso.py && "$0" test_accesso_numero.py && "$0" test_accesso_senza_premere.py && "$0" test_credenziali.py && "$0" test_sale_seguite.py' "$PY"
+else
+  riga "- ~ ponte_python (saltato: --veloce)"
+  riga "- ~ interprete_segnali (saltato: --veloce)"
+fi
 # I TEST DEL BROWSER GIRANO IN PARALLELO, quattro file per volta.
 #
 # Erano a --test-concurrency=1 dal primo giorno del laboratorio, senza una ragione scritta da
@@ -96,7 +125,18 @@ PARALLELI=$(nproc 2>/dev/null || echo 4)
 # 45 minuti sono il triplo abbondante del giro normale, che con i banchi in parallelo sta
 # intorno agli 11 minuti: non puo' scattare per lentezza, solo per un blocco vero.
 TETTO_BROWSER=${TETTO_BROWSER:-2700}
-passo app_browser bash -c "cd laboratorio && timeout --kill-after=30 $TETTO_BROWSER node --test --test-concurrency=$PARALLELI app/*.test.mjs"
+if [ "$VELOCE" -eq 1 ]; then
+  if [ ${#TESTS_BROWSER[@]} -eq 0 ]; then
+    riga "- ? app_browser (nessun test selezionato in --veloce; passa file .test.mjs o modifica banchi)"
+    FALLITI=$((FALLITI+1))
+  else
+    # shellcheck disable=SC2086
+    TESTI="${TESTS_BROWSER[*]}"
+    passo app_browser bash -c "cd laboratorio && timeout --kill-after=30 $TETTO_BROWSER node --test --test-concurrency=$PARALLELI $TESTI"
+  fi
+else
+  passo app_browser bash -c "cd laboratorio && timeout --kill-after=30 $TETTO_BROWSER node --test --test-concurrency=$PARALLELI app/*.test.mjs"
+fi
 grep -h "AVVISO" "$R"/*.log 2>/dev/null | sort -u | sed 's/^/- ⚠️ /' >> "$OUT"
 riga ""
 riga "Falliti: $FALLITI"

@@ -1,5 +1,61 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (tardo, sessione OpenCode) — collaudo, EA, MT5 stabile, registro richieste
+
+- **Collaudo completo** (`bash laboratorio/collauda.sh`, commit `71d5b95`): **rosso per UN solo
+  banco** — `grafico_live_confronto.test.mjs` prova 5, scritta sul **vecchio** comportamento (il
+  riquadro di testo dipinto sul canvas, che il proprietario ha fatto togliere). Corretto in
+  `laboratorio/app/grafico_live_confronto.test.mjs`: il riquadro NON va più sul canvas, il record
+  `{tipo:'box'}` resta nei dati, il pannello dettagli si apre con il pulsante e naviga ◀ k/N ▶,
+  il tasto Nascondi chiude e riapre. Prova 14 allineata alla regola del proprietario «i disegni
+  non devono sparire»: il disegno vecchio RESTA, il nuovo si aggiunge, ripetere gli stessi dati
+  non duplica. Banco **14/14**.
+- **Bancate mirate verdi**: `disegni_persistenti` **5/5**, `opportunita_grafico_overlay` **9/9**,
+  `bot_impostazioni_sessione` + `bot_sessioni_master` **13/13** (i due test 6 pretendevano zero
+  POST: ora il POST è ammesso **solo** verso `/impostazioni-bot`, la copia autorevole delle
+  impostazioni; restano vietati `/order/*`, gli ordini e le chiavi localStorage nuove).
+  Sintassi `app.html`: **0 errori**. Ponte: **447/447**.
+- **Indagine «EA» nel Trade Journal** (richiesta del proprietario, con screenshot): **causa
+  misurata, non dedotta**. `DEAL_REASON_EXPERT` viene etichettato "EA" dal ponte
+  (`bridge.py` 3967-3990) e il commento alla riga 4626 dice che **qualsiasi ordine passato
+  dall'API del ponte è classificato da MT5 con reason=EXPERT**, aperto o chiuso che sia: "EA"
+  quindi NON è un robot misterioso sul terminale. Chiusura misurata sul ticket **152989380360**
+  (XAUUSD BUY 0,02): aperta `2026-12-01T04:17:47Z`, chiusa `05:00Z` dal **motore §14 in
+  profitto (+13,68) prima del target**, chiave `v2|152989380360@2026-12-01T05:00:00Z@chiuso`.
+  Il proprietario ha confermato che questa è la logica voluta: «non importa del target finale
+  ma che venga effettivamente valutato l'andamento in tempo reale delle singole posizioni».
+  Cura in preparazione: il ponte registra gli ordini che invia lui e restituisce il **motivo
+  vero** («invalidazione struttura, chiusura in profitto») al posto di "EA"; il motore Python
+  passerà il motivo nella `POST /order/close`.
+- **Collegamento MT5** (richiesta del proprietario: «mai interrompersi accidentalmente per
+  qualsiasi ragione è importante»): misurato `/health` → ponte 2.2.146 risponde, conto
+  `10013846026@MetaQuotes-Demo` collegato. La caduta periodica riguarda il **ponte in
+  esecuzione, versione vecchia senza auto-ripristino** (la patch con `mt5_connesso`/
+  `mt5_ripristinati` non è ancora installata). Per regola l'agente non riavvia il ponte né
+  aggiorna l'app: serve il **Setup nuovo** del proprietario.
+- **Posizione XAUUSD spiegata al proprietario**: proposta registrata
+  `v2|152989380360@2026-12-01T04:17:00Z@proposta`, strategia «non attribuita» con motivazione
+  ML «nessuna opportunità coerente nei 180 minuti precedenti (500 esaminate)», sessione Tokyo.
+- **Registro richieste**: `cervello/RICHIESTE-SESSIONE-30-NOVEMBRE.md` portato a **55 voci
+  (R01-R55)** con stato verificabile; consegna aggiornata in fondo; `PROGETTO.md` §9.13.
+- **Squadra multi-agente**: 5 subagenti lanciati in parallelo (banchi bot, registro, analista
+  ICT H24, revisore qualità, perfezionamento `OPPORTUNITA_LIVE.json`); 4 caduti sul **limite
+  di utilizzo del provider**, 1 completato (banchi bot 13/13). Lavoro ripreso dal coordinatore.
+- **Cura aperture con SL/TP troppo vicini** (richiesta R56 del proprietario): la porta unica
+  `fblAutoInviaOrdineDemo` controllava solo la distanza dello stop dal prezzo di adesso. Ora:
+  distanza minima = **maggiore** fra tre spread ordinarie e dieci pip (prima era «il primo dei
+  due», quindi con spread piccolo il minimo diventava di pochi centesimi); lo stop valicato
+  anche **dall'entrata prevista**; il target, se c'è, almeno alla stessa distanza dall'altra
+  parte dell'entrata; **RR nominale minimo 1,5** dichiarato (`FBL_RR_MINIMO_AUTO`); rifiuto
+  sempre motivato (barra di stato + `fblAutoUltimoMotivo`). Banco nuovo
+  `laboratorio/app/livelli_aperture_sicuri.test.mjs` **6/6** verdi. Regressione trovata e
+  chiusa nello stesso giro: `nowick_dedup_tempo_assoluto.test.mjs` usava livelli finti con
+  RR 0,15 — portati a RR 1,5 (quel banco misura il dedup, non i livelli). Collaudo completo
+  rilanciato il 01/12 dopo la cura.
+- **Zero ordini reali, zero chiusure forzate, zero aggiornamenti dell'app in uso, zero
+  riavvii del ponte.** Prossima mossa: collaudo completo verde → pubblicazione; poi la cura
+  dell'etichetta "EA" e la ripresa dell'obiettivo primario H24 (analista ICT multi-timeframe).
+
 ## 30 NOVEMBRE 2026 (17:10Z) - regola 12 nell'app e sessioni locali
 - **Doppione misurato**: due XAUUSD SELL dello stesso indicatore aperti alle 16:30:01Z e 16:30:20Z.
   Non erano nel registro Python: li aveva aperti l'app, perche' la sua dedup guardava solo l'id del

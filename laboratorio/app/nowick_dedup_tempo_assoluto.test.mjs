@@ -44,6 +44,10 @@ const PREPARA = () => {
   try { localStorage.removeItem('fbl_auto_aperture'); } catch (e) {}
   fblNoWickAutoBlocchi.length = 0;
   window.__p = {autoOpenDemo: true, rischioOperazione: 0.5};
+  // Livelli sintetici BEN FORMANTI (1 dicembre 2026, richiesta R56 del proprietario): stop a 5
+  // dall'entrata e target a 7,5, cioe' RR 1,5 — il minimo dichiarato dalla porta unica. Prima
+  // questo banco usava target a 1,47 e stop a 9,6 (RR 0,15): erano i livelli "troppo vicini"
+  // che il proprietario ha fatto bloccare, e la porta ora li rifiuta a ragione.
   window.__t = (dir, sl, tp) => ({dir, entry: 3670, stop: sl, target: tp});
 };
 
@@ -55,10 +59,10 @@ test('1. stessa candela, indice e livelli diversi: UN SOLO ordine (le tre delle 
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE}
       PREPARA();
       var bar=rows[50].date, st={};
-      noWickAutoApri(st,__p,__t(1,3660.40,3671.47),50,bar);
-      noWickAutoApri(st,__p,__t(1,3660.69,3670.78),51,bar);
+      noWickAutoApri(st,__p,__t(1,3665.00,3677.50),50,bar);
+      noWickAutoApri(st,__p,__t(1,3665.69,3676.40),51,bar);
       var st2={};
-      noWickAutoApri(st2,__p,__t(1,3660.41,3671.45),52,bar);
+      noWickAutoApri(st2,__p,__t(1,3665.41,3677.20),52,bar);
       return {ordini:__ordini.slice(), setupIds:__ordini.map(function(o){return o.setupId;}),
         fattiPrimo:Object.keys(st._autoFatti||{}), fattiSecondo:Object.keys(st2._autoFatti||{})};
     })()`);
@@ -78,8 +82,8 @@ test('2. candela successiva: nuovo ordine con chiave diversa', async () => {
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE}
       PREPARA();
       var st={};
-      noWickAutoApri(st,__p,__t(1,3660.40,3671.47),50,rows[50].date);
-      noWickAutoApri(st,__p,__t(1,3660.40,3671.47),53,rows[53].date);
+      noWickAutoApri(st,__p,__t(1,3665.00,3677.50),50,rows[50].date);
+      noWickAutoApri(st,__p,__t(1,3665.00,3677.50),53,rows[53].date);
       return {ordini:__ordini.slice()};
     })()`);
     assert.equal(r.ordini.length, 2, 'una candela nuova deve poter aprire: ' + JSON.stringify(r.ordini));
@@ -94,8 +98,8 @@ test('3. direzione opposta sulla stessa candela: due ordini distinti', async () 
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE}
       PREPARA();
       var bar=rows[50].date, st={};
-      noWickAutoApri(st,__p,__t(1,3660.40,3671.47),50,bar);
-      noWickAutoApri(st,__p,__t(-1,3680.00,3660.00),50,bar);
+      noWickAutoApri(st,__p,__t(1,3665.00,3677.50),50,bar);
+      noWickAutoApri(st,__p,__t(-1,3680.00,3655.00),50,bar);
       return {ordini:__ordini.slice()};
     })()`);
     assert.equal(r.ordini.length, 2, 'LONG e SHORT sulla stessa barra sono due setup diversi');
@@ -112,7 +116,7 @@ test('4. data mancante: nessun ordine e motivo «dato non disponibile» dichiara
       PREPARA();
       delete rows[50].date;
       var st={};
-      noWickAutoApri(st,__p,__t(1,3660.40,3671.47),50,null);
+      noWickAutoApri(st,__p,__t(1,3665.00,3677.50),50,null);
       return {ordini:__ordini.length, blocchi:fblNoWickAutoBlocchi.slice(),
         stato:document.getElementById('status').textContent};
     })()`);
@@ -130,11 +134,11 @@ test('5. dopo ricaricamento lo stesso setup non riapre (dedup persistito)', asyn
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE}
       PREPARA();
       var bar=rows[50].date;
-      noWickAutoApri({},__p,__t(1,3660.40,3671.47),50,bar);
+      noWickAutoApri({},__p,__t(1,3665.00,3677.50),50,bar);
       var dopoPrimo=__ordini.length;
       // Simula il ricalcolo da zero dopo refresh: nuovo oggetto calc, stessa candela.
-      noWickAutoApri({},__p,__t(1,3660.41,3671.45),51,bar);
-      noWickAutoApri({},__p,__t(1,3660.40,3671.47),52,bar);
+      noWickAutoApri({},__p,__t(1,3665.41,3677.20),51,bar);
+      noWickAutoApri({},__p,__t(1,3665.00,3677.50),52,bar);
       return {dopoPrimo,dopo:__ordini.length,
         chiavi:(()=>{try{return JSON.parse(localStorage.getItem('fbl_auto_aperture')||'[]');}catch(e){return [];}})()};
     })()`);
@@ -151,10 +155,10 @@ test('6. conto reale: nessun ordine e nessun POST non autorizzato', async () => 
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE}
       PREPARA();
       mt5AccountInfo.reale=true;
-      noWickAutoApri({},__p,__t(1,3660.40,3671.47),50,rows[50].date);
+      noWickAutoApri({},__p,__t(1,3665.00,3677.50),50,rows[50].date);
       var reale={ordini:__ordini.length,fetch:__fetch.length};
       mt5AccountInfo.reale=false;
-      noWickAutoApri({},__p,__t(1,3660.40,3671.47),50,rows[50].date);
+      noWickAutoApri({},__p,__t(1,3665.00,3677.50),50,rows[50].date);
       var demo={ordini:__ordini.length,fetch:__fetch.filter(function(x){return x.metodo!=='GET';}).length};
       return {reale:reale,demo:demo};
     })()`);

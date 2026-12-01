@@ -30,6 +30,7 @@ import {apriApp} from './aiuti.mjs';
 // (la lezione del 19 novembre: lo stesso banco era verde in casa e rosso su GitHub che gira UTC).
 const T_2305 = Date.UTC(2026, 10, 11, 22, 5, 0);   // 23:05 di Roma
 const T_SABATO = Date.UTC(2026, 10, 14, 11, 0, 0); // sabato 14 novembre, 12:00 di Roma
+const T_2330 = Date.UTC(2026, 10, 11, 22, 30, 0);   // 23:30 di Roma, orologio che dice "chiuso" da un'ora e mezza
 
 // Il calendario dello strumento come lo da' Capital.com: aperto tutti i giorni fino a tardi.
 // Serve perche' e' la strada in cui `_fblConfineChiusuraCalcola` trova davvero una coda chiusa.
@@ -183,6 +184,42 @@ test('app appena aperta, nessun tick in questa sessione: il file di MT5 resta in
     assert.equal(r.ultima, new Date(Date.UTC(2026, 10, 11, 22, 50, 0)).toISOString(),
       'un file di MT5 si mostra fino alla sua ultima candela, non fino alle 22:00: '
       + JSON.stringify(r));
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+// REGOLA DEL PROPRIETARIO (30 novembre 2026), detta con le sue parole: "il grafico continua ancora
+// a chiudersi alle 22 mentre mt5 continua a trasmettere dati, il draw delle candele non deve
+// fermarsi alle 22 ma continuare fino a quando riceve dati da mt5, quindi il mercato e' chiuso fino
+// a quando mt5 non manda piu' aggiornamenti".
+//
+// La scena e' esattamente quella: sono le 23:30 di Roma (orologio che dice "chiuso" da un'ora e
+// mezza), ma il tick vero dell'asset e' di un minuto fa. Prima della cura fblMercatoFermoOra
+// rispondeva "fermo" perche' il ripiego sull'orario della sessione comandava prima del tick, e da
+// quella risposta dipendevano piu' strade: nuove candele dal feed, taglio della coda chiusa,
+// congelamento dell'autosegui, margine futuro dell'asse e cartello "Mercato chiuso".
+test('dopo le 22:00 di Roma, con tick veri freschi, il mercato resta APERTO e si disegna', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    await pagina.evaluate(SCENA, {
+      adesso: T_2330, ultimaUtc: Date.UTC(2026, 10, 11, 22, 28, 0),   // 23:28 di Roma
+      candele: 187, tickSuUltima: false, scarto: null, orari: CALENDARIO_APERTO
+    });
+    const r = await pagina.evaluate(([adesso, tickAt]) => {
+      // Il tick vero e' di UN MINUTO fa: MT5 sta trasmettendo adesso.
+      mt5UltimoTickPerAsset['XAUUSD'] = {at: tickAt, prezzo: rows[rows.length - 1].close};
+      const fermo = fblMercatoFermoOra('XAUUSD', adesso);
+      const v = getVisibleData();
+      return {fermo, riceve: fblAssetRiceveDatiOra('XAUUSD'),
+        fase: liveSessionPhaseNow(),
+        quante: v.length, ultima: v.length ? v[v.length - 1].date : null,
+        confine: fblConfineChiusura(), totale: rows.length};
+    }, [T_2330, T_2330 - 60000]);
+    assert.equal(r.riceve, true, 'il tick fresco deve contare come dati che arrivano: ' + JSON.stringify(r));
+    assert.equal(r.fermo, false,
+      "con MT5 che trasmette il mercato NON e' fermo, qualunque ora dica l'orologio: " + JSON.stringify(r));
+    assert.equal(r.ultima, new Date(Date.UTC(2026, 10, 11, 22, 28, 0)).toISOString(),
+      'le candele vere si disegnano tutte, anche dopo le 22:00 di Roma: ' + JSON.stringify(r));
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });

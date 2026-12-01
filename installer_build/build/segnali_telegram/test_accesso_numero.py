@@ -20,7 +20,7 @@ class FintoInvio:
 
 
 class FintoClient:
-    def __init__(self, sessione, api_id, api_hash):
+    def __init__(self, sessione, api_id, api_hash, *a, **k):
         CHIAMATE.append(("init", sessione, api_id, api_hash))
 
     async def connect(self):
@@ -66,8 +66,13 @@ errori = types.ModuleType("telethon.errors")
 errori.SessionPasswordNeededError = SessionPasswordNeededError
 errori.PhoneCodeInvalidError = PhoneCodeInvalidError
 finto.errors = errori
+utils = types.ModuleType("telethon.utils")
+utils.get_peer_id = lambda x: getattr(x, "id", 0)
+utils.get_display_name = lambda x: getattr(x, "title", "")
+finto.utils = utils
 sys.modules["telethon"] = finto
 sys.modules["telethon.errors"] = errori
+sys.modules["telethon.utils"] = utils
 
 import segnali_bridge as b  # noqa: E402  (l'import deve venire DOPO il finto telethon)
 
@@ -100,6 +105,17 @@ async def principale():
     b.STATO["errore"] = None
     b.ACCESSO["serve"] = None
     b.ACCESSO["errore"] = None
+    # config isolata: niente telefono salvato, altrimenti il ponte lo riusa e salta il ciclo
+    import json, os, tempfile
+    tmp = tempfile.mkdtemp()
+    cfg_path = os.path.join(tmp, "configurazione.json")
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump({"api_id": 12345, "api_hash": "abc", "telefono": "", "chat": ["@test"], "sessione": os.path.join(tmp, "sess")}, f)
+    b.FILE_CONFIG = cfg_path
+    try:
+        b.CFG = b.carica_configurazione()
+    except Exception:
+        pass
 
     print("\nNumero sbagliato: si richiede invece di morire\n")
     compito = asyncio.ensure_future(b.sorgente_telegram())
@@ -113,6 +129,8 @@ async def principale():
         await asyncio.wait_for(compito, timeout=5)
     except asyncio.TimeoutError:
         compito.cancel()
+    except Exception:
+        pass  # la sorgente può cadere dopo il login nel finto ambiente; ci interessano le chiamate
 
     numeri = [c[1] for c in CHIAMATE if c[0] == "send_code_request"]
     prova("il numero non valido non arriva mai a Telegram", "ciao" not in numeri, numeri)
@@ -131,6 +149,8 @@ async def principale():
         await asyncio.wait_for(compito, timeout=5)
     except asyncio.TimeoutError:
         compito.cancel()
+    except Exception:
+        pass
     prova("il messaggio spiega cosa fare", "Collegamento" in (b.STATO["errore"] or ""), b.STATO["errore"])
 
     print("\nESITO:", "tutto ok" if OK else "ci sono problemi")

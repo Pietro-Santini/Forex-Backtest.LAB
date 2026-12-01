@@ -222,20 +222,54 @@ test('4. rettangolo di zona di liquidita disegnato sul canvas', async () => {
   } finally { await browser.close(); }
 });
 
-test('5. casella di testo con formazione, motivo e 22 controlli reali', async () => {
+test('5. casella di testo con formazione, motivo e 22 controlli reali (nei dati e nel pannello, NON dipinta sul canvas)', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate(`(()=>{ ${SORGENTE}
       var esito=APRI([OPP_LIVE()]);
       var box=esito.render.filter(function(x){return x.tipo==='box';})[0];
-      return {righe:box?box.righe:null, canvas:esito.canvas.filter(function(x){return x[0]==='fillText';}).map(function(x){return x[1];}).join(' | ')};
+      var pannello=document.getElementById('fblOppInfoPanel');
+      var apertoConOverlay=pannello?getComputedStyle(pannello).display:null;
+      var contatore=document.getElementById('fblOppInfoContatore');
+      var testoContatore=contatore?contatore.textContent:'';
+      // Si gira fra TUTTE le voci del pannello (◀ / ▶), come fa il proprietario.
+      var voci=[];
+      for(var k=0;k<8;k++){
+        voci.push(pannello?pannello.textContent.replace(/\\s+/g,' ').trim():'');
+        var succ=document.getElementById('fblOppInfoSuccBtn');
+        if(succ)succ.click();
+      }
+      var nascondi=document.getElementById('fblOppInfoNascondiBtn');
+      if(nascondi)nascondi.click();
+      var nascosto=pannello?getComputedStyle(pannello).display:null;
+      if(typeof fblOppInfoMostra==='function')fblOppInfoMostra();
+      var riaperto=pannello?getComputedStyle(pannello).display:null;
+      return {righe:box?box.righe:null,
+        canvas:esito.canvas.filter(function(x){return x[0]==='fillText';}).map(function(x){return x[1];}).join(' | '),
+        apertoConOverlay:apertoConOverlay, testoContatore:testoContatore, voci:voci,
+        nascosto:nascosto, riaperto:riaperto, ordini:esito.ordini};
     })()`);
-    assert.ok(r.righe, 'la casella di testo deve esserci');
+    assert.ok(r.righe, 'la casella di testo deve esserci nei dati');
     const testo = r.righe.join('\n');
     assert.match(testo, /Sweep \+ Cambio di struttura/, 'la formazione deve venire dai dati: ' + testo);
     assert.match(testo, /sweep dei massimi uguali/, 'il motivo deve venire dai dati: ' + testo);
     assert.match(testo, /Checklist 22 punti.*22 superati/, 'i 22 controlli vanno contati nei dati: ' + testo);
-    assert.match(r.canvas, /ICT Liquidity Sweep \+ MSS/, 'il testo deve andare sul canvas: ' + r.canvas);
+    // Il proprietario non vuole il riquadro di testo sul grafico (30 novembre 2026): i dettagli
+    // vivono nel pannello a comparsa, e il record resta nei dati per i banchi e per il pannello.
+    assert.ok(!/ICT Liquidity Sweep \+ MSS/.test(r.canvas),
+      'il riquadro con i dettagli non va dipinto sul canvas: ' + r.canvas);
+    assert.ok(!/Checklist 22 punti/.test(r.canvas),
+      'la checklist non va scritta sul canvas: ' + r.canvas);
+    // Il pannello dei dettagli si apre insieme al pulsante «Visualizza opportunità a grafico»
+    // (app.html 51909-51924): è il comportamento scelto, misurabile.
+    assert.equal(r.apertoConOverlay, 'block', 'il pannello dei dettagli si apre con l overlay: ' + r.apertoConOverlay);
+    assert.match(r.testoContatore, /^1 \/ [4-9]$/,
+      'il pannello naviga piu voci (analista + segnali): ' + r.testoContatore);
+    assert.ok(r.voci.some(function(v){ return /ICT Liquidity Sweep/.test(v); }),
+      'fra le voci del pannello deve esserci quella della opportunità: ' + JSON.stringify(r.voci.map(function(v){return v.slice(0,60);})));
+    assert.equal(r.nascosto, 'none', 'il tasto Nascondi chiude il pannello');
+    assert.equal(r.riaperto, 'block', 'il pannello si può riaprire');
+    assert.equal(r.ordini, 0, 'nessun ordine dai dettagli');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
@@ -448,14 +482,25 @@ test('14. dati live cambiati: il grafico si aggiorna senza duplicare i disegni',
       var b=OPP_LIVE(); b.id='LIVE-ICT-2'; b.ombraId='LIVE-ICT-2'; b.nome='Nuova analisi dalla rotta live';
       await AGGIORNA_LIVE(PAYLOAD([b]),200);
       draw();
-      var dopo=fblOppGraficoRender.filter(function(x){return x.tipo==='box';}).map(function(x){return x.nome;});
-      return {prima:prima,dopo:dopo,n1:n1,n2:fblOppGraficoRender.length,
+      var dopo=fblOppGraficoRender.filter(function(x){return x.tipo==='box';}).map(function(x){return x.nome;}).sort();
+      // Gli stessi dati un'altra volta: nessun disegno in piu'.
+      await AGGIORNA_LIVE(PAYLOAD([b]),200);
+      draw();
+      var ripetuto=fblOppGraficoRender.filter(function(x){return x.tipo==='box';}).map(function(x){return x.nome;}).sort();
+      return {prima:prima,dopo:dopo,ripetuto:ripetuto,
         zone:fblOppGraficoRender.filter(function(x){return x.tipo==='zona';}).length};
     })()`);
     assert.deepEqual(r.prima, ['ICT Liquidity Sweep + MSS']);
-    assert.deepEqual(r.dopo, ['Nuova analisi dalla rotta live'], 'il grafo deve seguire i nuovi dati');
-    assert.equal(r.n2, r.n1, 'il numero di disegni resta lo stesso, cambia il contenuto');
-    assert.equal(r.zone, 3, 'una zona per ogni zona reale, non una per ogni refresh');
+    // REGOLA DEL PROPRIETARIO (1 dicembre 2026): i disegni NON devono sparire. Quello vecchio
+    // resta a grafico e il nuovo si aggiunge accanto.
+    assert.ok(r.dopo.indexOf('ICT Liquidity Sweep + MSS') >= 0,
+      'il disegno vecchio deve restare: ' + JSON.stringify(r.dopo));
+    assert.ok(r.dopo.indexOf('Nuova analisi dalla rotta live') >= 0,
+      'il nuovo dato dalla rotta live deve comparire: ' + JSON.stringify(r.dopo));
+    assert.equal(r.dopo.length, 2, 'ogni segnale una volta sola, senza doppioni: ' + JSON.stringify(r.dopo));
+    assert.deepEqual(r.ripetuto, r.dopo,
+      'ripetere gli stessi dati non deve duplicare i disegni: ' + JSON.stringify(r.ripetuto));
+    assert.equal(r.zone, 6, 'tre zone per ognuno dei due segnali reali, non una per ogni refresh');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });

@@ -51,22 +51,30 @@ test('il tetto giornaliero del cloud sopravvive alla riapertura della pagina', a
     const r = await pagina.evaluate(`(function(){
       const cloud=window.fxbtCloud;
       if(!cloud) return {manca:true};
-      const g=new Date().toISOString().slice(0,10);
-      // Il conto che una pagina precedente aveva gia' consumato oggi.
-      localStorage.setItem('fbl_cloud_budget_giorno',
-        JSON.stringify({giorno:g, conta:{grafico:3000}, totale:3000, avvisato:true}));
-      // La "riapertura": lo stato in memoria riparte vuoto, come in una pagina nuova.
-      cloud._budget={giorno:null, conta:{}, totale:0, avvisato:false};
-      const stato=cloud.budgetStato();
-      const puoScrivere=cloud._puoScrivere('prova');
-      // E il consumo di oggi si salva: 2999 + questa scrittura = 3000 sul disco.
-      cloud._budget={giorno:null, conta:{}, totale:0, avvisato:false};
-      localStorage.setItem('fbl_cloud_budget_giorno',
-        JSON.stringify({giorno:g, conta:{}, totale:2999, avvisato:false}));
-      const passa=cloud._puoScrivere('prova');
-      let salvato=null;
-      try{ salvato=JSON.parse(localStorage.getItem('fbl_cloud_budget_giorno')||'null'); }catch(e){}
-      return {stato, puoScrivere, passa, salvatoTotale: salvato?salvato.totale:null};
+      // Orologio fissato: il test non deve dipendere dal giorno reale del PC/UTC.
+      const _D = Date; const FISSO = new Date('2026-11-10T12:00:00Z').getTime();
+      const Orig = Date;
+      function MockDate(...a){ return a.length ? new Orig(...a) : new Orig(FISSO); }
+      MockDate.now = () => FISSO; MockDate.UTC = Orig.UTC; MockDate.parse = Orig.parse; MockDate.prototype = Orig.prototype;
+      Date = MockDate; // eslint-disable-line no-global-assign
+      try{
+        const g=new Orig(FISSO).toISOString().slice(0,10);
+        // Il conto che una pagina precedente aveva gia' consumato oggi.
+        localStorage.setItem('fbl_cloud_budget_giorno',
+          JSON.stringify({giorno:g, conta:{grafico:3000}, totale:3000, avvisato:true}));
+        // La "riapertura": lo stato in memoria riparte vuoto, come in una pagina nuova.
+        cloud._budget={giorno:null, conta:{}, totale:0, avvisato:false};
+        const stato=cloud.budgetStato();
+        const puoScrivere=cloud._puoScrivere('prova');
+        // E il consumo di oggi si salva: 2999 + questa scrittura = 3000 sul disco.
+        cloud._budget={giorno:null, conta:{}, totale:0, avvisato:false};
+        localStorage.setItem('fbl_cloud_budget_giorno',
+          JSON.stringify({giorno:g, conta:{}, totale:2999, avvisato:false}));
+        const passa=cloud._puoScrivere('prova');
+        let salvato=null;
+        try{ salvato=JSON.parse(localStorage.getItem('fbl_cloud_budget_giorno')||'null'); }catch(e){}
+        return {stato, puoScrivere, passa, salvatoTotale: salvato?salvato.totale:null};
+      } finally { Date = Orig; }
     })()`);
     assert.ok(!r.manca, 'il modulo cloud (window.fxbtCloud) deve essere caricato');
     console.log('AVVISO tetto dopo riapertura =', JSON.stringify(r.stato),

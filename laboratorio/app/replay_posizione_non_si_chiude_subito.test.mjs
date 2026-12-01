@@ -66,7 +66,8 @@ const PREPARA = (opz) => `(() => {
 const SCANSIONA = `(() => {
   slTpScanDoneForAsset = null;    // la funzione lo rimette: cosi' non esce prima del tempo
   scanHistoricalSlTpTouches();
-  const tAll = [].concat(trades||[], ((sessionByMode.backtest||{}).trades)||[], ((sessionByMode.backtest_propfirm||{}).trades)||[]);
+  const tAllRaw = [].concat(trades||[], ((sessionByMode.backtest||{}).trades)||[], ((sessionByMode.backtest_propfirm||{}).trades)||[]);
+  const tAll = tAllRaw.filter((t, i) => tAllRaw.indexOf(t) === i);
   const last = tAll[tAll.length-1];
   return {aperte:positions.length, chiuse:tAll.length,
     esito: last ? String(last.result||last.reason||'') : null};

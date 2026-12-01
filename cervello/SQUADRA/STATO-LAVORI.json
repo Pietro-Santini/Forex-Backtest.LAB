@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-11-30T19:05:00Z",
+  "aggiornato_utc": "2026-12-01T08:05:00Z",
   "autore": "regista",
   "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
   "legenda_stato": [
@@ -420,7 +420,7 @@
       "porta": "Falliti: 0, run verde",
       "misura_prima": "collaudo precedente verde sulla 2.2.144",
       "misura_dopo": "collaudo locale Falliti: 0; push 3b4ea15..11e14dc; origin/main CACHE_NAME v2.2.145; specchio cc4ef1c",
-      "esito": "pubblicata v2.2.145; run GitHub 46384391172 in corso al momento del push",
+      "esito": "pubblicata v2.2.146; nuove patch in attesa di collaudo",
       "blocco": null
     },
     {
@@ -905,6 +905,144 @@
       "misura_dopo": "6/6: blocco con motivo, cross-finestra via localStorage, ammesse solo con scaletta TP",
       "esito": "pubblicato in v2.2.146",
       "blocco": null
+    },
+    {
+      "id": "F7.4",
+      "fase": "F1",
+      "titolo": "MT5 si riconnette da solo senza riavviare l'app",
+      "agente": "bot",
+      "stato": "in_corso",
+      "file": [
+        "installer_build/build/bridge.py",
+        "laboratorio/ponte/test_mt5_riconnessione_automatica.py"
+      ],
+      "test": "6 prove verdi; tutti i test ponte 447/447",
+      "porta": "/connect ricorda le credenziali solo in RAM e /health+ordini ripristinano il collegamento caduto",
+      "misura_prima": "dopo un po' il ponte non risponde e serve chiudere e riavviare tutto",
+      "misura_dopo": "account_info None -> shutdown+initialize+login automatici; password mai su disco/JSON",
+      "esito": "patch applicata, da pubblicare con Setup ricostruito",
+      "blocco": null
+    },
+    {
+      "id": "F7.5",
+      "fase": "F1",
+      "titolo": "Impostazioni bot e pannelli salvate al riavvio",
+      "agente": "app",
+      "stato": "in_corso",
+      "file": [
+        "app.html",
+        "installer_build/build/bridge.py",
+        "laboratorio/ponte/test_impostazioni_bot_persistenti.py"
+      ],
+      "test": "3 prove endpoint impostazioni; autosave app da verificare",
+      "porta": "scelte Master/indicatori conservate dopo riavvio e cache svuotata; overlay in background",
+      "misura_prima": "ogni riavvio chiedeva di riselezionare tutti i valori",
+      "misura_dopo": "copia sul ponte con timestamp + localStorage + autosave al cambio",
+      "esito": "patch applicata, da verificare con i banchi app",
+      "blocco": null
+    },
+    {
+      "id": "F7.6",
+      "fase": "F2",
+      "titolo": "Disegni persistenti tra collegamenti e riavvii",
+      "agente": "app",
+      "stato": "in_corso",
+      "file": [
+        "app.html"
+      ],
+      "test": "da aggiungere",
+      "porta": "nessun disegno cancellato per vecchiaia; ricaricati all'avvio e dopo riconnessione",
+      "misura_prima": "i disegni sparivano dopo un po' o tra un collegamento e l'altro",
+      "misura_dopo": null,
+      "esito": "agente app al lavoro",
+      "blocco": null
+    },
+    {
+      "id": "F7.7",
+      "fase": "F0",
+      "titolo": "Registro condiviso delle richieste del proprietario",
+      "agente": "memoria",
+      "stato": "fatto",
+      "file": [
+        "cervello/RICHIESTE-SESSIONE-30-NOVEMBRE.md",
+        "PROGETTO.md",
+        "consegna 24 novembre"
+      ],
+      "test": "checklist verificabile dalle altre IA",
+      "porta": "ogni richiesta degli ultimi 3 giorni trasportata con stato e comandi di verifica",
+      "misura_prima": "le richieste erano sparse in chat",
+      "misura_dopo": "36 voci R01-R36, 35 richieste 28-30 novembre, 4 file aggiornati",
+      "esito": "RICHIESTE-SESSIONE-30-NOVEMBRE.md creato; consegna aggiornata; PROGETTO.md 9.13; LEGGIMI.md",
+      "blocco": null
+    },
+    {
+      "id": "F7.8",
+      "fase": "F1",
+      "titolo": "Etichetta EA nel Trade Journal: causa misurata e cura in preparazione",
+      "agente": "bot",
+      "stato": "in_corso",
+      "file": [
+        "installer_build/build/bridge.py",
+        "app.html",
+        "laboratorio/ricerca_strategie/controllo_posizioni_live.py"
+      ],
+      "test": "banchi ponte/app da scrivere sulla nuova etichetta",
+      "porta": "il motivo vero della chiusura (invalidazione struttura / chiusura in profitto) al posto di EA; EA solo per un robot vero sul terminale",
+      "misura_prima": "ogni chiusura passata dal ponte risulta 'EA' perche' MT5 classica reason=EXPERT gli ordine via API",
+      "misura_dopo": "ticket 152989380360 chiuso 05:00Z dal motore 14 in profitto +13,68 prima del target (voluto); etichetta da correggere",
+      "esito": "causa scritta (registro R53, DIARIO 01/12); cura in preparazione: il ponte deve tracciare gli ordini che invia e restituire il motivo vero al posto di EA",
+      "blocco": null
+    },
+    {
+      "id": "F7.9",
+      "fase": "F2",
+      "titolo": "Banco grafico_live_confronto allineato ai nuovi comportamenti",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "laboratorio/app/grafico_live_confronto.test.mjs"
+      ],
+      "test": "14/14 verdi dopo la correzione delle prove 5 e 14",
+      "porta": "riquadro non dipinto sul canvas, record nei dati, pannello navigabile, disegni vecchi che restano",
+      "misura_prima": "collaudo completo rosso su 1 banco (prova 5pretendeva il testo sul canvas)",
+      "misura_dopo": "14/14; ripetere gli stessi dati non duplica; i disegni vecchi restano",
+      "esito": "banco verde; collaudo completo da rifare prima della pubblicazione",
+      "blocco": null
+    },
+    {
+      "id": "F7.10",
+      "fase": "F1",
+      "titolo": "Collegamento MT5 sempre attivo e stabile (priorita del proprietario)",
+      "agente": "bot",
+      "stato": "in_corso",
+      "file": [
+        "installer_build/build/bridge.py",
+        "laboratorio/ponte/test_mt5_riconnessione_automatica.py"
+      ],
+      "test": "6 prove dedicate + ponte 447/447 (in working tree)",
+      "porta": "nessuna interruzione accidentale del collegamento MT5; ripristino automatico in processo",
+      "misura_prima": "ponte in esecuzione versione vecchia: ogni tanto il collegamento cade e serve riavvio",
+      "misura_dopo": "patch pronta e testata; serve il Setup nuovo installato dal proprietario (l'agente non riavvia il ponte)",
+      "esito": "APERTO: pubblicare la patch e installare il Setup",
+      "blocco": "installazione Setup a carico del proprietario"
+    },
+    {
+      "id": "F7.11",
+      "fase": "F2",
+      "titolo": "Aperture automatiche: stop e target mai troppo vicini all'entrata (RR minimo dichiarato)",
+      "agente": "app",
+      "stato": "fatto",
+      "file": [
+        "app.html",
+        "laboratorio/app/livelli_aperture_sicuri.test.mjs",
+        "laboratorio/app/nowick_dedup_tempo_assoluto.test.mjs"
+      ],
+      "test": "banco nuovo 6/6; nowick_dedup 6/6; 14 banchi delle aperture rilanciati (89 prove, 84 verdi subito, 5 del nowick dedup con livelli finti troppo stretti ora corretti)",
+      "porta": "la porta unica fblAutoInviaOrdineDemo rifiuta stop o target sotto la distanza minima (max fra 3 spread e 10 pip, misurata anche dall'entrata) e RR nominale sotto 1,5; senza target non si inventa un obiettivo",
+      "misura_prima": "target a 0,02 dall'entrata, chiusure in 0 secondi, OPPORTUNITA_LIVE con RR da 0,000 a 0,1",
+      "misura_dopo": "6/6 prove del banco nuovo; rifiuti motivati in barra di stato e fblAutoUltimoMotivo",
+      "esito": "cura applicata; sintassi 0 errori; collaudo completo in corso il 01/12",
+      "blocco": null
     }
   ],
   "decisioni_30_11": [
@@ -967,5 +1105,13 @@
     "collaudo_locale": "Falliti: 0",
     "run_github": "in corso al push",
     "nota": "premere Aggiorna e ricostruire il Setup"
-  }
+  },
+  "collaudo_ultimo": {
+    "commit": "71d5b95",
+    "esito": "rosso solo app_browser (grafico_live_confronto prova 5): banco corretto 14/14; bancate mirate verdi (disegni 5/5, overlay 9/9, bot 13/13); ponte 447/447; collaudo completo da rifare"
+  },
+  "prove_flaky": [
+    "ombra_multi_asset.test.mjs prova 11: verde in isolamento (2,17; 0,304/0,330), rossa solo nel collaudo completo",
+    "segnali_meno_posizioni.test.mjs: verde in isolamento 10/10, tgPiano non riprodotto"
+  ]
 }
