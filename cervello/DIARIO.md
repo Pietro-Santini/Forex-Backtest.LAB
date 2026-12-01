@@ -1,5 +1,36 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (sera, sessione Claude Cloud) — pubblicata 2.2.149: ANALISI_ICT_LIVE.json collegato al grafico
+
+- **Passo concordato eseguito**: `app.html` ora legge `ANALISI_ICT_LIVE.json` scritto dal
+  loop `analista_ict.py --loop`. Nuova rotta `GET /live/analisi-ict` nel ponte (sola
+  lettura, no-store, mirror esatto di `/live/opportunita`: file mancante/invalido ->
+  `ok:false` senza inventare dati). In `app.html`, `fblIctLiveTraduci()` traduce gli
+  oggetti Python (`nome`, `timeframe`, `barra_utc`, `prezzo_a`, `prezzo_b`, `motivo`,
+  `confidenza` testuale) nello STESSO schema che `fblAnalistaDisegna` gia' sa disegnare
+  (`famiglia`/`etichetta`/`prezzoA`/`prezzoB`/`tA`/`tB`/`confidenza` numerica/`motivo`),
+  filtrando per l'asset e il timeframe correnti del grafico (le confluenze multi-TF si
+  aggiungono sempre). `fblIctLiveAggiorna()` li deposita nel canale persistente
+  `'analista'`: il rendering gia' provato li raccoglie da solo insieme al calcolo locale
+  in-browser, che resta il fallback se il ponte non scrive mai — NESSUNA modifica al
+  rendering stesso, come richiesto. Girano sullo stesso intervallo di `/live/opportunita`
+  (15s), accesi/spenti insieme all'overlay del grafico.
+  10 nuovi test di comportamento verdi (5 Python su `laboratorio/ponte/test_live_analisi_ict.py`,
+  5 Playwright su `laboratorio/app/analisi_ict_python_grafico.test.mjs`), collaudo completo
+  verde (0 falliti), pubblicata come 2.2.149 (commit `51ea7fa`), CACHE_NAME/FBL_VERSIONE/
+  MyAppVersion allineati, verificato su `origin/main`.
+- **Nota per il prossimo passo**: `analista_ict_loop.py` deve girare sul PC del
+  proprietario (via custode) perche' `ANALISI_ICT_LIVE.json` esista davvero — oggi il file
+  non esiste ancora nel repository (il loop non e' mai stato lanciato in questa sessione
+  cloud, niente MT5 vero qui). Finche' non gira, la rotta risponde `ok:false` e il grafico
+  resta sul solo calcolo locale (fallback corretto, nessun dato inventato).
+- **Richiesta aggiuntiva registrata** (non ancora implementata, vedi
+  `cervello/REGISTRO-RIPRESA-CLOUD.md` punto 2): quando piu' posizioni sono aperte sullo
+  stesso asset (es. piu' SELL su XAUUSD) e la struttura cambia prima del target, chiuderle
+  con un'OPERAZIONE A BLOCCO invece che una per una. Il ponte oggi ha solo
+  `/order/market/batch` (apertura) e `/order/close` singolo: manca l'equivalente di
+  chiusura a blocco.
+
 ## 1 DICEMBRE 2026 (notte tardissima, sessione Claude Cloud) — motore ICT: loop H24 + primo studio della pagina Instagram
 
 - Dato ad `analista_ict.py` un loop H24 (`--loop`, 30s, tutti gli asset) che scrive

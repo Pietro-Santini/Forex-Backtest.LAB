@@ -156,11 +156,13 @@ LAVORO RIMASTO (dettagli nella sezione 5 di questo file):
      volumetrico/Fibonacci vivono TUTTI solo in `app.html`, nessuno scrive su disco, nessuno
      leggibile da Python oggi.
 
-1. **PROSSIMO PASSO CONCORDATO col proprietario**: far leggere a `app.html` il file
-   `ANALISI_ICT_LIVE.json` appena scritto e tradurlo nel formato che `fblAnalistaDisegna`
-   gia' sa disegnare (stesso schema {famiglia,etichetta,prezzoA,prezzoB,tA,tB,confidenza,
-   motivo}), SENZA toccare il rendering gia' provato. Poi decidere se il motore in-browser
-   (single-TF) resta come fallback o viene sostituito dal feed Python (multi-TF, confluenze).
+1. **FATTO (1/12 sera, commit `51ea7fa`, pubblicato 2.2.149)**: `app.html` legge
+   `ANALISI_ICT_LIVE.json` via `GET /live/analisi-ict` (nuova rotta nel ponte) e lo
+   traduce nel formato che `fblAnalistaDisegna` gia' sa disegnare, SENZA toccare il
+   rendering. Resta aperta la decisione se il motore in-browser (single-TF) resta
+   fallback permanente o viene sostituito dal feed Python: per ora resta fallback (scelta
+   presa, non ancora discussa col proprietario se vada cambiata). Resta anche da far
+   girare `analista_ict_loop.py` sul PC del proprietario perche' il file esista davvero.
 2. **Gestione della posizione DOPO l'apertura** (richiesta esplicita, 1/12 tardissimo):
    seguire l'andamento live e valutare chiusura anticipata sia in perdita (prima dello SL,
    se la direzione e' chiaramente sbagliata) sia in profitto (prima del target) — oggi
