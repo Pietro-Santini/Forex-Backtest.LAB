@@ -1,5 +1,29 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (dopo la pubblicazione 2.2.152) — trovato il perche' il bot non apre, in diretta
+
+- **Il dubbio del proprietario era fondato**: misurato alle 21:46 UTC con il ponte vivo
+  sulla stessa macchina. `GET /health` risponde (`status: ok`, bridge in piedi, versione
+  2.2.151 - PRIMA della pubblicazione di oggi), ma `mt5_connesso: false` e
+  `mt5_ripristinato: false`. `GET /account` da' `"Non connesso: chiama prima /connect"`.
+  Il log di `esecutore_demo_loop.py` (`risultati/esecutore_demo_loop.log`) confermava in
+  tempo reale, corsa dopo corsa: "Scrittura del registro con tutto BLOCCATO (nessuna GET
+  /history, nessuna POST) - Candidate eseguibili: 0".
+- **Non e' un bug**: e' il fail-closed di `verifica_conto()`, voluto. `_mt5_ripristina_se_
+  necessario()` (la cura del 2.2.150) ha provato a recuperare da sola ma e' uscita subito
+  perche' `_MT5_CREDENZIALI` in RAM e' vuota (`login is None`) - non un canale caduto da
+  resuscitare, ma nessuno loggato in questo momento. Il recupero automatico puo' solo
+  ripetere un login che aveva gia' le credenziali in RAM; non puo' inventarsele.
+- **Causa probabile**: la pagina `app.html` non e' aperta in questo momento (o e' stata
+  chiusa/ricaricata dopo un crollo, o e' stato premuto "Disconnetti", che ora cancella
+  apposta le credenziali - vedi 2.2.152), e nessuno ha fatto `/connect` da allora. Coerente
+  con [[migrazione-cloud-autonomia]]: le operazioni girano solo a pagina aperta.
+- **Da fare (non risolvibile da qui)**: il proprietario deve aprire l'app e collegarsi al
+  conto demo; a quel punto l'esecutore riprende da solo (nessun riavvio necessario). Resta
+  da capire se vale la pena avvisare (notifica Telegram?) quando il ponte resta
+  "tutto BLOCCATO" per piu' di N minuti consecutivi, cosi' non serve controllare il log a
+  mano per scoprirlo.
+
 ## 1 DICEMBRE 2026 (notte molto fonda, sessione Claude Cloud) — allineamento stop loss di gruppo
 
 - **Allineamento stop loss di gruppo**: costruita (RICHIESTA esplicita del proprietario:
