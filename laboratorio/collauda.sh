@@ -88,11 +88,13 @@ if [ "$VELOCE" -eq 0 ]; then
   # rete vera/durata lunga, non adatti a girare nel collaudo).
   passo custode_processi "$PY" -m pytest -q laboratorio/ricerca_strategie/custode_processi_test.py
   passo analista_ict_selftest "$PY" laboratorio/ricerca_strategie/analista_ict.py --selftest
+  passo posizioni_opposte "$PY" -m pytest -q laboratorio/ricerca_strategie/posizioni_opposte_test.py
 else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"
   riga "- ~ custode_processi (saltato: --veloce)"
   riga "- ~ analista_ict_selftest (saltato: --veloce)"
+  riga "- ~ posizioni_opposte (saltato: --veloce)"
 fi
 # I TEST DEL BROWSER GIRANO IN PARALLELO, quattro file per volta.
 #
