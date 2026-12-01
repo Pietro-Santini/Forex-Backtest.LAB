@@ -77,6 +77,13 @@
   nuove `monitor_live_opportunita_test.py` 5/5. E curato il dato: **384 voci su 500** con livelli
   non sufficienti marcate con `stato` e `motivo_soglia` (storico conservato, nessuna cancellazione),
   116 voci superano le soglie.
+- **Pubblicazioni complete**: `8ff8790` (v2.2.147, collaudo GitHub verde run 46589539295) e
+  `17e3b8d` (cura EA + `import math`, collaudo GitHub verde run 46593978801); commit di memoria
+  fino a `ed005d7` spinti su `origin/main`. Setup verificato nella release `v2.2.147-470`
+  (contiene `import math` e il motivo delle chiusure).
+- **Stato misurato adesso**: ponte 8000 NON risponde (causa: il bug `math`, versione installata
+  precedente alla cura); feed 8001 regolare e candele fresche, quindi MT5 è collegato. Il riavvio
+  del ponte e l'installazione del Setup sono a carico del proprietario (regola del progetto).
 - **Zero ordini reali, zero chiusure forzate, zero aggiornamenti dell'app in uso, zero
   riavvii del ponte.** Prossima mossa: collaudo completo verde → pubblicazione; poi la cura
   dell'etichetta "EA" e la ripresa dell'obiettivo primario H24 (analista ICT multi-timeframe).
