@@ -70,7 +70,9 @@ def prepara(monkeypatch, tmp_path, pos=None, m1=None, abilitato=False, post=None
         chiamate.append((url, corpo))
         if post is not None:
             return post(url, corpo)
-        return {"http": 200, "corpo": {"ticket": corpo["ticket"], "retcode": 10009}}
+        # Forma di /order/close/batch (sempre usata da corsa(), anche per un solo ticket).
+        risultati = [{"ticket": t, "ok": True, "retcode": 10009} for t in corpo["tickets"]]
+        return {"http": 200, "corpo": {"risultati": risultati, "chiusi": len(risultati), "falliti": 0}}
 
     monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: ([pos or POS], None, {}))
     monkeypatch.setattr(cpl, "carica_convenzioni",
@@ -206,9 +208,11 @@ def test_corsa_chiusura_demo_in_profitto_invia_un_post(monkeypatch, tmp_path):
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
     r = cpl.corsa(fetch, post, ORA)
     assert len(chiamate) == 1
-    assert chiamate[0][0] == cpl.URL_CLOSE
+    # corsa() usa SEMPRE /order/close/batch, anche per un solo ticket (richiesta del
+    # proprietario sulla chiusura a blocco): un solo punto di scrittura, non due strade.
+    assert chiamate[0][0] == cpl.URL_CLOSE_BATCH
     corpo = chiamate[0][1]
-    assert corpo["ticket"] == POS["ticket"]
+    assert corpo["tickets"] == [POS["ticket"]]
     # Il MOTIVO dichiarato viaggia con la chiusura (richiesta R53 del proprietario): al ponte
     # serve per dire nel Trade Journal perché la posizione è stata chiusa, al posto di "EA".
     assert corpo.get("motivo"), "la chiusura deve dichiarare il motivo: " + json.dumps(corpo, ensure_ascii=False)
@@ -249,7 +253,10 @@ def test_corsa_http_errore_registra_rifiuto(monkeypatch, tmp_path):
 
 def test_http_200_con_retcode_fallito_non_e_chiusura(monkeypatch, tmp_path):
     def risposta_finta(url, corpo):
-        return {"http": 200, "corpo": {"retcode": 10013}}
+        return {"http": 200, "corpo": {"risultati": [
+            {"ticket": corpo["tickets"][0], "ok": False, "retcode": 10013,
+             "errore": "Ordine rifiutato dal broker (retcode 10013)"}],
+            "chiusi": 0, "falliti": 1}}
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, post=risposta_finta)
     r = cpl.corsa(fetch, post, ORA)
     assert len(chiamate) == 1
@@ -394,3 +401,239 @@ def test_corsa_chiude_in_anticipo_con_pannello_che_lo_chiede(monkeypatch, tmp_pa
     assert len(chiamate) == 1
     assert any(e["azione"] == "chiuso" for e in r["eventi"])
     assert any("cambio sessione" in e["motivo"] for e in r["eventi"])
+
+
+# ===================== CHIUSURA A BLOCCO =====================
+# RICHIESTO dal proprietario (1 dicembre 2026, notte): «quando ci sono molte operazioni in
+# sell su un asset e vuoi chiuderle prima del target, puoi farlo con un'operazione a blocco».
+# Piu' posizioni dello STESSO asset da chiudere nello stesso giro -> UNA sola chiamata
+# POST /order/close/batch, non una per ticket.
+
+def test_corsa_raggruppa_piu_posizioni_dello_stesso_asset_in_una_chiamata(monkeypatch, tmp_path):
+    monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
+    monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
+    monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "ABILITATO", True)
+    monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
+    monkeypatch.setattr(cpl, "FINESTRA", 20)
+
+    posizioni_multi = [
+        {"ticket": 701, "symbol": "XAUUSD", "type": 1, "profit": 9.0, "swap": 0.0, "commission": 0.0},
+        {"ticket": 702, "symbol": "XAUUSD", "type": 1, "profit": 11.0, "swap": 0.0, "commission": 0.0},
+        {"ticket": 703, "symbol": "EURUSD", "type": 0, "profit": 5.0, "swap": 0.0, "commission": 0.0},
+    ]
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: (posizioni_multi, None, {}))
+    monkeypatch.setattr(cpl, "carica_convenzioni",
+                        lambda: {"pip_size_dichiarati": {"XAUUSD": 0.1, "EURUSD": 0.0001}})
+    monkeypatch.setattr(cpl, "leggi_m1",
+                        lambda asset, conv: ({"candele": candele(True, "sell" if asset == "XAUUSD" else "buy"),
+                                              "utc_offset_seconds_applied": 7200}, None))
+
+    def fetch(url):
+        if url.endswith("/health"):
+            return HEALTH
+        if url.endswith("/account"):
+            return ACCOUNT
+        raise AssertionError(f"GET non previsto: {url}")
+
+    chiamate = []
+
+    def fetch_post(url, corpo):
+        chiamate.append((url, corpo))
+        risultati = [{"ticket": t, "ok": True, "retcode": 10009} for t in corpo["tickets"]]
+        return {"http": 200, "corpo": {"risultati": risultati, "chiusi": len(risultati), "falliti": 0}}
+
+    r = cpl.corsa(fetch, fetch_post, ORA)
+
+    # DUE posizioni XAUUSD raggruppate in UNA chiamata, UNA chiamata separata per EURUSD:
+    # due chiamate in tutto, non tre (una per ticket come prima).
+    assert len(chiamate) == 2, "attese 2 chiamate (una per asset), non una per ticket: " + str(chiamate)
+    per_tickets = {tuple(sorted(c[1]["tickets"])): c for c in chiamate}
+    assert (701, 702) in per_tickets, "le due posizioni XAUUSD devono essere nella STESSA chiamata"
+    assert (703,) in per_tickets, "EURUSD resta in una chiamata separata, non mischiata con XAUUSD"
+    assert "a blocco di 2 posizioni" in per_tickets[(701, 702)][1]["motivo"]
+    chiuse = {e["ticket"] for e in r["eventi"] if e["azione"] == "chiuso"}
+    assert chiuse == {701, 702, 703}
+
+
+def test_corsa_un_ticket_rifiutato_nel_blocco_non_tocca_gli_altri(monkeypatch, tmp_path):
+    """Se il ponte rifiuta UN ticket dentro il blocco, gli altri della stessa chiamata
+    restano chiusi: la decisione e' presa dal ponte per ticket, non per tutta la chiamata."""
+    monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
+    monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
+    monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "ABILITATO", True)
+    monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
+    monkeypatch.setattr(cpl, "FINESTRA", 20)
+
+    posizioni_multi = [
+        {"ticket": 801, "symbol": "XAUUSD", "type": 1, "profit": 9.0, "swap": 0.0, "commission": 0.0},
+        {"ticket": 802, "symbol": "XAUUSD", "type": 1, "profit": 11.0, "swap": 0.0, "commission": 0.0},
+    ]
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: (posizioni_multi, None, {}))
+    monkeypatch.setattr(cpl, "carica_convenzioni", lambda: {"pip_size_dichiarati": {"XAUUSD": 0.1}})
+    monkeypatch.setattr(cpl, "leggi_m1",
+                        lambda asset, conv: ({"candele": candele(True, "sell"),
+                                              "utc_offset_seconds_applied": 7200}, None))
+
+    def fetch(url):
+        if url.endswith("/health"):
+            return HEALTH
+        if url.endswith("/account"):
+            return ACCOUNT
+        raise AssertionError(f"GET non previsto: {url}")
+
+    def fetch_post(url, corpo):
+        return {"http": 200, "corpo": {"risultati": [
+            {"ticket": 801, "ok": False, "retcode": 10013, "errore": "rifiutato dal broker"},
+            {"ticket": 802, "ok": True, "retcode": 10009}],
+            "chiusi": 1, "falliti": 1}}
+
+    r = cpl.corsa(fetch, fetch_post, ORA)
+    per_ticket = {e["ticket"]: e for e in r["eventi"]}
+    assert per_ticket[801]["azione"] == "rifiutato"
+    assert "rifiutato dal broker" in per_ticket[801]["esito"]
+    assert per_ticket[802]["azione"] == "chiuso"
+
+
+# ===================== ALLINEAMENTO STOP LOSS DI GRUPPO =====================
+# RICHIESTO dal proprietario (1 dicembre 2026, notte fonda): quando piu' posizioni dello
+# stesso asset/lato hanno SL su prezzi diversi, sono gia' in profitto e la struttura regge
+# verso il target, spostare tutti gli stop al livello PIU' VICINO all'entrata (quello che
+# perderebbe meno se toccato) - mai se anche una sola e' in perdita o la struttura non e'
+# confermata esplicitamente valida.
+
+def _buy(ticket, sl, profit=10.0, price_open=100.0, price_current=103.0, tp=110.0):
+    return {"ticket": ticket, "symbol": "XAUUSD", "type": 0, "sl": sl, "tp": tp,
+            "price_open": price_open, "price_current": price_current,
+            "profit": profit, "swap": 0.0, "commission": 0.0}
+
+
+def test_livello_sl_piu_vicino_buy_prende_il_piu_alto():
+    gruppo = [_buy(1, sl=95.0), _buy(2, sl=97.0), _buy(3, sl=94.0)]
+    assert cpl.livello_sl_piu_vicino(gruppo) == 97.0
+
+
+def test_livello_sl_piu_vicino_sell_prende_il_piu_basso():
+    gruppo = [dict(_buy(1, sl=105.0), type=1), dict(_buy(2, sl=103.0), type=1)]
+    assert cpl.livello_sl_piu_vicino(gruppo) == 103.0
+
+
+def test_livello_sl_piu_vicino_senza_sl_dichiarati_e_none():
+    gruppo = [_buy(1, sl=None), _buy(2, sl=0)]
+    assert cpl.livello_sl_piu_vicino(gruppo) is None
+
+
+def test_decidi_allinea_stop_sposta_quando_tutto_regge():
+    gruppo = [_buy(1, sl=95.0), _buy(2, sl=97.0)]
+    r = cpl.decidi_allinea_stop(gruppo, {1: False, 2: False}, {1: 0.5, 2: 0.6})
+    assert r is not None
+    assert r["nuovo_sl"] == 97.0
+    assert r["tickets"] == [1]  # solo il ticket 1 ha bisogno di spostare lo SL
+
+
+def test_decidi_allinea_stop_niente_se_gia_uguali():
+    gruppo = [_buy(1, sl=97.0), _buy(2, sl=97.0)]
+    assert cpl.decidi_allinea_stop(gruppo, {1: False, 2: False}, {1: 0.9, 2: 0.9}) is None
+
+
+def test_decidi_allinea_stop_niente_se_una_sola_posizione():
+    gruppo = [_buy(1, sl=97.0)]
+    assert cpl.decidi_allinea_stop(gruppo, {1: False}, {1: 0.9}) is None
+
+
+def test_decidi_allinea_stop_niente_se_anche_una_sola_in_perdita():
+    gruppo = [_buy(1, sl=95.0, profit=10.0), _buy(2, sl=97.0, profit=-1.0)]
+    assert cpl.decidi_allinea_stop(gruppo, {1: False, 2: False}, {1: 0.9, 2: 0.9}) is None
+
+
+def test_decidi_allinea_stop_niente_se_struttura_non_confermata_valida():
+    gruppo = [_buy(1, sl=95.0), _buy(2, sl=97.0)]
+    # None (dato non disponibile) o True (invalidata) contano entrambi come "non confermata regge".
+    assert cpl.decidi_allinea_stop(gruppo, {1: None, 2: False}, {1: 0.9, 2: 0.9}) is None
+    assert cpl.decidi_allinea_stop(gruppo, {1: True, 2: False}, {1: 0.9, 2: 0.9}) is None
+
+
+def test_decidi_allinea_stop_niente_se_progresso_insufficiente():
+    gruppo = [_buy(1, sl=95.0), _buy(2, sl=97.0)]
+    assert cpl.decidi_allinea_stop(gruppo, {1: False, 2: False}, {1: 0.1, 2: 0.9}) is None
+
+
+def test_corsa_allinea_gli_stop_del_gruppo_in_profitto(monkeypatch, tmp_path):
+    monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
+    monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
+    monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "ABILITATO", True)
+    monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
+    monkeypatch.setattr(cpl, "FINESTRA", 20)
+
+    posizioni_multi = [_buy(901, sl=2040.0, price_open=2050.0, price_current=2056.0, tp=2060.0),
+                       _buy(902, sl=2045.0, price_open=2050.0, price_current=2056.0, tp=2060.0)]
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: (posizioni_multi, None, {}))
+    monkeypatch.setattr(cpl, "carica_convenzioni", lambda: {"pip_size_dichiarati": {"XAUUSD": 0.1}})
+    monkeypatch.setattr(cpl, "leggi_m1",
+                        lambda asset, conv: ({"candele": candele(True), "utc_offset_seconds_applied": 7200}, None))
+    monkeypatch.setattr(cpl, "valuta_struttura",
+                        lambda *a, **k: {"invalidata": False, "lato": "buy", "motivo": "struttura regge: prova"})
+
+    def fetch(url):
+        if url.endswith("/health"):
+            return HEALTH
+        if url.endswith("/account"):
+            return ACCOUNT
+        raise AssertionError(f"GET non previsto: {url}")
+
+    chiamate = []
+
+    def fetch_post(url, corpo):
+        chiamate.append((url, corpo))
+        return {"http": 200, "corpo": {"ticket": corpo.get("ticket")}}
+
+    r = cpl.corsa(fetch, fetch_post, ORA)
+
+    assert len(chiamate) == 1
+    assert chiamate[0][0] == cpl.URL_MODIFY
+    # 902 ha gia' lo SL piu' vicino all'entrata (2045 > 2040 per un BUY): e' 901 che si sposta.
+    assert chiamate[0][1] == {"ticket": 901, "sl": 2045.0}
+    sl_eventi = [e for e in r["eventi"] if e["azione"] == "sl_allineato"]
+    assert len(sl_eventi) == 1 and sl_eventi[0]["ticket"] == 901
+
+
+def test_corsa_non_allinea_due_volte_lo_stesso_spostamento(monkeypatch, tmp_path):
+    """Dedup fra giri: una volta spostato, lo stesso allineamento non si ripete da solo."""
+    monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
+    monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
+    monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "ABILITATO", True)
+    monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
+    monkeypatch.setattr(cpl, "FINESTRA", 20)
+
+    posizioni_multi = [_buy(911, sl=2040.0, price_open=2050.0, price_current=2056.0, tp=2060.0),
+                       _buy(912, sl=2045.0, price_open=2050.0, price_current=2056.0, tp=2060.0)]
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: (posizioni_multi, None, {}))
+    monkeypatch.setattr(cpl, "carica_convenzioni", lambda: {"pip_size_dichiarati": {"XAUUSD": 0.1}})
+    monkeypatch.setattr(cpl, "leggi_m1",
+                        lambda asset, conv: ({"candele": candele(True), "utc_offset_seconds_applied": 7200}, None))
+    monkeypatch.setattr(cpl, "valuta_struttura",
+                        lambda *a, **k: {"invalidata": False, "lato": "buy", "motivo": "struttura regge: prova"})
+
+    def fetch(url):
+        if url.endswith("/health"):
+            return HEALTH
+        if url.endswith("/account"):
+            return ACCOUNT
+        raise AssertionError(f"GET non previsto: {url}")
+
+    chiamate = []
+
+    def fetch_post(url, corpo):
+        chiamate.append((url, corpo))
+        return {"http": 200, "corpo": {"ticket": corpo.get("ticket")}}
+
+    stato = cpl.carica_stato()
+    primo = cpl.corsa(fetch, fetch_post, ORA, scrivi=False)
+    stato["eventi"] = [e["chiave"] for e in primo["eventi"]]
+    cpl.salva(stato, primo["eventi"])
+    secondo = cpl.corsa(fetch, fetch_post, ORA)
+    assert len(chiamate) == 1, "il secondo giro non deve rimandare lo stesso spostamento"
+    assert not any(e["azione"] == "sl_allineato" for e in secondo["eventi"])

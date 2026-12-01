@@ -195,16 +195,12 @@ LAVORO RIMASTO (dettagli nella sezione 5 di questo file):
      `cervello/DIARIO.md` in testa. Resta aperto il caso simmetrico "sta andando nel verso
      sbagliato, chiudo prima" (chiusura anticipata in PERDITA quando la direzione e'
      chiaramente sbagliata, non solo per invalidazione struttura) — non ancora costruito.
-   - **AGGIUNTA richiesta dal proprietario (1/12, sera)**: quando ci sono PIÙ posizioni
-     aperte sullo stesso asset (es. piu' SELL su XAUUSD) e la struttura cambia prima del
-     target, usare un'OPERAZIONE A BLOCCO per chiuderle tutte insieme invece che una per
-     una. Oggi il ponte ha solo `/order/market/batch` (apertura a blocco) e `/order/close`
-     (chiusura singola): serve un equivalente di chiusura a blocco (es. `/order/close/batch`
-     o un ciclo lato motore su `/order/close` per ogni ticket dello stesso asset/direzione)
-     prima che `controllo_posizioni_live.py` possa chiudere N posizioni insieme. La logica
-     di quando farlo resta quella dei punti di struttura/liquidita' (BOS/CHoCH, invalidazione,
-     sweep) che l'analista già calcola: BE -> stop profit, chiusura anticipata, o chiusura a
-     blocco sono tutte decisioni che si basano sugli stessi segnali, non un motore separato.
+   - **FATTO (1/12 notte fonda)**: `POST /order/close/batch` nel ponte + raggruppamento per
+     asset in `controllo_posizioni_live.py`. Vedi `cervello/DIARIO.md` in testa.
+   - **FATTO (1/12 notte molto fonda)**: allineamento degli stop loss di gruppo (piu'
+     posizioni stesso asset+lato, SL diversi, tutte in profitto, struttura confermata valida
+     -> tutte allo SL piu' vicino all'entrata). Primo passo dichiarato dal proprietario: la
+     soglia esatta e il resto (fino a dove spingersi, quando rivalutare) restano da affinare.
 3. **No overtrading**: anche con un tetto alto per asset, restare coerenti con un numero
    sensato di posizioni aperte contemporaneamente — regola/soglia ancora da definire.
 4. **Test orientati alle prop firm (conti funded)**: regole di drawdown/verifica interne per

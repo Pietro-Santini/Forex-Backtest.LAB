@@ -5384,6 +5384,68 @@ def order_close(body: CloseRequest):
     }
 
 
+@app.post("/order/close/batch")
+def order_close_batch(body: dict):
+    """Chiude N posizioni in una sola chiamata HTTP (RICHIESTO dal proprietario, 1 dicembre
+    2026 notte: quando ci sono piu' posizioni sullo stesso asset - es. piu' SELL su XAUUSD -
+    e la struttura cambia prima del target, chiuderle con un'operazione a blocco invece che
+    una per una).
+
+    DIVERSO da /order/market/batch: li' un rifiuto ferma i tentativi successivi (le tp
+    successive dipendono logicamente dalla prima). Qui ogni ticket e' una posizione GIA'
+    aperta e indipendente dalle altre: un rifiuto su un ticket non deve impedire di chiudere
+    gli altri, altrimenti una sola posizione bloccata (es. gia' chiusa nel frattempo)
+    lascerebbe aperte tutte le altre che si volevano chiudere insieme.
+
+    Body: {"tickets": [int, ...], "motivo": str?}
+    Restituisce: {"risultati": [{"ticket","ok","retcode"?,"deal"?,"volume_eseguito"?,
+                  "parziale"?,"errore"?}, ...], "chiusi": N, "falliti": N}
+    """
+    if not mt5_connected:
+        raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
+    _ensure_trading_allowed()
+    tickets = body.get("tickets")
+    if not isinstance(tickets, list) or not tickets:
+        raise HTTPException(status_code=400, detail="tickets deve essere un elenco non vuoto di interi.")
+    motivo = body.get("motivo")
+    risultati = []
+    for ticket in tickets:
+        try:
+            pos_list = mt5.positions_get(ticket=ticket)
+            if not pos_list:
+                risultati.append({"ticket": ticket, "ok": False,
+                                  "errore": f"Posizione {ticket} non trovata (forse e' gia' chiusa)."})
+                continue
+            pos = pos_list[0]
+            info = _ensure_symbol(pos.symbol)
+            tick = mt5.symbol_info_tick(pos.symbol)
+            if tick is None:
+                risultati.append({"ticket": ticket, "ok": False,
+                                  "errore": f"Impossibile leggere la quotazione di {pos.symbol}: {mt5.last_error()}"})
+                continue
+            is_buy = pos.type == mt5.POSITION_TYPE_BUY
+            close_type = mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY
+            price = tick.bid if is_buy else tick.ask
+            request = {
+                "action": mt5.TRADE_ACTION_DEAL, "symbol": pos.symbol, "volume": pos.volume,
+                "type": close_type, "position": pos.ticket, "price": price, "deviation": 20,
+                "magic": 20260910, "comment": "ForexBacktestLAB close (blocco)",
+                "type_time": mt5.ORDER_TIME_GTC, "type_filling": _pick_filling_mode(info),
+            }
+            result = _send_trying_fillings(request)
+            ponte_registra_ordine(ticket, "chiusura", motivo)
+            ok = result.retcode in (10009, 10010)
+            risultati.append({
+                "ticket": ticket, "ok": ok, "retcode": result.retcode, "deal": result.deal,
+                "volume_eseguito": getattr(result, "volume", None),
+                "parziale": (result.retcode == 10010),
+            })
+        except Exception as exc:
+            risultati.append({"ticket": ticket, "ok": False, "errore": f"{type(exc).__name__}: {exc}"})
+    chiusi = sum(1 for r in risultati if r.get("ok"))
+    return {"risultati": risultati, "chiusi": chiusi, "falliti": len(risultati) - chiusi}
+
+
 @app.post("/order/modify")
 def order_modify(body: ModifyRequest):
     """Modifica DAVVERO lo Stop Loss/Take Profit della posizione col ticket indicato. Passare

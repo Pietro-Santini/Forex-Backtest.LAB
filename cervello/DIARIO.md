@@ -1,5 +1,52 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (notte molto fonda, sessione Claude Cloud) — allineamento stop loss di gruppo
+
+- **Allineamento stop loss di gruppo**: costruita (RICHIESTA esplicita del proprietario:
+  quando piu' posizioni dello stesso asset+lato hanno lo stop loss su prezzi DIVERSI e sono
+  gia' in profitto, con la struttura confermata valida verso il target, spostare tutti gli
+  stop al livello PIU' VICINO all'entrata - quello che perderebbe meno se il trend si
+  invertisse. Un passo intermedio rispetto al break-even, utile quando il BE non e' ancora
+  scattato: «comunque il rischio di perdita lo abbassiamo»). Nuove funzioni pure in
+  `controllo_posizioni_live.py`: `livello_sl_piu_vicino()` (il piu' alto per un BUY, il piu'
+  basso per un SELL) e `decidi_allinea_stop()` (mai se anche una sola posizione del gruppo e'
+  in perdita, mai se la struttura non e' CONFERMATA esplicitamente valida per ciascuna -
+  `None`/dato non disponibile conta come "non valida", fail-safe - mai sotto
+  `SOGLIA_PROGRESSO_ALLINEA_STOP=0.3` di progresso verso il target). Usa `/order/modify` gia'
+  esistente (nessuna rotta nuova nel ponte), un ticket alla volta. Dedup fra giri tramite
+  `chiave_evento(ticket, nuovo_sl, "sl_allineato")`: uno spostamento gia' fatto non si ripete.
+  Dichiarato esplicitamente dal proprietario come PRIMO passo: la soglia esatta e quando
+  rivalutare oltre resta da affinare in una sessione futura ("dopo quello sara' da valutare").
+  10 nuovi test (54 nel file), nessuna regressione sulla regola 14 o sulla chiusura a blocco.
+
+## 1 DICEMBRE 2026 (notte fonda, sessione Claude Cloud) — chiusura a blocco, e secondo crollo reale confermato auto-guarito
+
+- **Chiusura a blocco**: costruita (RICHIESTA esplicita del proprietario: «quando ci sono
+  molte operazioni in sell su un asset e vuoi chiuderle prima del target, puoi farlo con
+  un'operazione a blocco, ti semplifica la chiusura di piu' posizioni insieme»). Nuova rotta
+  `POST /order/close/batch` nel ponte (ogni ticket indipendente: un rifiuto non ferma gli
+  altri, diverso da `/order/market/batch` che si ferma al primo rifiuto perche' li' le TP
+  successive dipendono logicamente dalla prima). `controllo_posizioni_live.py` ora decide
+  PRIMA per tutte le posizioni, poi raggruppa quelle "da_chiudere" per asset ed esegue UNA
+  chiamata a blocco per asset (non piu' una per ticket) - `/order/close` singolo resta nel
+  codice ma non e' piu' usato da `corsa()`, che passa sempre da `/order/close/batch` anche
+  per un solo ticket (un solo punto di scrittura). 10 nuovi test (6 sulla rotta nel ponte, 4
+  sul raggruppamento), 43+6 verdi.
+- **Secondo crollo reale, confermato auto-guarito**: durante questo lavoro il proprietario ha
+  segnalato un altro blocco in diretta. Letto subito `sentinella_arresti.log`: errore stavolta
+  "timeout" (non "Connection refused" come il primo), tre `ForexBacktestLAB.exe` invece di
+  due nella fotografia (probabile istanza che si sovrappone), ancora nessuna riga `LISTENING`
+  su `127.0.0.1:8000` nella fotografia (solo sull'indirizzo Tailscale - stesso schema del
+  primo crollo). 25 avvisi nel log ma raggruppati per orario sono 5 episodi distinti (19:49,
+  19:51, 19:55, 20:16, 20:49), ciascuno con piu' rilevazioni entro pochi secondi - **verificato
+  con `Get-CimInstance ... CommandLine` che gira una sola copia del custode**, quindi NON sono
+  copie duplicate (ipotesi scartata): il perche' di piu' rilevazioni ravvicinate per episodio
+  resta una domanda aperta. **Confermato dal proprietario**: con la 2.2.150 gia' installata,
+  il ponte si e' ripreso DA SOLO dall'ultimo episodio (20:49), senza disconnettersi/
+  riconnettersi a mano - la cura di stanotte sta funzionando nella pratica. La causa del
+  blocco in se' resta da trovare (serve il log applicativo bridge.log/ForexBacktestLAB.log
+  nell'istante esatto, non ancora ottenuto).
+
 ## 1 DICEMBRE 2026 (notte inoltrata, sessione Claude Cloud) — chiusura anticipata prima del cambio sessione, e la sentinella conferma il primo crollo reale
 
 - **Chiusura anticipata prima del cambio sessione**: costruita da zero in

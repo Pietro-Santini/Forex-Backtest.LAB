@@ -73,6 +73,8 @@ except (AttributeError, OSError):
 
 BRIDGE = "http://127.0.0.1:8000"
 URL_CLOSE = BRIDGE + "/order/close"
+URL_CLOSE_BATCH = BRIDGE + "/order/close/batch"
+URL_MODIFY = BRIDGE + "/order/modify"
 STATO = RISULTATI / "controllo_posizioni_stato.json"
 EVENTI_JSON = RISULTATI / "controllo_posizioni_eventi.json"
 EVENTI_MD = RISULTATI / "controllo_posizioni_eventi.md"
@@ -331,6 +333,74 @@ def vicino_cambio_sessione(ora_ts: int, sessioni: dict | None = None,
     return False, "nessun cambio sessione entro la finestra configurata"
 
 
+# ===================== ALLINEAMENTO STOP LOSS DI GRUPPO =====================
+# RICHIESTO dal proprietario (1 dicembre 2026, notte fonda): quando piu' posizioni dello
+# stesso asset/lato hanno lo stop loss su prezzi DIVERSI e sono gia' in profitto, con la
+# struttura ancora confermata valida verso il target, spostare TUTTI gli stop allo stesso
+# livello - quello PIU' VICINO all'entrata, cioe' quello che farebbe perdere MENO se il
+# trend si invertisse. Un passo intermedio rispetto al break-even: se il BE non e' ancora
+# scattato, questo abbassa comunque il rischio residuo. Dichiarato esplicitamente a passi:
+# questa e' la PRIMA cura (allineamento); il proprietario ha gia' detto che il resto (quando
+# rivalutare, se portare anche oltre l'entrata) resta da affinare in una sessione futura.
+SOGLIA_PROGRESSO_ALLINEA_STOP = 0.3
+
+
+def livello_sl_piu_vicino(gruppo: list[dict]) -> float | None:
+    """Fra le posizioni di un gruppo (stesso asset, stesso lato), lo stop loss PIU' VICINO
+    all'entrata = quello che perderebbe MENO se toccato. Per un BUY e' lo SL piu' alto
+    (piu' vicino al prezzo attuale dall'alto); per un SELL e' lo SL piu' basso. None se
+    nessuna posizione del gruppo ha uno stop loss dichiarato - mai un numero inventato."""
+    if not gruppo:
+        return None
+    lato = lato_posizione(gruppo[0])
+    if lato is None:
+        return None
+    sl_validi = [p.get("sl") for p in gruppo if isinstance(p.get("sl"), (int, float)) and p.get("sl")]
+    if not sl_validi:
+        return None
+    return max(sl_validi) if lato == "buy" else min(sl_validi)
+
+
+def decidi_allinea_stop(gruppo: list[dict], invalidata_per_ticket: dict,
+                        progresso_per_ticket: dict) -> dict | None:
+    """Decide se allineare gli stop loss del gruppo (stesso asset+lato). None = non fare
+    niente, per uno qualunque di questi motivi (dichiarati nel codice, mai un'eccezione
+    silenziosa): meno di 2 posizioni; stop gia' tutti sullo stesso livello o nessuno
+    dichiarato; ANCHE UNA SOLA posizione del gruppo in perdita (mai muovere SL "a favore" se
+    il gruppo nel complesso non lo e'); struttura non confermata esplicitamente valida per
+    ANCHE UNA SOLA posizione (None = dato non disponibile conta come "non valida": fail-safe,
+    non si tocca senza conferma); progresso verso il target sotto SOGLIA_PROGRESSO_ALLINEA_STOP
+    per anche una sola posizione."""
+    if len(gruppo) < 2:
+        return None
+    sl_attuali = {p.get("ticket"): p.get("sl") for p in gruppo}
+    sl_distinti = {v for v in sl_attuali.values() if isinstance(v, (int, float)) and v}
+    if len(sl_distinti) < 2:
+        return None
+    for p in gruppo:
+        ticket = p.get("ticket")
+        if pl_netto_euro(p) <= 0:
+            return None
+        if invalidata_per_ticket.get(ticket) is not False:
+            return None
+        progresso = progresso_per_ticket.get(ticket)
+        if not isinstance(progresso, (int, float)) or progresso < SOGLIA_PROGRESSO_ALLINEA_STOP:
+            return None
+    nuovo_sl = livello_sl_piu_vicino(gruppo)
+    if nuovo_sl is None:
+        return None
+    tickets_da_spostare = [t for t, sl in sl_attuali.items() if sl != nuovo_sl]
+    if not tickets_da_spostare:
+        return None
+    return {
+        "nuovo_sl": nuovo_sl, "tickets": tickets_da_spostare,
+        "motivo": (f"allineamento stop loss: tutte le posizioni del gruppo gia' in profitto, "
+                   f"struttura confermata valida verso il target, stop spostato al livello "
+                   f"gia' usato da almeno una posizione del gruppo e piu' vicino all'entrata "
+                   f"({nuovo_sl:.5g}) per ridurre il rischio residuo"),
+    }
+
+
 def chiave_evento(ticket: object, barra: object, azione: str) -> str:
     return f"v{VERSIONE_REGOLA}|{ticket}@{barra}@{azione}"
 
@@ -375,6 +445,28 @@ def post_close(fetch_post, ticket, abilitato: bool, motivo: str = ""):
     return fetch_post(URL_CLOSE, corpo)
 
 
+def post_close_batch(fetch_post, tickets: list, abilitato: bool, motivo: str = ""):
+    """CHIUSURA A BLOCCO (richiesta esplicita del proprietario, 1 dicembre 2026 notte): quando
+    piu' posizioni dello stesso asset vanno chiuse nello stesso giro - es. piu' SELL su XAUUSD
+    con la struttura che cambia prima del target - una sola chiamata invece di una per
+    ticket. Demo e interruttore gia' verificati dal chiamante, come per post_close()."""
+    if not abilitato:
+        raise RuntimeError("POST bloccata: interruttore FBL_CHIUSURA_AUTOMATICA non attivo")
+    corpo = {"tickets": [int(t) for t in tickets]}
+    if motivo:
+        corpo["motivo"] = str(motivo)
+    return fetch_post(URL_CLOSE_BATCH, corpo)
+
+
+def post_modify(fetch_post, ticket, sl: float, abilitato: bool):
+    """Sposta lo stop loss di UNA posizione (allineamento di gruppo). Demo e interruttore
+    gia' verificati dal chiamante, come per post_close(). Non tocca mai il take profit:
+    /order/modify lascia il TP esistente quando il campo non e' inviato."""
+    if not abilitato:
+        raise RuntimeError("POST bloccata: interruttore FBL_CHIUSURA_AUTOMATICA non attivo")
+    return fetch_post(URL_MODIFY, {"ticket": int(ticket), "sl": float(sl)})
+
+
 def fetch_reale(url: str):
     richiesta = urllib.request.Request(url, method="GET")
     with urllib.request.urlopen(richiesta, timeout=TIMEOUT) as risposta:
@@ -384,7 +476,7 @@ def fetch_reale(url: str):
 
 
 def post_reale(url: str, corpo: dict):
-    if url != URL_CLOSE:
+    if url not in (URL_CLOSE, URL_CLOSE_BATCH, URL_MODIFY):
         raise ValueError(f"URL di scrittura non autorizzato: {url}")
     dati = json.dumps(corpo).encode("utf-8")
     richiesta = urllib.request.Request(
@@ -504,7 +596,13 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
     vicino_sessione, motivo_sessione = vicino_cambio_sessione(
         ora_ts, sessioni_bot or None, int(finestra_sessione_min))
 
+    # PASSO 1: una decisione per ciascuna posizione, SENZA scrivere ancora niente. Il tetto
+    # giornaliero si consuma sulla DECISIONE (come prima), non sull'esito reale: cosi' non si
+    # promettono piu' chiusure di quelle che il tetto permette, anche se l'esecuzione a
+    # blocco qui sotto le raggruppa per asset.
     cache: dict[str, tuple[dict | None, str | None]] = {}
+    decisioni = []
+    cap_residuo = cap
     for pos in posizioni:
         ticket = pos.get("ticket")
         asset = str(pos.get("symbol") or NON_DISP)
@@ -518,35 +616,112 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
             struttura["motivo"] += f"; {err_m1} ({NON_DISP})"
             struttura["invalidata"] = None
         progresso = progresso_verso_target(pos)
-        decisione = decidi(pl, struttura, True, ABILITATO, cap,
+        decisione = decidi(pl, struttura, True, ABILITATO, cap_residuo,
                            vicino_sessione=vicino_sessione, progresso_target=progresso,
                            chiudi_prima_sessione=chiudi_prima_sessione)
+        if decisione["azione"] == "da_chiudere":
+            cap_residuo -= 1
+        decisioni.append({"ticket": ticket, "asset": asset, "pl": pl, "pos": pos,
+                          "struttura": struttura, "decisione": decisione})
+
+    # PASSO 2: ESECUZIONE A BLOCCO (RICHIESTO dal proprietario, 1 dicembre 2026 notte): piu'
+    # posizioni dello STESSO asset da chiudere in questo giro -> UNA sola chiamata
+    # POST /order/close/batch invece di una per ticket (es. piu' SELL su XAUUSD quando la
+    # struttura cambia prima del target). Una sola verifica demo per l'intero giro, non una
+    # per ticket - era gia' cosi' prima, solo spostata qui fuori dal ciclo per asset.
+    da_eseguire = [d for d in decisioni if d["decisione"]["azione"] == "da_chiudere"]
+    esiti: dict[object, tuple[str, str]] = {}
+    if da_eseguire:
+        ok2, m2 = demo_ok(get_json(fetch, BRIDGE + "/health"), get_json(fetch, BRIDGE + "/account"))
+        if not ok2:
+            motivo_rifiuto = "; ".join(m2)
+            for d in da_eseguire:
+                esiti[d["ticket"]] = ("rifiutato", motivo_rifiuto)
+        else:
+            per_asset: dict[str, list[dict]] = {}
+            for d in da_eseguire:
+                per_asset.setdefault(d["asset"], []).append(d)
+            for asset, gruppo in per_asset.items():
+                tickets_gruppo = [g["ticket"] for g in gruppo]
+                motivo_gruppo = (gruppo[0]["decisione"]["motivo"] if len(gruppo) == 1 else
+                                 f"chiusura a blocco di {len(gruppo)} posizioni su {asset}: "
+                                 + gruppo[0]["decisione"]["motivo"])
+                try:
+                    risposta = post_close_batch(fetch_post, tickets_gruppo, ABILITATO, motivo_gruppo)
+                    code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP
+                    corpo = risposta.get("corpo") if isinstance(risposta, dict) else None
+                    righe = (corpo.get("risultati") if isinstance(corpo, dict) else None) or []
+                    per_ticket = {r.get("ticket"): r for r in righe if isinstance(r, dict)}
+                    for g in gruppo:
+                        esito_ticket = per_ticket.get(g["ticket"])
+                        if str(code) == "200" and isinstance(esito_ticket, dict) and esito_ticket.get("ok"):
+                            esiti[g["ticket"]] = ("chiuso",
+                                f"HTTP {code} retcode={esito_ticket.get('retcode')}"
+                                + (f" (a blocco di {len(gruppo)})" if len(gruppo) > 1 else ""))
+                            cap -= 1
+                            chiuse_oggi += 1
+                        else:
+                            dettaglio = (esito_ticket.get("errore") if isinstance(esito_ticket, dict)
+                                        else "nessun esito per questo ticket nella risposta")
+                            esiti[g["ticket"]] = ("rifiutato", f"HTTP {code}: {dettaglio}")
+                except Exception as exc:
+                    for g in gruppo:
+                        esiti[g["ticket"]] = ("rifiutato", f"{type(exc).__name__}: {exc}")
+
+    # PASSO 2bis: ALLINEAMENTO STOP LOSS DI GRUPPO (RICHIESTO dal proprietario, 1 dicembre
+    # 2026 notte fonda). Solo sulle posizioni NON appena chiuse in questo stesso giro -
+    # raggruppate per asset+lato, non solo per asset: un BUY e un SELL sullo stesso simbolo
+    # non condividono la stessa logica di rischio.
+    ancora_aperte = [d for d in decisioni if esiti.get(d["ticket"], (None,))[0] != "chiuso"]
+    per_asset_lato: dict[tuple[str, str | None], list[dict]] = {}
+    for d in ancora_aperte:
+        lato = d["struttura"].get("lato")
+        per_asset_lato.setdefault((d["asset"], lato), []).append(d)
+    eventi_sl: list[dict] = []
+    for (asset, lato), gruppo_d in per_asset_lato.items():
+        if lato in (None, NON_DISP) or len(gruppo_d) < 2:
+            continue
+        gruppo_pos = [d["pos"] for d in gruppo_d]
+        invalidata_per_ticket = {d["ticket"]: d["struttura"].get("invalidata") for d in gruppo_d}
+        progresso_per_ticket = {d["ticket"]: progresso_verso_target(d["pos"]) for d in gruppo_d}
+        azione_sl = decidi_allinea_stop(gruppo_pos, invalidata_per_ticket, progresso_per_ticket)
+        if azione_sl is None:
+            continue
+        nuovo_sl = azione_sl["nuovo_sl"]
+        for ticket in azione_sl["tickets"]:
+            chiave = chiave_evento(ticket, nuovo_sl, "sl_allineato")
+            if chiave in chiavi:
+                continue
+            if not ABILITATO:
+                azione, esito = "proposta", (f"{azione_sl['motivo']}; non inviato perche' "
+                                             "FBL_CHIUSURA_AUTOMATICA non e' 1")
+            else:
+                try:
+                    risposta = post_modify(fetch_post, ticket, nuovo_sl, ABILITATO)
+                    code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP
+                    if str(code) == "200":
+                        azione, esito = "sl_allineato", f"HTTP {code}: SL spostato a {nuovo_sl:.5g}"
+                    else:
+                        corpo = risposta.get("corpo") if isinstance(risposta, dict) else None
+                        azione, esito = "rifiutato", f"HTTP {code}: {corpo}"
+                except Exception as exc:
+                    azione, esito = "rifiutato", f"{type(exc).__name__}: {exc}"
+            chiavi.add(chiave)
+            eventi_sl.append({
+                "at": rapporto["at"], "ticket": ticket, "asset": asset, "lato": lato,
+                "azione": azione, "pl_netto_eur": next(
+                    (d["pl"] for d in gruppo_d if d["ticket"] == ticket), None),
+                "motivo": azione_sl["motivo"], "esito": esito, "struttura": None, "chiave": chiave,
+            })
+
+    # PASSO 3: un evento per posizione, nello stesso ordine e con la stessa forma di prima.
+    for d in decisioni:
+        ticket, asset, pl = d["ticket"], d["asset"], d["pl"]
+        struttura, decisione = d["struttura"], d["decisione"]
         azione = decisione["azione"]
         esito = "nessuna chiamata"
         if azione == "da_chiudere":
-            # nuova verifica demo subito prima della sola chiamata che scrive
-            ok2, m2 = demo_ok(get_json(fetch, BRIDGE + "/health"),
-                              get_json(fetch, BRIDGE + "/account"))
-            if not ok2:
-                azione = "rifiutato"
-                esito = "; ".join(m2)
-            else:
-                try:
-                    risposta = post_close(fetch_post, ticket, ABILITATO, decisione["motivo"])
-                    code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP
-                    corpo = risposta.get("corpo") if isinstance(risposta, dict) else None
-                    retcode = corpo.get("retcode") if isinstance(corpo, dict) else NON_DISP
-                    esito = f"HTTP {code} retcode={retcode}"
-                    # 10009 = eseguito, 10010 = parziale (entrambi dichiarati dal ponte)
-                    if str(code) == "200" and retcode in (10009, 10010, "10009", "10010"):
-                        azione = "chiuso"
-                        cap -= 1
-                        chiuse_oggi += 1
-                    else:
-                        azione = "rifiutato"
-                except Exception as exc:
-                    azione = "rifiutato"
-                    esito = f"{type(exc).__name__}: {exc}"
+            azione, esito = esiti.get(ticket, ("rifiutato", "esito mancante dopo l'esecuzione"))
         chiave = chiave_evento(ticket, struttura.get("barra_utc", rapporto["at"]), azione)
         if chiave in chiavi:
             continue
@@ -558,6 +733,7 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
             "struttura": struttura, "chiave": chiave,
         }
         eventi.append(evento)
+    eventi.extend(eventi_sl)
 
     rapporto["eventi"] = eventi
     rapporto["nuovi_eventi"] = len(eventi)
