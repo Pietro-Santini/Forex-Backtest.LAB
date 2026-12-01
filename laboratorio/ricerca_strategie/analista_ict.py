@@ -473,7 +473,10 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
         adesso_ts = int(time.time())
     
     # Carica M1 con storia lunga
-    m1 = carica_serie(asset, "M1", 2000)  # ~ 33 ore di M1
+    # MISURATO (1 dicembre 2026): 'fetch' non veniva passato a carica_serie() - ogni
+    # chiamante che passava un fetch finto per i test stava in realta' colpendo la rete
+    # vera (fetch_json di default), senza che nessuno se ne accorgesse.
+    m1 = carica_serie(asset, "M1", 2000, fetch=fetch)  # ~ 33 ore di M1
     if len(m1) < 1440:
         print(f"Attenzione: solo {len(m1)} candele M1 per {asset} (< 1440)")
     
@@ -535,15 +538,86 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
 
 # ─── CLI / main ────────────────────────────────────────────────────────
 
+RISULTATI = Path(__file__).resolve().parent / "risultati"
+P_ANALISI_JSON = RISULTATI / "ANALISI_ICT_LIVE.json"
+P_ANALISI_LOG = RISULTATI / "analista_ict_loop.log"
+SIMBOLI_LOOP = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "US30", "US500", "XAGUSD"]
+INTERVALLO_LOOP_SECONDI = 30
+
+
+def scrivi_atomico(percorso: Path, testo: str) -> None:
+    """Scrittura atomica che non muore se il file e' momentaneamente occupato (stesso
+    schema di monitor_live_opportunita.py, MISURATO il 30 novembre 2026: un os.replace puo'
+    fallire per un attimo per antivirus/indice/lettura dell'app; un file scritto in ritardo
+    vale piu' di un processo morto)."""
+    cartella = percorso.parent
+    cartella.mkdir(parents=True, exist_ok=True)
+    tmp = cartella / f".{percorso.name}.{os.getpid()}.tmp"
+    for tentativo in range(3):
+        try:
+            tmp.write_text(testo, encoding="utf-8", newline="\n")
+            os.replace(tmp, percorso)
+            return
+        except PermissionError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            if tentativo < 2:
+                time.sleep(0.4 * (tentativo + 1))
+    try:
+        percorso.write_text(testo, encoding="utf-8", newline="\n")
+    except OSError:
+        pass
+
+
+def un_ciclo_loop(simboli: list[str] = SIMBOLI_LOOP, fetch=fetch_json) -> dict:
+    """Un giro completo: analizza ogni asset, nessuna eccezione per un asset deve fermare
+    gli altri. Scrive ANALISI_ICT_LIVE.json (sola analisi, nessun ordine, nessun POST)."""
+    adesso = datetime.now(timezone.utc)
+    risultato: dict[str, Any] = {
+        "schema": "analista-ict-live-1", "generato_utc": adesso.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "asset": {}, "errori": {},
+    }
+    for asset in simboli:
+        try:
+            risultato["asset"][asset] = analizza_asset(asset, fetch=fetch)
+        except Exception as exc:
+            risultato["errori"][asset] = f"{type(exc).__name__}: {exc}"
+    scrivi_atomico(P_ANALISI_JSON, json.dumps(risultato, ensure_ascii=False, indent=2) + "\n")
+    tot_oggetti = sum(sum(v.get("oggetti_per_tf", {}).values())
+                       for v in risultato["asset"].values())
+    tot_confluenze = sum(len(v.get("confluenze") or []) for v in risultato["asset"].values())
+    with open(P_ANALISI_LOG, "a", encoding="utf-8") as f:
+        f.write(f"{risultato['generato_utc']} asset analizzati: {len(risultato['asset'])} | "
+                f"oggetti ICT totali: {tot_oggetti} | confluenze: {tot_confluenze} | "
+                f"errori: {risultato['errori'] or 'nessuno'}\n")
+    return risultato
+
+
+def loop() -> int:
+    while True:
+        try:
+            un_ciclo_loop()
+        except Exception as exc:
+            with open(P_ANALISI_LOG, "a", encoding="utf-8") as f:
+                f.write(f"GIRO INTERROTTO (il loop resta vivo): {type(exc).__name__}: {exc}\n")
+        time.sleep(INTERVALLO_LOOP_SECONDI)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Analista ICT multi-timeframe")
     parser.add_argument("--asset", default="XAUUSD")
     parser.add_argument("--selftest", action="store_true")
+    parser.add_argument("--loop", action="store_true",
+                         help="gira H24, un ciclo ogni 30s su tutti gli asset, scrive ANALISI_ICT_LIVE.json")
     args = parser.parse_args()
-    
+
     if args.selftest:
         return selftest()
-    
+    if args.loop:
+        return loop()
+
     res = analizza_asset(args.asset)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0

@@ -72,6 +72,12 @@ DEFAULT_CONFIG = {
          "script": "laboratorio/ricerca_strategie/controllo_posizioni_loop.py",
          "dato": "laboratorio/ricerca_strategie/risultati/controllo_posizioni_loop.log",
          "freschezza_max_sec": 600},
+        # analista_ict.py (FVG/IFVG/OB/BOS/CHoCH/confluenze multi-timeframe) esisteva gia'
+        # come funzione pura, senza loop ne' scrittura su disco.
+        {"nome": "analista_ict",
+         "script": "laboratorio/ricerca_strategie/analista_ict_loop.py",
+         "dato": "laboratorio/ricerca_strategie/risultati/analista_ict_loop.log",
+         "freschezza_max_sec": 600},
     ],
     "servizi": [
         {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",

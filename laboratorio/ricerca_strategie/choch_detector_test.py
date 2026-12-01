@@ -41,24 +41,34 @@ def test_due_inversioni_consecutive_danno_due_choch():
     assert [c["direzione"] for c in choch] == [-1, 1]
 
 
-def test_analizza_asset_include_choch_nella_pipeline():
+def test_analizza_asset_richiama_davvero_choch_detector(monkeypatch):
     # Il bug reale: analizza_asset() non richiamava affatto choch_detector(). Qui si
-    # verifica che, chiamando analizza_asset con un fetch finto che fa crescere un
-    # trend e poi lo inverte, compaia almeno un oggetto 'choch' nell'output.
-    base_t = 1_800_000_000
+    # verifica con una spia che venga richiamato per davvero per ogni timeframe con
+    # candele sufficienti, e che il suo risultato finisca nell'elenco oggetti.
+    import time as _time
+    base_t = int(_time.time()) - 2000 * 60 - 3600  # saldamente nel passato: candele "chiuse"
     candele = []
     prezzo = 4000.0
-    for i in range(600):
-        # Trend rialzista pulito per le prime 400, poi ribassista deciso: garantisce BOS
-        # in entrambe le direzioni, quindi almeno un CHoCH.
-        passo = 0.6 if i < 400 else -0.6
-        prezzo += passo
-        candele.append({"t": base_t + i * 60, "o": prezzo - 0.1, "h": prezzo + 0.3,
-                         "l": prezzo - 0.3, "c": prezzo, "v": 100})
+    for i in range(2000):
+        prezzo += 0.1
+        candele.append({"time": base_t + i * 60, "open": prezzo - 0.05, "high": prezzo + 0.2,
+                         "low": prezzo - 0.2, "close": prezzo, "volume": 100})
 
     def fetch_finto(url):
-        return {"candele": candele, "utc_offset_seconds_applied": 0}
+        return {"ok": True, "candles": candele, "utc_offset_seconds_applied": 0}
 
-    r = ai.analizza_asset("XAUUSD", adesso_ts=base_t + 600 * 60, fetch=fetch_finto)
+    chiamate = []
+    originale = ai.choch_detector
+
+    def spia(c, s, bos_lista):
+        chiamate.append(len(bos_lista))
+        return [{"nome": "choch", "timeframe": "SENTINELLA", "barra_utc": "x",
+                  "prezzo_a": 1, "prezzo_b": 2, "direzione": 1}]
+
+    monkeypatch.setattr(ai, "choch_detector", spia)
+    r = ai.analizza_asset("XAUUSD", adesso_ts=base_t + 2000 * 60, fetch=fetch_finto)
+    monkeypatch.setattr(ai, "choch_detector", originale)
+
+    assert len(chiamate) >= 1, "choch_detector non viene richiamato da analizza_asset()"
     trovato = any(o.get("nome") == "choch" for lista in r["oggetti"].values() for o in lista)
-    assert trovato, "nessun CHoCH rilevato in un trend che si inverte nettamente"
+    assert trovato, "l'oggetto restituito da choch_detector non finisce nell'elenco oggetti"
