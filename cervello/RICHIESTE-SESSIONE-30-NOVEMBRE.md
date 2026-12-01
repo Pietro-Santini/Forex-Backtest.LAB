@@ -59,6 +59,21 @@ Questa sezione va letta per prima, prima della tabella qui sotto.
 
 **Regola per gli agenti:** ogni agente che lavora su analisi/indicatori deve aggiornare qui lo stato (voci R37-R43 e cella «cosa fatto»), con data e prova del comportamento; lo storico non si riscrive.
 
+**Stato dell'obiettivo al 1 dicembre 2026 (tardo), dopo le cure pubblicate:**
+- Squadra multi-agente LANCIATA su tre fronti non sovrapposti (file propri, «un file un padrone»):
+  1. nalista_ict.py — motore multi-timeframe (M1..D1) con storia lunga (24 h di M1, 7 giorni di H1/D1),
+     rilevatori ICT col nome esatto dei post e riuso delle funzioni pure esistenti (gente7_segnali.py),
+     confluenze fra timeframe; banco da 15+ prove di comportamento.
+  2. pprendimento_ict.py — strato di apprendimento: misure oneste per concetto ICT (win rate, P/L,
+     R medio, MFE/MAE), soglia minima di campione, proposte di aggiustamento MAI applicate da sole;
+     banco da 10+ prove.
+  3. ponte_analista_opportunita.py — collegamento dell'analista alle opportunità live nel formato di
+     OPPORTUNITA_LIVE.json, con le soglie minime dichiarate (25 pip, RR 1,2); banco da 10+ prove.
+- Base gia' pronta e pubblicata: porta unica delle apertura con soglie minime (app.html), generatore
+  del dato con soglie (monitor_live_opportunita.py), dato storico marcato (384 voci su 500), registro
+  ordini del ponte col motivo vero al posto di EA, import math (cura della caduta del ponte).
+- Le voci R37-R43 restano IN CORSO finche' i banchi comportamentali dell'analista non sono verdi.
+
 ---
 
 ## CHECKLIST — ogni richiesta, con data, cosa fatto e stato
