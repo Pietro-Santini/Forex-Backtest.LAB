@@ -14674,7 +14674,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.148';
+const FBL_VERSIONE='2.2.149';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -27632,6 +27632,79 @@ function fblDisegniPersistentiVoci(tipo){
 let fblLiveOppFonte='', fblLiveOppAggiornatoUtc=null, fblLiveOppErrore='';
 let fblLiveOppTimer=null, fblLiveOppInCorso=false;
 const FBL_LIVE_OPP_ROTTA='/live/opportunita', FBL_LIVE_OPP_REFRESH_MS=15000;
+// v2.2.149 — SORGENTE LIVE /live/analisi-ict: il motore Python multi-timeframe
+// (analista_ict.py --loop) scrive ANALISI_ICT_LIVE.json; questa e' la lettura, sola lettura,
+// nessun ordine. Gli oggetti letti si traducono nello STESSO schema che fblAnalistaDisegna
+// gia' sa disegnare ({famiglia,etichetta,prezzoA,prezzoB,tA,tB,confidenza,motivo}) e si
+// depositano nel canale persistente 'analista': il rendering esistente li unisce da solo al
+// calcolo locale in-browser (fallback se il ponte non scrive mai), senza bisogno di toccarlo.
+let fblIctLiveFonte='', fblIctLiveAggiornatoUtc=null, fblIctLiveErrore='', fblIctLiveInCorso=false;
+const FBL_LIVE_ICT_ROTTA='/live/analisi-ict', FBL_LIVE_ICT_REFRESH_MS=20000;
+const FBL_ICT_TF_DA_MINUTI={1:'M1',5:'M5',15:'M15',30:'M30',60:'H1',240:'H4',1440:'D1'};
+const FBL_ICT_FAMIGLIA_DA_NOME={
+  fvg:'fvg', ifvg:'zone', liquidity_sweep:'zone', order_block:'ob', bos:'bos', choch:'choch',
+  displacement:'zone', premium_discount:'zone', session_high_low:'zone',
+  prev_day_high_low:'zone', confluenza_multi_tf:'zone'
+};
+const FBL_ICT_CONFIDENZA_DA_TESTO={alta:85, media:60, bassa:35};
+function fblIctLiveEtichetta(o){
+  const nomi={fvg:'FVG', ifvg:'IFVG', liquidity_sweep:'Liquidity sweep', order_block:'Order block',
+    bos:'BOS', choch:'CHoCH', displacement:'Displacement', premium_discount:'Premium/Discount',
+    session_high_low:'Sessione high/low', prev_day_high_low:'Giorno precedente high/low',
+    confluenza_multi_tf:'Confluenza multi-TF'};
+  const base=nomi[o.nome]||String(o.nome||'analisi ICT');
+  const dir=(o.direzione===1)?' rialzista':(o.direzione===-1?' ribassista':'');
+  return base+dir+' ('+(o.timeframe||'multi')+', Python)';
+}
+// Traduce la lista di oggetti grezzi di UN timeframe/confluenze (schema Python: nome,
+// timeframe, barra_utc, prezzo_a, prezzo_b, motivo, confidenza) nello schema del disegno.
+// Pura, senza side-effect: testabile da sola.
+function fblIctLiveTraduci(oggetti){
+  if(!Array.isArray(oggetti))return [];
+  const out=[];
+  for(const o of oggetti){
+    if(!o||typeof o!=='object')continue;
+    const prezzoA=fblAnalistaNumero(o.prezzo_a), prezzoB=fblAnalistaNumero(o.prezzo_b);
+    const tA=Date.parse(o.barra_utc);
+    if(prezzoA==null||!Number.isFinite(tA))continue;
+    out.push({
+      famiglia:FBL_ICT_FAMIGLIA_DA_NOME[o.nome]||'zone',
+      etichetta:fblIctLiveEtichetta(o),
+      prezzoA:prezzoA, prezzoB:(prezzoB==null?prezzoA:prezzoB),
+      tA:tA, tB:tA,
+      confidenza:(FBL_ICT_CONFIDENZA_DA_TESTO[o.confidenza]!=null?FBL_ICT_CONFIDENZA_DA_TESTO[o.confidenza]:50),
+      motivo:String(o.motivo||'analisi ICT multi-timeframe dal motore Python')
+    });
+  }
+  return out;
+}
+async function fblIctLiveAggiorna(){
+  if(fblIctLiveInCorso)return {fonte:fblIctLiveFonte,errore:fblIctLiveErrore};
+  fblIctLiveInCorso=true;
+  try{
+    let resp=null;
+    try{ resp=await fetchMt5WithTimeout(FBL_LIVE_ICT_ROTTA,{method:'GET',cache:'no-store'},8000); }
+    catch(e){ resp={ok:false,message:String((e&&e.message)||e)}; }
+    const dati=(resp&&resp.ok&&resp.data&&typeof resp.data==='object')?resp.data:null;
+    const asset=(typeof mt5ActiveSymbol==='string'&&mt5ActiveSymbol)
+      ||(typeof currentAssetKey==='string'&&currentAssetKey)||null;
+    const datiAsset=(dati&&dati.ok&&dati.asset&&asset)?dati.asset[asset]:null;
+    if(dati&&dati.ok&&datiAsset){
+      fblIctLiveFonte=String(dati.fonte||FBL_LIVE_ICT_ROTTA);
+      fblIctLiveAggiornatoUtc=(dati.generato_utc!=null)?String(dati.generato_utc):null;
+      fblIctLiveErrore='';
+      const tfStr=FBL_ICT_TF_DA_MINUTI[Number(currentTF)]||'M1';
+      const oggettiTf=(datiAsset.oggetti&&Array.isArray(datiAsset.oggetti[tfStr]))?datiAsset.oggetti[tfStr]:[];
+      const confl=Array.isArray(datiAsset.confluenze)?datiAsset.confluenze:[];
+      const tradotti=fblIctLiveTraduci(oggettiTf).concat(fblIctLiveTraduci(confl));
+      try{ fblDisegniPersistentiAggiungi('analista',tradotti); }catch(e){}
+    }else{
+      fblIctLiveErrore=(dati&&dati.errore)?String(dati.errore)
+        :((resp&&resp.message)?String(resp.message):'rotta non disponibile');
+    }
+    return {fonte:fblIctLiveFonte,errore:fblIctLiveErrore,aggiornato_utc:fblIctLiveAggiornatoUtc};
+  }finally{ fblIctLiveInCorso=false; }
+}
 const FBL_CONFRONTO_NOTA_CHIAVE='fbl_confronto_note';
 // v2.2.144 — geometria della finestra di confronto e scelta del disegno automatico.
 const FBL_CONFRONTO_FINESTRA_CHIAVE='fbl_confronto_finestra';
@@ -28443,10 +28516,16 @@ async function fblLiveOppAggiorna(){
 // UN solo intervallo, creato quando si accende l overlay e distrutto quando si spegne.
 // Non gira dentro draw(): a ogni tick il grafico si limita a ridisegnare lo stato gia' letto.
 function fblLiveOppTimerAvvia(){
+  // Stesso giro anche per l'analisi ICT Python: una sola accensione/spegnimento per
+  // l'overlay, nessun intervallo nuovo a ogni tick (vedi nota fblIctLiveAggiorna).
+  Promise.resolve(fblIctLiveAggiorna()).then(()=>{ try{ if(fblOppGraficoAttivo)draw(); }catch(e){} }).catch(()=>{});
   if(fblLiveOppTimer)return;
   fblLiveOppTimer=setInterval(()=>{
     if(!fblOppGraficoAttivo)return;
     Promise.resolve(fblLiveOppAggiorna()).then(()=>{
+      try{ if(fblOppGraficoAttivo)draw(); }catch(e){}
+    }).catch(()=>{});
+    Promise.resolve(fblIctLiveAggiorna()).then(()=>{
       try{ if(fblOppGraficoAttivo)draw(); }catch(e){}
     }).catch(()=>{});
   },FBL_LIVE_OPP_REFRESH_MS);

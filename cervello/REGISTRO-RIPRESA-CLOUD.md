@@ -166,6 +166,16 @@ LAVORO RIMASTO (dettagli nella sezione 5 di questo file):
    se la direzione e' chiaramente sbagliata) sia in profitto (prima del target) — oggi
    `controllo_posizioni_live.py` guarda solo l'invalidazione struttura per chiudere in
    profitto; manca il caso "sta andando nel verso sbagliato, chiudo prima".
+   - **AGGIUNTA richiesta dal proprietario (1/12, sera)**: quando ci sono PIÙ posizioni
+     aperte sullo stesso asset (es. piu' SELL su XAUUSD) e la struttura cambia prima del
+     target, usare un'OPERAZIONE A BLOCCO per chiuderle tutte insieme invece che una per
+     una. Oggi il ponte ha solo `/order/market/batch` (apertura a blocco) e `/order/close`
+     (chiusura singola): serve un equivalente di chiusura a blocco (es. `/order/close/batch`
+     o un ciclo lato motore su `/order/close` per ogni ticket dello stesso asset/direzione)
+     prima che `controllo_posizioni_live.py` possa chiudere N posizioni insieme. La logica
+     di quando farlo resta quella dei punti di struttura/liquidita' (BOS/CHoCH, invalidazione,
+     sweep) che l'analista già calcola: BE -> stop profit, chiusura anticipata, o chiusura a
+     blocco sono tutte decisioni che si basano sugli stessi segnali, non un motore separato.
 3. **No overtrading**: anche con un tetto alto per asset, restare coerenti con un numero
    sensato di posizioni aperte contemporaneamente — regola/soglia ancora da definire.
 4. **Test orientati alle prop firm (conti funded)**: regole di drawdown/verifica interne per

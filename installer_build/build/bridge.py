@@ -1625,6 +1625,9 @@ def serve_login_page():
 _NOME_OPPORTUNITA_LIVE = "OPPORTUNITA_LIVE.json"
 _REL_OPPORTUNITA_LIVE = os.path.join(
     "laboratorio", "ricerca_strategie", "risultati", _NOME_OPPORTUNITA_LIVE)
+_NOME_ANALISI_ICT_LIVE = "ANALISI_ICT_LIVE.json"
+_REL_ANALISI_ICT_LIVE = os.path.join(
+    "laboratorio", "ricerca_strategie", "risultati", _NOME_ANALISI_ICT_LIVE)
 
 
 def _radice_progetto():
@@ -1663,6 +1666,61 @@ def _percorso_opportunita_live():
         if os.path.isfile(candidato):
             return candidato
     return principale
+
+
+def _percorso_analisi_ict_live():
+    """Risolve ANALISI_ICT_LIVE.json con la stessa logica di _percorso_opportunita_live():
+    override esplicito (FBL_ANALISI_ICT_LIVE) -> checkout del proprietario nella home ->
+    radice sorgente -> cartella di lavoro corrente."""
+    override = (os.environ.get("FBL_ANALISI_ICT_LIVE") or "").strip()
+    if override:
+        return override
+    try:
+        from pathlib import Path
+        radice_home = str(Path.home() / "Documents" / "GitHub" / "Forex-Backtest.LAB")
+    except (OSError, RuntimeError):
+        radice_home = None
+    principale = os.path.join(_radice_progetto(), _REL_ANALISI_ICT_LIVE)
+    candidati = ([os.path.join(radice_home, _REL_ANALISI_ICT_LIVE)] if radice_home else []) + [
+        principale, os.path.join(os.getcwd(), _REL_ANALISI_ICT_LIVE)]
+    for candidato in candidati:
+        if os.path.isfile(candidato):
+            return candidato
+    return principale
+
+
+@app.get("/live/analisi-ict")
+def live_analisi_ict():
+    """Analisi ICT multi-timeframe scritta da analista_ict.py --loop. GET, sola lettura.
+
+    Formato: {"ok":true,"fonte":"ANALISI_ICT_LIVE.json","generato_utc":...,"asset":{...},
+              "errori":{...}}. Stessa scelta di /live/opportunita: file mancante o invalido
+    -> HTTP 200 con ok=false, mai un dato inventato. Header no-store: il browser non deve
+    servire un'analisi vecchia di quella scritta dal loop."""
+    _errore = None
+    try:
+        with open(_percorso_analisi_ict_live(), "r", encoding="utf-8") as _f:
+            _dati = json.load(_f)
+        if not isinstance(_dati, dict) or not isinstance(_dati.get("asset"), dict):
+            _errore = "ANALISI_ICT_LIVE.json non contiene l'analisi per asset"
+    except FileNotFoundError:
+        _errore = "ANALISI_ICT_LIVE.json non trovata: nessuna analisi ICT live disponibile"
+    except (ValueError, UnicodeDecodeError):
+        _errore = "ANALISI_ICT_LIVE.json non valido: nessuna analisi ICT live disponibile"
+    except OSError as _e:
+        _errore = "lettura di ANALISI_ICT_LIVE.json non riuscita: %s" % type(_e).__name__
+
+    if _errore:
+        _risposta = {"ok": False, "errore": _errore, "asset": {}}
+    else:
+        _risposta = {
+            "ok": True,
+            "fonte": _NOME_ANALISI_ICT_LIVE,
+            "generato_utc": _dati.get("generato_utc"),
+            "asset": _dati.get("asset", {}),
+            "errori": _dati.get("errori", {}),
+        }
+    return JSONResponse(content=_risposta, headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/live/opportunita")
