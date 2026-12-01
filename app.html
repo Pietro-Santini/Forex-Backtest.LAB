@@ -34549,8 +34549,13 @@ fblDelega('change',ev=>{
 // La scelta salvata si rimette nei campi appena la pagina c'e': senza, l'interruttore mostrerebbe
 // il valore predefinito mentre le tabelle usano quello salvato - due cose diverse a schermo.
 try{
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{ fblStrisceRipristina(); fblMargineChiusuraRipristina(); });
- else { fblStrisceRipristina(); fblMargineChiusuraRipristina(); }
+ // MISURATO (1 dicembre 2026): fblBotCaricaDalPonte() girava solo al click sulla tab "bot".
+ // Se un aggiornamento svuota il localStorage, le impostazioni del bot (master, tetti, RR
+ // minimo, chiudi-prima-sessione, blocca-notizie-high, abilitazioni per indicatore) restano
+ // ai default finche' nessuno apre quella tab, anche se la copia autorevole sul ponte dice il
+ // contrario. Richiamata qui, appena la pagina c'e', cosi' vince da subito.
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{ fblStrisceRipristina(); fblMargineChiusuraRipristina(); try{fblBotCaricaDalPonte();}catch(e){} });
+ else { fblStrisceRipristina(); fblMargineChiusuraRipristina(); try{fblBotCaricaDalPonte();}catch(e){} }
 }catch(e){}
 function fblStriscePosAttive(){
  try{ const el=$('fblStriscePos'); if(el)return !!el.checked; }catch(e){}

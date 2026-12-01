@@ -143,6 +143,26 @@ test('5. il pannello dichiara che le sessioni sono globali per tutti gli indicat
   } finally { await browser.close(); }
 });
 
+test('7. le impostazioni del bot si ricaricano dal ponte appena l app parte, senza aprire la tab', async () => {
+  // MISURATO (1 dicembre 2026): fblBotCaricaDalPonte() veniva chiamata SOLO al click sulla tab
+  // "bot". Se l'aggiornamento svuota il localStorage, l'app mostra i default finche' nessuno
+  // apre quella tab: il proprietario la trova "spenta" o "ritornata ai default" anche se la
+  // copia autorevole sul ponte dice il contrario. Deve richiamarla all'avvio.
+  const chiamate = [];
+  const {browser, pagina, errori} = await apriApp({primaDiNavigare: async (pagina) => {
+    await pagina.route('**/impostazioni-bot*', route => {
+      chiamate.push(route.request().method());
+      route.fulfill({status: 200, contentType: 'application/json',
+        body: JSON.stringify({ok: true, dati: null, salvato_at: null})});
+    });
+  }});
+  try {
+    assert.ok(chiamate.includes('GET'),
+      'all avvio l app deve leggere /impostazioni-bot dal ponte senza aprire la tab bot: ' + JSON.stringify(chiamate));
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
 test('6. nessun POST e nessun ordine dal pannello delle sessioni master', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {

@@ -81,9 +81,18 @@ passo versione_app_html bash -c '
 if [ "$VELOCE" -eq 0 ]; then
   passo ponte_python "$PY" -m pytest -q laboratorio/ponte
   passo interprete_segnali bash -c 'cd installer_build/build/segnali_telegram && "$0" test_parser.py && "$0" test_formati_reali.py && "$0" test_syntra_audcad.py && "$0" test_accesso.py && "$0" test_accesso_numero.py && "$0" test_accesso_senza_premere.py && "$0" test_credenziali.py && "$0" test_sale_seguite.py' "$PY"
+  # MISURATO 1/12/2026: il custode dei processi essenziali (laboratorio/ricerca_strategie/
+  # custode_processi_test.py) e il selftest del motore ICT (analista_ict.py --selftest) non
+  # erano mai eseguiti dal collaudo: nessun 'pytest laboratorio/ricerca_strategie' esisteva
+  # qui. Solo questi due, non tutta la cartella (centinaia di script di ricerca, molti con
+  # rete vera/durata lunga, non adatti a girare nel collaudo).
+  passo custode_processi "$PY" -m pytest -q laboratorio/ricerca_strategie/custode_processi_test.py
+  passo analista_ict_selftest "$PY" laboratorio/ricerca_strategie/analista_ict.py --selftest
 else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"
+  riga "- ~ custode_processi (saltato: --veloce)"
+  riga "- ~ analista_ict_selftest (saltato: --veloce)"
 fi
 # I TEST DEL BROWSER GIRANO IN PARALLELO, quattro file per volta.
 #

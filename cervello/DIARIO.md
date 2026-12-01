@@ -1,5 +1,77 @@
 # DIARIO
 
+## 1 DICEMBRE 2026 (notte, sessione Claude Cloud, continuazione) — controllo posizioni collegato H24, impostazioni bot curate
+
+- **MISURATO**: `controllo_posizioni_live.py` (invalidazione struttura su candele M1 chiuse,
+  chiusura automatica SOLO demo e SOLO in profitto, regola §14, con `controllo_posizioni_test.py`
+  gia' scritto) esisteva per intero ma **nessuno script lo richiamava in un ciclo** — girava solo
+  se qualcuno lo lanciava a mano una volta. Anche MISURATO dal vivo: posizioni BUY e SELL aperte
+  insieme sullo stesso asset (XAUUSD) nello stesso momento — esattamente il problema di "una
+  posizione contro l'altra" segnalato dal proprietario.
+- **Cura**: `controllo_posizioni_loop.py` (nuovo, stesso schema di `esecutore_demo_loop.py`:
+  sottoprocesso con timeout, un giro ogni 30s, log proprio) + voce nel custode
+  (`controllo_posizioni`, soglia 10 minuti sul suo log). Nessuna modifica alla logica di
+  chiusura: resta fail-closed, solo demo, solo in profitto, interruttore
+  `FBL_CHIUSURA_AUTOMATICA` lasciato com'era (default "0" = solo proposte).
+- **MISURATO E CURATO**: le impostazioni del bot (master, tetti, RR minimo, chiudi-prima-
+  sessione, blocca-notizie-high, abilitazione per indicatore) hanno gia' una copia autorevole sul
+  ponte (`GET/POST /impostazioni-bot`, `bridge.py`) pensata apposta per sopravvivere a un
+  localStorage svuotato dall'aggiornamento — ma `fblBotCaricaDalPonte()` veniva richiamata
+  **solo cliccando la tab "bot"**: se nessuno la apriva, l'app mostrava i default anche con la
+  copia giusta sul ponte. Corretto: richiamata anche all'avvio dell'app. Test nuovo (prova 7 di
+  `bot_sessioni_master.test.mjs`): rosso prima, verde dopo. 14/14 sui due banchi delle
+  impostazioni bot.
+- **NON ANCORA FATTO** (richiesto esplicitamente il 1/12, resta per la prossima sessione):
+  1. **Mai posizioni opposte sullo stesso asset**: nessun codice oggi impedisce un BUY e un SELL
+     aperti insieme sullo stesso simbolo (misurato sul vivo, vedi sopra). Va aggiunta una
+     verifica in `esecutore_demo_live.py` prima di aprire: se esiste gia' una posizione nella
+     direzione opposta sullo stesso asset, non aprire (o proporre la chiusura di quella vecchia,
+     SOLO se in profitto per la regola 14).
+  2. **Le impostazioni del bot non sono ancora lette dai processi Python**: `esecutore_demo_loop.py`
+     usa valori fissi nell'ambiente (es. `FBL_MAX_ORDINI_GIORNO=500`), non il file
+     `dati/impostazioni_bot.json` che il pannello scrive. Il tetto giornaliero/per asset/RR
+     minimo impostati dal proprietario nel pannello oggi non arrivano al motore che apre gli
+     ordini.
+  3. **Contenuti ICT importati da OpenCode**: il proprietario chiede di riprendere e verificare
+     dove sono stati salvati i concetti presi dalla pagina Instagram ICT (probabile
+     `apprendimento_ict.py`/`apprendimento_ict_test.py`, non ancora ispezionati a fondo).
+  4. **Riorganizzazione delle cartelle di `laboratorio/ricerca_strategie`**: centinaia di script
+     da agenti diversi (agente1...agente24), nessuna struttura. Richiesta esplicita del
+     proprietario ("bisogna risistemarli e dargli una bella organizzazione"), rimandata: troppo
+     grande e rischiosa per farla senza una sessione dedicata con verifica di ogni riferimento.
+
+## 1 DICEMBRE 2026 (sera, sessione Claude Cloud) — custode solo sull'esecutore, selftest ICT curato, collaudo orfano scoperto
+
+- **Pubblicata 2.2.148** (`42c0939`): collaudo verde (0 falliti), run GitHub verdi.
+- **Ponte MT5 (:8000) trovato giù** mentre si verificava l'esecutore ordini: `verifica_conto()`
+  fallisce fail-closed, l'esecutore resta vivo ma blocca tutto ("Scrittura del registro con tutto
+  BLOCCATO"). Per `REGOLE.md` ("MAI riavviare il ponte/l'app") e `ARCHITETTURA-AUTOMAZIONE.md`
+  ("non avvia né riavvia alcun servizio del proprietario") NON l'ho riavviato: il proprietario ha
+  chiarito dopo un primo equivoco — vuole l'auto-riavvio **solo** per la parte che esegue gli
+  ordini (`esecutore_demo_loop.py`), non per ponte/app, che restano una sua decisione a mano.
+- **Cura (`57dfec0`)**: `custode_processi.py` aveva `esecutore_demo` con `dato=None,
+  freschezza_max_sec=0` — non veniva MAI considerato stantio anche se bloccato da vivo. Ora ha
+  soglia di 10 minuti sul proprio log (`esecutore_demo_loop.log`); se si ferma, il custode lo
+  richiama per davvero con `avvia()` (già esistente), senza toccare ponte/app
+  (`autorizza_riavvio_app` resta `false`). 2 nuovi test in `custode_processi_test.py` (14/14 ora).
+- **MISURATO**: `custode_processi_test.py` non era mai eseguito dal collaudo — `laboratorio/
+  collauda.sh` lanciava pytest solo su `laboratorio/ponte`, mai su `laboratorio/ricerca_strategie`.
+  Lo stesso vale per il selftest di `analista_ict.py` (`--selftest`), che **falliva** con
+  `AssertionError`: i dati sintetici del test FVG non formavano un gap reale (candela[0].h=105
+  NON era < candela[2].l=103), quindi l'assert non era mai passato con successo da quando esiste.
+  Corretto con dati che formano un gap vero (102→108) e asserzioni più precise (direzione,
+  prezzi). Aggiunti due passi al collaudo (`custode_processi`, `analista_ict_selftest`), saltati
+  con `--veloce`.
+- **Motore ICT (`analista_ict.py`, 548 righe)**: esiste già (swing points, equal high/low,
+  liquidity sweep, FVG/IFVG, order block, BOS/CHoCH, displacement, premium/discount, session H/L,
+  confluenze multi-TF) ma **non è collegato a nulla**: nessuno script in `ricerca_strategie`
+  lo importa. Resta il pezzo grosso dell'obiettivo H24 (collegarlo al live, non solo farlo
+  girare da solo).
+- **LAVORO RIMASTO**: collegare `analista_ict.py` al flusso live (scrivere un loop che lo
+  richiama per asset/timeframe e pubblica il risultato, come fa `monitor_live_opportunita.py`);
+  attribuzione strategia sulle posizioni (65/65 senza, bloccante); le altre voci della scaletta
+  del 24/11 e del registro R01-R65.
+
 ## 1 DICEMBRE 2026 (tardo, sessione OpenCode) — collaudo, EA, MT5 stabile, registro richieste
 
 - **Collaudo completo** (`bash laboratorio/collauda.sh`, commit `71d5b95`): **rosso per UN solo

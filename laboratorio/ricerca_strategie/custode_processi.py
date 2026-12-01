@@ -66,6 +66,12 @@ DEFAULT_CONFIG = {
          "script": "laboratorio/ricerca_strategie/esecutore_demo_loop.py",
          "dato": "laboratorio/ricerca_strategie/risultati/esecutore_demo_loop.log",
          "freschezza_max_sec": 600},
+        # controllo_posizioni_live.py (invalidazione struttura, chiusura SOLO in profitto,
+        # regola 14) esisteva gia' ma nessuno script lo richiamava mai in un ciclo.
+        {"nome": "controllo_posizioni",
+         "script": "laboratorio/ricerca_strategie/controllo_posizioni_loop.py",
+         "dato": "laboratorio/ricerca_strategie/risultati/controllo_posizioni_loop.log",
+         "freschezza_max_sec": 600},
     ],
     "servizi": [
         {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",

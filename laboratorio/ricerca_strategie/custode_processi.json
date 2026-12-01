@@ -8,6 +8,10 @@
     {"nome": "esecutore_demo",
      "script": "laboratorio/ricerca_strategie/esecutore_demo_loop.py",
      "dato": "laboratorio/ricerca_strategie/risultati/esecutore_demo_loop.log",
+     "freschezza_max_sec": 600},
+    {"nome": "controllo_posizioni",
+     "script": "laboratorio/ricerca_strategie/controllo_posizioni_loop.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/controllo_posizioni_loop.log",
      "freschezza_max_sec": 600}
   ],
   "servizi": [
@@ -17,5 +21,5 @@
      "riavvio_app": true}
   ],
   "autorizza_riavvio_app": false,
-  "_nota": "il proprietario (1 dicembre 2026) ha chiarito: il riavvio automatico vale SOLO per l'esecutore ordini (esecutore_demo), non per il ponte/applicazione. Per questo autorizza_riavvio_app resta false; esecutore_demo ora ha una soglia di freschezza (10 minuti sul proprio log) cosi' viene riavviato per davvero dal custode se si blocca senza morire, non solo se il processo muore."
+  "_nota": "il proprietario (1 dicembre 2026) ha chiarito: il riavvio automatico vale SOLO per l'esecutore ordini e il controllo posizioni (chi apre/segue/chiude), non per il ponte/applicazione. Per questo autorizza_riavvio_app resta false; esecutore_demo e controllo_posizioni hanno una soglia di freschezza (10 minuti sul proprio log) cosi' vengono riavviati per davvero dal custode se si bloccano senza morire, non solo se il processo muore. controllo_posizioni_live.py esisteva gia' (invalidazione struttura, chiusura SOLO in profitto, regola 14) ma non girava mai in un ciclo: ora e' collegato con controllo_posizioni_loop.py."
 }
