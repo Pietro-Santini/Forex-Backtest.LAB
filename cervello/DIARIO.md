@@ -71,6 +71,12 @@
 - **Collaudo GitHub della 2.2.147 VERDE** (run 46589539295, commit `8ff8790`, conclusion success):
   pubblicazione confermata anche sul lato che conta. Secondo push `17e3b8d` (cura EA) con run
   46593978801 in corso.
+- **Perfezionato `OPPORTUNITA_LIVE.json`** (richiesta R49): curato il generatore
+  `monitor_live_opportunita.py` — nella porta unica (`aggiungi`) nessuna opportunità con stop o
+  target a meno di 25 pip dell'asset dall'entrata e nessuna con RR nominale sotto 1,2; prove
+  nuove `monitor_live_opportunita_test.py` 5/5. E curato il dato: **384 voci su 500** con livelli
+  non sufficienti marcate con `stato` e `motivo_soglia` (storico conservato, nessuna cancellazione),
+  116 voci superano le soglie.
 - **Zero ordini reali, zero chiusure forzate, zero aggiornamenti dell'app in uso, zero
   riavvii del ponte.** Prossima mossa: collaudo completo verde → pubblicazione; poi la cura
   dell'etichetta "EA" e la ripresa dell'obiettivo primario H24 (analista ICT multi-timeframe).
