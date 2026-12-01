@@ -60,6 +60,17 @@
 - **Sicurezza**: nella cartella dello specchio Desktop ci sono file con chiavi API
   (`API KEY ANTHROPIC.txt`, `API_KEY_GENERALE-OMNIROUTE.txt`): non toccati e non committati;
   segnalato al proprietario di spostarli fuori da qualsiasi cartella di repository.
+- **Cura dell'etichetta "EA" APPLICATA E PUBBLICATA** (commit `17e3b8d`): il ponte tiene un registro
+  su disco degli ordini che invia (ticket posizione + motivo dichiarato da chi chiude),
+  `/order/close` accetta il campo `motivo` e il motore §14 lo passa nella POST; `/deal_reason` e
+  `/history_deals` rispondono con il motivo vero e "EA" resta solo per un robot vero sul terminale.
+  Trovato e corretto un **bug reale**: `math` non era importato in `bridge.py` e
+  `_offset_server_cache` avrebbe aperto `/positions`, `/deal_reason` e `/history_deals` con
+  `NameError` alla prima misura. Prove: `test_etichetta_ea.py` **10/10** (nuovo), ponte
+  **458/458**, `controllo_posizioni_test.py` **26/26**.
+- **Collaudo GitHub della 2.2.147 VERDE** (run 46589539295, commit `8ff8790`, conclusion success):
+  pubblicazione confermata anche sul lato che conta. Secondo push `17e3b8d` (cura EA) con run
+  46593978801 in corso.
 - **Zero ordini reali, zero chiusure forzate, zero aggiornamenti dell'app in uso, zero
   riavvii del ponte.** Prossima mossa: collaudo completo verde → pubblicazione; poi la cura
   dell'etichetta "EA" e la ripresa dell'obiettivo primario H24 (analista ICT multi-timeframe).

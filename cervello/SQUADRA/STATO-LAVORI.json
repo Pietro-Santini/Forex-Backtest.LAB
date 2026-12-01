@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-12-01T09:20:00Z",
+  "aggiornato_utc": "2026-12-01T10:40:00Z",
   "autore": "regista",
   "note": "Fonte di verita' dello stato dei lavori. Ogni agente cambia 'stato' prima di iniziare e scrive 'esito' con numeri alla fine. Senza misura_prima e misura_dopo la scheda non e' chiusa.",
   "legenda_stato": [
@@ -980,7 +980,7 @@
       "fase": "F1",
       "titolo": "Etichetta EA nel Trade Journal: causa misurata e cura in preparazione",
       "agente": "bot",
-      "stato": "in_corso",
+      "stato": "fatto",
       "file": [
         "installer_build/build/bridge.py",
         "app.html",
@@ -990,7 +990,7 @@
       "porta": "il motivo vero della chiusura (invalidazione struttura / chiusura in profitto) al posto di EA; EA solo per un robot vero sul terminale",
       "misura_prima": "ogni chiusura passata dal ponte risulta 'EA' perche' MT5 classica reason=EXPERT gli ordine via API",
       "misura_dopo": "ticket 152989380360 chiuso 05:00Z dal motore 14 in profitto +13,68 prima del target (voluto); etichetta da correggere",
-      "esito": "causa scritta (registro R53, DIARIO 01/12); cura in preparazione: il ponte deve tracciare gli ordini che invia e restituire il motivo vero al posto di EA",
+      "esito": "cura applicata e pubblicata (17e3b8d): registro ordini del ponte con motivo, /order/close accetta motivo, motore lo passa; bug reale math corretto; 10/10 nuove prove",
       "blocco": null
     },
     {
@@ -1124,13 +1124,14 @@
       "installer MyAppVersion 2.2.147"
     ],
     "collaudo_locale": "verde (Falliti: 0) 2026-12-01T05:57Z",
-    "collaudo_github": "in corso run 46589539295 per 8ff8790; da confermare",
+    "collaudo_github": "VERDE: run 46589539295 (commit 8ff8790, conclusion success)",
     "specchio_desktop": "8b19a01 (solo app.html e sw.js)",
     "da_fare_preprietario": [
       "premere Aggiorna nell'app (2.2.146 -> 2.2.147)",
       "installare il Setup nuovo per l'auto-ripristino MT5 e /impostazioni-bot",
       "spostare fuori dai repository i file con chiavi API sullo specchio Desktop"
-    ]
+    ],
+    "secondo_push": "17e3b8d (cura etichetta EA nel ponte e motivo nel motore); run 46593978801 in corso"
   },
   "avvisi_sicurezza": [
     "sullo specchio Desktop (trading/backtest app/applicazione) esistono file con chiavi API: API KEY ANTHROPIC.txt e API_KEY_GENERALE-OMNIROUTE.txt - non committati, da spostare"
