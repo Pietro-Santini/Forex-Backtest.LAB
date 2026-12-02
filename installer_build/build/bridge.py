@@ -2230,15 +2230,31 @@ def _custode_config():
 
 
 def _custode_vivo(script_path: str) -> bool:
-    """Stessa tecnica usata da custode_processi.py per l'anti-doppione: un processo con questo
-    script nella propria riga di comando e' gia' vivo."""
+    """Prima tentativo LEGGERO: il custode scrive il proprio pid in custode_processi_pid.txt
+    all'avvio (SEGNALATO 2 dicembre 2026, risolto in custode_processi.py); un controllo con
+    tasklist su QUEL pid non apre nessuna finestra e non scansiona tutto il sistema. La
+    scansione PowerShell completa resta solo come ripiego per una copia del custode troppo
+    vecchia per scrivere il file, o se il file manca per qualunque motivo - cosi' la causa di
+    fondo (nessun modo leggero di saperlo) e' risolta, non solo nascosta con CREATE_NO_WINDOW."""
+    try:
+        pid_file = os.path.join(os.path.dirname(script_path), "risultati", "custode_processi_pid.txt")
+        with open(pid_file, "r", encoding="utf-8") as f:
+            pid = int(f.read().strip())
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                             capture_output=True, text=True, timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if str(pid) in (out.stdout or ""):
+            return True
+    except Exception:
+        pass
     try:
         ps = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
              "Get-CimInstance Win32_Process | "
              "Where-Object { $_.CommandLine -like '*" + os.path.basename(script_path) + "*' } | "
              "Select-Object -ExpandProperty ProcessId"],
-            capture_output=True, text=True, timeout=15)
+            capture_output=True, text=True, timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return bool((ps.stdout or "").strip())
     except Exception:
         return False

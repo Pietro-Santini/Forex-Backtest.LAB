@@ -566,7 +566,9 @@ P_ANALISI_JSON = RISULTATI / "ANALISI_ICT_LIVE.json"
 P_ANALISI_LOG = RISULTATI / "analista_ict_loop.log"
 DIR_ANALISI_ICT = RISULTATI / "analisi_ict"
 SIMBOLI_LOOP = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "US30", "US500", "XAGUSD"]
-INTERVALLO_LOOP_SECONDI = 30
+INTERVALLO_LOOP_SECONDI = 60  # MISURATO 2 dicembre 2026: con 30s l'analista ICT usava
+# 2768s di CPU contro ~171s di tutti gli altri sei loop messi insieme (processo di gran
+# lunga piu' pesante). Alzato a 60s per alleggerire, su richiesta del proprietario.
 
 
 def percorso_asset_ict(asset: str) -> Path:

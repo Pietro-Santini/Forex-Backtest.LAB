@@ -52,6 +52,12 @@ RISULTATI = QUI / "risultati"
 CONFIG = QUI / "custode_processi.json"
 STATO = RISULTATI / "custode_processi_stato.json"
 LOG = RISULTATI / "custode_processi.log"
+PID_FILE = RISULTATI / "custode_processi_pid.txt"
+# SEGNALATO (2 dicembre 2026): senza questo file il ponte non aveva modo leggero di sapere se
+# il custode e' vivo, e doveva scansionare TUTTI i processi con una query PowerShell ogni 60s
+# per sempre (vedi bridge.py: _custode_vivo) - causa di fondo della finestra PowerShell che
+# compariva a schermo ogni minuto. Con il PID scritto qui, il ponte fa solo un controllo
+# leggero (tasklist su UN pid, senza finestra) invece di interrogare tutto il sistema.
 SCHEMA = "custode-processi-1"
 
 DEFAULT_CONFIG = {
@@ -154,7 +160,8 @@ def pid_vivo(pid) -> bool:
     if os.name == "nt":
         try:
             out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-                                 capture_output=True, text=True, timeout=15)
+                                 capture_output=True, text=True, timeout=15,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             return str(pid) in (out.stdout or "")
         except Exception:
             return True
@@ -178,7 +185,8 @@ def altra_istanza_del_custode_attiva() -> int | None:
              "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
              "Where-Object { $_.CommandLine -like '*custode_processi.py*' } | "
              "Select-Object -ExpandProperty ProcessId"],
-            capture_output=True, text=True, timeout=30)
+            capture_output=True, text=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for riga in (ps.stdout or "").splitlines():
             riga = riga.strip()
             if riga.isdigit() and int(riga) != os.getpid():
@@ -198,7 +206,8 @@ def script_in_esecuzione(script: str) -> int | None:
              "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
              "Where-Object { $_.CommandLine -like '*" + script.split("/")[-1] + "*' } | "
              "Select-Object -ExpandProperty ProcessId"],
-            capture_output=True, text=True, timeout=30)
+            capture_output=True, text=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         for riga in (ps.stdout or "").splitlines():
             riga = riga.strip()
             if riga.isdigit():
@@ -265,7 +274,8 @@ def _istantanea_processi_noti() -> str:
         try:
             out = subprocess.run(
                 ["tasklist", "/FI", f"IMAGENAME eq {nome}", "/FO", "CSV", "/V"],
-                capture_output=True, text=True, timeout=15)
+                capture_output=True, text=True, timeout=15,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             for riga in (out.stdout or "").splitlines()[1:]:  # salta l'intestazione CSV
                 if riga.strip():
                     righe.append(f"{nome}: {riga}")
@@ -276,7 +286,8 @@ def _istantanea_processi_noti() -> str:
 
 def _istantanea_porta(porta: int) -> str:
     try:
-        out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=15)
+        out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=15,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         righe = [r for r in (out.stdout or "").splitlines() if f":{porta} " in r]
         return "\n".join(righe) if righe else f"porta {porta}: nessuna riga in netstat (nessuno la tiene)"
     except Exception as exc:
@@ -446,6 +457,11 @@ def main() -> int:
             scrivi_log(f"AVVIO SALTATO: un'altra copia del custode e' gia' viva (pid {altro}).")
             print(f"[custode_processi] un'altra copia e' gia' viva (pid {altro}): non parto una seconda volta.")
             return 0
+    try:
+        PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    except Exception:
+        pass
     intervallo = int(config.get("intervallo_sec", 60))
     scrivi_log("AVVIO custode: " + json.dumps({"intervallo": intervallo,
                                                "processi": [p.get("nome") for p in config.get("processi", [])],
