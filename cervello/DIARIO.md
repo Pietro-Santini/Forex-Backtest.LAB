@@ -1,5 +1,33 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte) — causa di fondo del blocco ricorrente del ponte/MT5: nessun lock sulle chiamate a MT5
+
+- Il proprietario: «il ponte MT5 continua a bloccarsi senza alcun motivo... devo spegnere e
+  ricollegare, il custode non lo fa ripartire in automatico». Misurato: `/health` mostrava
+  `mt5_connesso:false` con il processo del ponte vivo (non e' il processo che muore). Trovato
+  nel codice: un solo lock esistente (`_mt5_order_lock`, solo invio ordini), NESSUN lock sulle
+  LETTURE al modulo MetaTrader5, che non e' documentato come sicuro per chiamate da thread
+  diversi. Oggi almeno 7 processi di sfondo interrogano il ponte ogni 15-60s in parallelo
+  (FastAPI esegue le rotte sincrone in thread veri): causa plausibile del canale IPC che si
+  inceppa sotto carico concorrente.
+- Spiegato anche perche' il custode non lo risolve da solo: controlla solo che `/health`
+  risponda (il processo e' vivo), non che MT5 sia davvero collegato; e un riavvio vero del
+  processo perde le credenziali (volutamente solo in RAM), serve il login manuale.
+- Cura: `_mt5_api_lock` (RLock) avvolto in un proxy che intercetta OGNI chiamata al modulo mt5
+  in tutto bridge.py (~70 punti), senza doverli correggere uno per uno. La riconnessione
+  automatica resta atomica. Scelta deliberata: il login MANUALE non e' reso atomico, per non
+  bloccare /health per tutta la durata di un login lento. 504/504 prove del ponte verdi.
+- Resta da pubblicare con un Setup nuovo (modifica a bridge.py, non arriva con l'aggiornamento
+  automatico di app.html).
+- **Secondo bug trovato nello stesso giro**, misurato dai log veri: 16 rotte (10 di scrittura:
+  ordini apertura/chiusura/modifica/pending/cancel/break-even/trailing, 6 di lettura)
+  rifiutavano subito con `if not mt5_connected:`, senza mai provare la riconnessione — un
+  intoppo di un istante bastava a far fallire per sempre un'apertura. Corrette tutte (chiamano
+  `_mt5_ripristina_se_necessario()` prima di decidere, stesso schema di `/health`). Trovato che
+  `/positions` non era protetta come si credeva, corretta anche lei. Lasciato documentato, non
+  corretto: `/order/break-even` ha un bug preesistente separato (parametri sbagliati verso
+  `order_modify`). 526/526 prove del ponte verdi.
+
 ## 2 DICEMBRE 2026 (sera, tardi) — perché il periodo di osservazione restava a zero: due cause vere, entrambe corrette
 
 - Il proprietario ha acceso il controllo e visto posizioni aprirsi, ma `/segnali/candidati`

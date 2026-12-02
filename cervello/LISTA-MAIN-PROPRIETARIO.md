@@ -20,19 +20,42 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
-0. **IN CORSO (2 dicembre 2026, sera)** — Causa di fondo del blocco ricorrente del ponte/MT5
-   segnalata dal proprietario: «si blocca ogni tot minuti, devo spegnere e ricollegare MT5 a
-   mano, il custode non lo fa ripartire». **Trovato nel codice**: `bridge.py` ha un solo lock
-   (`_mt5_order_lock`, un solo uso, solo invio ordini) e NESSUN lock che serializzi le LETTURE
-   al modulo `MetaTrader5` (positions, account, history_deals, ecc.), che non è documentato
-   come sicuro per chiamate concorrenti da thread diversi. Oggi almeno 7 processi di sfondo
-   interrogano il ponte ogni 15-60s in parallelo (FastAPI esegue le rotte sincrone in thread
-   veri) più l'app: probabile causa del canale IPC che si inceppa sotto carico concorrente.
-   **Perché il custode non lo risolve da solo**: controlla solo che `/health` risponda, non che
-   MT5 sia davvero collegato; e quando riavvia il processo per davvero, le credenziali (solo in
-   RAM per sicurezza) si perdono, serve il login manuale. **Cura in corso**: un lock generale
-   che serializza ogni chiamata `mt5.*` nel ponte, con test a thread veri che dimostrano zero
-   sovrapposizioni e zero blocchi. Da pubblicare col Setup nuovo (modifica a bridge.py).
+0. **FATTO, da pubblicare con un Setup nuovo (2 dicembre 2026, sera)** — Causa di fondo del
+   blocco ricorrente del ponte/MT5 segnalata dal proprietario: «si blocca ogni tot minuti, devo
+   spegnere e ricollegare MT5 a mano, il custode non lo fa ripartire». **Trovato nel codice**:
+   `bridge.py` aveva un solo lock (`_mt5_order_lock`, un solo uso, solo invio ordini) e NESSUN
+   lock che serializzasse le LETTURE al modulo `MetaTrader5` (positions, account,
+   history_deals, ecc.), che non è documentato come sicuro per chiamate concorrenti da thread
+   diversi. Oggi almeno 7 processi di sfondo interrogano il ponte ogni 15-60s in parallelo
+   (FastAPI esegue le rotte sincrone in thread veri) più l'app: probabile causa del canale IPC
+   che si inceppa sotto carico concorrente. **Perché il custode non lo risolve da solo**:
+   controlla solo che `/health` risponda, non che MT5 sia davvero collegato; e quando riavvia
+   il processo per davvero, le credenziali (solo in RAM per sicurezza) si perdono, serve il
+   login manuale. **Cura applicata**: `_mt5_api_lock` (un `RLock`, non un `Lock` normale, perché
+   `_mt5_ripristina_se_necessario` tiene il lock per l'intera riconnessione e al suo interno
+   richiama altre funzioni che lo richiedono di nuovo sullo stesso thread) dentro un
+   "involucro" (`_Mt5LockingProxy`) che avvolge il modulo `mt5` stesso: ogni chiamata `mt5.*` in
+   TUTTO il file (circa 70 punti) passa sotto il lock automaticamente, senza doverle correggere
+   una per una (meno rischio di dimenticarne una, anche in futuro). La sequenza di riconnessione
+   resta atomica (nessun'altra richiesta può infilarsi a metà). **Scelta deliberata**: il login
+   MANUALE (`/connect`) resta serializzato chiamata per chiamata ma NON reso atomico come la
+   riconnessione automatica — renderlo atomico avrebbe bloccato `/health` e tutte le altre
+   rotte per l'intera durata di un login lento (il terminale può metterci secondi ad aprirsi),
+   lo stesso tipo di blocco che questa cura vuole eliminare, per un rischio residuo raro e
+   minore. Prove: `laboratorio/ponte/test_mt5_chiamate_serializzate.py` (6/6, con thread VERI e
+   timeout espliciti) + tutta la cartella `laboratorio/ponte/` rilanciata: **504/504 verdi**,
+   nessuna regressione. Richiede un Setup nuovo per arrivare all'app installata.
+0-bis. **FATTO (2 dicembre 2026, sera)** — Secondo bug trovato nello stesso giro di indagine,
+   misurato dai log reali (ripetuti `POST /order/market 400 Bad Request`): **16 rotte**
+   (10 di scrittura: apertura/chiusura/modifica/pending/cancel/break-even/trailing ordini, più
+   6 di lettura) controllavano `if not mt5_connected:` e rifiutavano SUBITO, senza mai provare
+   prima la riconnessione automatica che il ponte sa già fare (come invece fa `/health`). Un
+   intoppo anche di un istante bastava a far fallire per sempre un tentativo di apertura.
+   Corrette tutte: ora chiamano `_mt5_ripristina_se_necessario()` prima di decidere. Trovato e
+   corretto un difetto preesistente in `/positions` (non era protetta come si credeva). Lasciato
+   un bug preesistente NON corretto in questo compito, solo documentato: `/order/break-even`
+   passa i parametri sbagliati a `order_modify` e fallisce sempre dopo il gate (da riprendere).
+   526/526 prove del ponte verdi (505 + 21 nuove). Richiede lo stesso Setup nuovo del punto 0.
 
 1. **APERTO (serve il proprietario)** — Installare il Setup nuovo (release ≥ v2.2.147-470,
    oggi pronto fino a 2.2.159) sul PC: contiene la cura del crash del ponte (`import math`,

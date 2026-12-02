@@ -49,6 +49,64 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import MetaTrader5 as mt5
 import traceback
+
+# ===================== UN SOLO LOCK PER TUTTE LE CHIAMATE AL MODULO MetaTrader5 =====
+#
+# SEGNALATO dal proprietario (2 dicembre 2026): «il ponte MT5 continua a bloccarsi senza alcun
+# motivo da un momento all'altro... ogni tot minuti si pianta e il custode non lo fa ripartire
+# in automatico». MISURATO: /health mostra mt5_connesso: false con il processo del ponte vivo e
+# rispondente — non e' il processo che muore, e' MT5 che risulta scollegato dentro un processo
+# altrimenti sano. Causa plausibile: il ponte viene interrogato in parallelo da piu' processi di
+# sfondo PIU' l'app stessa; FastAPI esegue le rotte sincrone `def` in un threadpool, quindi le
+# chiamate arrivano DAVVERO in parallelo da thread diversi. La libreria Python di MetaTrader5 non
+# e' documentata come thread-safe (un solo canale IPC verso il terminale): chiamate concorrenti
+# (positions_get, account_info, history_deals_get, order_send, initialize, login, shutdown, ecc.)
+# possono far incepparsi quel canale.
+#
+# CURA: ogni chiamata mt5.* passa SEMPRE da qui, qualunque sia la rotta che la richiede. Invece
+# di modificare a mano ciascuno dei ~70 punti del file che scrivono `mt5.qualcosa(...)`, il modulo
+# importato sopra viene sostituito con un involucro (_Mt5LockingProxy) che intercetta OGNI
+# attributo: se e' una funzione, la chiamata vera passa dentro `with _mt5_api_lock:`; se e' una
+# costante (es. mt5.TRADE_ACTION_DEAL) viene restituita cosi' com'e', senza lock (non serve: non
+# tocca il terminale). Risultato: non puo' mai partire piu' di una chiamata alla volta verso il
+# terminale MT5, da nessun punto del file, anche nei punti che verranno aggiunti in futuro.
+#
+# RLock, non Lock semplice: alcune funzioni che tengono gia' il lock (es.
+# _mt5_ripristina_se_necessario, vedi sotto) chiamano al loro interno mt5.shutdown(),
+# mt5.initialize(), mt5.login() — che ripassano TUTTE dal proxy e quindi ritentano di prendere
+# lo stesso lock. Con un threading.Lock normale (non reentrant) questo sarebbe un deadlock
+# immediato sullo stesso thread. Con RLock lo stesso thread puo' riacquisirlo senza bloccarsi;
+# resta comunque impossibile che DUE thread diversi siano dentro una chiamata mt5.* insieme.
+_mt5_api_lock = threading.RLock()
+
+
+class _Mt5LockingProxy:
+    """Involucro attorno al modulo MetaTrader5: ogni funzione che espone viene chiamata sotto
+    _mt5_api_lock, cosi' nessuna chiamata al terminale MT5 puo' mai partire in parallelo con
+    un'altra, da qualunque punto del ponte arrivi. Le costanti (interi, stringhe) passano senza
+    lock: non toccano il terminale e non hanno bisogno di essere serializzate."""
+
+    def __init__(self, modulo_vero):
+        object.__setattr__(self, "_modulo_vero", modulo_vero)
+
+    def __getattr__(self, nome):
+        valore = getattr(object.__getattribute__(self, "_modulo_vero"), nome)
+        if callable(valore):
+            def _chiamata_serializzata(*args, **kwargs):
+                with _mt5_api_lock:
+                    return valore(*args, **kwargs)
+            _chiamata_serializzata.__name__ = getattr(valore, "__name__", nome)
+            return _chiamata_serializzata
+        return valore
+
+    def __setattr__(self, nome, valore):
+        setattr(object.__getattribute__(self, "_modulo_vero"), nome, valore)
+
+    def __bool__(self):
+        return bool(object.__getattribute__(self, "_modulo_vero"))
+
+
+mt5 = _Mt5LockingProxy(mt5)
 # Chi e' "il PC" e chi no, per tutti e tre i servizi (vedi il blocco ACCESSO DA ALTRI DISPOSITIVI).
 # Import OBBLIGATORIO: se manca, il servizio non parte - meglio che partire senza controllo.
 import accesso_condiviso as _accesso
@@ -1854,34 +1912,41 @@ def _mt5_ripristina_se_necessario():
     "Disconnetti" resta efficace: cancella le credenziali in RAM (vedi /disconnect), quindi
     qui sotto non trova nulla con cui riprovare e resta correttamente disconnesso.
     """
+    # Tutto il blocco di recupero (shutdown/initialize/login) deve restare atomico: con il solo
+    # _mt5_api_lock preso per ogni singola chiamata mt5.* (vedi _Mt5LockingProxy sopra), un altro
+    # thread potrebbe intromettersi A META' di una riconnessione (es. fra lo shutdown() e
+    # l'initialize() successivo) e trovare il terminale momentaneamente spento. Prendendo qui
+    # _mt5_api_lock per l'intera funzione, le chiamate mt5.* fatte da dentro (che ripassano dal
+    # proxy) lo riacquisiscono sullo stesso thread: va bene solo perche' e' un RLock.
     global mt5_connected
-    try:
-        if mt5_connected:
-            info = mt5.account_info()
-            if info is not None:
-                return True
-        # O non eravamo connessi (es. un tentativo precedente era gia' fallito), o lo eravamo
-        # ma account_info() e' None: il canale e' caduto. Non basta un initialize() sopra uno
-        # stato sporco: si chiude e si riapre, poi si fa il login con le credenziali in RAM.
-        cre = _MT5_CREDENZIALI
-        if cre.get("login") is None or not cre.get("password") or not cre.get("server"):
-            mt5_connected = False
-            return False
+    with _mt5_api_lock:
         try:
-            mt5.shutdown()
+            if mt5_connected:
+                info = mt5.account_info()
+                if info is not None:
+                    return True
+            # O non eravamo connessi (es. un tentativo precedente era gia' fallito), o lo eravamo
+            # ma account_info() e' None: il canale e' caduto. Non basta un initialize() sopra uno
+            # stato sporco: si chiude e si riapre, poi si fa il login con le credenziali in RAM.
+            cre = _MT5_CREDENZIALI
+            if cre.get("login") is None or not cre.get("password") or not cre.get("server"):
+                mt5_connected = False
+                return False
+            try:
+                mt5.shutdown()
+            except Exception:
+                pass
+            if not mt5.initialize():
+                mt5_connected = False
+                return False
+            if not mt5.login(login=cre["login"], password=cre["password"], server=cre["server"]):
+                mt5_connected = False
+                return False
+            mt5_connected = True
+            return True
         except Exception:
-            pass
-        if not mt5.initialize():
             mt5_connected = False
             return False
-        if not mt5.login(login=cre["login"], password=cre["password"], server=cre["server"]):
-            mt5_connected = False
-            return False
-        mt5_connected = True
-        return True
-    except Exception:
-        mt5_connected = False
-        return False
 
 
 # IMPOSTAZIONI DEL BOT: una copia sul disco del computer, oltre al localStorage del browser.
@@ -4066,7 +4131,7 @@ def disconnect(request: Request):
 
 @app.get("/account")
 def account():
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
 
     info = _foto("account_info", mt5.account_info)
@@ -4718,7 +4783,7 @@ def get_positions(response: Response):
     Se account_info() non risponde, gli header non si mettono: l'app ricade nel
     comportamento di prima invece di ricevere un conto inventato.
     """
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     info_conto = _foto("account_info", mt5.account_info)
     if info_conto is not None:
@@ -4885,7 +4950,7 @@ def deal_reason(ticket: int):
     storico deal del broker (history_deals_get), MAI indovinato dal prezzo — usato dall'app per
     etichettare correttamente il Trade Journal quando una posizione reale si chiude senza che sia
     stata l'app a chiuderla (SL/TP reale colpito, Stop Out, o chiusura fatta a mano in MT5)."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     deals = mt5.history_deals_get(position=ticket)
     if not deals:
@@ -5090,7 +5155,7 @@ def get_history_deals(from_ts: int, to_ts: int):
     history_orders_get() della stessa posizione, prendendo l'ultimo valore impostato prima della
     chiusura. RICHIESTO ESPLICITAMENTE: se non risultano MAI impostati, restano None — mai
     stimati o indovinati, l'app non disegna alcuna casella in quel caso."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     # Margine ampio (±2 giorni) sull'intervallo passato a history_deals_get(): non c'è modo di
     # verificare qui, senza un terminale reale sottomano, se il pacchetto MetaTrader5 interpreta
@@ -5214,7 +5279,7 @@ def get_account_history():
     non servono per le statistiche). Una posizione è "chiusa" se ha almeno un deal di uscita e non
     risulta più aperta in positions_get() — una chiusura parziale di una posizione ancora aperta
     non viene contata finché non si chiude del tutto (come fa la cronologia di MT5)."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     date_from = datetime.datetime(2000, 1, 1)
     date_to = datetime.datetime.utcfromtimestamp(int(time.time()) + 2 * 24 * 3600)
@@ -5284,7 +5349,7 @@ def get_account_history():
 @app.post("/order/market")
 def order_market(body: OrderRequest):
     """Apre un ordine VERO a mercato sul conto collegato."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     side = body.side.upper()
@@ -5334,7 +5399,7 @@ def order_market_batch(body: dict):
     Si ferma al primo rifiuto (come faceva il ciclo nell'app): le posizioni gia'
     aperte restano aperte, le successive non vengono tentate.
     """
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     symbol = body.get("symbol")
@@ -5403,7 +5468,7 @@ def order_market_batch(body: dict):
 @app.post("/order/close")
 def order_close(body: CloseRequest):
     """Chiude DAVVERO (in tutto o in parte) la posizione col ticket indicato."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     pos_list = mt5.positions_get(ticket=body.ticket)
@@ -5466,7 +5531,7 @@ def order_close_batch(body: dict):
     Restituisce: {"risultati": [{"ticket","ok","retcode"?,"deal"?,"volume_eseguito"?,
                   "parziale"?,"errore"?}, ...], "chiusi": N, "falliti": N}
     """
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     tickets = body.get("tickets")
@@ -5515,7 +5580,7 @@ def order_close_batch(body: dict):
 def order_modify(body: ModifyRequest):
     """Modifica DAVVERO lo Stop Loss/Take Profit della posizione col ticket indicato. Passare
     0 (o omettere il campo) rimuove il livello corrispondente, come fa il terminale MT5."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     pos_list = mt5.positions_get(ticket=body.ticket)
@@ -5559,7 +5624,7 @@ def order_break_even(body: dict):
         raise HTTPException(status_code=400, detail="Ticket non specificato")
     if modalita not in ("entry", "profitto"):
         raise HTTPException(status_code=400, detail="Modalità must be 'entry' or 'profitto'")
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     
@@ -5612,7 +5677,7 @@ def order_trailing_tick(body: dict):
     ticket = body.get("ticket")
     if not ticket:
         raise HTTPException(status_code=400, detail="Ticket non specificato")
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     
@@ -5684,7 +5749,7 @@ for _key, _attr in _PENDING_ORDER_TYPES.items():
 def order_pending(body: PendingOrderRequest):
     """Crea un ordine PENDENTE VERO (BUY/SELL LIMIT o STOP) sul conto collegato, con lo stesso
     SL/TP impostati a grafico nell'app."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     side = body.side.upper()
@@ -5725,7 +5790,7 @@ def order_pending(body: PendingOrderRequest):
 def get_orders():
     """Ordini PENDENTI realmente in attesa ora sul conto collegato (non simulati) — non ancora
     scattati, per questo separati da /positions."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     orders = _foto("orders", mt5.orders_get)
     if orders is None:
@@ -5753,7 +5818,7 @@ def get_orders():
 @app.post("/order/cancel")
 def order_cancel(body: CancelPendingRequest):
     """Cancella DAVVERO un ordine pendente (non ancora scattato) sul conto collegato."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     request = {
@@ -5770,7 +5835,7 @@ def order_modify_pending(body: ModifyPendingRequest):
     sul conto collegato. Passare 0/omettere un campo lo lascia invariato (a differenza di
     /order/modify sulle posizioni aperte, qui il prezzo di entrata è obbligatorio per MT5: si
     riusa quello attuale se non indicato)."""
-    if not mt5_connected:
+    if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     ord_list = mt5.orders_get(ticket=body.ticket)
