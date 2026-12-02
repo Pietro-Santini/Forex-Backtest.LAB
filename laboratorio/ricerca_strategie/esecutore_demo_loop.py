@@ -13,7 +13,9 @@ from datetime import datetime, timezone
 RADICE = r"C:\Users\pietro\Documents\GitHub\Forex-Backtest.LAB"
 SCRIPT = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "esecutore_demo_live.py")
 LOG = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "risultati", "esecutore_demo_loop.log")
-INTERVALLO = 30
+INTERVALLO = 5  # MISURATO 2 dicembre 2026: con 30s la catena bot arrivava fino a 150s dal
+# segnale all'ordine. Stretto qui e negli altri stadi a monte per il "controllo al
+# secondo" richiesto dal proprietario.
 BRIDGE = "http://127.0.0.1:8000"
 # MISURATO (2 dicembre 2026): il proprietario ha segnalato un cmd che si apre e chiude di
 # continuo. Causa: questo subprocess.run gira ogni 30 secondi senza dire a Windows di non

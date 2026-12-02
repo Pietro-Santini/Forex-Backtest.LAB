@@ -38,7 +38,9 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 RISULTATI = os.path.join(QUI, "risultati")
 
 BASE_URL = "http://127.0.0.1:8001/history"
-INTERVALLO_SECONDI = 30
+INTERVALLO_SECONDI = 5  # MISURATO 2 dicembre 2026: con 30s la catena bot (ICT->monitor->
+# decisore->esecutore) arrivava fino a 150s dal segnale all'ordine, contro il "controllo
+# al secondo" richiesto dal proprietario. Stretto qui e negli altri tre stadi a valle.
 TIMEOUT_GET = 15
 COUNT_M1 = 300
 

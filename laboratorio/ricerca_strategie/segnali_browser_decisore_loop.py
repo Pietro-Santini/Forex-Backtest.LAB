@@ -20,7 +20,10 @@ from datetime import datetime, timezone
 RADICE = r"C:\Users\pietro\Documents\GitHub\Forex-Backtest.LAB"
 SCRIPT = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "segnali_browser_decisore.py")
 LOG = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "risultati", "segnali_browser_decisore_loop.log")
-INTERVALLO = 30
+INTERVALLO = 5  # MISURATO 2 dicembre 2026: con 30s la catena bot arrivava fino a 150s dal
+# segnale all'ordine. Stretto qui e negli altri stadi (monitor_live_opportunita.py,
+# esecutore_demo_loop.py, controllo_posizioni_loop.py) per rispettare il "controllo al
+# secondo" richiesto dal proprietario.
 BRIDGE = "http://127.0.0.1:8000"
 # Stessa cura di esecutore_demo_loop.py: niente finestra console che lampeggia.
 CREATIONFLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)

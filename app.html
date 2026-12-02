@@ -3993,6 +3993,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px"><input type="checkbox" id="fblBotChiudiPrimaSessione"> Chiudi prima dell'apertura della sessione</label>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:10px;color:#8fd0c0"><input type="checkbox" id="fblBotSegnaliCandidatiChk"> 🐍 Periodo di osservazione: manda ogni segnale (di qualunque indicatore) anche a Python per il confronto — il browser continua a inviare come oggi, nessun ordine in più</label>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px;color:#ff9b70"><input type="checkbox" id="fblBotDecisorePythonChk"> 🐍 Python decide ed apre: il browser smette di inviare l'ordine vero per i 9 indicatori automatici, lo fa Python dopo la sua verifica (solo conto demo)</label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px;color:#8fd0c0"><input type="checkbox" id="fblBotChiusuraAutomaticaChk"> 🐍 Gestione automatica delle posizioni aperte: allinea gli stop loss di gruppo e chiude per rottura di struttura (solo in profitto, solo conto demo) — ACCESO di default</label>
             <div class="fbSettingsSectionTitle">Sessioni e orari</div>
             <div id="fblBotSessioniGlobaliNote" class="hint" style="margin:-4px 0 10px">Le sessioni qui sotto sono GLOBALI e valgono per tutti gli indicatori/strategie: non ci sono sessioni per singolo indicatore.</div>
             <div id="fblBotDstNote" class="hint" style="margin:-4px 0 10px">Orari in UTC. DST dichiarato: Europa/Rome = CET (UTC+1) d'inverno, CEST (UTC+2) d'estate; gli orari sotto NON cambiano con l'ora legale.</div>
@@ -14676,7 +14677,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.167';
+const FBL_VERSIONE='2.2.168';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -43008,7 +43009,7 @@ function fblBotDefault(){
   return {master:false,
     generale:{rischioPct:0.5,tettoAsset:3,tettoGiornaliero:5,rrMinimo:1.5,
       stopMinimo:0,scartoMax:0.2,chiudiPrimaSessione:false,segnaliCandidatiAttivo:false,
-      decisorePython:false},
+      decisorePython:false,chiusuraAutomatica:true},
     sessioni:{sydney:'01:00-08:00',tokyo:'02:00-09:00',londra:'09:00-16:00',newyork:'14:30-00:00',
       dst:'Ora LOCALE Europa/Rome. Conversione UTC dichiarata: inverno (CET) UTC+1, estate (CEST) UTC+2.',finestraMinuti:15,
       notizieHighBlocca:true,notizieHighMinuti:30},
@@ -43070,6 +43071,7 @@ function fblBotSettingsRender(){
   // e lo stesso autosave del pannello: niente listener a parte.
   fblBotImpostaValore('fblBotSegnaliCandidatiChk', g.segnaliCandidatiAttivo===true);
   fblBotImpostaValore('fblBotDecisorePythonChk', g.decisorePython===true);
+  fblBotImpostaValore('fblBotChiusuraAutomaticaChk', g.chiusuraAutomatica!==false);
   fblBotImpostaValore('fblBotSessionSydney',s.sydney); fblBotImpostaValore('fblBotSessionTokyo',s.tokyo);
   fblBotImpostaValore('fblBotSessionLondra',s.londra); fblBotImpostaValore('fblBotSessionNy',s.newyork);
   fblBotImpostaValore('fblBotFinestraMin',s.finestraMinuti); fblBotImpostaValore('fblBotNotizieHighChk',s.notizieHighBlocca);
@@ -43132,7 +43134,8 @@ async function fblBotSettingsSalva(){
     scartoMax:fblBotNumero(fblBotLeggiValore('fblBotScartoMax'),0.2),
     chiudiPrimaSessione:fblBotLeggiChk('fblBotChiudiPrimaSessione'),
     segnaliCandidatiAttivo:fblBotLeggiChk('fblBotSegnaliCandidatiChk'),
-    decisorePython:fblBotLeggiChk('fblBotDecisorePythonChk')};
+    decisorePython:fblBotLeggiChk('fblBotDecisorePythonChk'),
+    chiusuraAutomatica:fblBotLeggiChk('fblBotChiusuraAutomaticaChk')};
   d.sessioni={sydney:String(fblBotLeggiValore('fblBotSessionSydney')||''),
     tokyo:String(fblBotLeggiValore('fblBotSessionTokyo')||''),
     londra:String(fblBotLeggiValore('fblBotSessionLondra')||''),
