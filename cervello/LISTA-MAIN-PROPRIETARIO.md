@@ -277,6 +277,35 @@ serve un'azione o decisione del proprietario.
 48. **REGOLA PERMANENTE** — Dopo ogni nuova cura: aggiornare SIA questo file SIA
     `RICHIESTE-SESSIONE-30-NOVEMBRE.md` con stato e prova, mai riscrivere lo storico.
 
+## CAPITOLO 12 — Segnalato dal proprietario (2 dicembre 2026, sera)
+
+49. **IN CORSO** — `/health` del ponte bloccava fino a 10+ secondi quando tentava di riconnettere
+    MT5 (shutdown+initialize+login dentro al lock unico `_mt5_api_lock`), superando il timeout di
+    8s del custode: il custode leggeva "non risponde" e UCCIDEVA l'intero programma, scollegando
+    per davvero un MT5 che magari stava per riconnettersi da solo. Cura: il ripristino vero parte
+    ora in un thread a parte (`_mt5_avvia_ripristino_in_background`), `/health` non attende mai.
+    Banco: `laboratorio/ponte/test_health_non_bloccante.py` (2 prove, verdi). Versione 2.2.165.
+    Resta da fare: collaudo completo verde, pubblicazione su main, nuovo Setup Windows, e
+    verificare dal vivo che le disconnessioni "manuali" spontanee smettano davvero.
+50. **APERTO** — Pannelli "Visualizza opportunità grafico", "Decisioni live" e "Dettagli analisi
+    sul grafico" rallentano moltissimo l'app fino a bloccarla (pagina che non scorre più), quando
+    l'analista disegna 287-400 strutture insieme. Sospetto (da verificare, NON confermato):
+    `fblAnalistaDisegna`/`fblAnalistaCalcola` ([app.html:28291](app.html:28291)) potrebbero
+    ricalcolare le strutture ad ogni ridisegno del grafico (ogni frame/pan/zoom) invece che una
+    volta sola per ciclo, e il posizionamento etichette (`ySenzaSovrapposizione`) è O(n²) sul
+    numero di oggetti. Da profilare prima di toccare codice.
+51. **APERTO** — Verificare che l'analisi stia davvero trovando opportunità e che quelle trovate
+    aprano per davvero le posizioni (non solo osservazione) — da dimostrare con un banco o un log
+    dal vivo, non supporre.
+52. **APERTO** — "Decisioni live" non perfettamente sincronizzato con l'analisi ICT/analista —
+    capire la causa (dati letti da fonti/tempi diversi?) prima di proporre una cura.
+53. **APERTO** — Posizioni chiuse aperte dal bot (non quelle aperte a mano dal proprietario né
+    quelle delle sale segnali Telegram): per ciascuna va scritto il risultato COMPLETO (non solo
+    SL/TP/BE) E la strategia che l'ha aperta (uno dei 9 indicatori o l'analisi ICT), mai "dato non
+    disponibile" per queste. Oggi risulta "dato non disponibile" per le posizioni vecchie (vedi
+    [[attribuzione-strategia]] in memoria) — capire se il campo esiste già nel registro e non
+    viene scritto, o manca del tutto, prima di proporre una cura.
+
 ---
 
 ## Come si aggiorna questo file

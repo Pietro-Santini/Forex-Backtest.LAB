@@ -1986,6 +1986,41 @@ def _mt5_ripristina_se_necessario():
             return False
 
 
+# MISURATO (2 dicembre 2026, sera): SEGNALATO dal proprietario come "MT5 si scollega ancora in
+# maniera casuale e non si ricollega". Causa: /health chiamava _mt5_ripristina_se_necessario()
+# per intero e ASPETTAVA la risposta - compreso, quando MT5 era scollegato, un intero
+# shutdown()+initialize()+login() al broker, che puo' richiedere piu' di 8 secondi. Il custode
+# interroga /health ogni 60 secondi con un timeout di 8 secondi e, per questo servizio,
+# "riavvio_app": true: se il login lento superava quella soglia, il custode leggeva "non
+# risponde" e UCCIDEVA l'intero programma - scollegando per davvero un MT5 che magari stava per
+# riconnettersi da solo un istante dopo, e fermando il feed server insieme a lui. Il ciclo si
+# ripeteva da solo. Cura: il ripristino vero parte in un thread a parte, _mt5_ripristina_se_
+# necessario() resta INVARIATA e resta sincrona dove serve davvero attendere il risultato
+# (/positions, prima di ogni ordine) - cambia solo come la chiama /health.
+_mt5_recovery_lock_avvio = threading.Lock()
+_mt5_recovery_in_corso = False
+
+
+def _mt5_avvia_ripristino_in_background():
+    """Avvia il ripristino MT5 in un thread a parte, senza farlo mai attendere da /health.
+    Se un tentativo e' gia' in corso non ne parte un secondo."""
+    global _mt5_recovery_in_corso
+    with _mt5_recovery_lock_avvio:
+        if _mt5_recovery_in_corso:
+            return
+        _mt5_recovery_in_corso = True
+
+    def _corpo():
+        global _mt5_recovery_in_corso
+        try:
+            _mt5_ripristina_se_necessario()
+        finally:
+            with _mt5_recovery_lock_avvio:
+                _mt5_recovery_in_corso = False
+
+    threading.Thread(target=_corpo, daemon=True, name="mt5-ripristino").start()
+
+
 # IMPOSTAZIONI DEL BOT: una copia sul disco del computer, oltre al localStorage del browser.
 # Il proprietario ha chiesto che le scelte del Master e dei singoli indicatori restino salvate
 # quando riavvia l'app. localStorage puo' essere svuotato (aggiornamento, cache, finestra nuova):
@@ -2126,12 +2161,27 @@ def health():
     # `app` dice QUALE app il ponte sta servendo e da dove l'ha presa. Serve a non indovinare:
     # il difetto piu' lungo di questo progetto e' stato un utente che usava una versione vecchia
     # senza saperlo, e segnalava difetti gia' corretti.
-    ripristinato = _mt5_ripristina_se_necessario()
+    #
+    # CURA (2 dicembre 2026, sera): questa rotta NON deve mai attendere un ripristino MT5 vero e
+    # proprio (shutdown+initialize+login al broker) - vedi la nota sopra
+    # _mt5_avvia_ripristino_in_background per il motivo. Se risulta scollegato, il tentativo
+    # parte in sottofondo e la risposta riflette lo stato di un istante prima.
+    if not mt5_connected:
+        _mt5_avvia_ripristino_in_background()
     out = {"status": "ok", "app": versione_servita(),
            "mt5_connesso": bool(mt5_connected),
-           "mt5_ripristinato": ripristinato}
+           "mt5_ripristinato": False}
     try:
-        info = mt5.account_info() if mt5 else None
+        # Stesso motivo: anche questa account_info() passa dal lock unico _mt5_api_lock. Si
+        # prova a prenderlo con un tetto breve - se in quel momento e' occupato da un
+        # ripristino in corso altrove, si salta senza aspettare: l'ultimo conto noto resta
+        # quello di prima, /health risponde comunque entro pochi istanti.
+        info = None
+        if mt5 and mt5_connected and _mt5_api_lock.acquire(timeout=1.5):
+            try:
+                info = mt5.account_info()
+            finally:
+                _mt5_api_lock.release()
         if info is not None:
             login = getattr(info, "login", None)
             server = getattr(info, "server", None)
