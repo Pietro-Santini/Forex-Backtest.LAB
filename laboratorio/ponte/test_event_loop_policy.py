@@ -14,12 +14,22 @@ davvero 'win32' — altrove si testa solo che il ramo 'non sono Windows' non la 
 import asyncio
 import os
 import sys
+import types
 
 import pytest
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 RADICE = os.path.dirname(os.path.dirname(QUI))
 sys.path.insert(0, os.path.join(RADICE, "installer_build", "build"))
+
+# MetaTrader5 e' solo per Windows e non c'e' su GitHub (Ubuntu). bridge.py lo importa a
+# livello di modulo: si sostituisce con un modulo vuoto, come fa test_login_html_servito.py -
+# ma SOLO se il modulo vero non si importa, altrimenti si rompono gli altri test del ponte
+# che girano nello stesso processo pytest e usano le costanti vere di mt5 (es. TIMEFRAME_M5).
+try:
+    import MetaTrader5  # noqa: F401
+except ImportError:
+    sys.modules["MetaTrader5"] = types.ModuleType("MetaTrader5")
 
 import bridge
 
