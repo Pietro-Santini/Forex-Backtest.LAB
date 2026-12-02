@@ -305,6 +305,18 @@ serve un'azione o decisione del proprietario.
     disponibile" per queste. Oggi risulta "dato non disponibile" per le posizioni vecchie (vedi
     [[attribuzione-strategia]] in memoria) — capire se il campo esiste già nel registro e non
     viene scritto, o manca del tutto, prima di proporre una cura.
+54. **FATTO E TESTATO** — Il custode (`custode_processi.py`, tiene vivi i 7 loop) partiva SOLO
+    da un'attivita' pianificata "al login": morto alle 19:18 del 2 dicembre, nessuno lo rialzava
+    fino alle 21:12 (quasi 3 ore senza analisi ne' aperture). SEGNALATO dal proprietario: «non
+    dobbiamo pianificarlo come attivita' pianificata... quando attiviamo i pulsanti deve
+    attivarsi lo script... non che lo devo avviare io o un meccanismo esterno». Cura: il ponte
+    stesso (`bridge.py`) tiene vivo il custode con un controllo interno ogni 60s
+    (`_custode_avvia_se_serve`, config in `dati/custode_avvio.json`), cosi' tutta l'automazione
+    dipende da un solo interruttore: il ponte acceso o spento. Banco:
+    `laboratorio/ponte/test_supervisore_custode_nel_ponte.py` (4 prove, verdi). Versione 2.2.166.
+    Resta da fare: nuovo Setup Windows, verificare dal vivo che il custode sopravviva a un
+    riavvio del ponte senza intervento manuale, poi togliere l'attivita' pianificata di Windows
+    (diventata inutile) una volta confermato che il nuovo meccanismo regge.
 
 ---
 

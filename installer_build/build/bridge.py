@@ -2059,6 +2059,99 @@ def _cartella_dati_bot():
 _IMPOSTAZIONI_BOT_FILE = os.path.join(_cartella_dati_bot(), "impostazioni_bot.json")
 
 
+# ===================== SUPERVISORE DEL CUSTODE: vive DENTRO il ponte, non in un'attivita' =====
+# ===================== pianificata di Windows a parte. =====================================
+#
+# SEGNALATO DAL PROPRIETARIO (2 dicembre 2026, sera): «non dobbiamo pianificarlo come attivita'
+# pianificata... quando attiviamo i pulsanti deve attivarsi lo script, se lo disattiviamo si
+# disattiva. Non che lo devo avviare io o un meccanismo esterno. E' un problema di fondo». Prima
+# il custode (custode_processi.py, che tiene vivi analista/esecutore/monitor/decisore/ecc.)
+# partiva SOLO da un'attivita' pianificata "al login": se il custode moriva durante il giorno
+# (e' successo: morto alle 19:18, nessuno se ne accorgeva fino alle 21:12, quasi 3 ore di buco),
+# nessuno lo rialzava finche' non si rifaceva il login. Cura: il ponte stesso - che il
+# proprietario accende e spegne con l'app - tiene vivo il custode con un controllo periodico
+# proprio, cosi' l'intera automazione dipende da UN SOLO interruttore: il ponte acceso o spento.
+#
+# Il custode resta lo stesso script di sempre (gia' testato, gia' con l'anti-doppione): qui si
+# avvia SOLO lui come sottoprocesso, non si duplica la sua logica di riavvio dei 7 loop.
+#
+# Percorso configurabile perche' questo file del ponte e' lo stesso per chi lo installa: senza
+# un repository di sviluppo clonato sul computer (il caso normale di un installer), il file di
+# configurazione sotto semplicemente non esiste e il supervisore non fa nulla - nessuna
+# regressione per nessun altro.
+_CUSTODE_CONFIG_FILE = os.path.join(_cartella_dati_bot(), "custode_avvio.json")
+_custode_supervisore_avviato = False
+
+
+def _custode_config():
+    try:
+        with open(_CUSTODE_CONFIG_FILE, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        if not isinstance(cfg, dict):
+            return None
+        script = cfg.get("script")
+        python_exe = cfg.get("python") or sys.executable
+        cwd = cfg.get("cwd") or os.path.dirname(script or "")
+        if not script or not os.path.isfile(script):
+            return None
+        return {"script": script, "python": python_exe, "cwd": cwd}
+    except Exception:
+        return None
+
+
+def _custode_vivo(script_path: str) -> bool:
+    """Stessa tecnica usata da custode_processi.py per l'anti-doppione: un processo con questo
+    script nella propria riga di comando e' gia' vivo."""
+    try:
+        ps = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "Get-CimInstance Win32_Process | "
+             "Where-Object { $_.CommandLine -like '*" + os.path.basename(script_path) + "*' } | "
+             "Select-Object -ExpandProperty ProcessId"],
+            capture_output=True, text=True, timeout=15)
+        return bool((ps.stdout or "").strip())
+    except Exception:
+        return False
+
+
+def _custode_avvia_se_serve():
+    cfg = _custode_config()
+    if not cfg:
+        return
+    try:
+        if _custode_vivo(cfg["script"]):
+            return
+        subprocess.Popen([cfg["python"], cfg["script"]], cwd=cfg["cwd"],
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                          close_fds=True)
+        _log_bridge("[Custode] avviato dal ponte (non era vivo): " + cfg["script"])
+    except Exception as exc:
+        _log_bridge("[Custode] avvio fallito: " + str(exc))
+
+
+def _custode_supervisore_corpo():
+    time.sleep(5)  # lascia che il ponte finisca di avviarsi prima del primo controllo
+    while True:
+        try:
+            _custode_avvia_se_serve()
+        except Exception:
+            pass
+        time.sleep(60)
+
+
+def _avvia_supervisore_custode_se_serve():
+    """Un solo thread per processo: chiamata ad ogni avvio del ponte."""
+    global _custode_supervisore_avviato
+    if _custode_supervisore_avviato:
+        return
+    _custode_supervisore_avviato = True
+    threading.Thread(target=_custode_supervisore_corpo, daemon=True,
+                      name="custode-supervisore").start()
+
+
+_avvia_supervisore_custode_se_serve()
+
+
 class ImpostazioniBotRequest(BaseModel):
     dati: dict
     salvato_at: Optional[str] = None
