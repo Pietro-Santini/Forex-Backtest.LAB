@@ -1,0 +1,40 @@
+# -*- coding: utf-8 -*-
+"""_imposta_event_loop_policy_windows() — cura per i crolli del ponte con WinError 64.
+
+MISURATO (2 dicembre 2026): 40 occorrenze in ForexBacktestLAB.log di "Accept failed on
+a socket" sulla porta 8000 (OSError WinError 64, IocpProactor.accept). E' un difetto di
+asyncio su Windows col ProactorEventLoop quando un adattatore di rete virtuale (Tailscale)
+va su e giu': il SelectorEventLoop non ne e' affetto. La funzione va chiamata PRIMA di
+uvicorn.run() in bridge.py.
+
+Il collaudo di GitHub gira su ubuntu-24.04: l'API 'asyncio.WindowsSelectorEventLoopPolicy'
+esiste solo su Windows, quindi il ramo che la usa davvero si prova solo se sys.platform e'
+davvero 'win32' — altrove si testa solo che il ramo 'non sono Windows' non la tocchi.
+"""
+import asyncio
+import os
+import sys
+
+import pytest
+
+QUI = os.path.dirname(os.path.abspath(__file__))
+RADICE = os.path.dirname(os.path.dirname(QUI))
+sys.path.insert(0, os.path.join(RADICE, "installer_build", "build"))
+
+import bridge
+
+
+def test_non_windows_nessun_effetto():
+    policy_prima = asyncio.get_event_loop_policy()
+    assert bridge._imposta_event_loop_policy_windows(piattaforma="linux") is False
+    assert asyncio.get_event_loop_policy() is policy_prima
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="l'API esiste solo su Windows")
+def test_su_windows_imposta_selector_event_loop():
+    policy_prima = asyncio.get_event_loop_policy()
+    try:
+        assert bridge._imposta_event_loop_policy_windows() is True
+        assert isinstance(asyncio.get_event_loop_policy(), asyncio.WindowsSelectorEventLoopPolicy)
+    finally:
+        asyncio.set_event_loop_policy(policy_prima)  # non sporcare gli altri test nello stesso giro

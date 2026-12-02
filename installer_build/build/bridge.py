@@ -5748,6 +5748,35 @@ except Exception as _e:
     print("[AppAggiornata] non avviato: %s" % _e)
 
 
+def _imposta_event_loop_policy_windows(piattaforma: str = None) -> bool:
+    """Imposta il SelectorEventLoop al posto del ProactorEventLoop su Windows, PRIMA che
+    uvicorn.run() crei il proprio event loop (col Proactor, se non lo si previene qui).
+    Ritorna True se l'ha impostata, False se non e' Windows (nessun effetto altrove).
+
+    MISURATO (2 dicembre 2026): causa vera, trovata nel log reale (ForexBacktestLAB.log),
+    di molti dei crolli del ponte segnalati dal proprietario ("si interrompe da un momento
+    all'altro"). 40 occorrenze dello STESSO errore: "Accept failed on a socket" sulla porta
+    8000, con "OSError: [WinError 64] Il nome di rete specificato non e' piu' disponibile"
+    dentro asyncio\\windows_events.py (IocpProactor.accept -> accept_coro). E' un difetto
+    documentato di asyncio su Windows con il ProactorEventLoop (quello che uvicorn usa di
+    default su Windows): un adattatore di rete virtuale che va su e giu' (Tailscale, usato
+    per l'accesso da altri dispositivi - vedi ACCESSO_REMOTO sopra) rompe la singola
+    operazione IOCP di accept() in corso. L'eccezione viene solo loggata da asyncio come
+    "Task exception was never retrieved": NON risale fino all'except Exception del ciclo
+    uvicorn.run() qui sotto, quindi NON fa ripartire il processo - resta vivo (porta ancora
+    LISTENING) ma quella singola accept() non si ripresenta mai piu', e le connessioni
+    nuove restano in coda finche' qualcosa non le fa scadere (il "non risponde" osservato).
+    CURA: il SelectorEventLoop (basato su select/poll, non su IOCP) non ha questo bug - non
+    serve l'accept via IOCP per un server HTTP che non apre sotto-processi/named pipe
+    asincroni (le chiamate mt5.* sono bloccanti e sincrone, non passano da qui; verificato
+    con grep che questo file non usa mai asyncio.create_subprocess*, l'unica cosa che il
+    SelectorEventLoop non sa fare su Windows)."""
+    if (piattaforma or sys.platform) != "win32":
+        return False
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    return True
+
+
 if __name__ == "__main__":
     # Eseguito SOLO quando bridge.py (o l'eseguibile compilato da esso) viene avviato
     # direttamente — MAI quando lo si lancia con "uvicorn bridge:app --reload" da riga
@@ -5758,6 +5787,8 @@ if __name__ == "__main__":
     # il cliente apre già app.html dal sito (GitHub Pages), non da qui; questo bridge
     # gli parla solo via HTTP su 127.0.0.1 quando quella pagina clicca "Connetti".
     import uvicorn
+
+    _imposta_event_loop_policy_windows()
 
     PORT = 8000
     _kill_stale_instances()  # PRIMA di tutto: vedi commento sulla funzione — garantisce che questa

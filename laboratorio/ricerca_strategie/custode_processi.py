@@ -83,6 +83,14 @@ DEFAULT_CONFIG = {
          "script": "laboratorio/ricerca_strategie/analista_ict_loop.py",
          "dato": "laboratorio/ricerca_strategie/risultati/analista_ict_loop.log",
          "freschezza_max_sec": 600},
+        # ml_post_trade.py (sola lettura, motivo reale di chiusura dal broker: SL/TP/EA,
+        # attribuzione per strategia/sessione/asset) esisteva gia' come script lanciabile
+        # a mano. Richiesta del proprietario (2 dicembre 2026): farlo girare H24, cosi' si
+        # "impara dalle operazioni" senza bisogno di rilanciarlo manualmente.
+        {"nome": "ml_post_trade",
+         "script": "laboratorio/ricerca_strategie/ml_post_trade_loop.py",
+         "dato": "laboratorio/ricerca_strategie/risultati/ml_post_trade_loop.log",
+         "freschezza_max_sec": 900},
     ],
     "servizi": [
         {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",

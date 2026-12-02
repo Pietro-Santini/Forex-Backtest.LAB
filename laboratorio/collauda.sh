@@ -93,6 +93,8 @@ if [ "$VELOCE" -eq 0 ]; then
   passo impostazioni_bot_nel_motore "$PY" -m pytest -q laboratorio/ricerca_strategie/impostazioni_bot_nel_motore_test.py
   passo choch_detector "$PY" -m pytest -q laboratorio/ricerca_strategie/choch_detector_test.py
   passo analista_ict_loop "$PY" -m pytest -q laboratorio/ricerca_strategie/analista_ict_loop_test.py
+  passo motore_apprendimento_selftest "$PY" laboratorio/ricerca_strategie/motore_apprendimento.py --selftest
+  passo motore_apprendimento_esecutore "$PY" -m pytest -q laboratorio/ricerca_strategie/motore_apprendimento_test.py
 else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"

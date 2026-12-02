@@ -623,6 +623,43 @@ def legge_validazioni() -> dict:
     return out
 
 
+P_PARAMETRI_STRATEGIA = os.path.join(RISULTATI, "PARAMETRI_STRATEGIA.json")
+
+
+def parametri_strategia(strategia: str | None, asset: str, sessione: str | None = None,
+                         percorso: str | None = None) -> dict:
+    """Legge risultati/PARAMETRI_STRATEGIA.json (scritto SOLO da motore_apprendimento.py,
+    mai qui) e restituisce la correzione imparata per questa strategia/asset, se c'e'.
+    Fail-safe per costruzione: file assente, vuoto, JSON non valido, o nessuna chiave
+    corrispondente -> dizionario vuoto, e il chiamante usa gli stessi default di sempre
+    (nessuna regressione per chi non ha mai fatto girare il motore di apprendimento).
+    La chiave con sessione (piu' specifica) vince su quella senza, se c'e'.
+
+    ``percorso`` e' None di default (non il modulo-level P_PARAMETRI_STRATEGIA come
+    default argument): un default argument catturerebbe il valore al momento in cui
+    Python definisce la funzione, non lo rileggerebbe piu' - un test che sovrascrive
+    P_PARAMETRI_STRATEGIA del modulo non avrebbe nessun effetto. Qui si rilegge la
+    variabile del modulo a ogni chiamata."""
+    if percorso is None:
+        percorso = P_PARAMETRI_STRATEGIA
+    if not strategia or not asset:
+        return {}
+    try:
+        with open(percorso, "r", encoding="utf-8") as f:
+            dati = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    parametri = dati.get("parametri") if isinstance(dati, dict) else None
+    if not isinstance(parametri, dict):
+        return {}
+    if sessione:
+        voce = parametri.get(f"{strategia}::{asset}::{sessione}")
+        if isinstance(voce, dict):
+            return voce
+    voce = parametri.get(f"{strategia}::{asset}")
+    return voce if isinstance(voce, dict) else {}
+
+
 def verifica_conto() -> dict:
     """Verifica in sola lettura che il conto sia DEMO. Fail-closed."""
     esito = {
@@ -899,6 +936,15 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     if blocco_regola:
         return non_invia(blocco_regola)
 
+    # 1d) Motore di apprendimento (risultati/PARAMETRI_STRATEGIA.json, scritto SOLO da
+    #     motore_apprendimento.py): se un campione sufficiente ha mostrato che questa
+    #     strategia/asset perde in modo sistematico, non si apre piu'. Fail-safe: nessuna
+    #     voce -> {} -> nessun effetto, comportamento identico a prima di oggi.
+    appreso = parametri_strategia(nome_strategia(opp), asset, opp.get("sessione"))
+    if appreso.get("attiva") is False:
+        return non_invia("NON INVIATO — strategia disattivata dal motore di apprendimento: "
+                          + str(appreso.get("motivo") or "campione sfavorevole"))
+
     falliti = [k for k, v in (opp.get("checklist") or {}).items()
                if isinstance(v, dict) and v.get("esito") == "fallito"]
     riga["checklist_falliti"] = falliti
@@ -912,12 +958,15 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         return scarta(f"livelli non coerenti per LONG: stop {sl} deve essere sotto e target {tp} sopra l'entrata {entry}")
     if direzione == -1 and not (sl > entry > tp):
         return scarta(f"livelli non coerenti per SHORT: stop {sl} deve essere sopra e target {tp} sotto l'entrata {entry}")
-    if distanza_segnale / pip < DISTANZA_MIN_PIP:
-        return scarta(f"distanza entry-stop {distanza_segnale:.6g} sotto il minimo di {DISTANZA_MIN_PIP} pip")
+    distanza_min_pip_effettiva = appreso.get("distanza_min_pip", DISTANZA_MIN_PIP)
+    if distanza_segnale / pip < distanza_min_pip_effettiva:
+        return scarta(f"distanza entry-stop {distanza_segnale:.6g} sotto il minimo di "
+                      f"{distanza_min_pip_effettiva} pip")
 
+    rr_min_effettivo = appreso.get("rr_min", RR_MIN)
     rr = abs(tp - entry) / distanza_segnale
-    if rr < RR_MIN:
-        return scarta(f"RR {rr:.2f} sotto la soglia {RR_MIN}")
+    if rr < rr_min_effettivo:
+        return scarta(f"RR {rr:.2f} sotto la soglia {rr_min_effettivo}")
 
     # 3) Prezzo vivo (mai inventato).
     vivo = prezzi.get(asset)

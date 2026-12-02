@@ -16,7 +16,11 @@
     {"nome": "analista_ict",
      "script": "laboratorio/ricerca_strategie/analista_ict_loop.py",
      "dato": "laboratorio/ricerca_strategie/risultati/analista_ict_loop.log",
-     "freschezza_max_sec": 600}
+     "freschezza_max_sec": 600},
+    {"nome": "ml_post_trade",
+     "script": "laboratorio/ricerca_strategie/ml_post_trade_loop.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/ml_post_trade_loop.log",
+     "freschezza_max_sec": 900}
   ],
   "servizi": [
     {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",
