@@ -1,5 +1,47 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte, ancora più tardi) — pipeline bot stretta a 5s, interruttore chiusura automatica
+
+Scelta del proprietario dopo l'indagine su custodi/latenza: "Pipeline a eventi". Rischio di una
+riscrittura completa troppo alto su un sistema che gira H24 in demo; via scelta: stringere i
+quattro stadi critici (monitor_live_opportunita, segnali_browser_decisore_loop,
+esecutore_demo_loop, controllo_posizioni_loop) da 30s a 5s ciascuno — analista_ict resta a 60s,
+e' il lavoro separato sull'incrementale. Taglia il caso peggiore da 150s a ~75s (dominato
+dall'analista ICT, non toccato qui).
+
+Durante il check H24 richiesto dal proprietario a mezzanotte e' emerso un problema reale:
+l'allineamento stop loss di gruppo e la chiusura per rottura di struttura (§14) in
+`controllo_posizioni_live.py` erano calcolati correttamente (visti scattare piu' volte durante
+la giornata) ma MAI inviati a MT5, perche' `FBL_CHIUSURA_AUTOMATICA` viveva solo come variabile
+d'ambiente del sistema operativo (default spento) — nessun interruttore nel pannello Bot
+automatico. Il proprietario: "assolutamente si" (voleva un interruttore vero, acceso di
+default). Cura: nuovo campo `chiusuraAutomatica` nelle impostazioni del bot (app.html,
+default true nel merge se assente — i salvataggi vecchi senza questa chiave restano accesi),
+`controllo_posizioni_loop.py` ora legge `/impostazioni-bot` come gli altri loop invece di
+passare l'ambiente intatto. Si spegne SOLO con un `false` esplicito nel pannello.
+
+Durante la verifica, due correzioni alla mia stessa analisi:
+- il proprietario ha corretto la mia frase sui "tetti per asset": NON sono giornalieri, sono un
+  tetto di posizioni aperte in CONTEMPORANEA, si liberano solo quando quelle posizioni chiudono,
+  la mezzanotte non li tocca. Solo il tetto di 50 ordini/giorno (`MAX_ORDINI_GIORNO`,
+  `esecutore_demo_live.py:1922`, conta per data UTC) si azzera a mezzanotte.
+  [[pipeline-bot-tetti-concorrenza-vs-giorno]]
+- il proprietario ha corretto anche la mia lettura del "tetto giornaliero raggiunto" nelle
+  statistiche: erano un aggregato LIFETIME del registro, non il blocco attivo in quel momento.
+  Il proprietario ha impostato `tettoGiornaliero: 0` nel pannello (verificato via
+  `/impostazioni-bot`), e il codice lo rispetta davvero (`MAX_ORDINI_GIORNO > 0` e' falso a
+  zero): nessun tetto giornaliero attivo. **Lezione**: controllare sempre il log VIVO
+  (`tail`, ultime righe) prima di citare un conteggio dalle statistiche cumulative, che
+  mescolano tutta la storia del registro con lo stato di adesso.
+
+Collaudo: 2208/2209 verdi. L'unico fallito (`mercato_chiuso_orari_veri.test.mjs`, "il grafico
+non si congela se gli orari veri dicono aperto") e' un test che usa l'orologio VERO (a
+differenza dei suoi gemelli, non finge l'istante) contro un calendario finto aperto 00:00-23:00
+e chiuso 23:00-00:00: fallisce sempre in quell'ora, ogni giorno, per costruzione. Confermato con
+`date -u` che il clock reale del PC era davvero dentro quella finestra (23:41 UTC) al momento
+del collaudo — non collegato a nessuna modifica. Il proprietario ha scelto di pubblicare
+comunque. Pubblicato su main (`6ad41cd`). Versione 2.2.168 (app.html + sw.js).
+
 ## 2 DICEMBRE 2026 (notte, più tardi) — finestra PowerShell ogni minuto e alleggerimento analista ICT
 
 Richiesta: "non far vedere più la finestra PowerShell" + "alleggerire i processi". Invece di

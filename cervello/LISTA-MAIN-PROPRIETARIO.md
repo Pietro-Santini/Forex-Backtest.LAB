@@ -373,18 +373,35 @@ serve un'azione o decisione del proprietario.
     [[diario 2 dicembre, notte più tardi]]. Collaudo verde (0 falliti). Pubblicato su main
     (`ccea4d2`), versione installer 2.2.168. **Resta da fare**: nuovo Setup Windows (la parte nel
     ponte è compilata, inattiva finché non si installa) — da unire allo stesso Setup del punto 56.
-58. **APERTO, CAUSA DI FONDO TROVATA** (2 dicembre 2026, notte) — RICHIESTO dal proprietario:
+58. **FATTO PARZIALMENTE E PUBBLICATO** (2 dicembre 2026, notte) — RICHIESTO dal proprietario:
     "controllato al secondo, non ci siano ritardi di apertura delle posizioni". Indagine: tutta
     la pipeline bot automatico lavora a POLLING con timer fissi, non a eventi — `analista_ict`
     (≤60s) → `monitor_live_opportunita` (≤30s) → `segnali_browser_decisore_loop` (≤30s) →
     `esecutore_demo_loop` (≤30s) = fino a 150s (75s in media) dal segnale all'ordine, non il
-    secondo richiesto. Il decisore Python lancia anche un sottoprocesso nuovo ad ogni giro (ogni
-    30s) invece di restare vivo — spreco puro. La via manuale (`fblAutoInviaOrdineDemo`,
-    app.html) non ha attese artificiali ed è la più rapida delle tre. Le sale Telegram sono a
-    eventi in ingresso ma perdono il vantaggio appena il segnale entra nella stessa pipeline a
-    polling del decisore. RIMEDIO VERO (non ancora fatto): un meccanismo a eventi (file-watch o
-    coda) che sveglia lo stadio successivo appena il precedente scrive, non un timer più stretto.
-    Decisione del proprietario in sospeso: quando procedere con la riprogettazione.
+    secondo richiesto. La via manuale (`fblAutoInviaOrdineDemo`, app.html) non ha attese
+    artificiali ed è la più rapida delle tre. Scelto dal proprietario: "Pipeline a eventi".
+    CURA APPLICATA (via sicura, non la riscrittura completa a eventi — rischio troppo alto su
+    un sistema H24 in demo): i quattro stadi (`monitor_live_opportunita.py`,
+    `segnali_browser_decisore_loop.py`, `esecutore_demo_loop.py`, `controllo_posizioni_loop.py`)
+    stretti da 30s a 5s ciascuno; `analista_ict` resta a 60s (lavoro separato, punto 59). Caso
+    peggiore sceso da 150s a ~75s (dominato ora dall'analista ICT). Pubblicato (`6ad41cd`).
+    **RESTA APERTO**: il vero rimedio a eventi (file-watch o coda) non è stato fatto — questa è
+    una mitigazione, non la causa di fondo risolta. Il decisore Python lancia ancora un
+    sottoprocesso nuovo ad ogni giro invece di restare vivo (spreco minore, non toccato). Le
+    sale Telegram restano a eventi in ingresso ma perdono il vantaggio nella stessa pipeline.
+60. **FATTO E PUBBLICATO** (2 dicembre 2026, notte, durante il check H24 di mezzanotte) —
+    SEGNALATO dal proprietario come conseguenza del punto 58: `FBL_CHIUSURA_AUTOMATICA`
+    (allineamento stop loss di gruppo + chiusura per rottura di struttura §14 in
+    `controllo_posizioni_live.py`) viveva SOLO come variabile d'ambiente del sistema operativo,
+    default spento, senza nessun interruttore nel pannello Bot automatico — i due meccanismi
+    venivano calcolati correttamente (visti scattare più volte durante la giornata nel log) ma
+    MAI inviati per davvero a MT5. Il proprietario: "assolutamente si" (voleva un interruttore
+    vero, ACCESO di default). Cura: nuovo campo `chiusuraAutomatica` nelle impostazioni del bot
+    (app.html, default true se assente o se un salvataggio vecchio non lo conosce),
+    `controllo_posizioni_loop.py` ora legge `/impostazioni-bot` come esecutore e decisore. Si
+    spegne solo con `false` esplicito nel pannello. Banco:
+    `controllo_posizioni_chiusura_automatica_test.py` (6 prove, verdi). Pubblicato (`6ad41cd`),
+    versione 2.2.168 (app.html + sw.js).
 59. **APERTO, CAUSA DI FONDO TROVATA** (2 dicembre 2026, notte) — `analista_ict.py`
     (`analizza_asset()`, righe 482-559) ricalcola TUTTO da zero ogni giro: rilegge 2000 candele
     e rilancia tutti i rilevatori (swing, FVG/IFVG, order block, BOS/CHoCH, displacement,
