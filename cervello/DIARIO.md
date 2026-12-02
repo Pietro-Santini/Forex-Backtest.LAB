@@ -1,5 +1,37 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte, più tardi) — finestra PowerShell ogni minuto e alleggerimento analista ICT
+
+Richiesta: "non far vedere più la finestra PowerShell" + "alleggerire i processi". Invece di
+limitarsi a `CREATE_NO_WINDOW` (ripiego sul sintomo), trovata la causa di fondo: il custode non
+scriveva mai il proprio PID da nessuna parte, quindi il thread nel ponte era costretto a
+scansionare TUTTI i processi con PowerShell ogni 60s per sapere se fosse vivo — da qui la
+finestra visibile ogni minuto. Fix vero: `custode_processi.py` scrive il PID in
+`risultati/custode_processi_pid.txt` all'avvio; `bridge.py` (`_custode_vivo`) lo legge e fa un
+controllo leggero (tasklist su un pid, nessuna finestra), con la scansione PowerShell completa
+rimasta solo come ripiego per compatibilità. `CREATE_NO_WINDOW` aggiunto comunque alle chiamate
+residue (tasklist/netstat) per sicurezza, ma non è la correzione che conta.
+
+Alleggerimento: misurato che `analista_ict` (PID allora 10360) usava 2768s di CPU contro ~171s
+di tutti gli altri sei loop messi insieme — di gran lunga il processo più pesante. Alzato
+`INTERVALLO_LOOP_SECONDI` da 30 a 60s in `analista_ict.py:569`.
+
+Indagine più ampia su richiesta del proprietario (custodi, latenza apertura posizioni,
+pesantezza analisi) ha trovato due cause di fondo NON ancora corrette, aperte in sospeso:
+1. **Tutta la pipeline bot/Telegram lavora a polling con timer fissi, non a eventi**: fino a
+   150s (75s in media) dal segnale all'ordine (ICT ≤60s → monitor ≤30s → decisore ≤30s →
+   esecutore ≤30s). Il "controllo al secondo" chiesto dal proprietario non è rispettato su
+   nessuna delle vie automatiche. Il decisore Python lancia anche un sottoprocesso nuovo ad
+   ogni giro invece di restare vivo — spreco puro. Rimedio vero: meccanismo a eventi (file-watch
+   o coda), non timer più stretti.
+2. **analista_ict.py ricalcola tutto da zero ogni giro** (2000 candele, tutti i rilevatori, per
+   ogni asset/TF) — nessuna cache incrementale. Un giro impiega già 50-60s: con l'intervallo a
+   60s il margine è minimo, un giro lento accoda il successivo invece di saltarlo.
+
+Collaudo completo verde (0 falliti, anche il test flaky `ombra_multi_asset` passato isolato).
+Pubblicato su main (`ccea4d2`). Versione installer 2.2.168 — la parte nel ponte (compilata)
+resta inattiva finché non si installa un nuovo Setup.
+
 ## 2 DICEMBRE 2026 (notte, tardi) — perché MT5 si scollegava senza ricollegarsi da solo: credenziali anche su disco
 
 Chiesto dal proprietario di sistemare "in definitiva" i due errori HTTP 400 trovati dalla

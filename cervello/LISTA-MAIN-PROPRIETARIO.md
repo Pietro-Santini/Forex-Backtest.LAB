@@ -365,6 +365,35 @@ serve un'azione o decisione del proprietario.
     ancora verdi). **Resta da fare**: nuovo Setup Windows (bridge.py cambia solo con un nuovo
     installer, vedi `cervello/REGOLE.md`) e verifica dal vivo — riavviare il ponte a mano con
     MT5 collegato e controllare che si ricolleghi senza aprire nessuna pagina.
+57. **FATTO E PUBBLICATO** (2 dicembre 2026, notte) — Alleggerimento: `analista_ict` misurato a
+    2768s di CPU contro ~171s di tutti gli altri sei loop messi insieme. Alzato
+    `INTERVALLO_LOOP_SECONDI` da 30 a 60s in `analista_ict.py:569`. Finestra PowerShell visibile
+    ogni minuto: causa di fondo trovata (il custode non scriveva mai il proprio PID, il ponte
+    scansionava tutti i processi ogni 60s per saperlo) e risolta, non solo nascosta — vedi
+    [[diario 2 dicembre, notte più tardi]]. Collaudo verde (0 falliti). Pubblicato su main
+    (`ccea4d2`), versione installer 2.2.168. **Resta da fare**: nuovo Setup Windows (la parte nel
+    ponte è compilata, inattiva finché non si installa) — da unire allo stesso Setup del punto 56.
+58. **APERTO, CAUSA DI FONDO TROVATA** (2 dicembre 2026, notte) — RICHIESTO dal proprietario:
+    "controllato al secondo, non ci siano ritardi di apertura delle posizioni". Indagine: tutta
+    la pipeline bot automatico lavora a POLLING con timer fissi, non a eventi — `analista_ict`
+    (≤60s) → `monitor_live_opportunita` (≤30s) → `segnali_browser_decisore_loop` (≤30s) →
+    `esecutore_demo_loop` (≤30s) = fino a 150s (75s in media) dal segnale all'ordine, non il
+    secondo richiesto. Il decisore Python lancia anche un sottoprocesso nuovo ad ogni giro (ogni
+    30s) invece di restare vivo — spreco puro. La via manuale (`fblAutoInviaOrdineDemo`,
+    app.html) non ha attese artificiali ed è la più rapida delle tre. Le sale Telegram sono a
+    eventi in ingresso ma perdono il vantaggio appena il segnale entra nella stessa pipeline a
+    polling del decisore. RIMEDIO VERO (non ancora fatto): un meccanismo a eventi (file-watch o
+    coda) che sveglia lo stadio successivo appena il precedente scrive, non un timer più stretto.
+    Decisione del proprietario in sospeso: quando procedere con la riprogettazione.
+59. **APERTO, CAUSA DI FONDO TROVATA** (2 dicembre 2026, notte) — `analista_ict.py`
+    (`analizza_asset()`, righe 482-559) ricalcola TUTTO da zero ogni giro: rilegge 2000 candele
+    e rilancia tutti i rilevatori (swing, FVG/IFVG, order block, BOS/CHoCH, displacement,
+    premium/discount, sessioni) per ogni asset/timeframe, nessuna cache incrementale. Un giro
+    per 7 asset×7 TF impiega già 50-60s misurati dai log: con l'intervallo appena a 60s (punto
+    57) il margine è minimo — un giro lento fa accodare il successivo invece di saltarlo.
+    Alzare l'intervallo è un palliativo sul sintomo CPU; la causa di fondo resta il recompute
+    completo. RIMEDIO VERO (non ancora fatto): cache delle barre e dei pattern già calcolati,
+    aggiungendo solo le candele nuove e invalidando solo la finestra toccata.
 
 ---
 
