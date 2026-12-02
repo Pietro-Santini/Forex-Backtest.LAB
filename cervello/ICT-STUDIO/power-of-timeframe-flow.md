@@ -77,3 +77,10 @@ booleano "tutti e 4 i piani concordano" prima di validare un setup — incrocian
 calcolati da `swing_points()` (bias daily), `liquidity_sweep()` (4H), `order_block_detector()`
 (1H) e `choch_detector()`/`displacement_detector()` (15M), invece di trattarli come controlli
 indipendenti.
+
+## Nota di collegamento
+
+Il post instagram.com/ict/p/DbGM4SHinML/ ("The Power of Timeframe", pubblicato il 22 luglio
+2026, letto il 2 dicembre 2026) è lo stesso post originale (stesso schema Day→4H→1H→15M, stessa
+tabella di contenuti, stessi 4 step) ripubblicato con data diversa — nessun elemento nuovo da
+aggiungere.

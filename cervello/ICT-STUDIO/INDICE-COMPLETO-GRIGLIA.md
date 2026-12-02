@@ -14,8 +14,9 @@ virgolette; altrimenti la riga ha solo data e ID, e andrà letta per sapere di c
   prima, sotto `laboratorio/ricerca_strategie/risultati/ICT_STUDIO_1..4.md` / `SPEC-ANALISTA-ICT.md`).
 - `DA LEGGERE` = non ancora coperto da nessun file di appunti: assegnare a un'ondata di subagenti.
 
-Totale COPERTO finora: **44** (32 precedenti + 12 di questo blocco: righe #30-#41 della tabella
-"Flusso cronologico" più il pinned DeQVS42kiJ3). Totale DA LEGGERE: **95**.
+Totale COPERTO finora: **57** (44 precedenti + 13 del blocco righe #42-#55). Totale DA LEGGERE:
+**81**. Più **1 SALTATO** (riga #55, post amministrativo senza contenuto didattico, non più da
+riassegnare).
 
 ## Post fissati in cima alla griglia (pinned)
 
@@ -70,20 +71,20 @@ Totale COPERTO finora: **44** (32 precedenti + 12 di questo blocco: righe #30-#4
 | 39 | DeYDpTHEqBH | 11 ott 2026 | "ICT Weekly Expansion" | COPERTO (weekly-expansion-tuesday-low.md) |
 | 40 | DeRnpcGktJI | 09 ott 2026 | "ICT True Day Open" | COPERTO (true-day-open-tdo.md) |
 | 41 | DePC73bkiKQ | 08 ott 2026 | "Understanding Breaker Block" | COPERTO (breaker-block-definizione-operativa.md) |
-| 42 | DeNwfxkknHh | 07 ott 2026 | — | DA LEGGERE |
-| 43 | DeMeE0Skh2A | 07 ott 2026 | — | DA LEGGERE |
-| 44 | DeLLv0kkuQI | 06 ott 2026 | — | DA LEGGERE |
-| 45 | Dd6MFlaCtzO | 30 set 2026 | — | DA LEGGERE |
-| 46 | DdkOBv9ioX8 | 21 set 2026 | — | DA LEGGERE |
-| 47 | DdEKNqREZ9F | 09 set 2026 | — | DA LEGGERE |
-| 48 | Dc_GeblEaKn | 07 set 2026 | — | DA LEGGERE |
-| 49 | Dc50bnUClu_ | 05 set 2026 | — | DA LEGGERE |
-| 50 | Dcvvh3IEcN9 | 01 set 2026 | — | DA LEGGERE |
-| 51 | DbLcHSqimGd | 24 lug 2026 | — | DA LEGGERE |
-| 52 | DbIxwDBijIq | 23 lug 2026 | — | DA LEGGERE |
-| 53 | DbGM4SHinML | 22 lug 2026 | — | DA LEGGERE |
-| 54 | DbBFW1vivvp | 20 lug 2026 | — | DA LEGGERE |
-| 55 | Da5TcCtqc47 | 17 lug 2026 | — | DA LEGGERE |
+| 42 | DeNwfxkknHh | 07 ott 2026 | "4 Ways to use FVG" | COPERTO (quattro-usi-fvg-e-ifvg.md) |
+| 43 | DeMeE0Skh2A | 07 ott 2026 | "Time Frame Alignment" | COPERTO (timeframe-alignment-tabella-coppie.md) |
+| 44 | DeLLv0kkuQI | 06 ott 2026 | "The Only Strategy You Need for 2026" | COPERTO (h1-high-sweep-candle-range-theory.md) |
+| 45 | Dd6MFlaCtzO | 30 set 2026 | "High Probability London Open Model" | COPERTO (london-open-model-killzone.md) |
+| 46 | DdkOBv9ioX8 | 21 set 2026 | "Types of ICT liquidity" | COPERTO (tipi-liquidita-trendline.md) |
+| 47 | DdEKNqREZ9F | 09 set 2026 | "How to Trade FVG Fair Value Gap Like a Pro" | COPERTO (fvg-setup-bias-premium-discount-m15.md) |
+| 48 | Dc_GeblEaKn | 07 set 2026 | "Internal Liquidity Order Block" | COPERTO (order-block-breaker-rejection-confronto.md) |
+| 49 | Dc50bnUClu_ | 05 set 2026 | "FVG Fair Value gap" | COPERTO (fvg-livelli-fill-ce-iofed.md) |
+| 50 | Dcvvh3IEcN9 | 01 set 2026 | "Types of ICT liquidity" | COPERTO (duplicato di tipi-liquidita-trendline.md) |
+| 51 | DbLcHSqimGd | 24 lug 2026 | "The ICT Silver Bullet" | COPERTO (silver-bullet-finestre-orarie.md) |
+| 52 | DbIxwDBijIq | 23 lug 2026 | "The Premium and Discount" | COPERTO (duplicato di liquidity-premium-discount.md) |
+| 53 | DbGM4SHinML | 22 lug 2026 | "The Power of Timeframe" | COPERTO (duplicato di power-of-timeframe-flow.md) |
+| 54 | DbBFW1vivvp | 20 lug 2026 | "The beauty of PO3" | COPERTO (po3-reversal-expansion-candle.md) |
+| 55 | Da5TcCtqc47 | 17 lug 2026 | "We're back better than before" | SALTATO (post amministrativo, nessun contenuto didattico ICT — annuncio di ripristino account) |
 | 56 | Da2xhMpimp7 | 16 lug 2026 | — | DA LEGGERE |
 | 57 | Da0LWjQCsM1 | 15 lug 2026 | — | DA LEGGERE |
 | 58 | DaxqpdtimWz | 14 lug 2026 | — | DA LEGGERE |

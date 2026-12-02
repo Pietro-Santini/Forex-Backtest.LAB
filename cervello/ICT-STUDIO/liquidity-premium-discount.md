@@ -64,6 +64,13 @@ insieme per decidere un ingresso. Tradotta e riassunta con parole mie:
 7. **Esegui e gestisci**: aspetta la conferma rialzista sul ritracciamento nell'Order Block prima
    di considerare l'ingresso vero e proprio; poi gestisci il trade.
 
+## Nota di collegamento
+
+Il post instagram.com/ict/p/DbIxwDBijIq/ ("The Premium and Discount", 9 slide, pubblicato il 23
+luglio 2026, letto il 2 dicembre 2026) ripete la stessa definizione base di Dealing Range,
+Equilibrium (50%), Premium e Discount già descritta qui, con la stessa regola "non vendere in
+discount, non comprare in premium" — nessun elemento nuovo da aggiungere.
+
 **Perché serve — confronto diretto con `analista_ict.py`**: la pipeline di `analizza_asset()`
 chiama già, nell'ordine giusto in termini di dati disponibili, `liquidity_sweep()` →
 `fvg_detector()`/`ifvg_detector()` → `order_block_detector(candele, displacement_detector(candele))`
