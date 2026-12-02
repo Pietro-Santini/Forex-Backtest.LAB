@@ -64,3 +64,13 @@ livelli percentuali del movimento (almeno 0.618 e 0.71, i più citati nei post I
 una condizione che verifichi se quel livello cade dentro una zona di confluenza OB+FVG già
 rilevata — per avvicinare il motore a un criterio di ingresso con la stessa precisione descritta
 in questo post, invece del solo controllo premium/discount al 50%.
+
+## Nota di collegamento
+
+Il post instagram.com/ict/p/DeZWB8bEv0x/ ("Understanding Liquidity Sweep Setup", 8 slide,
+pubblicato il 12 ottobre 2026, letto il 1 dicembre 2026) descrive esattamente la stessa sequenza
+a 4 passi già documentata qui: Find the Liquidity → Confirm the MSS → Align OB + FVG + Fibonacci
+→ Execute at 0.71. Lo schema del post (sweep di liquidità, MSS, Order Block + FVG sovrapposti,
+ingresso al ritracciamento 0.71) è identico nella struttura a quanto già descritto sopra —
+nessun elemento nuovo da aggiungere, confermata solo la ricorrenza di questo preciso schema di
+ingresso nella pagina.

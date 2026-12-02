@@ -14,14 +14,14 @@ virgolette; altrimenti la riga ha solo data e ID, e andrà letta per sapere di c
   prima, sotto `laboratorio/ricerca_strategie/risultati/ICT_STUDIO_1..4.md` / `SPEC-ANALISTA-ICT.md`).
 - `DA LEGGERE` = non ancora coperto da nessun file di appunti: assegnare a un'ondata di subagenti.
 
-Totale COPERTO finora: **32** (11 vecchi + 9 della sessione precedente + 12 di questa sessione,
-vedi sotto). Totale DA LEGGERE: **107**.
+Totale COPERTO finora: **44** (32 precedenti + 12 di questo blocco: righe #30-#41 della tabella
+"Flusso cronologico" più il pinned DeQVS42kiJ3). Totale DA LEGGERE: **95**.
 
 ## Post fissati in cima alla griglia (pinned)
 
 | ID | Data | Titolo | Stato |
 |---|---|---|---|
-| DeQVS42kiJ3 | 08 ott 2026 | — | DA LEGGERE |
+| DeQVS42kiJ3 | 08 ott 2026 | "Understanding Liquidity" | COPERTO (liquidity-gerarchia-timeframe-e-sessione-asiatica.md) |
 | DVJIbJuEs1x | 24 feb 2026 | "Liquidity + Imbalance - Step by Step Guide P3" | COPERTO (vecchio) |
 | DVYkCedklYH | 02 mar 2026 | "Liquidity Mastery" | COPERTO (vecchio) |
 
@@ -58,18 +58,18 @@ vedi sotto). Totale DA LEGGERE: **107**.
 | 27 | DexzpZZEu-w | 22 ott 2026 | "ICT AMD & CRT Setup" | COPERTO (duplicato di amd-crt-tre-fasi.md) |
 | 28 | DewhRHoEkWa | 21 ott 2026 | "ICT Bearish CRT" | COPERTO (duplicato di bearish-crt-cinque-zone-reazione.md) |
 | 29 | DevO3_tkpqy | 21 ott 2026 | "ICT Liquidity Model" | COPERTO (duplicato di liquidity-model-stop-losses.md) |
-| 30 | DeqFQ0WAR4r | 18 ott 2026 | — | DA LEGGERE |
-| 31 | DejpOYMklll | 16 ott 2026 | — | DA LEGGERE |
-| 32 | DeiW3CjkjTq | 15 ott 2026 | — | DA LEGGERE |
-| 33 | DefyCP-kgkj | 14 ott 2026 | — | DA LEGGERE |
-| 34 | DeefoHjkiZ6 | 14 ott 2026 | — | DA LEGGERE |
-| 35 | DedNPc_kv1f | 13 ott 2026 | — | DA LEGGERE |
-| 36 | Deb61nOkduK | 13 ott 2026 | — | DA LEGGERE |
-| 37 | DeaogS2EdTl | 12 ott 2026 | — | DA LEGGERE |
-| 38 | DeZWB8bEv0x | 12 ott 2026 | — | DA LEGGERE |
-| 39 | DeYDpTHEqBH | 11 ott 2026 | — | DA LEGGERE |
-| 40 | DeRnpcGktJI | 09 ott 2026 | — | DA LEGGERE |
-| 41 | DePC73bkiKQ | 08 ott 2026 | — | DA LEGGERE |
+| 30 | DeqFQ0WAR4r | 18 ott 2026 | "How to Avoid a Fakeout" | COPERTO (fakeout-candle-body-close.md) |
+| 31 | DejpOYMklll | 16 ott 2026 | "The 7 Foundations of ICT Trading" | COPERTO (sette-fondamenta-ict.md) |
+| 32 | DeiW3CjkjTq | 15 ott 2026 | "Trade with the Flow" | COPERTO (trade-with-the-flow-fibonacci-071.md) |
+| 33 | DefyCP-kgkj | 14 ott 2026 | "ICT Power of Time Frame" | COPERTO (power-of-timeframe-flow.md) |
+| 34 | DeefoHjkiZ6 | 14 ott 2026 | "ICT MSS Valid vs Invalid Setup" | COPERTO (mss-valido-quattro-criteri.md) |
+| 35 | DedNPc_kv1f | 13 ott 2026 | "ICT Trailing Stop Losses" | COPERTO (trailing-stop-loss-protected-swing.md) |
+| 36 | Deb61nOkduK | 13 ott 2026 | "ICT How To Spot Premium Quality" | COPERTO (smt-divergence-a-plus-setup.md) |
+| 37 | DeaogS2EdTl | 12 ott 2026 | "ICT Dealing Range" | COPERTO (dealing-range-pd-array-matrix.md) |
+| 38 | DeZWB8bEv0x | 12 ott 2026 | "Understanding Liquidity Sweep Setup" | COPERTO (duplicato di trade-with-the-flow-fibonacci-071.md) |
+| 39 | DeYDpTHEqBH | 11 ott 2026 | "ICT Weekly Expansion" | COPERTO (weekly-expansion-tuesday-low.md) |
+| 40 | DeRnpcGktJI | 09 ott 2026 | "ICT True Day Open" | COPERTO (true-day-open-tdo.md) |
+| 41 | DePC73bkiKQ | 08 ott 2026 | "Understanding Breaker Block" | COPERTO (breaker-block-definizione-operativa.md) |
 | 42 | DeNwfxkknHh | 07 ott 2026 | — | DA LEGGERE |
 | 43 | DeMeE0Skh2A | 07 ott 2026 | — | DA LEGGERE |
 | 44 | DeLLv0kkuQI | 06 ott 2026 | — | DA LEGGERE |
