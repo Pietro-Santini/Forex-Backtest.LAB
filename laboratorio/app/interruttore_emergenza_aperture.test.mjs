@@ -124,8 +124,12 @@ test('interruttore acceso: niente aperture automatiche in diretta, ma le chiusur
           bosAutoApriOpsSetup({ops: [op]}, p, op.setupId, idx);
         }
       };
-      const diretto = (chiave) => fblAutoInviaOrdineDemo({autoOpenDemo: true}, 'XAUUSD', {dir: 1},
-        {entry: 4000, sl: 3990, tp: 4020, lots: 0.1, chiave});
+      // indicatore proprio ('diretto-porta'), diverso da 'pullback'/'nowick' aperti sopra: la
+      // regola §12 (2 dicembre 2026, una posizione per strategia+asset+direzione) altrimenti
+      // la bloccherebbe come doppione di 'pullback' (il default quando non si dichiara nulla),
+      // mentre questo banco vuole provare la porta comune, non la regola dei doppioni.
+      const diretto = (chiave) => fblAutoInviaOrdineDemo({autoOpenDemo: true}, 'XAUUSD',
+        {dir: 1, indicatore: 'diretto-porta'}, {entry: 4000, sl: 3990, tp: 4020, lots: 0.1, chiave});
 
       // PROVA DI CONTROLLO: senza interruttore le tre strade devonoaprire davvero.
       azzera(false);
@@ -316,6 +320,11 @@ test('deposito non leggibile: interruttore FAIL-CLOSED, poi ripristinato si torn
         {entry: 4000, sl: 3990, tp: 4020, lots: 0.1, chiave});
       const c = fblMotoreConfig(); c.masterOff = false; fblMotoreSalvaConfig(c);
       const prima = apri('controllo-deposito-ok');
+      // Svuotata subito dopo: questo banco prova l'interruttore di emergenza (fail-closed/
+      // fail-open), non la regola §12 (una posizione per strategia+asset+direzione, aggiunta
+      // il 2 dicembre 2026) - senza, la terza apertura sullo stesso XAUUSD BUY verrebbe
+      // bloccata come doppione invece che dal motivo che questo banco vuole misurare.
+      positions.length = 0;
       localStorage.getItem = function(){ throw new Error('deposito non leggibile'); };
       const conErrore = apri('blocco-deposito-guasto');
       const motivo = fblAutoUltimoMotivo;

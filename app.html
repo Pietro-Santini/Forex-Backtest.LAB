@@ -14674,7 +14674,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.157';
+const FBL_VERSIONE='2.2.158';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -55993,14 +55993,17 @@ function fblPropMt5Key(login,server){
   return l ? ('mt5:'+l+'|'+s) : '';
 }
 // MISURATO (2 dicembre 2026): segnalato dal proprietario che un conto MT5 Demo normale
-// (nessuna Prop Firm) entrava da solo nelle regole Prop Firm Live al collegamento, e le sue
-// posizioni/il suo journal finivano nel cassetto 'live_propfirm' invece che in 'live' - con
-// Prop Firm spenta sembrava tutto sparito (era solo nel cassetto sbagliato). Causa: il
-// default era 'true' (acceso finche' qualcuno non lo spegne esplicitamente e lo salva), cosi'
-// un conto mai visto prima partiva gia' dentro le regole Prop Firm senza che nessuno l'avesse
-// chiesto. Ora il default e' 'false': un conto nuovo resta un conto demo normale finche' il
-// proprietario non sceglie esplicitamente di valutarlo per la Prop Firm.
-function pfWantsRealMt5(){ try{ return localStorage.getItem(PF_USE_REAL_MT5_PREF_KEY)==='1'; }catch(e){ return false; } }
+// (nessuna Prop Firm) si trovava dentro la Modalita' Prop Firm Live, con le sue posizioni/il
+// suo journal finiti nel cassetto 'live_propfirm' invece che 'live'. CORRETTO QUI IL 2
+// DICEMBRE, POI RITROVATO SBAGLIATO DAL COLLAUDO: avevo cambiato questo default a 'false',
+// ma prop_live_senza_capital.test.mjs (regola testuale del proprietario, 10 novembre 2026)
+// dimostra che quando si accende ESPLICITAMENTE la Prop Firm su Live con MT5 gia' collegato,
+// il capitale della Challenge DEVE essere quello vero del conto MT5 subito, senza un secondo
+// interruttore da spuntare - esattamente quello che questo default a 'true' garantisce.
+// La causa vera del difetto di stanotte era altrove: isPropFirmMode era rimasto acceso da
+// una sessione precedente per un conto che non doveva mai entrarci (corretto a parte, non
+// qui). Riportato al comportamento originale, provato dal 10 novembre.
+function pfWantsRealMt5(){ try{ return localStorage.getItem(PF_USE_REAL_MT5_PREF_KEY)!=='0'; }catch(e){ return true; } }
 function pfMt5Choices(){ try{ return JSON.parse(localStorage.getItem(PF_MT5_CHOICE_KEY)||'{}')||{}; }catch(e){ return {}; } }
 function pfMt5ChoiceGet(login,server){
   const m=pfMt5Choices();
