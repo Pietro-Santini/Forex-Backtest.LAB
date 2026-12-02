@@ -32,6 +32,37 @@ Variabili d'ambiente (default dichiarati):
   FBL_MAX_CHIUSURE_AUTO     20  tetto di chiusure automatiche al giorno
   FBL_FINESTRA_CANDELE      20  candele M1 complete usate per la struttura
   FBL_LOGIN_DEMO / FBL_SERVER_DEMO  valori demo attesi (misurati il 30/11/2026)
+
+NOTA SULLA REGOLA §12 (R48, 2 dicembre 2026): §12 vieta aperture multiple non
+dichiarate come scaletta TP per la coppia (strategia, asset, direzione). Questo
+script NON apre mai posizioni: chiude (POST /order/close/batch) o sposta lo stop
+loss (POST /order/modify) di posizioni che MT5 riporta gia' aperte. §12 quindi
+non puo' essere violata da qui, per costruzione - non c'e' nessun punto del
+codice che crea una posizione. Resta vero l'equivalente dal lato chiusura: ogni
+decisione e' presa PER TICKET (identificativo unico assegnato dal broker), mai
+per "strategia+asset" aggregati, cosi' non si chiude/modifica mai una posizione
+diversa da quella decisa. L'allineamento SL di gruppo (decidi_allinea_stop) non
+crea né chiude posizioni: sposta solo lo stop di ticket gia' esistenti.
+
+NOTA SULLA REGOLA §13 (R48): demo_ok() verifica, prima di qualunque azione,
+/health.status, /health.mt5_account.server, /account.reale, /account.trade_mode,
+/account.login e /account.server contro i valori demo attesi - fail-closed su
+qualunque campo mancante o discorde. E' il controllo PIU' rigido fra quelli del
+progetto (esecutore_demo_live.py si ferma su reale/trade_mode; qui si controlla
+anche login e server esatti), quindi non e' stato indebolito né duplicato con
+una logica diversa.
+
+NOTA SULLE SOGLIE DEL BOT (R48): FBL_RR_MIN, FBL_MAX_POSIZIONI_PER_ASSET,
+FBL_MAX_ORDINI_GIORNO e FBL_DISTANZA_MIN_PIP (esecutore_demo_live.py) governano
+SE aprire un nuovo ordine (rapporto rischio/rendimento, tetto posizioni per
+asset, tetto ordini al giorno, distanza minima entry-stop). Questo script non
+apre ordini: non c'e' "rapporto R/R" o "distanza entry-stop" da verificare su
+una posizione che esiste gia' con il suo SL/TP dichiarati dal broker, e il suo
+MAX_CHIUSURE e' un tetto sulle CHIUSURE automatiche, concettualmente diverso dal
+tetto sugli ORDINI nuovi di FBL_MAX_ORDINI_GIORNO. Riusare quei nomi qui
+creerebbe un falso collegamento fra due regole indipendenti; si e' preferito
+lasciarli dove sono e lo si dichiara qui invece di far credere a una lettura
+isolata dal resto del bot.
 """
 from __future__ import annotations
 
@@ -406,6 +437,47 @@ def chiave_evento(ticket: object, barra: object, azione: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Attribuzione strategia per il registro condiviso (lettura, mai scrittura)
+# ---------------------------------------------------------------------------
+# RICHIESTA R48 del proprietario: il registro di questo script deve lasciare gli
+# STESSI campi che ml_post_trade.py / apprendimento_ict.py si aspettano per imparare
+# dall'esito, cosi' l'apprendimento non trova buchi quando la chiusura arriva da qui
+# invece che dal normale esito broker. ml_post_trade.py attribuisce la strategia
+# leggendo REGISTRO_TRADE_LIVE.json (scritto da esecutore_demo_live.py) e cercando il
+# ticket esatto nei "tentativi" (vedi attribuisci_strategia(), riga ~539 di
+# ml_post_trade.py): stessa fonte, stesso campo "nome_formazione", qui in SOLA LETTURA.
+REGISTRO_TRADE_LIVE = RISULTATI / "REGISTRO_TRADE_LIVE.json"
+
+
+def strategia_per_ticket(ticket: object, percorso: Path | None = None) -> str:
+    """Nome della formazione/strategia che ha aperto ``ticket``, letto da
+    REGISTRO_TRADE_LIVE.json (stessa fonte di ml_post_trade.attribuisci_strategia).
+    NON_DISP se il file non c'e', e' illeggibile, o il ticket non vi compare: mai
+    un nome inventato - e' esattamente quello che il proprietario ha chiesto di
+    evitare quando ha scritto la regola §13/§14 su "nessuna conclusione senza dato".
+
+    Il percorso di default si legge dal MODULO (non da un default fissato alla
+    definizione), cosi' i banchi di prova possono sostituire
+    ``cpl.REGISTRO_TRADE_LIVE`` con monkeypatch, come fanno per STATO/EVENTI_*."""
+    if ticket is None:
+        return NON_DISP
+    if percorso is None:
+        percorso = REGISTRO_TRADE_LIVE
+    try:
+        dati = json.loads(Path(percorso).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return NON_DISP
+    if not isinstance(dati, dict):
+        return NON_DISP
+    for riga in dati.get("tentativi") or []:
+        if isinstance(riga, dict) and str(riga.get("ticket") or "") == str(ticket):
+            nome = riga.get("nome_formazione")
+            if nome:
+                return str(nome)
+    return NON_DISP
+
+
+# ---------------------------------------------------------------------------
 # I/O del ponte e journal
 # ---------------------------------------------------------------------------
 
@@ -510,13 +582,14 @@ def salva(stato: dict, eventi: list[dict]) -> None:
         "Regola 14: conto demo verificato, P/L netto > 0, struttura invalidata, "
         "interruttore acceso, tetto giornaliero. In perdita solo proposta.",
         "",
-        "| UTC | Ticket | Asset | Lato | Azione | P/L EUR | Motivo | Esito |",
-        "|---|---|---|---|---|---:|---|---|",
+        "| UTC | Ticket | Asset | Lato | Strategia | Azione | P/L EUR | Motivo | Esito |",
+        "|---|---|---|---|---|---|---:|---|---|",
     ]
     for e in eventi:
-        righe.append("| {at} | {ticket} | {asset} | {lato} | {azione} | {pl} | {motivo} | {esito} |".format(
+        righe.append("| {at} | {ticket} | {asset} | {lato} | {strategia} | {azione} | {pl} | {motivo} | {esito} |".format(
             at=e.get("at", NON_DISP), ticket=e.get("ticket", NON_DISP),
             asset=e.get("asset", NON_DISP), lato=e.get("lato", NON_DISP),
+            strategia=str(e.get("strategia") or NON_DISP).replace("|", "/"),
             azione=e.get("azione", NON_DISP),
             pl=("-" if e.get("pl_netto_eur") is None else f"{e['pl_netto_eur']:.2f}"),
             motivo=str(e.get("motivo", "")).replace("|", "/"),
@@ -707,10 +780,12 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                 except Exception as exc:
                     azione, esito = "rifiutato", f"{type(exc).__name__}: {exc}"
             chiavi.add(chiave)
+            nome_formazione = strategia_per_ticket(ticket)
             eventi_sl.append({
                 "at": rapporto["at"], "ticket": ticket, "asset": asset, "lato": lato,
                 "azione": azione, "pl_netto_eur": next(
                     (d["pl"] for d in gruppo_d if d["ticket"] == ticket), None),
+                "strategia": nome_formazione, "nome_formazione": nome_formazione,
                 "motivo": azione_sl["motivo"], "esito": esito, "struttura": None, "chiave": chiave,
             })
 
@@ -726,9 +801,17 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         if chiave in chiavi:
             continue
         chiavi.add(chiave)
+        nome_formazione = strategia_per_ticket(ticket)
         evento = {
             "at": rapporto["at"], "ticket": ticket, "asset": asset,
             "lato": struttura.get("lato"), "azione": azione,
+            # "strategia"/"nome_formazione" duplicati apposta: stesso dato, due nomi, perche'
+            # i moduli di apprendimento (ml_post_trade.py, apprendimento_ict.py) leggono
+            # indifferentemente l'uno o l'altro secondo il punto del codice (vedi commento
+            # sopra strategia_per_ticket()). NON_DISP se il ticket non e' nel registro, mai
+            # un nome inventato.
+            "strategia": nome_formazione,
+            "nome_formazione": nome_formazione,
             "pl_netto_eur": pl, "motivo": decisione["motivo"], "esito": esito,
             "struttura": struttura, "chiave": chiave,
         }

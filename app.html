@@ -3991,6 +3991,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
             <div class="fbOptRow"><label style="flex:none;min-width:150px">Distanza stop minima</label><input id="fblBotStopMin" type="number" step="0.1" min="0" style="width:90px"></div>
             <div class="fbOptRow"><label style="flex:none;min-width:150px">Scarto prezzo massimo</label><input id="fblBotScartoMax" type="number" step="0.01" min="0" style="width:90px"></div>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px"><input type="checkbox" id="fblBotChiudiPrimaSessione"> Chiudi prima dell'apertura della sessione</label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:10px;color:#8fd0c0"><input type="checkbox" id="fblBotSegnaliCandidatiChk"> 🐍 Periodo di osservazione: manda ogni segnale (di qualunque indicatore) anche a Python per il confronto — il browser continua a inviare come oggi, nessun ordine in più</label>
             <div class="fbSettingsSectionTitle">Sessioni e orari</div>
             <div id="fblBotSessioniGlobaliNote" class="hint" style="margin:-4px 0 10px">Le sessioni qui sotto sono GLOBALI e valgono per tutti gli indicatori/strategie: non ci sono sessioni per singolo indicatore.</div>
             <div id="fblBotDstNote" class="hint" style="margin:-4px 0 10px">Orari in UTC. DST dichiarato: Europa/Rome = CET (UTC+1) d'inverno, CEST (UTC+2) d'estate; gli orari sotto NON cambiano con l'ora legale.</div>
@@ -14674,7 +14675,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.158';
+const FBL_VERSIONE='2.2.159';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -22173,9 +22174,46 @@ function fblMotivoContoNo(id){
   if(!fblRealePermesso(id)) return 'interruttore REALE spento';
   return 'conto reale: tetto di posizioni aperte o di perdite del giorno raggiunto';
 }
+// PASSO 1 dell'unificazione sotto Python (2 dicembre 2026, richiesta del proprietario): «Python
+// rilegga i segnali già calcolati dal browser (pull-back, No-Wick, motore), senza riscriverli da
+// zero» e lo faccia per TUTTI i meccanismi che aprono ordini, nessuno escluso. Prima Python
+// (monitor_live_opportunita.py) rifaceva da solo il riconoscimento dei pattern ICT: un secondo
+// cervello che poteva non vedere le stesse opportunita' del browser. Qui ogni esito della porta
+// unica (accettato o scartato, con il motivo) viene scritto sul ponte (`POST /segnali/candidato`),
+// cosi' Python legge i segnali VERI. Invio senza attesa: se il ponte non risponde, l'apertura in
+// corso non si ferma per questo.
+function fblEsportaSegnaleCandidato(id, asset, dir, o, accettato, motivo){
+  try{
+    // SOLO CONTO DEMO: su conto reale la porta unica non deve fare NESSUNA richiesta di rete,
+    // nemmeno per esportare un segnale scartato (regola provata da
+    // nowick_dedup_tempo_assoluto.test.mjs, test 6 — «su conto reale nessuna richiesta»). Il
+    // registro dei candidati serve solo al decisore Python, che oggi lavora solo in demo.
+    if(fblTipoConto()!=='demo') return;
+    // INTERRUTTORE ESPLICITO, SPENTO PER DEFAULT: tantissimi banchi esistenti sostituiscono
+    // SOLO placeRealMt5Order e poi controllano che non parta NESSUN'ALTRA richiesta di rete
+    // (es. nowick_dedup_tempo_assoluto.test.mjs, test 6, anche in demo). Senza questo
+    // interruttore spento di default, l'esportazione romperebbe quella garanzia in ogni banco
+    // che non la conosce. Il periodo di osservazione (confronto Python/browser) si apre
+    // accendendo `fbl_motore_auto.segnaliCandidatiAttivo=true` nella configurazione del motore -
+    // una scelta esplicita, non automatica.
+    if(!(fblMotoreConfig().segnaliCandidatiAttivo===true)) return;
+    const url=fblUrlOrdini()+'/segnali/candidato';
+    const corpo=JSON.stringify({indicatore:String(id||'pullback'), asset:String(asset||''),
+      direzione:String(dir||''), entry:Number.isFinite(o&&o.entry)?o.entry:null,
+      sl:Number.isFinite(o&&o.sl)?o.sl:null, tp:Number.isFinite(o&&o.tp)?o.tp:null,
+      lots:Number.isFinite(o&&o.lots)?o.lots:null, chiave:o&&o.chiave?String(o.chiave):null,
+      accettato:!!accettato, motivo:motivo?String(motivo):null});
+    if(typeof fetch==='function'){
+      fetch(url,{method:'POST', headers:{'Content-Type':'application/json'}, body:corpo})
+        .catch(()=>{});
+    }
+  }catch(e){}
+}
 function fblAutoInviaOrdineDemo(p, asset, op, o){
   fblAutoUltimoMotivo='';
-  const _no=(m)=>{ fblAutoUltimoMotivo=m; return false; };
+  const dirEsporta=op&&op.dir===1?'BUY':(op&&op.dir===-1?'SELL':'');
+  const idEsporta=(op&&op.indicatore)||'pullback';
+  const _no=(m)=>{ fblAutoUltimoMotivo=m; fblEsportaSegnaleCandidato(idEsporta, asset, dirEsporta, o, false, m); return false; };
   // PORTA UNICA: qualsiasi apertura automatica passa da qui (pull back, No-Wick e motore).
   if(fblAutoEmergenzaAttiva()) return _no('interruttore di emergenza: tutte le aperture automatiche bloccate');
   try{
@@ -22247,6 +22285,19 @@ function fblAutoInviaOrdineDemo(p, asset, op, o){
     // Il rischio resta quello previsto: se il prezzo si e' allontanato dallo stop, il lotto scende.
     const lotti=distOra>distPrevista ? Math.max(0.01, Math.floor(lots*distPrevista/distOra*100)/100) : lots;
     fblAutoAperturaSegna(chiave);
+    fblEsportaSegnaleCandidato(id, asset, dir, {entry, sl, tp, lots:lotti, chiave}, true, null);
+    // PASSO 9 (2 dicembre 2026, via libera del proprietario in chat: «ti do il via python
+    // verifica ed esegue ordini»): quando l'interruttore `decisorePython` e' acceso nella
+    // configurazione del motore (fblMotoreConfig(), chiave FBL_MOTORE_CHIAVE), il browser
+    // fa ESATTAMENTE tutte le guardie sopra e continua a esportare il candidato come sempre
+    // (Python lo rilegge da /segnali/candidati), ma NON manda piu' l'ordine vero da qui:
+    // l'apertura la fa solo Python (segnali_browser_decisore.py), col suo secondo controllo
+    // indipendente. Il segnale resta "valido" (si ritorna true) perche' la decisione di
+    // apertura spetta ormai a Python, non perche' il browser l'abbia aperta. Campo assente o
+    // false = comportamento di oggi, nessuna regressione per chi non lo imposta.
+    let decisorePython=false;
+    try{ decisorePython=fblMotoreConfig().decisorePython===true; }catch(e){}
+    if(decisorePython) return true;
     Promise.resolve(placeRealMt5Order(dir,{sym:asset, prezzo:prezzoOra, lots:lotti, sl,
       tp:Number.isFinite(tp)?tp:null, senzaConferma:true, ritornaTicket:true, meta}))
       .then(ticket=>{
@@ -25482,6 +25533,24 @@ function fblMotoreAutoSezione(ind, body){
   masterLabel.appendChild(masterInput);
   masterLabel.append(' Interruttore unico: blocca TUTTE le aperture automatiche');
   box.appendChild(masterLabel);
+  // PASSO 2 DELL'UNIFICAZIONE (2 dicembre 2026): periodo di osservazione richiesto dal
+  // proprietario («come me ne accorgo?») prima di far decidere a Python. Acceso, ogni segnale
+  // (accettato o scartato, di qualunque indicatore) viene mandato anche al ponte
+  // (fblEsportaSegnaleCandidato), cosi' Python puo' registrare il suo giudizio parallelo SENZA
+  // mai mandare ordini: il browser continua a inviare come sempre finche' questo interruttore
+  // non diventa il passo successivo (decisorePython), che resta SOLO una scelta esplicita del
+  // coordinatore dopo il confronto, non un controllo qui.
+  const candLabel=document.createElement('label');
+  candLabel.style.cssText='display:flex;align-items:center;gap:6px;color:#8fd0c0';
+  const candInput=document.createElement('input');
+  candInput.type='checkbox'; candInput.checked=fblMotoreConfig().segnaliCandidatiAttivo===true;
+  candInput.dataset.motoreSegnaliCandidati='1';
+  candInput.addEventListener('change',()=>{
+    const c=fblMotoreConfig(); c.segnaliCandidatiAttivo=candInput.checked; fblMotoreSalvaConfig(c);
+  });
+  candLabel.appendChild(candInput);
+  candLabel.append(' Periodo di osservazione: manda ogni segnale anche a Python (nessun ordine in più, il browser continua come sempre)');
+  box.appendChild(candLabel);
   const casella=(chiave, testo, reale)=>{
     const lbl=document.createElement('label');
     lbl.style.cssText='display:flex;align-items:center;gap:6px;color:'+(reale?'#f0a070':'#93a1b3');
@@ -42964,6 +43033,11 @@ function fblBotSettingsRender(){
   fblBotImpostaValore('fblBotTettoGiornaliero',g.tettoGiornaliero); fblBotImpostaValore('fblBotRrMin',g.rrMinimo);
   fblBotImpostaValore('fblBotStopMin',g.stopMinimo); fblBotImpostaValore('fblBotScartoMax',g.scartoMax);
   fblBotImpostaValore('fblBotChiudiPrimaSessione',g.chiudiPrimaSessione);
+  // Il controllo dell'esportazione dei segnali vive nella configurazione del MOTORE
+  // (fblMotoreConfig, FBL_MOTORE_CHIAVE), non in questa (FBL_BOT_IMPOSTAZIONI_CHIAVE): sono due
+  // depositi diversi. Si inizializza e si salva qui a parte, cosi' il pannello che il
+  // proprietario conosce resta il punto unico anche per questo controllo.
+  try{ fblBotImpostaValore('fblBotSegnaliCandidatiChk', fblMotoreConfig().segnaliCandidatiAttivo===true); }catch(e){}
   fblBotImpostaValore('fblBotSessionSydney',s.sydney); fblBotImpostaValore('fblBotSessionTokyo',s.tokyo);
   fblBotImpostaValore('fblBotSessionLondra',s.londra); fblBotImpostaValore('fblBotSessionNy',s.newyork);
   fblBotImpostaValore('fblBotFinestraMin',s.finestraMinuti); fblBotImpostaValore('fblBotNotizieHighChk',s.notizieHighBlocca);
@@ -42978,6 +43052,13 @@ function fblBotSettingsRender(){
     box.__fblAutosave=true;
     box.addEventListener('change',()=>{ fblBotAutosave(); });
     box.addEventListener('input',()=>{ fblBotAutosave(); });
+  }
+  const _candChk=$('fblBotSegnaliCandidatiChk');
+  if(_candChk&&!_candChk.__fblCollegato){
+    _candChk.__fblCollegato=true;
+    _candChk.addEventListener('change',()=>{
+      try{ const c=fblMotoreConfig(); c.segnaliCandidatiAttivo=_candChk.checked; fblMotoreSalvaConfig(c); }catch(e){}
+    });
   }
 }
 // La copia del ponte e' autorevole: se e'.più recente di quella del browser, la adotta.

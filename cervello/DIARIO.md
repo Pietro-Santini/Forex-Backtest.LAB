@@ -1,5 +1,49 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (pomeriggio) — passo 9 pronto ma spento; trovato e corretto il posto giusto del pannello
+
+- Via libera del proprietario in chat («ti do il via python verifica ed esegue ordini»), poi
+  deciso insieme di aprire prima un periodo di osservazione (confronto Python/browser) prima di
+  accendere l'invio reale. Due sub agenti hanno costruito: (1) l'invio reale demo da Python
+  (`invia_ordine_reale_se_abilitato`, dietro `FBL_ORDINI_DEMO_PY=1`, verifica fail-closed del
+  conto, dedup su disco, 26/26 prove) e l'interruttore `decisorePython` nel browser (quando
+  acceso, la porta unica smette di chiamare `placeRealMt5Order` ma continua a esportare);
+  (2) il report di confronto leggibile `confronto_decisore.py` → `CONFRONTO_PYTHON_BROWSER.md`
+  (14/14 prove), con legenda in italiano semplice.
+- Regressione di sicurezza trovata dal collaudo (non dal proprietario): l'esportazione dei
+  segnali faceva una richiesta di rete anche su conto REALE e in banchi che non la conoscevano,
+  rompendo la garanzia "zero richieste non autorizzate" di un banco esistente
+  (`nowick_dedup_tempo_assoluto.test.mjs`, test 6). Corretta con un interruttore esplicito,
+  spento di default (`fblMotoreConfig().segnaliCandidatiAttivo`).
+- Il proprietario ha acceso il controllo ma "non faceva nulla, risultava sempre 0": causa vera,
+  il controllo era nelle impostazioni di un singolo indicatore (icona ⚙️), non nel pannello
+  "🤖 Bot automatico" che conosce. Spostato/aggiunto lì (controllo visibile in alto, 2/2 prove).
+  Seconda causa: nessun processo girava da solo a leggere/confrontare. Creati
+  `segnali_browser_decisore_loop.py` e `confronto_decisore_loop.py`, registrati nel custode
+  (30s/60s) accanto agli altri loop.
+- Collaudo completo verde: 0 falliti su 15 passi. Tutti gli interruttori di invio reale restano
+  SPENTI: si accendono solo dopo un periodo di osservazione con riscontro positivo.
+
+## 2 DICEMBRE 2026 (mattina) — passo 1 dell'unificazione: il ponte registra i segnali candidati di TUTTI i nove meccanismi
+
+- Il proprietario ha chiesto di unificare le decisioni di apertura sotto un solo programma
+  Python, precisando che non riguarda solo pull back e No-Wick ma TUTTI gli indicatori che
+  aprono ordini. Misurato nel codice: sono NOVE — pull back, No-Wick e sette regole del motore
+  (`FBL_MOTORE_REGOLE`: sweep, ifvg_sweep, ifvg_inv, trendline, hs, hs_retest, triangoli; due
+  regole in piu' sono `soloOsserva` e non aprono mai). Tutti e nove passano dalla stessa porta
+  unica `fblAutoInviaOrdineDemo`, quindi le guardie di sicurezza di R56 (stop minimo, RR minimo)
+  erano gia' applicate a tutti, non solo ai due citati.
+- **Passo 1 pubblicato**: nuovo endpoint sul ponte (`POST /segnali/candidato`, `GET
+  /segnali/candidati`, registro su disco con tetto e scrittura atomica) e la porta unica ora
+  esporta OGNI esito — accettato o scartato con il motivo — per qualunque indicatore. Prima
+  Python (`monitor_live_opportunita.py`) riconosceva da solo i pattern ICT con un motore
+  proprio: due cervelli che potevano non vedere le stesse opportunita'. Prove: ponte 7/7
+  (`test_segnali_candidati.py`), app 4/4 (`segnali_candidati_tutti_indicatori.test.mjs`,
+  verificato su pull back, No-Wick e la regola "sweep" del motore, accettati e scartati).
+- **Prossimo passo (non ancora fatto)**: far leggere a Python questo registro per la
+  validazione e la decisione finale di apertura, poi spegnere l'invio reale dal browser.
+  Versione 2.2.159 (app.html, sw.js, installer.iss).
+
 ## 2 DICEMBRE 2026 (notte molto fonda) — trovata e corretta una mia regressione, dal collaudo
 
 - Il collaudo (non il proprietario) ha trovato che il cambio di default di `pfWantsRealMt5()`

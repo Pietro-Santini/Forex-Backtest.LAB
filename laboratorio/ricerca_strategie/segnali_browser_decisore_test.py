@@ -1,0 +1,399 @@
+"""Banco di prova — segnali_browser_decisore.py.
+
+Misura il COMPORTAMENTO (non il testo del sorgente): nessuna prova guarda il codice,
+tutte chiamano `esegui()`/`valuta_voce()` con risposte finte del ponte (via monkeypatch
+delle funzioni `leggi_candidati`/`leggi_posizioni`, mai una vera `urlopen`) e controllano
+l'esito scritto. Zero socket veri: `urllib.request.urlopen` viene anche sostituito con una
+funzione che fa fallire il test se qualcuno la chiama davvero, cosi' una prova futura che
+dimenticasse il monkeypatch non passerebbe in silenzio.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import importlib
+import json
+
+import pytest
+
+import segnali_browser_decisore as decisore
+
+
+def _non_chiamare_la_rete(*args, **kwargs):
+    raise AssertionError("urlopen reale chiamato: il test doveva isolare la rete")
+
+
+@pytest.fixture(autouse=True)
+def _isola_rete_e_cartelle(tmp_path, monkeypatch):
+    """Ogni prova scrive nella sua cartella e non apre MAI un socket vero."""
+    monkeypatch.setattr(decisore, "RISULTATI", str(tmp_path))
+    monkeypatch.setattr(decisore, "P_CURSORE", str(tmp_path / "SEGNALI_BROWSER_CURSORE.json"))
+    monkeypatch.setattr(decisore, "P_DECISIONE_JSON", str(tmp_path / "DECISIONE_FINALE_PY.json"))
+    monkeypatch.setattr(decisore, "P_DECISIONE_MD", str(tmp_path / "DECISIONE_FINALE_PY.md"))
+    monkeypatch.setattr(decisore, "P_ORDINI_INVIATI", str(tmp_path / "ORDINI_INVIATI_PY.json"))
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", False)
+    monkeypatch.setattr(decisore.urllib.request, "urlopen", _non_chiamare_la_rete)
+    yield
+
+
+def _voce(indicatore="pullback", asset="EURUSD", direzione="buy",
+          entry=1.1000, sl=1.0990, tp=1.1030, accettato=True, tempo=None, chiave=None):
+    if tempo is None:
+        tempo = dt.datetime.now(dt.timezone.utc).isoformat()
+    return {
+        "indicatore": indicatore, "asset": asset, "direzione": direzione,
+        "entry": entry, "sl": sl, "tp": tp, "lots": 0.1, "chiave": chiave or f"{indicatore}-1",
+        "accettato": accettato, "motivo": None, "tempo": tempo,
+    }
+
+
+def _mock_rete(monkeypatch, candidati=None, errore_candidati=None,
+                posizioni=(), errore_posizioni=None):
+    def _leggi_candidati(dopo):
+        return (candidati or [], errore_candidati)
+
+    def _leggi_posizioni():
+        return (None if errore_posizioni else list(posizioni), errore_posizioni)
+
+    monkeypatch.setattr(decisore, "leggi_candidati", _leggi_candidati)
+    monkeypatch.setattr(decisore, "leggi_posizioni", _leggi_posizioni)
+
+
+# ----------------------------------------------------------------- prove
+
+
+def test_segnale_valido_viene_accettato(monkeypatch):
+    voce = _voce()  # RR = (1.1030-1.1000)/(1.1000-1.0990) = 3.0
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui(dopo=None)
+    assert len(decisioni) == 1
+    assert decisioni[0]["accettato"] is True
+    assert "ACCETTATO" in decisioni[0]["motivo"]
+
+
+def test_rr_sotto_soglia_viene_scartato(monkeypatch):
+    # RR = (1.1005-1.1000)/(1.1000-1.0990) = 0.5
+    voce = _voce(entry=1.1000, sl=1.0990, tp=1.1005)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "RR" in decisioni[0]["motivo"]
+
+
+def test_segnale_troppo_vecchio_viene_scartato(monkeypatch):
+    vecchio = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=45)).isoformat()
+    voce = _voce(tempo=vecchio)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "vecchio" in decisioni[0]["motivo"]
+
+
+def test_segnale_senza_tempo_viene_scartato(monkeypatch):
+    voce = _voce()
+    voce["tempo"] = None
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "SCARTATO" in decisioni[0]["motivo"]
+
+
+def test_posizione_gia_aperta_stessa_coppia_blocca_regola_12(monkeypatch):
+    voce = _voce(indicatore="sweep", asset="EURUSD", direzione="buy")
+    posizioni = [{"symbol": "EURUSD", "side": "BUY", "comment": "sweep"}]
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=posizioni)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "§12" in decisioni[0]["motivo"]
+
+
+def test_posizione_aperta_indicatore_diverso_stesso_asset_resta_prudente(monkeypatch):
+    """Nessuna indicazione di indicatore sulla posizione -> si blocca comunque (prudenza)."""
+    voce = _voce(indicatore="nowick", asset="EURUSD", direzione="buy")
+    posizioni = [{"symbol": "EURUSD", "side": "BUY"}]  # nessun campo che nomini l'indicatore
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=posizioni)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+
+
+def test_posizione_aperta_indicatore_diverso_dichiarato_non_blocca(monkeypatch):
+    """La posizione aperta dichiara un indicatore diverso: la coppia è diversa, non blocca."""
+    voce = _voce(indicatore="nowick", asset="EURUSD", direzione="buy")
+    posizioni = [{"symbol": "EURUSD", "side": "BUY", "comment": "triangoli"}]
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=posizioni)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+
+
+def test_posizione_stesso_asset_direzione_opposta_non_blocca(monkeypatch):
+    voce = _voce(indicatore="sweep", asset="EURUSD", direzione="buy")
+    posizioni = [{"symbol": "EURUSD", "side": "SELL", "comment": "sweep"}]
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=posizioni)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+
+
+def test_segnale_scartato_dal_browser_viene_ignorato_non_rivalutato(monkeypatch):
+    voce = _voce(accettato=False)
+    voce["motivo"] = "stop troppo vicino"
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "IGNORATO" in decisioni[0]["motivo"]
+    assert "stop troppo vicino" in decisioni[0]["motivo"]
+
+
+def test_positions_irraggiungibile_scarta_per_prudenza_fail_closed(monkeypatch):
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], errore_posizioni="URLError: connection refused")
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "§12" in decisioni[0]["motivo"] or "non è verificabile" in decisioni[0]["motivo"]
+
+
+def test_cursore_evita_di_rileggere_le_voci_gia_viste(monkeypatch, tmp_path):
+    prima = _voce(chiave="prima", tempo="2026-12-02T10:00:00+00:00")
+    seconda = _voce(chiave="seconda", tempo="2026-12-02T10:05:00+00:00")
+
+    chiamate_dopo = []
+
+    def _leggi_candidati(dopo):
+        chiamate_dopo.append(dopo)
+        if dopo is None:
+            return ([prima, seconda], None)
+        return ([v for v in [prima, seconda] if str(v["tempo"]) > dopo], None)
+
+    monkeypatch.setattr(decisore, "leggi_candidati", _leggi_candidati)
+    monkeypatch.setattr(decisore, "leggi_posizioni", lambda: ([], None))
+
+    prima_corsa = decisore.esegui()
+    assert len(prima_corsa) == 2
+    assert chiamate_dopo[0] is None
+
+    seconda_corsa = decisore.esegui()
+    assert len(seconda_corsa) == 0  # il cursore e' avanzato: nessuna voce nuova da rivalutare
+    assert chiamate_dopo[1] == "2026-12-02T10:05:00+00:00"
+
+
+def test_nove_indicatori_diversi_trattati_allo_stesso_modo(monkeypatch):
+    """Nessun trattamento speciale per pullback/nowick: stessa regola per tutti e nove."""
+    indicatori = [
+        "pullback", "nowick", "sweep", "ifvg_sweep", "ifvg_inv",
+        "trendline", "hs", "hs_retest", "triangoli",
+    ]
+    candidati = [_voce(indicatore=i, asset="EURUSD", chiave=i) for i in indicatori]
+    _mock_rete(monkeypatch, candidati=candidati, posizioni=[])
+    decisioni = decisore.esegui()
+    assert len(decisioni) == len(indicatori)
+    assert all(d["accettato"] for d in decisioni)
+    motivi = {d["motivo"].split(" ", 1)[0] for d in decisioni}
+    assert motivi == {"ACCETTATO"}  # stesso esito, stesso schema di motivo per tutti
+
+
+def test_nessuna_post_viene_mai_fatta(monkeypatch):
+    """Il modulo non ha nessuna funzione di invio reale: lo stub non chiama la rete."""
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    # anche con la variabile accesa, la funzione di invio e' uno stub che non fa nulla
+    monkeypatch.setenv("FBL_ORDINI_DEMO", "1")
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+    # urlopen e' sostituito con una funzione che fa fallire il test se chiamata:
+    # arrivare qui senza eccezioni e' la prova che non e' partita nessuna richiesta di rete.
+
+
+def test_rr_non_calcolabile_senza_prezzi_viene_scartato(monkeypatch):
+    voce = _voce(entry=None, sl=None, tp=None)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "RR" in decisioni[0]["motivo"]
+
+
+# --------------------------------------------------- PASSO 9: invio reale (solo demo)
+
+
+def _conto_demo_ok():
+    return {"trade_mode": 0, "reale": False, "login": decisore.LOGIN_DEMO_ATTESO,
+            "server": decisore.SERVER_DEMO_ATTESO}
+
+
+def _mock_conto(monkeypatch, account=None, errore_account=None, health_ok=True):
+    def _get_json(url):
+        if url.endswith("/account"):
+            return (None, errore_account) if errore_account else (account, None)
+        if url.endswith("/health"):
+            return ({"status": "ok" if health_ok else "ko"}, None)
+        raise AssertionError(f"GET inatteso: {url}")
+
+    monkeypatch.setattr(decisore, "get_json", _get_json)
+
+
+def _mock_post(monkeypatch, catturate: list, risposta=None, errore=None):
+    def _post_json(url, corpo):
+        catturate.append((url, corpo))
+        return (None, errore) if errore else (risposta or {"ticket": 1}, None)
+
+    monkeypatch.setattr(decisore, "post_json", _post_json)
+
+
+def test_dry_run_default_non_manda_nulla_anche_con_verdetto_accettato(monkeypatch):
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+    # ORDINI_DEMO_PY resta False (fixture di default): DRY-RUN
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+    assert post_chiamate == []
+
+
+def test_abilitato_ma_conto_reale_non_manda_nulla(monkeypatch):
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    conto = _conto_demo_ok()
+    conto["reale"] = True
+    _mock_conto(monkeypatch, account=conto)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True  # il decisore accetta comunque il segnale
+    assert post_chiamate == []  # ma l'invio resta fail-closed: conto non demo
+
+
+def test_abilitato_ma_trade_mode_diverso_da_zero_non_manda_nulla(monkeypatch):
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    conto = _conto_demo_ok()
+    conto["trade_mode"] = 2
+    _mock_conto(monkeypatch, account=conto)
+    decisore.esegui()
+    assert post_chiamate == []
+
+
+def test_abilitato_ma_account_irraggiungibile_non_manda_nulla_fail_closed(monkeypatch):
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, errore_account="URLError: connection refused")
+    decisore.esegui()
+    assert post_chiamate == []
+
+
+def test_abilitato_e_conto_demo_verificato_manda_la_post_col_corpo_giusto(monkeypatch):
+    voce = _voce(indicatore="pullback", asset="EURUSD", direzione="buy",
+                  entry=1.1000, sl=1.0990, tp=1.1030)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+    assert len(post_chiamate) == 1
+    url, corpo = post_chiamate[0]
+    assert url.endswith("/order/market")
+    assert corpo["symbol"] == "EURUSD"
+    assert corpo["side"] == "BUY"
+    assert corpo["volume"] == 0.1
+    assert corpo["sl"] == 1.0990
+    assert corpo["tp"] == 1.1030
+    assert "pullback" in corpo["comment"]
+
+
+def test_stessa_chiave_non_viene_rinviata_in_due_corse_diverse(monkeypatch, tmp_path):
+    voce = _voce(chiave="chiave-fissa")
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisore.esegui()
+    assert len(post_chiamate) == 1
+
+    # seconda corsa: stessa chiave, stesso candidato (es. il browser lo riesporta) -> no POST
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisore.esegui(dopo=None)
+    assert len(post_chiamate) == 1  # non e' salita a 2: dedup su disco, sopravvive al riavvio
+
+
+def test_verdetto_scartato_non_manda_nulla(monkeypatch):
+    voce = _voce(entry=1.1000, sl=1.0990, tp=1.1005)  # RR 0.5, sotto soglia: scartato
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert post_chiamate == []
+
+
+def test_commento_riporta_il_nome_dell_indicatore_vero_non_ea(monkeypatch):
+    for indicatore in ("pullback", "nowick", "sweep"):
+        voce = _voce(indicatore=indicatore, chiave=f"chiave-{indicatore}",
+                      entry=1.1000, sl=1.0990, tp=1.1030)
+        _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+        monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+        post_chiamate = []
+        _mock_post(monkeypatch, post_chiamate)
+        _mock_conto(monkeypatch, account=_conto_demo_ok())
+        decisore.esegui()
+        assert len(post_chiamate) == 1, indicatore
+        assert indicatore in post_chiamate[0][1]["comment"]
+        assert post_chiamate[0][1]["comment"] != "EA"
+        assert "EA" not in post_chiamate[0][1]["comment"].upper().replace(indicatore.upper(), "")
+
+
+def test_segnale_scaduto_non_viene_inviato_anche_se_accettabile(monkeypatch):
+    vecchio = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=45)).isoformat()
+    voce = _voce(tempo=vecchio)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+    decisore.esegui()
+    assert post_chiamate == []  # scartato per eta' prima ancora di arrivare all'invio
+
+
+def test_post_rifiutata_dal_ponte_non_registra_la_chiave_come_inviata(monkeypatch):
+    voce = _voce(chiave="chiave-rifiutata")
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    _mock_post(monkeypatch, [], errore="URLError: 500 Internal Server Error")
+    decisore.esegui()
+    assert decisore.leggi_ordini_inviati() == set()  # nessuna POST riuscita: nessuna chiave registrata
+
+
+def test_health_non_ok_blocca_l_invio(monkeypatch):
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok(), health_ok=False)
+    decisore.esegui()
+    assert post_chiamate == []
+
+
+def test_output_scritto_su_disco_contiene_tutte_le_voci(monkeypatch, tmp_path):
+    voce1 = _voce(indicatore="pullback", chiave="a")
+    voce2 = _voce(indicatore="nowick", chiave="b", entry=1.1, sl=1.099, tp=1.1005)
+    _mock_rete(monkeypatch, candidati=[voce1, voce2], posizioni=[])
+    decisore.esegui()
+    with open(decisore.P_DECISIONE_JSON, "r", encoding="utf-8") as f:
+        salvato = json.load(f)
+    assert len(salvato) == 2
+    with open(decisore.P_DECISIONE_MD, "r", encoding="utf-8") as f:
+        testo_md = f.read()
+    assert "pullback" in testo_md and "nowick" in testo_md

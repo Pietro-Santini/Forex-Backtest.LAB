@@ -20,6 +20,14 @@
     {"nome": "ml_post_trade",
      "script": "laboratorio/ricerca_strategie/ml_post_trade_loop.py",
      "dato": "laboratorio/ricerca_strategie/risultati/ml_post_trade_loop.log",
+     "freschezza_max_sec": 900},
+    {"nome": "segnali_browser_decisore",
+     "script": "laboratorio/ricerca_strategie/segnali_browser_decisore_loop.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/segnali_browser_decisore_loop.log",
+     "freschezza_max_sec": 600},
+    {"nome": "confronto_decisore",
+     "script": "laboratorio/ricerca_strategie/confronto_decisore_loop.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/confronto_decisore_loop.log",
      "freschezza_max_sec": 900}
   ],
   "servizi": [

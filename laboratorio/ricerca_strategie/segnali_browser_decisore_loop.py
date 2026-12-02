@@ -1,0 +1,40 @@
+"""Esegue il decisore Python (segnali_browser_decisore.py) ogni 30 secondi.
+
+PERIODO DI OSSERVAZIONE (2 dicembre 2026): FBL_ORDINI_DEMO_PY NON viene impostato qui.
+Il decisore resta quindi in DRY-RUN (nessun ordine, nessuna POST): legge i segnali che il
+browser esporta quando il proprietario accende "Periodo di osservazione" nel pannello Bot
+automatico, scrive il suo verdetto in risultati/DECISIONE_FINALE_PY.json/.md. L'invio reale
+(demo) si accende in un passo separato e successivo, deciso dal proprietario.
+"""
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+
+RADICE = r"C:\Users\pietro\Documents\GitHub\Forex-Backtest.LAB"
+SCRIPT = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "segnali_browser_decisore.py")
+LOG = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "risultati", "segnali_browser_decisore_loop.log")
+INTERVALLO = 30
+# Stessa cura di esecutore_demo_loop.py: niente finestra console che lampeggia.
+CREATIONFLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def main():
+    while True:
+        ora = datetime.now(timezone.utc).isoformat()
+        try:
+            p = subprocess.run([sys.executable, SCRIPT], cwd=RADICE, env=os.environ.copy(),
+                               capture_output=True, text=True, timeout=120,
+                               creationflags=CREATIONFLAGS)
+            righe = [r for r in (p.stdout or "").splitlines() if r.strip()]
+            esiti = " | ".join(righe[-6:]) if righe else (p.stderr or "").strip()[-400:]
+        except Exception as exc:
+            esiti = f"ERRORE {exc}"
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(f"{ora} {esiti}\n")
+        time.sleep(INTERVALLO)
+
+
+if __name__ == "__main__":
+    main()

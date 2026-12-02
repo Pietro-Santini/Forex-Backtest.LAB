@@ -1954,6 +1954,71 @@ def impostazioni_bot_salva(body: ImpostazioniBotRequest):
         raise HTTPException(status_code=500, detail=f"Impossibile salvare le impostazioni del bot: {exc}")
 
 
+# Il browser calcola i segnali di NOVE meccanismi di apertura (pull back, No-Wick e le sette
+# regole del motore: sweep, ifvg_sweep, ifvg_inv, trendline, hs, hs_retest, triangoli). Prima di
+# questo endpoint, Python riscriveva da zero la propria lettura dei pattern ICT (monitor_live_
+# opportunita.py) invece di leggere i segnali VERI gia' calcolati dall'app - due cervelli diversi
+# che potevano non vedere le stesse opportunita'. Qui il browser scrive OGNI candidato, accettato
+# o scartato con il motivo, cosi' Python puo' leggere i segnali reali di TUTTI gli indicatori,
+# non solo due. Nessun ordine viene deciso qui: e' solo il registro di cosa l'app ha proposto.
+_SEGNALI_CANDIDATI_FILE = os.path.join(_cartella_dati_bot(), "segnali_candidati_browser.json")
+_SEGNALI_CANDIDATI_TETTO = 1000
+
+
+class SegnaleCandidatoRequest(BaseModel):
+    indicatore: str
+    asset: str
+    direzione: str
+    entry: Optional[float] = None
+    sl: Optional[float] = None
+    tp: Optional[float] = None
+    lots: Optional[float] = None
+    chiave: Optional[str] = None
+    accettato: bool
+    motivo: Optional[str] = None
+    tempo: Optional[str] = None
+
+
+@app.post("/segnali/candidato")
+def segnali_candidato_scrivi(body: SegnaleCandidatoRequest):
+    try:
+        cartella = os.path.dirname(_SEGNALI_CANDIDATI_FILE)
+        os.makedirs(cartella, exist_ok=True)
+        voci = []
+        if os.path.isfile(_SEGNALI_CANDIDATI_FILE):
+            try:
+                with open(_SEGNALI_CANDIDATI_FILE, "r", encoding="utf-8") as f:
+                    voci = json.load(f) or []
+            except Exception:
+                voci = []
+        voce = body.model_dump()
+        voce["tempo"] = voce.get("tempo") or datetime.datetime.now(datetime.timezone.utc).isoformat()
+        voci.append(voce)
+        if len(voci) > _SEGNALI_CANDIDATI_TETTO:
+            voci = voci[-_SEGNALI_CANDIDATI_TETTO:]
+        temporaneo = _SEGNALI_CANDIDATI_FILE + ".tmp"
+        with open(temporaneo, "w", encoding="utf-8") as f:
+            json.dump(voci, f, ensure_ascii=False, indent=2)
+        os.replace(temporaneo, _SEGNALI_CANDIDATI_FILE)
+        return {"ok": True, "totale": len(voci)}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Impossibile scrivere il segnale candidato: {exc}")
+
+
+@app.get("/segnali/candidati")
+def segnali_candidati_leggi(dopo: Optional[str] = None):
+    try:
+        if not os.path.isfile(_SEGNALI_CANDIDATI_FILE):
+            return {"ok": True, "voci": []}
+        with open(_SEGNALI_CANDIDATI_FILE, "r", encoding="utf-8") as f:
+            voci = json.load(f) or []
+        if dopo:
+            voci = [v for v in voci if str(v.get("tempo") or "") > dopo]
+        return {"ok": True, "voci": voci}
+    except Exception as exc:
+        return {"ok": False, "voci": [], "errore": str(exc)}
+
+
 @app.get("/health")
 def health():
     # `app` dice QUALE app il ponte sta servendo e da dove l'ha presa. Serve a non indovinare:

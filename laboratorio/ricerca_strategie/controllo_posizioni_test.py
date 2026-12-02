@@ -599,6 +599,102 @@ def test_corsa_allinea_gli_stop_del_gruppo_in_profitto(monkeypatch, tmp_path):
     assert len(sl_eventi) == 1 and sl_eventi[0]["ticket"] == 901
 
 
+# ===================== ATTRIBUZIONE STRATEGIA PER L'APPRENDIMENTO (R48) =====================
+# RICHIESTO dal proprietario (R48, 2 dicembre 2026): il registro di questo script deve
+# lasciare gli stessi campi che ml_post_trade.py/apprendimento_ict.py si aspettano per
+# imparare (nome_formazione/strategia, motivo preciso, P/L netto), cosi' l'apprendimento
+# non trova buchi quando la chiusura/modifica arriva da qui.
+
+def test_strategia_per_ticket_trova_il_nome_formazione(tmp_path):
+    percorso = tmp_path / "REGISTRO_TRADE_LIVE.json"
+    percorso.write_text(json.dumps({"tentativi": [
+        {"ticket": 4242, "nome_formazione": "no_wick_retest"},
+    ]}), encoding="utf-8")
+    assert cpl.strategia_per_ticket(4242, percorso) == "no_wick_retest"
+    assert cpl.strategia_per_ticket("4242", percorso) == "no_wick_retest"
+
+
+def test_strategia_per_ticket_sconosciuto_e_dato_non_disponibile(tmp_path):
+    percorso = tmp_path / "REGISTRO_TRADE_LIVE.json"
+    percorso.write_text(json.dumps({"tentativi": [{"ticket": 1, "nome_formazione": "x"}]}),
+                        encoding="utf-8")
+    assert cpl.strategia_per_ticket(9999, percorso) == cpl.NON_DISP
+
+
+def test_strategia_per_ticket_file_assente_e_dato_non_disponibile(tmp_path):
+    assert cpl.strategia_per_ticket(1, tmp_path / "non_esiste.json") == cpl.NON_DISP
+
+
+def test_strategia_per_ticket_file_corrotto_e_dato_non_disponibile(tmp_path):
+    percorso = tmp_path / "REGISTRO_TRADE_LIVE.json"
+    percorso.write_text("{non e' json valido", encoding="utf-8")
+    assert cpl.strategia_per_ticket(1, percorso) == cpl.NON_DISP
+
+
+def test_strategia_per_ticket_none_e_dato_non_disponibile(tmp_path):
+    assert cpl.strategia_per_ticket(None, tmp_path / "REGISTRO_TRADE_LIVE.json") == cpl.NON_DISP
+
+
+def test_corsa_chiusura_porta_la_strategia_nel_registro_eventi(monkeypatch, tmp_path):
+    """Una chiusura scritta da questo script deve portare nome_formazione/strategia con se',
+    non solo ticket/motivo/P&L: altrimenti l'apprendimento non trova la riga da collegare."""
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    monkeypatch.setattr(cpl, "REGISTRO_TRADE_LIVE", tmp_path / "REGISTRO_TRADE_LIVE.json")
+    (tmp_path / "REGISTRO_TRADE_LIVE.json").write_text(json.dumps({"tentativi": [
+        {"ticket": POS["ticket"], "nome_formazione": "no_wick_retest"},
+    ]}), encoding="utf-8")
+    r = cpl.corsa(fetch, post, ORA)
+    chiusi = [e for e in r["eventi"] if e["azione"] == "chiuso"]
+    assert chiusi and chiusi[0]["strategia"] == "no_wick_retest"
+    assert chiusi[0]["nome_formazione"] == "no_wick_retest"
+    assert chiusi[0]["pl_netto_eur"] is not None
+    assert chiusi[0]["motivo"]
+
+
+def test_corsa_chiusura_senza_registro_non_inventa_strategia(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    monkeypatch.setattr(cpl, "REGISTRO_TRADE_LIVE", tmp_path / "REGISTRO_TRADE_LIVE.json")
+    r = cpl.corsa(fetch, post, ORA)
+    chiusi = [e for e in r["eventi"] if e["azione"] == "chiuso"]
+    assert chiusi and chiusi[0]["strategia"] == cpl.NON_DISP
+
+
+def test_corsa_allinea_stop_porta_anche_lui_la_strategia(monkeypatch, tmp_path):
+    monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
+    monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
+    monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "ABILITATO", True)
+    monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
+    monkeypatch.setattr(cpl, "FINESTRA", 20)
+    monkeypatch.setattr(cpl, "REGISTRO_TRADE_LIVE", tmp_path / "REGISTRO_TRADE_LIVE.json")
+    (tmp_path / "REGISTRO_TRADE_LIVE.json").write_text(json.dumps({"tentativi": [
+        {"ticket": 901, "nome_formazione": "ict_fvg"},
+    ]}), encoding="utf-8")
+
+    posizioni_multi = [_buy(901, sl=2040.0, price_open=2050.0, price_current=2056.0, tp=2060.0),
+                       _buy(902, sl=2045.0, price_open=2050.0, price_current=2056.0, tp=2060.0)]
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: (posizioni_multi, None, {}))
+    monkeypatch.setattr(cpl, "carica_convenzioni", lambda: {"pip_size_dichiarati": {"XAUUSD": 0.1}})
+    monkeypatch.setattr(cpl, "leggi_m1",
+                        lambda asset, conv: ({"candele": candele(True), "utc_offset_seconds_applied": 7200}, None))
+    monkeypatch.setattr(cpl, "valuta_struttura",
+                        lambda *a, **k: {"invalidata": False, "lato": "buy", "motivo": "struttura regge: prova"})
+
+    def fetch(url):
+        if url.endswith("/health"):
+            return HEALTH
+        if url.endswith("/account"):
+            return ACCOUNT
+        raise AssertionError(f"GET non previsto: {url}")
+
+    def fetch_post(url, corpo):
+        return {"http": 200, "corpo": {"ticket": corpo.get("ticket")}}
+
+    r = cpl.corsa(fetch, fetch_post, ORA)
+    sl_eventi = [e for e in r["eventi"] if e["azione"] == "sl_allineato"]
+    assert sl_eventi and sl_eventi[0]["strategia"] == "ict_fvg"
+
+
 def test_corsa_non_allinea_due_volte_lo_stesso_spostamento(monkeypatch, tmp_path):
     """Dedup fra giri: una volta spostato, lo stesso allineamento non si ripete da solo."""
     monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")

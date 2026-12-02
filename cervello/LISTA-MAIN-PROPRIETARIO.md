@@ -1,0 +1,192 @@
+# LISTA MAIN — tutto il lavoro rimasto, in ordine (file di riferimento unico)
+
+**Regola fissa (richiesta del proprietario, 2 dicembre 2026):** questa è ORA la lista
+principale. Non si perde il segno: a ogni modifica, correzione o test di un punto, questo
+file si aggiorna con i dettagli di cosa è stato fatto, testato e approvato. Le righe non si
+cancellano: un punto FATTO resta scritto con la prova che lo dimostra; uno ancora aperto resta
+aperto finché non c'è un banco verde a dimostrarlo. Si procede IN ORDINE, capitolo per
+capitolo, salvo priorità esplicite del proprietario.
+
+Collegata a `RICHIESTE-SESSIONE-30-NOVEMBRE.md` (registro riga per riga delle richieste, R01…)
+e a `LISTA-COMPLETA-RICHIESTE.md` (registro dell'8 novembre). Questa lista raccoglie TUTTO
+quello rimasto da fare da entrambi i registri più le scoperte di questa sessione, a capitoli,
+nell'ordine di lavoro concordato.
+
+Legenda stato: **APERTO** = non iniziato · **IN CORSO** = iniziato, non ancora verde/pubblicato
+· **FATTO E TESTATO** = banco verde, pubblicato, verificato su `origin/main` · **BLOCCATO** =
+serve un'azione o decisione del proprietario.
+
+---
+
+## CAPITOLO 1 — Stabilità del sistema (priorità massima)
+
+1. **APERTO (serve il proprietario)** — Installare il Setup nuovo (release ≥ v2.2.147-470,
+   oggi pronto fino a 2.2.159) sul PC: contiene la cura del crash del ponte (`import math`,
+   WinError 64/ProactorEventLoop) e la riconnessione automatica MT5. L'agente non installa e
+   non riavvia nulla per regola.
+2. **APERTO** — Verificare dopo l'installazione: `ForexBacktestLAB.log` senza più `WinError 64`,
+   ponte stabile h24 senza riavvii manuali.
+3. **FATTO E TESTATO** (da confermare sul PC reale dopo il Setup) — Impostazioni bot/pannelli
+   che sopravvivono al riavvio (R17, R45): pubblicato 2.2.154/158.
+4. **FATTO E TESTATO** (da confermare dopo Setup) — Overlay "Visualizza opportunità a grafico" e
+   pannello Decisioni live attivi in background anche ad app chiusa (R46).
+5. **FATTO E TESTATO** (da confermare sul PC) — Disegni non spariscono più tra un collegamento e
+   l'altro: deposito `fbl_disegni_persistenti` (R18, R47).
+
+## CAPITOLO 2 — Unificare le decisioni di apertura sotto un solo programma Python
+
+6. **FATTO E TESTATO (2 dicembre 2026)** — Inventario dei NOVE meccanismi che aprono ordini:
+   pull back (`pullback`), No-Wick (`nowick`), sette regole del motore (`sweep`, `ifvg_sweep`,
+   `ifvg_inv`, `trendline`, `hs`, `hs_retest`, `triangoli`; più due regole `soloOsserva` che non
+   aprono mai: `sweep15_c`, `ifvg_spike_c`). Confermato nel codice che tutti e nove passano
+   dalla stessa porta unica `fblAutoInviaOrdineDemo`: le guardie di sicurezza (stop minimo, RR
+   minimo, tetto 5/asset, regola §12) valevano già per tutti, non solo per i due citati.
+7. **FATTO E TESTATO (2 dicembre 2026, passo 1)** — Il ponte registra ogni segnale candidato
+   (accettato o scartato con il motivo) per qualunque dei nove meccanismi:
+   `POST /segnali/candidato`, `GET /segnali/candidati` (registro su disco, tetto 1000 voci,
+   scrittura atomica). La porta unica (`fblAutoInviaOrdineDemo`) esporta ogni esito.
+   Prove: `laboratorio/ponte/test_segnali_candidati.py` **7/7**,
+   `laboratorio/app/segnali_candidati_tutti_indicatori.test.mjs` **4/4** (pull back, No-Wick,
+   regola "sweep" del motore, accettati e scartati). Pubblicato con la versione 2.2.159.
+8. **FATTO E TESTATO (2 dicembre 2026)** — Python legge `/segnali/candidati` e fa la sua
+   validazione finale indipendente (RR minimo, età del segnale, regola §12 via `/positions`,
+   fail-closed se il ponte non risponde): `segnali_browser_decisore.py`, 26/26 prove verdi.
+   Scrive il verdetto in `risultati/DECISIONE_FINALE_PY.json/.md`. Il vecchio riconoscimento
+   indipendente (`monitor_live_opportunita.py`) resta per ora in parallelo, non sostituito.
+9. **IN CORSO (osservazione in attesa di dati reali)** — Spegnere l'invio reale degli ordini dal
+   browser. **Costruito e pronto, ma SPENTO**: interruttore `decisorePython` nella
+   configurazione del motore (quando acceso, il browser fa tutte le guardie e continua a
+   esportare il candidato, ma NON chiama più `placeRealMt5Order`: lo fa Python). L'invio reale
+   da Python (`invia_ordine_reale_se_abilitato`, dietro `FBL_ORDINI_DEMO_PY=1`, verifica
+   fail-closed del conto demo, dedup su disco) esiste e è provato, ma non è acceso. **Prima si
+   apre il periodo di osservazione** (vedi punto 8-bis sotto) e si verifica che il giudizio di
+   Python coincida con quello del browser; solo dopo si accendono i due interruttori insieme
+   (deciso in chat il 2 dicembre: «prima verifichiamo... poi attiviamo con ultima verifica
+   finale»).
+   8-bis. **FATTO E TESTATO** — Periodo di osservazione visibile: controllo nel pannello
+   **🤖 Bot automatico** ("🐍 Periodo di osservazione..."), spento di default, scrive
+   `fblMotoreConfig().segnaliCandidatiAttivo`; due processi nuovi registrati nel custode
+   (`segnali_browser_decisore_loop.py` ogni 30s, `confronto_decisore_loop.py` ogni 60s) che
+   generano da soli `risultati/CONFRONTO_PYTHON_BROWSER.md` — tabella leggibile riga per riga
+   (browser vs Python, coincidono sì/no, motivo), con legenda in italiano semplice. Oggi dice
+   "nessun dato ancora": serve accendere il controllo e lasciarlo girare.
+10. **FATTO E TESTATO (2 dicembre 2026)** — Portate in `controllo_posizioni_live.py` le regole
+    collegate: nuova `strategia_per_ticket()` (legge REGISTRO_TRADE_LIVE.json), ogni evento
+    scritto porta `strategia`/`nome_formazione`/`pl_netto_eur`/`motivo` per l'apprendimento; §13
+    verificato già più rigido del necessario; §12 non si applica a questo modulo per
+    costruzione (non apre mai posizioni, solo chiude/sposta SL — documentato nel file, non
+    inventato un controllo a vuoto). 62/62 prove verdi (52 vecchie + 10 nuove).
+11. **APERTO** — Test su test prima di ogni nuova regola buy/sell: almeno 30 operazioni per
+    indicatore/strategia prima di qualsiasi miglioramento.
+12. **APERTO** — Verificare che tetto per asset e tetto giornaliero nelle impostazioni arrivino
+    davvero fino al motore Python, non solo salvati nel browser.
+
+## CAPITOLO 3 — Gestione intelligente delle posizioni in tempo reale
+
+13. **APERTO** — Spostamenti di SL in tempo reale, break-even, stop-profit, chiusure anticipate,
+    validati sulla struttura di mercato, non a tempo fisso.
+14. **APERTO** — Regola "chiudi in una direzione per aprire nell'altra" (es. chiudi BUY in
+    profitto per aprire SELL) — solo con validazioni, da costruire con calma e test.
+15. **IN CORSO** — Motivo di chiusura (TP/SL/manuale/struttura invalidata) su ogni trade nel
+    Trade Journal (R26, R28 fatti); resta da decidere la parte in replay (§8.1.4).
+16. **APERTO** — Attribuzione strategia su ogni posizione aperta: oggi molte posizioni chiuse
+    restano "dato non disponibile" (R58, R59); verificare che ora si attribuisca davvero dopo il
+    riavvio del monitor.
+
+## CAPITOLO 4 — Stop/TP e qualità dei livelli
+
+17. **APERTO** — Stop minimo ancorato all'ATR (oggi fisso: 3×spread o 10×pip, troppo stretto
+    sull'oro) — riusare `mssAtr()` (app.html ~19732).
+18. **APERTO** — Decidere e applicare (o scartare con motivo) le 5 regole proposte in
+    `ERRORI-E-AUTONOMIA-LIVELLI.md` (R61): tetto rischio 1%/trade, stop stretto solo con rischio
+    ≤0,25%, rifiuto bloccante per RR<1,0 o target<10 pip, BE/stop-profit a 0,5R, attribuzione
+    obbligatoria prima di aprire.
+19. **APERTO** — Applicare le 5 migliorie di `MIGLIORAMENTI-STRATEGIE.md` (R62): stop minimo 5
+    pip, RR minimo 1,5 netto costi, BE/trailing spenti in automatico (misurato: peggiorano
+    sempre), attribuzione+anti-doppioni su ogni ticket, promozione in demo solo in ordine di
+    coda (30 trade/strategia).
+
+## CAPITOLO 5 — Obiettivo primario H24: analisi ICT multi-timeframe con apprendimento
+
+20. **APERTO** (R37) — Banco `analista_multi_timeframe.test.mjs`: misura che M1/M5/M15/M30/H1/
+    H4/D1 siano usati davvero.
+21. **APERTO** (R38) — Banco `analista_storia_lunga.test.mjs`: misura la finestra temporale e la
+    candela più vecchia usata.
+22. **APERTO** (R39) — Banco `analista_concetti_ict_pagina.test.mjs`: concetti ICT della pagina
+    applicati nel live.
+23. **APERTO** (R40) — Banco `indicatori_background_analisi.test.mjs`: uso degli indicatori
+    esistenti come strumento in tempo reale.
+24. **APERTO** (R41) — Banco `analista_ml_apprendimento.test.mjs`: apprendimento continuo.
+25. **APERTO** (R42) — Banco `zone_chiave_opportunita_live.test.mjs`: zone disegnate con motivo.
+26. **APERTO** (R43) — Banco `analisi_h24_background.test.mjs`: analisi H24 senza fermare le
+    operazioni.
+27. **APERTO** — Riprendere la squadra multi-agente ICT (analista_ict.py, apprendimento_ict.py,
+    ponte_analista_opportunita.py) interrotta per la stabilità.
+
+## CAPITOLO 6 — Studio della pagina Instagram @ict
+
+28. **IN CORSO** — Completare l'indice: oggi 62/81 post coperti, da riconciliare con
+    `INDICE-COMPLETO-GRIGLIA.md`.
+29. **APERTO** — Continuare la lettura dei post restanti in `cervello/ICT-STUDIO/`.
+
+## CAPITOLO 7 — Difetti di interfaccia ancora aperti
+
+30. **APERTO** (R09) — Tasto "Nascondi" del pannello dettagli: race condition fra chiusura e
+    riapertura.
+31. **APERTO** (B1, 8/11) — Click sul grafico che porta in una "zona morta" senza dati.
+32. **APERTO** (B2, 8/11) — Linee entry/TP/SL degli ordini pendenti non visibili a mercato
+    chiuso, né in replay né live.
+33. **APERTO** (B3, 8/11) — Finestra duplicata: elenco asset e watchlist non ereditati dalla
+    madre.
+34. **APERTO** (Capitolo C, 9 voci, 8/11) — finestre duplicate: sfarfallio posizioni aperte;
+    schermo intero bloccato con duplicate aperte; scroll indesiderato; collegamento conto tra
+    sessioni (MT5↔CSV↔Kraken); replay sincronizzato e trasporto posizioni; disegni sincronizzati
+    tra pagine; modello barra strumenti su disegno salvato; prestazioni (chiusure lente,
+    duplicate che rallentano tutto).
+
+## CAPITOLO 8 — Server e infrastruttura
+
+35. **APERTO** (R1) — Percorsi Caddy per segnali/Kraken sul dominio (oggi espone solo `/dati`).
+36. **APERTO** (R2) — Tunnel inverso dal PC al server (raggiungere il PC senza Tailscale).
+37. **APERTO** (R3) — Togliere ogni riferimento a `ts.net`/Tailscale (solo dopo R1-R2).
+38. **RIMANDATO di proposito** — Limite di richieste per indirizzo in Caddy.
+39. **BLOCCATO (non dipende da noi)** — Migrazione ARM su Oracle: nessuna capacità disponibile
+    in nessuna taglia; riprovare periodicamente.
+
+## CAPITOLO 9 — Dati, Firebase e costi
+
+40. **APERTO** (E1) — `E:\Forex Backtest Lab\dati` resta vuota: verificare sul PC il toggle
+    "tieni i dati sul mio computer", le chiamate `/dati` con token, la scrivibilità.
+41. **APERTO** (E2) — Firebase: misurare CHI scrive davvero (3,1K scritture/giorno non
+    spiegate); guardare sempre il report per SKU per primo.
+42. **RIMANDATO, autorizzato** — Split fisico del documento disegni per sessione+asset.
+43. **FATTO E TESTATO** — Tetto/versione documento disegni condivisi (900 KB, potatura) (R33).
+
+## CAPITOLO 10 — Sicurezza
+
+44. **APERTO** — Spostare fuori dal repository/specchio le chiavi API trovate nella cartella
+    Desktop (`API KEY ANTHROPIC.txt`, `API_KEY_GENERALE-OMNIROUTE.txt`, `API_KEY_ORACLE.txt`,
+    `API_KEY_TOKEN_ACCESSO.txt`, `github-recovery-codes.txt`).
+45. **APERTO** — Verificare che i ganci di sicurezza (`guardia_git.py`) girino davvero quando si
+    lavora dalla cartella sullo specchio Desktop.
+
+## CAPITOLO 11 — Test e collaudo residui
+
+46. **APERTO** — Test flaky non indagato:
+    `test_aggiorna_programma.py::test_un_file_troppo_piccolo_non_viene_lanciato`.
+47. **APERTO** — Riarmare un Monitor di sorveglianza su ponte/MT5 se necessario.
+48. **REGOLA PERMANENTE** — Dopo ogni nuova cura: aggiornare SIA questo file SIA
+    `RICHIESTE-SESSIONE-30-NOVEMBRE.md` con stato e prova, mai riscrivere lo storico.
+
+---
+
+## Come si aggiorna questo file
+
+1. Prima di lavorare su un punto: leggere la riga, capire cosa manca davvero (non supporre).
+2. Dopo la cura: cambiare lo stato della riga (APERTO → IN CORSO → FATTO E TESTATO) **solo**
+   quando esiste un banco verde che lo dimostra, con il nome del banco e il numero di prove.
+3. Aggiungere sempre la data e, se cambia versione dell'app, il numero di versione.
+4. Non cancellare mai una riga: se una richiesta è revocata, si scrive «REVOCATA il <data>» con
+   il motivo.
+5. Specchiare lo stesso aggiornamento in `RICHIESTE-SESSIONE-30-NOVEMBRE.md` quando il punto ha
+   già una voce R lì (si aggiunge il numero fra parentesi, come sopra).
