@@ -78,8 +78,12 @@ serve un'azione o decisione del proprietario.
     inventato un controllo a vuoto). 62/62 prove verdi (52 vecchie + 10 nuove).
 11. **APERTO** — Test su test prima di ogni nuova regola buy/sell: almeno 30 operazioni per
     indicatore/strategia prima di qualsiasi miglioramento.
-12. **APERTO** — Verificare che tetto per asset e tetto giornaliero nelle impostazioni arrivino
-    davvero fino al motore Python, non solo salvati nel browser.
+12. **FATTO E TESTATO (2 dicembre 2026)** — Il decisore Python legge `/impostazioni-bot` ogni
+    giro (`segnali_browser_decisore_loop.py`): RR minimo e tetto posizioni per asset del
+    pannello sostituiscono i default fissi, e `master=false` blocca SEMPRE l'invio reale del
+    decisore, qualunque sia `FBL_ORDINI_DEMO_PY`. Il tetto per asset è un controllo nuovo e
+    distinto dalla regola §12 (quella è per strategia+asset+direzione, questo è un numero
+    secco di posizioni sull'asset). 36/36 prove verdi (27 vecchie + 9 nuove).
 
 ## CAPITOLO 3 — Gestione intelligente delle posizioni in tempo reale
 
@@ -95,8 +99,11 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 4 — Stop/TP e qualità dei livelli
 
-17. **APERTO** — Stop minimo ancorato all'ATR (oggi fisso: 3×spread o 10×pip, troppo stretto
-    sull'oro) — riusare `mssAtr()` (app.html ~19732).
+17. **FATTO E TESTATO (2 dicembre 2026)** — Stop minimo ora è il massimo fra il pavimento di
+    sempre (3×spread/10×pip) e metà dell'ATR vero (14 barre) sul timeframe a vista; se l'ATR
+    non è calcolabile (poche candele, serie vuota, asset diverso da quello a vista) ricade sul
+    pavimento di sempre, mai un errore. Firma esterna invariata. 24/24 prove verdi (6 nuove +
+    18 delle guardie vicine rilanciate senza regressioni).
 18. **APERTO** — Decidere e applicare (o scartare con motivo) le 5 regole proposte in
     `ERRORI-E-AUTONOMIA-LIVELLI.md` (R61): tetto rischio 1%/trade, stop stretto solo con rischio
     ≤0,25%, rifiuto bloccante per RR<1,0 o target<10 pip, BE/stop-profit a 0,5R, attribuzione

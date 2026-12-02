@@ -1,5 +1,18 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (sera) — tetti del pannello collegati al decisore Python; stop minimo ancorato all'ATR
+
+- Punto 12 della lista main: il decisore Python (`segnali_browser_decisore_loop.py`) ora legge
+  `/impostazioni-bot` ogni giro, come già fa `esecutore_demo_loop.py`: RR minimo e tetto
+  posizioni/asset del pannello sostituiscono i default fissi, `master=false` blocca sempre
+  l'invio reale del decisore. Nuovo controllo: tetto per asset (numero secco di posizioni
+  sull'asset, qualunque strategia) distinto dalla regola §12. 36/36 prove verdi.
+- Punto 17: `fblStopMinimoAuto` ora usa il massimo fra il pavimento di sempre e metà dell'ATR
+  vero (14 barre); ricade sul pavimento se l'ATR non è calcolabile. Firma invariata. 24/24
+  prove verdi (6 nuove + 18 vicine rilanciate).
+- Entrambi fatti da due sub agenti in parallelo su file separati (Python/app.html), verificati
+  io stesso prima di alzare la versione. Versione 2.2.160.
+
 ## 2 DICEMBRE 2026 (pomeriggio) — passo 9 pronto ma spento; trovato e corretto il posto giusto del pannello
 
 - Via libera del proprietario in chat («ti do il via python verifica ed esegue ordini»), poi

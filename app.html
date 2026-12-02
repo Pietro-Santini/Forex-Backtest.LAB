@@ -14675,7 +14675,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.159';
+const FBL_VERSIONE='2.2.160';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -22104,6 +22104,14 @@ function fblAutoAperturaChiave(asset, op, i){
 //    di pochi centesimi e lo stop veniva preso dal primo tick);
 //  - il target, se c'e', sta almeno alla stessa distanza dall'altra parte dell'entrata;
 //  - il rapporto rischio/rendimento nominale non scende sotto FBL_RR_MINIMO_AUTO dichiarato.
+// FRAZIONE DELL'ATR usata come secondo pavimento (punto 17 della lista main, 2 dicembre 2026).
+// Scelta: meta' della vera escursione media (ATR Wilder a 14 barre) del timeframe corrente.
+// Perche' 0,5 e non 1: un intero ATR terrebbe lo stop fuori dal rumore normale ma lontano anche
+// da strutture valide vicine (rendendo il segnale impossibile da piazzare); una meta' basta a
+// evitare la chiusura immediata misurata sull'oro (R56) senza allargare lo stop a dismisura sugli
+// asset che oggi già reggono con 3xspread/10 pip.
+const FBL_ATR_STOP_MINIMO_FRAZIONE=0.5;
+const FBL_ATR_STOP_MINIMO_BARRE=14;
 function fblStopMinimoAuto(asset){
   let min=0;
   let sp=0; try{ sp=fblSpreadNormalePrezzo(asset); }catch(e){}
@@ -22114,10 +22122,25 @@ function fblStopMinimoAuto(asset){
   // Letto /history_deals: su XAUUSD lo stop minimo qui sopra (3x spread o 10 pip) vale appena
   // 0,10-0,20 di prezzo - una frazione del movimento normale dell'oro in pochi secondi. Risultato
   // misurato: cluster di SELL con stop a 0,2-0,4 di prezzo, chiusi a stop in 0-15 secondi, PRIMA
-  // ancora che il segnale avesse il tempo di dimostrarsi giusto o sbagliato. NON corretto qui:
-  // una soglia giusta per asset volatili va ancorata all'ATR vero dell'asset (mssAtr() esiste
-  // gia', serve pero' la serie di quell'asset, che questa funzione non ha sempre sottomano per
-  // i segnali fuori dal grafico a vista) - prossimo passo dichiarato, non una toppa affrettata.
+  // ancora che il segnale avesse il tempo di dimostrarsi giusto o sbagliato.
+  //
+  // SECONDO PAVIMENTO, ANCORATO ALL'ATR VERO (punto 17 lista main): quando questa funzione ha
+  // sottomano la serie dell'asset richiesto (il grafico a vista e' su quell'asset: `rows` e
+  // `currentAssetKey` corrispondono), il minimo cresce anche con FBL_ATR_STOP_MINIMO_FRAZIONE
+  // volte l'ATR vero, cosi' su un asset volatile (l'oro) il pavimento segue la volatilita' reale
+  // e non resta ancorato a un numero fisso. Se le candele non bastano per un ATR stabile (poche
+  // barre, serie vuota, asset diverso da quello a vista, errore qualunque) si ricade IN SILENZIO
+  // sul pavimento di sempre: mai un errore a schermo, mai un minimo pari a zero o NaN.
+  try{
+    if(typeof currentAssetKey!=='undefined' && currentAssetKey===asset &&
+       typeof rows!=='undefined' && Array.isArray(rows) && rows.length>=FBL_ATR_STOP_MINIMO_BARRE){
+      const serieAtr=mssAtr(rows, FBL_ATR_STOP_MINIMO_BARRE);
+      const ultimoAtr=serieAtr[serieAtr.length-1];
+      if(Number.isFinite(ultimoAtr) && ultimoAtr>0){
+        min=Math.max(min, FBL_ATR_STOP_MINIMO_FRAZIONE*ultimoAtr);
+      }
+    }
+  }catch(e){}
   return min;
 }
 const FBL_RR_MINIMO_AUTO=1.5;

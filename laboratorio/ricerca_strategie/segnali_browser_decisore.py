@@ -70,6 +70,21 @@ RR_MIN_DECISORE = float(os.environ.get("FBL_RR_MIN_DECISORE", "1.5"))
 SCADENZA_MINUTI_DECISORE = float(os.environ.get("FBL_SCADENZA_MINUTI_DECISORE", "30"))
 TIMEOUT_GET = float(os.environ.get("FBL_TIMEOUT_GET_DECISORE", "10"))
 
+# Punto 12 della lista proprietario: il TETTO per asset (es. "massimo 5 posizioni aperte
+# su EURUSD, qualunque strategia") e' un numero DIVERSO dalla regola §12 (una posizione
+# per strategia+asset+direzione). §12 confronta indicatore+asset+direzione; il tetto per
+# asset conta TUTTE le posizioni aperte sullo stesso asset, qualunque indicatore o
+# direzione, e scarta quando il numero e' raggiunto. 0 (default) = nessun tetto: senza
+# pannello salvato il comportamento di oggi resta identico (nessuna regressione).
+MAX_POSIZIONI_PER_ASSET = int(os.environ.get("FBL_MAX_POSIZIONI_PER_ASSET_PY", "0") or "0")
+
+# Il pannello "Bot automatico" ha un interruttore 'master': se e' spento, NESSUN modulo deve
+# inviare ordini reali, qualunque sia il valore di FBL_ORDINI_DEMO_PY. Il loop
+# (segnali_browser_decisore_loop.py) legge il pannello e passa FBL_MASTER_BOT_PY="0" quando
+# master=false. Variabile assente (pannello mai salvato, o master true) = comportamento di
+# oggi invariato.
+MASTER_SPENTO = os.environ.get("FBL_MASTER_BOT_PY") == "0"
+
 # ---------------------------------------------------- PASSO 9 — invio reale (SOLO DEMO)
 #
 # Via libera del proprietario (2 dicembre 2026, in chat): «ti do il via python verifica ed
@@ -261,8 +276,26 @@ def posizione_gia_aperta(voce: dict, posizioni: list[dict]) -> bool:
     return False
 
 
+def conta_posizioni_asset(asset: str, posizioni: list[dict]) -> int:
+    """Quante posizioni vere sono aperte su `asset`, qualunque indicatore o direzione.
+
+    E' il numero del TETTO per asset (punto 12 della lista proprietario), diverso dal
+    confronto indicatore+direzione della regola §12: qui si conta semplicemente quante
+    posizioni esistono sullo stesso simbolo.
+    """
+    asset = _asset_normalizzato(asset)
+    totale = 0
+    for pos in posizioni:
+        if not isinstance(pos, dict):
+            continue
+        if _asset_normalizzato(pos.get("symbol") or pos.get("asset")) == asset:
+            totale += 1
+    return totale
+
+
 def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | None = None,
-                 rr_min: float | None = None, scadenza_minuti: float | None = None) -> dict:
+                 rr_min: float | None = None, scadenza_minuti: float | None = None,
+                 tetto_asset: int | None = None) -> dict:
     """Verdetto del decisore Python per UNA voce del registro del browser.
 
     Restituisce un dizionario con almeno: indicatore, asset, direzione, accettato
@@ -271,6 +304,7 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
     """
     rr_min = RR_MIN_DECISORE if rr_min is None else rr_min
     scadenza_minuti = SCADENZA_MINUTI_DECISORE if scadenza_minuti is None else scadenza_minuti
+    tetto_asset = MAX_POSIZIONI_PER_ASSET if tetto_asset is None else tetto_asset
 
     esito = {
         "indicatore": voce.get("indicatore"),
@@ -330,6 +364,15 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
             f"{voce.get('indicatore')}/{voce.get('asset')}/{voce.get('direzione')}"
         )
         return esito
+
+    if tetto_asset and tetto_asset > 0:
+        n_asset = conta_posizioni_asset(voce.get("asset"), posizioni)
+        if n_asset >= tetto_asset:
+            esito["motivo"] = (
+                f"SCARTATO — tetto {tetto_asset} posizioni per asset raggiunto "
+                f"({n_asset} già aperte su {voce.get('asset')}, qualunque strategia)"
+            )
+            return esito
 
     esito["accettato"] = True
     esito["motivo"] = (
@@ -467,6 +510,10 @@ def invia_ordine_reale_se_abilitato(decisione: dict) -> dict | None:
     """
     if not ORDINI_DEMO_PY:
         return None  # DRY-RUN di default: nessuna POST, qualunque sia il verdetto
+
+    if MASTER_SPENTO:
+        return None  # pannello "Bot automatico" con master=false: blocca SEMPRE l'invio
+        # reale, anche se FBL_ORDINI_DEMO_PY=1 e' stata impostata esplicitamente altrove
 
     chiave = decisione.get("chiave")
     if not chiave:

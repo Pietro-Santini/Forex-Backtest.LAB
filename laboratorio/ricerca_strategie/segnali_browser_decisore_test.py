@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib
 import json
+import urllib.error
 
 import pytest
 
@@ -384,6 +385,125 @@ def test_health_non_ok_blocca_l_invio(monkeypatch):
     _mock_conto(monkeypatch, account=_conto_demo_ok(), health_ok=False)
     decisore.esegui()
     assert post_chiamate == []
+
+
+# --------------------------------------------- Punto 12: tetto per asset e master (loop)
+
+
+def test_tetto_per_asset_raggiunto_scarta_anche_se_valido_per_12(monkeypatch):
+    """Due posizioni già aperte su EURUSD (indicatori diversi): col tetto a 2, il terzo
+    segnale viene scartato per il tetto, anche se §12 (indicatore+asset+direzione) lo
+    avrebbe accettato (indicatore diverso, nessun conflitto §12)."""
+    voce = _voce(indicatore="sweep", asset="EURUSD", direzione="buy", chiave="nuovo")
+    posizioni = [
+        {"symbol": "EURUSD", "side": "BUY", "comment": "pullback"},
+        {"symbol": "EURUSD", "side": "SELL", "comment": "nowick"},
+    ]
+    monkeypatch.setattr(decisore, "MAX_POSIZIONI_PER_ASSET", 2)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=posizioni)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "tetto" in decisioni[0]["motivo"].lower()
+    assert "2" in decisioni[0]["motivo"]
+
+
+def test_tetto_per_asset_non_raggiunto_non_scarta(monkeypatch):
+    voce = _voce(indicatore="sweep", asset="EURUSD", direzione="buy", chiave="nuovo")
+    posizioni = [{"symbol": "EURUSD", "side": "BUY", "comment": "pullback"}]
+    monkeypatch.setattr(decisore, "MAX_POSIZIONI_PER_ASSET", 2)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=posizioni)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+
+
+def test_tetto_per_asset_zero_significa_nessun_tetto(monkeypatch):
+    voce = _voce(indicatore="sweep", asset="EURUSD", direzione="buy", chiave="nuovo")
+    posizioni = [
+        {"symbol": "EURUSD", "side": "BUY", "comment": "pullback"},
+        {"symbol": "EURUSD", "side": "SELL", "comment": "nowick"},
+        {"symbol": "EURUSD", "side": "BUY", "comment": "sweep_altro"},
+    ]
+    # MAX_POSIZIONI_PER_ASSET resta il default (0, nessun pannello): nessuna regressione.
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=posizioni)
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+
+
+def test_master_spento_blocca_invio_reale_anche_con_ordini_demo_py_acceso(monkeypatch):
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    monkeypatch.setattr(decisore, "MASTER_SPENTO", True)
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True  # il verdetto del decisore non cambia
+    assert post_chiamate == []  # ma l'invio reale resta bloccato dal master del pannello
+
+
+def test_master_assente_non_cambia_il_comportamento_di_oggi(monkeypatch):
+    """Pannello mai salvato (MASTER_SPENTO resta il default False): invio reale come oggi."""
+    voce = _voce()
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
+    # MASTER_SPENTO non viene toccato: resta il default letto dall'ambiente (False nei test).
+    post_chiamate = []
+    _mock_post(monkeypatch, post_chiamate)
+    _mock_conto(monkeypatch, account=_conto_demo_ok())
+    decisore.esegui()
+    assert len(post_chiamate) == 1  # invio reale avviene come prima dell'introduzione del master
+
+
+# -------------------------------------------- Punto 12: mapping pannello -> ambiente (loop)
+
+
+def test_loop_rr_minimo_del_pannello_sostituisce_il_default_fisso(monkeypatch):
+    import segnali_browser_decisore_loop as loop
+
+    dati = {"generale": {"rrMinimo": 2.0}}
+    env = loop.env_da_impostazioni_py(dati, {"ALTRO": "resta"})
+    assert env["FBL_RR_MIN_DECISORE"] == "2.0"
+    assert env["ALTRO"] == "resta"
+
+
+def test_loop_tetto_asset_del_pannello_arriva_alla_variabile_del_decisore(monkeypatch):
+    import segnali_browser_decisore_loop as loop
+
+    dati = {"generale": {"tettoAsset": 3}}
+    env = loop.env_da_impostazioni_py(dati, {})
+    assert env["FBL_MAX_POSIZIONI_PER_ASSET_PY"] == "3"
+
+
+def test_loop_ponte_irraggiungibile_su_impostazioni_bot_nessuna_regressione(monkeypatch):
+    import segnali_browser_decisore_loop as loop
+
+    def _urlopen_fallisce(*args, **kwargs):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(loop.urllib.request, "urlopen", _urlopen_fallisce)
+    dati = loop.leggi_impostazioni_bot()
+    assert dati is None
+    base = {"FBL_RR_MIN_DECISORE": "1.5", "ALTRO": "invariato"}
+    env = loop.env_da_impostazioni_py(dati, base)
+    assert env == base  # nessun cambiamento: stessi default di sempre
+
+
+def test_loop_master_false_dal_pannello_imposta_la_variabile_di_blocco(monkeypatch):
+    import segnali_browser_decisore_loop as loop
+
+    dati = {"master": False, "generale": {}}
+    env = loop.env_da_impostazioni_py(dati, {})
+    assert env["FBL_MASTER_BOT_PY"] == "0"
+
+
+def test_loop_master_assente_non_tocca_la_variabile_di_blocco(monkeypatch):
+    import segnali_browser_decisore_loop as loop
+
+    dati = {"generale": {"rrMinimo": 1.8}}  # pannello salvato, ma senza il campo 'master'
+    env = loop.env_da_impostazioni_py(dati, {"ESISTENTE": "1"})
+    assert "FBL_MASTER_BOT_PY" not in env
+    assert env["ESISTENTE"] == "1"
 
 
 def test_output_scritto_su_disco_contiene_tutte_le_voci(monkeypatch, tmp_path):
