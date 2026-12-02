@@ -15,6 +15,12 @@ SCRIPT = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "esecutore_dem
 LOG = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "risultati", "esecutore_demo_loop.log")
 INTERVALLO = 30
 BRIDGE = "http://127.0.0.1:8000"
+# MISURATO (2 dicembre 2026): il proprietario ha segnalato un cmd che si apre e chiude di
+# continuo. Causa: questo subprocess.run gira ogni 30 secondi senza dire a Windows di non
+# creare una finestra console per il figlio - lampeggia anche quando il processo padre
+# (custode_processi.py) e' lui stesso senza console. CREATE_NO_WINDOW lo impedisce
+# esplicitamente; 0 su piattaforme diverse da Windows, nessun effetto.
+CREATIONFLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def leggi_impostazioni_bot(bridge: str = BRIDGE, timeout: int = 6) -> dict | None:
@@ -85,7 +91,8 @@ def main():
         env = env_da_impostazioni(leggi_impostazioni_bot(), env)
         try:
             p = subprocess.run([sys.executable, SCRIPT], cwd=RADICE, env=env,
-                               capture_output=True, text=True, timeout=300)
+                               capture_output=True, text=True, timeout=300,
+                               creationflags=CREATIONFLAGS)
             righe = [r for r in (p.stdout or "").splitlines() if r.strip()]
             esiti = " | ".join(righe[-6:])
         except Exception as exc:

@@ -22,6 +22,9 @@ RADICE = r"C:\Users\pietro\Documents\GitHub\Forex-Backtest.LAB"
 SCRIPT = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "ml_post_trade.py")
 LOG = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "risultati", "ml_post_trade_loop.log")
 INTERVALLO = 300
+# MISURATO (2 dicembre 2026): cmd che si apre e chiude di continuo, segnalato dal
+# proprietario - vedi esecutore_demo_loop.py per la causa e la cura, stessa qui.
+CREATIONFLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def main():
@@ -29,7 +32,8 @@ def main():
         ora = datetime.now(timezone.utc).isoformat()
         try:
             p = subprocess.run([sys.executable, SCRIPT], cwd=RADICE, env=os.environ.copy(),
-                               capture_output=True, text=True, timeout=240)
+                               capture_output=True, text=True, timeout=240,
+                               creationflags=CREATIONFLAGS)
             righe = [r for r in (p.stdout or "").splitlines() if r.strip()]
             esiti = " | ".join(righe[-6:]) or (p.stderr or "")[-300:]
         except Exception as exc:
