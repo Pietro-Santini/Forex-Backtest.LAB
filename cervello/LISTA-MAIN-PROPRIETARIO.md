@@ -129,6 +129,16 @@ serve un'azione o decisione del proprietario.
    tabella leggibile riga per riga (browser vs Python, coincidono sì/no, motivo), con legenda in
    italiano semplice. 49/49 prove verdi dopo la correzione. Resta da verificare con dati VERI,
    dopo l'aggiornamento alla versione pubblicata e un nuovo giro di segnali.
+   8-ter. **FATTO E TESTATO (2 dicembre 2026, sera)** — Causa vera del controllo che "non
+   succedeva nulla" alla pressione di Salva: `fblBotSettingsSalva` è asincrona, ma sia il
+   pulsante "Salva" sia l'autosave la chiamavano dentro un `try/catch` SINCRONO, che non vede
+   nessun errore nato dopo il primo `await` — un fallimento vero restava "unhandled rejection",
+   invisibile, nessun avviso (nemmeno quello già previsto per la copia sul ponte fallita). Ora
+   qualunque errore, anche imprevisto, arriva alla barra di stato. 21/21 prove verdi (3 nuove +
+   18 vicine). **Chiarito anche chi apre le posizioni oggi**: `esecutore_demo_live.py` (la
+   pipeline Python che legge `OPPORTUNITA_LIVE.json`, indipendente dai 9 indicatori del
+   browser) sta attivamente inviando ordini — per questo i segnali candidati restano a zero:
+   quella pipeline non passa dalla porta che li esporta, è un'altra strada.
 10. **FATTO E TESTATO (2 dicembre 2026)** — Portate in `controllo_posizioni_live.py` le regole
     collegate: nuova `strategia_per_ticket()` (legge REGISTRO_TRADE_LIVE.json), ogni evento
     scritto porta `strategia`/`nome_formazione`/`pl_netto_eur`/`motivo` per l'apprendimento; §13

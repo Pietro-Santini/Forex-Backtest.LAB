@@ -14675,7 +14675,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.162';
+const FBL_VERSIONE='2.2.163';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -43091,8 +43091,17 @@ function fblBotCaricaDalPonte(){
 let _fblBotAutosaveTimer=null;
 function fblBotAutosave(){
   if(_fblBotAutosaveTimer)clearTimeout(_fblBotAutosaveTimer);
+  // MISURATO (2 dicembre 2026): fblBotSettingsSalva e' asincrona (aspetta la POST al ponte).
+  // Un try/catch SINCRONO attorno a una chiamata non attesa non vede NESSUN errore che nasca
+  // dopo il primo await: la promessa va per conto suo e un suo rifiuto resta un "unhandled
+  // rejection" invisibile - la barra di stato restava muta, nessun avviso, segnalato dal
+  // proprietario («non succede nulla»). Ora l'esito si segue davvero, e un errore qualunque
+  // (anche imprevisto) finisce comunque nella barra di stato invece di sparire nel nulla.
   _fblBotAutosaveTimer=setTimeout(()=>{ _fblBotAutosaveTimer=null;
-    try{ fblBotSettingsSalva(); }catch(e){} },400);
+    Promise.resolve(fblBotSettingsSalva()).catch(e=>{
+      try{ $('status').textContent='⚠️ Errore nel salvataggio delle impostazioni: '+(e&&e.message||e); }catch(_){}
+    });
+  },400);
 }
 function fblBotLeggiValore(id){ const el=$(id); return el?el.value:null; }
 function fblBotLeggiChk(id){ const el=$(id); return el?!!el.checked:false; }
@@ -43168,7 +43177,11 @@ async function fblBotMlRicarica(){
 // «non può disattivare il ml automatico quello deve restare, secondo me non serve a nulla quel
 // parametro manuale». Non c'è più nessun pulsante «applica» e nessuna scelta manuale: il machine
 // learning gira da solo in background e qui si legge l'esito.
-$('fblBotSalvaBtn')?.addEventListener('click',()=>{ try{ fblBotSettingsSalva(); }catch(e){} });
+$('fblBotSalvaBtn')?.addEventListener('click',()=>{
+  Promise.resolve(fblBotSettingsSalva()).catch(e=>{
+    try{ $('status').textContent='⚠️ Errore nel salvataggio delle impostazioni: '+(e&&e.message||e); }catch(_){}
+  });
+});
 $('fblBotMlRicaricaBtn')?.addEventListener('click',()=>{ fblBotMlRicarica().catch(()=>{}); });
 
 // ===================== Scheda "🔔 Alarm" — popolazione select suoni/lista personalizzati,
