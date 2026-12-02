@@ -1,5 +1,34 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte molto fonda) — il conto demo finiva in Prop Firm da solo
+
+- **Segnalato dal proprietario, con il conto aperto in diretta nel browser**: collegando il
+  conto MT5 Demo (MetaQuotes-Demo, nessuna Prop Firm), l'app entrava da sola nella Modalita'
+  Prop Firm Live. Spegnendola, sembrava sparito tutto lo storico/le posizioni.
+- **MISURATO dal vivo** (JS eseguito sulla pagina vera, non solo codice letto): le 25
+  posizioni reali e 316 righe di trade journal erano tutte nel cassetto interno
+  `sessionByMode.live_propfirm`, mentre `sessionByMode.live` (quello che si vede a Prop Firm
+  spenta) ne aveva solo 23 di storiche. Non erano sparite: erano nel cassetto sbagliato fin
+  dall'inizio.
+- **Causa**: `pfWantsRealMt5()` (app.html) aveva il default a `true` - un conto MAI VISTO
+  PRIMA entrava gia' dentro le regole Prop Firm senza che nessuno lo avesse chiesto, finche'
+  qualcuno non spegneva esplicitamente il pulsante "Prop Firm Live sul conto MT5 reale
+  collegato" e lo salvava. La checkbox nell'HTML nasceva anche lei gia' spuntata (`checked`
+  nel markup). **Corretto**: default a `false` per un conto nuovo, resta un conto demo
+  normale finche' non lo si sceglie esplicitamente. 3 test nuovi in
+  `prop_firm_mt5_demo_default.test.mjs`.
+- **Dati gia' scritti nel cassetto sbagliato, fusi in diretta** (autorizzato esplicitamente
+  dal proprietario): script eseguito sulla pagina vera, con dedup per ticket MT5 - 25
+  posizioni e 316 trade spostati da `live_propfirm` a `live`, 0 duplicati. Le posizioni
+  aperte non restano mai nel salvataggio (si ripescano dal vivo da MT5 ogni secondo, per
+  disegno), ma il journal (339 trade ora in `live`) e' salvato per davvero.
+- **Resta aperto**: l'architettura stessa - Prop Firm e' un interruttore GLOBALE
+  (`currentMode()` = `live`/`backtest` + `_propfirm`), non legato a QUALE conto MT5 e'
+  collegato in quel momento. Se in futuro si ricollega un conto che aveva avuto la Prop Firm
+  attiva mentre quella globale e' accesa, lo stesso scambio di cassetto puo' ripetersi per un
+  conto diverso. Una cura strutturale (legare la Prop Firm all'identita' del conto, non a un
+  interruttore globale) resta da fare, non tentata stanotte per il rischio sui dati veri.
+
 ## 2 DICEMBRE 2026 (notte fonda) — cmd lampeggiante, e la bugia delle impostazioni "salvate"
 
 - **Cmd che si apre e chiude di continuo**: segnalato dal proprietario. Causa: i loop H24

@@ -2620,7 +2620,7 @@ function pubblicaPreferenze(){
             <input type="checkbox" id="pfBloodEffectToggle" style="width:12px;height:12px;accent-color:#f23645"> Effetti "Danger &amp; Blood Zone"
           </label>
           <label style="display:flex;align-items:flex-start;gap:6px;font-size:11.5px;color:#c8d2dd;cursor:pointer;user-select:none;margin-top:4px" title="Con un conto MT5 collegato e la Prop Firm su Live, le regole (Daily 5%, Max 10%) si applicano al conto MT5 VERO: capitale iniziale = capitale versato, equity e saldo reali. Se spento, la Challenge resta simulata (capitale scelto da te) anche con MT5 collegato.">
-            <input type="checkbox" id="pfUseRealMt5Toggle" checked style="margin-top:2px"> Prop Firm Live sul conto MT5 reale collegato (regole sul conto vero)
+            <input type="checkbox" id="pfUseRealMt5Toggle" style="margin-top:2px"> Prop Firm Live sul conto MT5 reale collegato (regole sul conto vero)
           </label>
         </div>
       </div>
@@ -14674,7 +14674,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.154';
+const FBL_VERSIONE='2.2.155';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -55954,7 +55954,15 @@ function fblPropMt5Key(login,server){
   const s=String(server==null?'':server).trim().toLowerCase();
   return l ? ('mt5:'+l+'|'+s) : '';
 }
-function pfWantsRealMt5(){ try{ return localStorage.getItem(PF_USE_REAL_MT5_PREF_KEY)!=='0'; }catch(e){ return true; } }
+// MISURATO (2 dicembre 2026): segnalato dal proprietario che un conto MT5 Demo normale
+// (nessuna Prop Firm) entrava da solo nelle regole Prop Firm Live al collegamento, e le sue
+// posizioni/il suo journal finivano nel cassetto 'live_propfirm' invece che in 'live' - con
+// Prop Firm spenta sembrava tutto sparito (era solo nel cassetto sbagliato). Causa: il
+// default era 'true' (acceso finche' qualcuno non lo spegne esplicitamente e lo salva), cosi'
+// un conto mai visto prima partiva gia' dentro le regole Prop Firm senza che nessuno l'avesse
+// chiesto. Ora il default e' 'false': un conto nuovo resta un conto demo normale finche' il
+// proprietario non sceglie esplicitamente di valutarlo per la Prop Firm.
+function pfWantsRealMt5(){ try{ return localStorage.getItem(PF_USE_REAL_MT5_PREF_KEY)==='1'; }catch(e){ return false; } }
 function pfMt5Choices(){ try{ return JSON.parse(localStorage.getItem(PF_MT5_CHOICE_KEY)||'{}')||{}; }catch(e){ return {}; } }
 function pfMt5ChoiceGet(login,server){
   const m=pfMt5Choices();
