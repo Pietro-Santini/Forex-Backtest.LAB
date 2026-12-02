@@ -328,3 +328,71 @@ def test_cattura_prove_arresto_non_solleva_mai(tmp_path, monkeypatch):
     monkeypatch.setattr(cp, "_istantanea_processi_noti", esplodi)
     monkeypatch.setattr(cp, "LOG", tmp_path / "custode.log")
     cp.cattura_prove_arresto("ponte", "http://127.0.0.1:8000/health", "timeout", 8000)  # non deve sollevare
+
+
+# --- IL CUSTODE NON PARTE DUE VOLTE (2 dicembre 2026) -----------------------------------------
+#
+# SEGNALATO dal proprietario: il custode non ha nessun avvio automatico collegato all'app - se
+# in futuro parte da un'attivita' pianificata E a mano, due copie scriverebbero nello stesso log
+# in contemporanea. Qui si misura che una seconda copia si riconosca e NON parta, senza mai
+# scambiare se stessa per "un'altra copia" (il PID proprio va sempre escluso).
+
+class _FintoEsitoPowershell:
+    def __init__(self, stdout):
+        self.stdout = stdout
+
+
+def test_altra_istanza_esclude_il_proprio_pid(monkeypatch):
+    proprio = os.getpid()
+    altro = proprio + 1
+    monkeypatch.setattr(cp.subprocess, "run",
+                         lambda *a, **k: _FintoEsitoPowershell(f"{proprio}\n{altro}\n"))
+    assert cp.altra_istanza_del_custode_attiva() == altro
+
+
+def test_nessuna_altra_istanza_se_c_e_solo_il_proprio_pid(monkeypatch):
+    proprio = os.getpid()
+    monkeypatch.setattr(cp.subprocess, "run", lambda *a, **k: _FintoEsitoPowershell(f"{proprio}\n"))
+    assert cp.altra_istanza_del_custode_attiva() is None
+
+
+def test_nessun_processo_trovato(monkeypatch):
+    monkeypatch.setattr(cp.subprocess, "run", lambda *a, **k: _FintoEsitoPowershell(""))
+    assert cp.altra_istanza_del_custode_attiva() is None
+
+
+def test_powershell_fallito_non_solleva_e_non_blocca(monkeypatch):
+    def esplodi(*a, **k):
+        raise RuntimeError("powershell assente (finto)")
+    monkeypatch.setattr(cp.subprocess, "run", esplodi)
+    assert cp.altra_istanza_del_custode_attiva() is None  # non deve sollevare
+
+
+def test_main_salta_l_avvio_se_un_altra_copia_e_gia_viva(tmp_path, monkeypatch):
+    _config(tmp_path, monkeypatch)
+    monkeypatch.setattr(cp, "altra_istanza_del_custode_attiva", lambda: 99999)
+    monkeypatch.setattr(sys, "argv", ["custode_processi.py"])
+    esito = cp.main()
+    assert esito == 0
+    testo = (tmp_path / "custode.log").read_text(encoding="utf-8")
+    assert "AVVIO SALTATO" in testo and "99999" in testo
+    assert "AVVIO custode:" not in testo  # non deve essere mai entrato nel giro vero
+
+
+def test_main_un_giro_ignora_il_controllo_di_doppione(tmp_path, monkeypatch):
+    """`--un-giro` e' usato dai banchi di prova stessi (anche questo file lo chiama altrove):
+    deve restare possibile anche con un'altra copia "viva" per finta, altrimenti i banchi che
+    girano mentre il custode vero e' in esecuzione sul PC del proprietario smetterebbero di
+    funzionare."""
+    cfg = _config(tmp_path, monkeypatch)
+    (tmp_path / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    monkeypatch.setattr(cp, "CONFIG", tmp_path / "config.json")
+    monkeypatch.setattr(cp, "altra_istanza_del_custode_attiva", lambda: 99999)
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (True, ""))
+    monkeypatch.setattr(sys, "argv", ["custode_processi.py", "--un-giro"])
+    esito = cp.main()
+    assert esito == 0
+    testo = (tmp_path / "custode.log").read_text(encoding="utf-8")
+    assert "AVVIO custode:" in testo  # e' entrato nel giro vero, nonostante l'altra copia finta

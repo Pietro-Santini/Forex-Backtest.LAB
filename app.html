@@ -14675,7 +14675,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.160';
+const FBL_VERSIONE='2.2.161';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -22217,9 +22217,13 @@ function fblEsportaSegnaleCandidato(id, asset, dir, o, accettato, motivo){
     // (es. nowick_dedup_tempo_assoluto.test.mjs, test 6, anche in demo). Senza questo
     // interruttore spento di default, l'esportazione romperebbe quella garanzia in ogni banco
     // che non la conosce. Il periodo di osservazione (confronto Python/browser) si apre
-    // accendendo `fbl_motore_auto.segnaliCandidatiAttivo=true` nella configurazione del motore -
-    // una scelta esplicita, non automatica.
-    if(!(fblMotoreConfig().segnaliCandidatiAttivo===true)) return;
+    // accendendo il controllo nel pannello Bot automatico: vive in fblBotDati().generale,
+    // STESSO deposito di tutte le altre impostazioni del bot, con copia autorevole sul ponte
+    // (POST /impostazioni-bot) — non in fbl_motore_auto (localStorage puro, mai verificabile
+    // da remoto: causa misurata del difetto «il controllo non risultava mai acceso», 2/12).
+    let _segnaliAttivi=false;
+    try{ _segnaliAttivi=fblBotDati().generale.segnaliCandidatiAttivo===true; }catch(e){}
+    if(!_segnaliAttivi) return;
     const url=fblUrlOrdini()+'/segnali/candidato';
     const corpo=JSON.stringify({indicatore:String(id||'pullback'), asset:String(asset||''),
       direzione:String(dir||''), entry:Number.isFinite(o&&o.entry)?o.entry:null,
@@ -25556,24 +25560,11 @@ function fblMotoreAutoSezione(ind, body){
   masterLabel.appendChild(masterInput);
   masterLabel.append(' Interruttore unico: blocca TUTTE le aperture automatiche');
   box.appendChild(masterLabel);
-  // PASSO 2 DELL'UNIFICAZIONE (2 dicembre 2026): periodo di osservazione richiesto dal
-  // proprietario («come me ne accorgo?») prima di far decidere a Python. Acceso, ogni segnale
-  // (accettato o scartato, di qualunque indicatore) viene mandato anche al ponte
-  // (fblEsportaSegnaleCandidato), cosi' Python puo' registrare il suo giudizio parallelo SENZA
-  // mai mandare ordini: il browser continua a inviare come sempre finche' questo interruttore
-  // non diventa il passo successivo (decisorePython), che resta SOLO una scelta esplicita del
-  // coordinatore dopo il confronto, non un controllo qui.
-  const candLabel=document.createElement('label');
-  candLabel.style.cssText='display:flex;align-items:center;gap:6px;color:#8fd0c0';
-  const candInput=document.createElement('input');
-  candInput.type='checkbox'; candInput.checked=fblMotoreConfig().segnaliCandidatiAttivo===true;
-  candInput.dataset.motoreSegnaliCandidati='1';
-  candInput.addEventListener('change',()=>{
-    const c=fblMotoreConfig(); c.segnaliCandidatiAttivo=candInput.checked; fblMotoreSalvaConfig(c);
-  });
-  candLabel.appendChild(candInput);
-  candLabel.append(' Periodo di osservazione: manda ogni segnale anche a Python (nessun ordine in più, il browser continua come sempre)');
-  box.appendChild(candLabel);
+  // Il controllo "Periodo di osservazione" vive SOLO nel pannello Bot automatico
+  // (fblBotDati().generale.segnaliCandidatiAttivo, sincronizzato col ponte) — rimosso da qui
+  // il 2 dicembre 2026 per non avere due interruttori in due posti diversi che confondono
+  // il proprietario e non si vedono l'uno dall'altro (causa misurata del difetto «il
+  // controllo non risultava mai acceso»).
   const casella=(chiave, testo, reale)=>{
     const lbl=document.createElement('label');
     lbl.style.cssText='display:flex;align-items:center;gap:6px;color:'+(reale?'#f0a070':'#93a1b3');
@@ -43002,7 +42993,7 @@ function fblBotDefault(){
   });
   return {master:false,
     generale:{rischioPct:0.5,tettoAsset:3,tettoGiornaliero:5,rrMinimo:1.5,
-      stopMinimo:0,scartoMax:0.2,chiudiPrimaSessione:false},
+      stopMinimo:0,scartoMax:0.2,chiudiPrimaSessione:false,segnaliCandidatiAttivo:false},
     sessioni:{sydney:'01:00-08:00',tokyo:'02:00-09:00',londra:'09:00-16:00',newyork:'14:30-00:00',
       dst:'Ora LOCALE Europa/Rome. Conversione UTC dichiarata: inverno (CET) UTC+1, estate (CEST) UTC+2.',finestraMinuti:15,
       notizieHighBlocca:true,notizieHighMinuti:30},
@@ -43056,11 +43047,13 @@ function fblBotSettingsRender(){
   fblBotImpostaValore('fblBotTettoGiornaliero',g.tettoGiornaliero); fblBotImpostaValore('fblBotRrMin',g.rrMinimo);
   fblBotImpostaValore('fblBotStopMin',g.stopMinimo); fblBotImpostaValore('fblBotScartoMax',g.scartoMax);
   fblBotImpostaValore('fblBotChiudiPrimaSessione',g.chiudiPrimaSessione);
-  // Il controllo dell'esportazione dei segnali vive nella configurazione del MOTORE
-  // (fblMotoreConfig, FBL_MOTORE_CHIAVE), non in questa (FBL_BOT_IMPOSTAZIONI_CHIAVE): sono due
-  // depositi diversi. Si inizializza e si salva qui a parte, cosi' il pannello che il
-  // proprietario conosce resta il punto unico anche per questo controllo.
-  try{ fblBotImpostaValore('fblBotSegnaliCandidatiChk', fblMotoreConfig().segnaliCandidatiAttivo===true); }catch(e){}
+  // MISURATO (2 dicembre 2026): la prima versione viveva SOLO nel localStorage del motore
+  // (fbl_motore_auto), mai sincronizzata sul ponte. Il proprietario l'ha accesa ma non c'era
+  // modo di verificare da remoto se fosse davvero attiva, ne' una copia autorevole che
+  // sopravvivesse a un controllo. Ora vive nello stesso deposito di TUTTE le impostazioni del
+  // bot (fblBotDati/generale), con la stessa copia autorevole sul ponte (POST /impostazioni-bot)
+  // e lo stesso autosave del pannello: niente listener a parte.
+  fblBotImpostaValore('fblBotSegnaliCandidatiChk', g.segnaliCandidatiAttivo===true);
   fblBotImpostaValore('fblBotSessionSydney',s.sydney); fblBotImpostaValore('fblBotSessionTokyo',s.tokyo);
   fblBotImpostaValore('fblBotSessionLondra',s.londra); fblBotImpostaValore('fblBotSessionNy',s.newyork);
   fblBotImpostaValore('fblBotFinestraMin',s.finestraMinuti); fblBotImpostaValore('fblBotNotizieHighChk',s.notizieHighBlocca);
@@ -43075,13 +43068,6 @@ function fblBotSettingsRender(){
     box.__fblAutosave=true;
     box.addEventListener('change',()=>{ fblBotAutosave(); });
     box.addEventListener('input',()=>{ fblBotAutosave(); });
-  }
-  const _candChk=$('fblBotSegnaliCandidatiChk');
-  if(_candChk&&!_candChk.__fblCollegato){
-    _candChk.__fblCollegato=true;
-    _candChk.addEventListener('change',()=>{
-      try{ const c=fblMotoreConfig(); c.segnaliCandidatiAttivo=_candChk.checked; fblMotoreSalvaConfig(c); }catch(e){}
-    });
   }
 }
 // La copia del ponte e' autorevole: se e'.più recente di quella del browser, la adotta.
@@ -43119,7 +43105,8 @@ async function fblBotSettingsSalva(){
     rrMinimo:fblBotNumero(fblBotLeggiValore('fblBotRrMin'),1.5),
     stopMinimo:fblBotNumero(fblBotLeggiValore('fblBotStopMin'),0),
     scartoMax:fblBotNumero(fblBotLeggiValore('fblBotScartoMax'),0.2),
-    chiudiPrimaSessione:fblBotLeggiChk('fblBotChiudiPrimaSessione')};
+    chiudiPrimaSessione:fblBotLeggiChk('fblBotChiudiPrimaSessione'),
+    segnaliCandidatiAttivo:fblBotLeggiChk('fblBotSegnaliCandidatiChk')};
   d.sessioni={sydney:String(fblBotLeggiValore('fblBotSessionSydney')||''),
     tokyo:String(fblBotLeggiValore('fblBotSessionTokyo')||''),
     londra:String(fblBotLeggiValore('fblBotSessionLondra')||''),

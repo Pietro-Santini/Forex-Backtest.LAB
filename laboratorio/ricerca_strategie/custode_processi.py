@@ -161,6 +161,33 @@ def pid_vivo(pid) -> bool:
     return True
 
 
+def altra_istanza_del_custode_attiva() -> int | None:
+    """PID di UN'ALTRA copia di questo stesso custode_processi.py, se gia' in esecuzione.
+
+    SEGNALATO (2 dicembre 2026): il custode non ha nessun avvio automatico collegato all'app -
+    chi lo fa partire a mano (o un'attivita' pianificata) potrebbe farlo partire due volte. Due
+    custodi non duplicherebbero i processi figli (ognuno vede lo stesso stato su disco e li
+    adotta), ma farebbero il doppio delle letture/riavvii inutilmente e scriverebbero nello
+    stesso log in contemporanea. Qui si esclude il PID proprio (os.getpid()), cosi' la prova
+    non trova sempre "se stesso" come falso positivo."""
+    if os.name != "nt":
+        return None
+    try:
+        ps = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+             "Where-Object { $_.CommandLine -like '*custode_processi.py*' } | "
+             "Select-Object -ExpandProperty ProcessId"],
+            capture_output=True, text=True, timeout=30)
+        for riga in (ps.stdout or "").splitlines():
+            riga = riga.strip()
+            if riga.isdigit() and int(riga) != os.getpid():
+                return int(riga)
+    except Exception:
+        return None
+    return None
+
+
 def script_in_esecuzione(script: str) -> int | None:
     """PID di un processo python che sta già eseguendo quello script (se c'è)."""
     if os.name != "nt":
@@ -413,6 +440,12 @@ def main() -> int:
     if args.stato:
         print(json.dumps(leggi_stato(), ensure_ascii=False, indent=2))
         return 0
+    if not args.un_giro:
+        altro = altra_istanza_del_custode_attiva()
+        if altro is not None:
+            scrivi_log(f"AVVIO SALTATO: un'altra copia del custode e' gia' viva (pid {altro}).")
+            print(f"[custode_processi] un'altra copia e' gia' viva (pid {altro}): non parto una seconda volta.")
+            return 0
     intervallo = int(config.get("intervallo_sec", 60))
     scrivi_log("AVVIO custode: " + json.dumps({"intervallo": intervallo,
                                                "processi": [p.get("nome") for p in config.get("processi", [])],

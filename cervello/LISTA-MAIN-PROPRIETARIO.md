@@ -20,6 +20,20 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
+0. **IN CORSO (2 dicembre 2026, sera)** — Causa di fondo del blocco ricorrente del ponte/MT5
+   segnalata dal proprietario: «si blocca ogni tot minuti, devo spegnere e ricollegare MT5 a
+   mano, il custode non lo fa ripartire». **Trovato nel codice**: `bridge.py` ha un solo lock
+   (`_mt5_order_lock`, un solo uso, solo invio ordini) e NESSUN lock che serializzi le LETTURE
+   al modulo `MetaTrader5` (positions, account, history_deals, ecc.), che non è documentato
+   come sicuro per chiamate concorrenti da thread diversi. Oggi almeno 7 processi di sfondo
+   interrogano il ponte ogni 15-60s in parallelo (FastAPI esegue le rotte sincrone in thread
+   veri) più l'app: probabile causa del canale IPC che si inceppa sotto carico concorrente.
+   **Perché il custode non lo risolve da solo**: controlla solo che `/health` risponda, non che
+   MT5 sia davvero collegato; e quando riavvia il processo per davvero, le credenziali (solo in
+   RAM per sicurezza) si perdono, serve il login manuale. **Cura in corso**: un lock generale
+   che serializza ogni chiamata `mt5.*` nel ponte, con test a thread veri che dimostrano zero
+   sovrapposizioni e zero blocchi. Da pubblicare col Setup nuovo (modifica a bridge.py).
+
 1. **APERTO (serve il proprietario)** — Installare il Setup nuovo (release ≥ v2.2.147-470,
    oggi pronto fino a 2.2.159) sul PC: contiene la cura del crash del ponte (`import math`,
    WinError 64/ProactorEventLoop) e la riconnessione automatica MT5. L'agente non installa e
@@ -63,13 +77,23 @@ serve un'azione o decisione del proprietario.
    Python coincida con quello del browser; solo dopo si accendono i due interruttori insieme
    (deciso in chat il 2 dicembre: «prima verifichiamo... poi attiviamo con ultima verifica
    finale»).
-   8-bis. **FATTO E TESTATO** — Periodo di osservazione visibile: controllo nel pannello
-   **🤖 Bot automatico** ("🐍 Periodo di osservazione..."), spento di default, scrive
-   `fblMotoreConfig().segnaliCandidatiAttivo`; due processi nuovi registrati nel custode
-   (`segnali_browser_decisore_loop.py` ogni 30s, `confronto_decisore_loop.py` ogni 60s) che
-   generano da soli `risultati/CONFRONTO_PYTHON_BROWSER.md` — tabella leggibile riga per riga
-   (browser vs Python, coincidono sì/no, motivo), con legenda in italiano semplice. Oggi dice
-   "nessun dato ancora": serve accendere il controllo e lasciarlo girare.
+   8-bis. **FATTO E TESTATO (corretto 2 dicembre 2026, sera)** — Periodo di osservazione
+   visibile: controllo nel pannello **🤖 Bot automatico** ("🐍 Periodo di osservazione...").
+   **Causa trovata e corretta di un difetto vero**: il proprietario l'ha acceso ma restava
+   «0 segnali» — il controllo scriveva SOLO in `localStorage` del motore (`fbl_motore_auto`),
+   mai sincronizzato sul ponte, quindi impossibile verificare da remoto se fosse davvero acceso.
+   Spostato in `fblBotDati().generale.segnaliCandidatiAttivo`, lo STESSO deposito di tutte le
+   impostazioni del bot, con la stessa copia autorevole su `POST /impostazioni-bot`. Rimosso
+   anche il controllo duplicato che viveva nelle impostazioni di un singolo indicatore (un solo
+   posto, non due). **Secondo difetto trovato e corretto**: il custode dei processi sul PC del
+   proprietario carica la sua lista di incarichi solo all'avvio — i due nuovi processi
+   (`segnali_browser_decisore_loop.py` ogni 30s, `confronto_decisore_loop.py` ogni 60s) non
+   partivano perché il custode era già acceso da prima che venissero aggiunti. Riavviato (il
+   coordinatore l'ha fatto per il proprietario, non sapeva come farlo): confermati entrambi vivi
+   e che scrivono il loro log. Generano da soli `risultati/CONFRONTO_PYTHON_BROWSER.md` —
+   tabella leggibile riga per riga (browser vs Python, coincidono sì/no, motivo), con legenda in
+   italiano semplice. 49/49 prove verdi dopo la correzione. Resta da verificare con dati VERI,
+   dopo l'aggiornamento alla versione pubblicata e un nuovo giro di segnali.
 10. **FATTO E TESTATO (2 dicembre 2026)** — Portate in `controllo_posizioni_live.py` le regole
     collegate: nuova `strategia_per_ticket()` (legge REGISTRO_TRADE_LIVE.json), ogni evento
     scritto porta `strategia`/`nome_formazione`/`pl_netto_eur`/`motivo` per l'apprendimento; §13

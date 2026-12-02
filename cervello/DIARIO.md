@@ -1,5 +1,24 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (sera, tardi) — perché il periodo di osservazione restava a zero: due cause vere, entrambe corrette
+
+- Il proprietario ha acceso il controllo e visto posizioni aprirsi, ma `/segnali/candidati`
+  restava vuoto. **Causa 1 (processo)**: il custode sul suo PC era già in esecuzione da prima
+  che aggiungessi i due nuovi incarichi nel file di configurazione — li legge solo all'avvio.
+  Il coordinatore ha fermato e riavviato il custode (il proprietario non sa come farlo):
+  confermato nel log che i due nuovi processi sono partiti.
+- **Causa 2 (deposito sbagliato)**, più seria: il controllo scriveva solo in `localStorage`
+  del motore (`fbl_motore_auto`), MAI sincronizzato sul ponte — nessun modo di verificare da
+  remoto se fosse davvero acceso, e un deposito meno robusto di quello usato da tutte le altre
+  impostazioni del bot. Spostato in `fblBotDati().generale.segnaliCandidatiAttivo`, stesso
+  deposito e stessa copia autorevole (`POST /impostazioni-bot`) del resto del pannello. Rimosso
+  anche il controllo duplicato nelle impostazioni del singolo indicatore. Tre banchi aggiornati
+  (uno cancellato perché il controllo che provava non esiste più), 49/49 verdi.
+- Lezione: un controllo che decide un comportamento automatico deve SEMPRE avere una copia
+  verificabile da chi coordina, non solo dal browser del proprietario — altrimenti un difetto
+  come questo si scopre solo quando il proprietario segnala "non funziona", senza nessun modo
+  di confermarlo o escluderlo da remoto.
+
 ## 2 DICEMBRE 2026 (sera) — tetti del pannello collegati al decisore Python; stop minimo ancorato all'ATR
 
 - Punto 12 della lista main: il decisore Python (`segnali_browser_decisore_loop.py`) ora legge
