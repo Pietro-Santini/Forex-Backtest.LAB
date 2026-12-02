@@ -1,5 +1,43 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte molto fonda) — trovata e corretta una mia regressione, dal collaudo
+
+- Il collaudo (non il proprietario) ha trovato che il cambio di default di `pfWantsRealMt5()`
+  (2.2.155) rompeva `prop_live_senza_capital.test.mjs`, una regola testuale del proprietario
+  del 10 novembre 2026: attivando ESPLICITAMENTE la Prop Firm su Live con MT5 gia' collegato,
+  il capitale della Challenge deve essere subito quello vero del conto, senza un secondo
+  interruttore. Il difetto di stanotte (conto demo finito in Prop Firm) aveva una causa
+  diversa (`isPropFirmMode` rimasto acceso da una sessione precedente, corretto a parte per
+  quel conto) - il default che avevo cambiato era giusto cosi' com'era. **Riportato a 'true'**
+  (2.2.158), rimosso il test che provava il default sbagliato.
+- La regola §12 nuova di stanotte (guardia 6, tetto 5/asset guardia 5) e' risultata corretta
+  ma collideva con due banchi esistenti di `interruttore_emergenza_aperture.test.mjs` che
+  riaprivano la stessa strategia+asset+direzione per un motivo non collegato ai doppioni:
+  isolate le prove (svuotato `positions` dove serviva, dato un nome proprio alla "porta
+  diretta" invece di lasciarla cadere sul default 'pullback'), MAI indebolita la regola.
+- **Lezione**: un cambio di default su un interruttore con tanta storia (prop firm, dal 10
+  novembre) va sempre verificato col collaudo completo prima di considerarlo chiuso, non solo
+  con la prova mirata sul caso che lo ha fatto scoprire.
+
+## 2 DICEMBRE 2026 (notte molto fonda) — richiesta: un solo cervello decide le aperture
+
+- Il proprietario ha chiesto di unificare le decisioni di apertura sotto un solo programma
+  (Python), non piu' due pipeline separate (browser + Python) che oggi non si parlano.
+  Decisione presa insieme: Python deve RILEGGERE i segnali che il browser calcola gia' (pull
+  back, No-Wick, BOS/CHoCH restano in JavaScript, nessuna riscrittura), non duplicare la
+  logica degli indicatori. Primo passo scelto: spegnere l'invio reale degli ordini dal
+  browser, lasciando per ora solo Python (quando sara' pronto a farlo lui).
+  **Non tentato stanotte**: e' un lavoro di integrazione vero (serve una rotta nuova che
+  riceva dal browser i segnali rilevati, un consumatore Python che li valuti e li mandi,
+  e solo allora si puo' spegnere con sicurezza l'invio dal browser senza fermare tutto
+  l'automatismo) - dopo aver gia' trovato e corretto una mia regressione stanotte, non e' il
+  momento di aggiungere un cambiamento strutturale cosi' grande senza una sessione dedicata
+  e la testa fresca. Da riprendere con calma, come richiesto ("step by step, prove su prove").
+  Resta anche da fare: almeno 30 operazioni per indicatore/strategia prima di correggere oltre
+  (richiesto esplicitamente), gli spostamenti intelligenti in tempo reale (BE/stop-profit/
+  chiusure anticipate, oltre a quelli gia' esistenti), e la logica di chiudere in una
+  direzione per aprire nell'altra restando in profitto.
+
 ## 2 DICEMBRE 2026 (notte molto fonda) — trovata la pipeline vera, e la causa della perdita di -3.335€/24h
 
 - **Richiesta del proprietario**: capire da dove vengono DAVVERO le posizioni aperte in
