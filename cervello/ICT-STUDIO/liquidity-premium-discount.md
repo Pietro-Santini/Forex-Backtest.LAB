@@ -9,6 +9,15 @@ immagine della pagina è stata salvata qui o altrove nel repository.
 Fonte: instagram.com/ict, post "Understanding Liquidity" (9 slide) e "ICT Premium / Discount
 Liquidity Sweep Setup" (10 slide), entrambi letti per intero il 1 dicembre 2026.
 
+## Nota di collegamento (swing points, regola a 3 candele)
+
+Il post instagram.com/ict/p/DXedWG_EvOo/ ("ICT Mastering swing points is a game changer", 8
+slide, pubblicato il 23 aprile 2026, letto il 2 dicembre 2026) copre solo le fondamenta: uno
+swing high/low si identifica con una sequenza di 3 candele (si guarda ai massimi delle 3 per uno
+swing high, ai minimi per uno swing low) — stessa regola fractal già implementata da
+`swing_points()`. Nessun elemento nuovo rispetto a quanto già coperto qui e nel resto dello
+studio.
+
 ## 1. I tipi di liquidità (dove il mercato "va a prendere" gli stop)
 
 - **Swing High / Swing Low Liquidity**: sopra uno swing high ci sono gli stop di chi è short e
@@ -70,6 +79,12 @@ Il post instagram.com/ict/p/DbIxwDBijIq/ ("The Premium and Discount", 9 slide, p
 luglio 2026, letto il 2 dicembre 2026) ripete la stessa definizione base di Dealing Range,
 Equilibrium (50%), Premium e Discount già descritta qui, con la stessa regola "non vendere in
 discount, non comprare in premium" — nessun elemento nuovo da aggiungere.
+
+Il post instagram.com/ict/p/DXo3c-NEmgM/ ("ICT The Best Reversal Patterns", 5 slide, pubblicato
+il 27 aprile 2026, letto il 2 dicembre 2026) descrive la stessa sequenza (prezzo entra in
+premium/discount, forma uno swing locale, sweep di quello swing, shift con chiusura oltre le
+candele precedenti, la zona CISD/OB diventa supporto/resistenza) già coperta sopra — nessun
+elemento nuovo.
 
 **Perché serve — confronto diretto con `analista_ict.py`**: la pipeline di `analizza_asset()`
 chiama già, nell'ordine giusto in termini di dati disponibili, `liquidity_sweep()` →

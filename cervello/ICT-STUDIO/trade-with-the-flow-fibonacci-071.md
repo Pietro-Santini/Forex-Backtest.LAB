@@ -74,3 +74,9 @@ a 4 passi già documentata qui: Find the Liquidity → Confirm the MSS → Align
 ingresso al ritracciamento 0.71) è identico nella struttura a quanto già descritto sopra —
 nessun elemento nuovo da aggiungere, confermata solo la ricorrenza di questo preciso schema di
 ingresso nella pagina.
+
+Il post instagram.com/ict/p/Da2xhMpimp7/ ("The cheat code you would need!", 6 slide, pubblicato
+il 16 luglio 2026, letto il 2 dicembre 2026) descrive lo stesso schema a 4 passi: Spot the Trend
+(BOS) → Wait for the Trap (sweep del low seguito da rottura dell'high opposto) → Ride the Move
+(Fibonacci dal low all'high, ingresso limite al ritracciamento 0.71 dentro la confluenza FVG+OB)
+— stessa sequenza e stesso livello 0.71 già documentati sopra, nessun elemento nuovo.
