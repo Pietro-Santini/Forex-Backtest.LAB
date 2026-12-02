@@ -143,6 +143,46 @@ def test_il_server_gira_la_porta_giusta(server, monkeypatch):
                      "https://casa-pc.tail1.ts.net:8000/health"]
 
 
+def test_una_get_inoltrata_non_legge_mai_il_corpo_della_richiesta(server, monkeypatch):
+    """MISURATO (2 dicembre 2026): dal telefono "Ordini" e "Grafico" restavano senza risposta per
+    sempre. Causa trovata: `_inoltra` chiamava SEMPRE `await request.body()`, anche per le GET
+    (che non ne hanno mai uno) - con piu' middleware impilati davanti, leggere un corpo che non
+    arriva mai puo' restare in attesa all'infinito. Qui si misura che una GET passi content=b""
+    all'inoltro verso il PC, senza mai chiamare request.body() (sorvegliato sostituendolo con
+    una funzione che fa fallire la prova se viene chiamata)."""
+    mod, cli = server
+    cli.post("/pc/registra", json={"host": "casa-pc.tail1.ts.net", "chiave": "k"})
+
+    import httpx
+    corpi_visti = []
+
+    class ClienteFinto:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def request(self, metodo, url, **kw):
+            corpi_visti.append(kw.get("content"))
+            return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(httpx, "AsyncClient", ClienteFinto)
+
+    async def _non_deve_mai_essere_chiamata(self):
+        raise AssertionError("una GET non deve mai leggere il corpo della richiesta")
+
+    from starlette.requests import Request as _Request
+    monkeypatch.setattr(_Request, "body", _non_deve_mai_essere_chiamata)
+
+    r = cli.get("/pc/8000/positions")
+    assert r.status_code == 200
+    assert corpi_visti == [b""]
+
+
 def test_una_porta_non_prevista_si_rifiuta(server):
     """Il server non deve diventare un passaggio verso una porta qualunque del PC."""
     _, cli = server

@@ -174,19 +174,34 @@ async def pc_inoltra(percorso: str, request: Request):
 
 
 async def _inoltra(porta: int, percorso: str, request: Request):
-    """Gira al PC una richiesta: preferisce il tunnel agente (uscita dal PC), poi il vecchio host Tailscale."""
+    """Gira al PC una richiesta: preferisce il tunnel agente (uscita dal PC), poi il vecchio host Tailscale.
+
+    MISURATO (2 dicembre 2026): dal telefono "Ordini" e "Grafico" restavano senza risposta per
+    sempre (6-10s e poi niente), SOLO le rotte che passano da qui - "Segnali", che non passa da
+    _inoltra, rispondeva sempre. Riprodotto anche in locale sul server, bypassando del tutto la
+    rete: una GET senza corpo (/pc/8000/health) si bloccava comunque per intero il timeout.
+    Causa: `await request.body()` veniva chiamato SEMPRE, anche per GET/DELETE che per natura non
+    hanno un corpo - con piu' middleware @app.middleware("http") impilati davanti (ognuno una
+    BaseHTTPMiddleware di Starlette), leggere il corpo di una richiesta che non ne ha mai inviato
+    uno puo' restare in attesa di un messaggio che non arriva mai. Lo stesso file aveva gia'
+    trovato e risolto un caso simile per `/kraken/configura` (vedi `_solo_simulato` qui sopra,
+    che ri-mette il corpo con `_rileggi` dopo averlo letto una volta). Qui la cura e' piu'
+    semplice: il corpo si legge SOLO se il metodo puo' davvero averne uno (POST/PUT), mai per
+    GET/DELETE, che al PC non ne mandano comunque.
+    """
     from fastapi.responses import Response
+    corpo = await request.body() if request.method in ("POST", "PUT") else b""
     utente = _utente_da_richiesta(request)
     agente = multiutente.agente_di(utente) if utente else None
     if agente is not None:
         try:
             risp = await agente.chiedi_http(
                 porta, percorso, request.method, dict(request.query_params),
-                await request.body(), request.headers.get("content-type", "application/json"))
-            corpo = base64.b64decode(risp.get("corpo") or b"")
+                corpo, request.headers.get("content-type", "application/json"))
+            corpo_risp = base64.b64decode(risp.get("corpo") or b"")
             headers = {"Access-Control-Allow-Origin": "*"}
             ct = str(risp.get("content_type") or (risp.get("headers") or {}).get("content-type") or "application/json")
-            return Response(content=corpo, status_code=int(risp.get("status") or 200),
+            return Response(content=corpo_risp, status_code=int(risp.get("status") or 200),
                             media_type=ct, headers=headers)
         except Exception as e:
             raise HTTPException(status_code=502, detail="Il computer non risponde tramite tunnel: %s" % e)
@@ -201,7 +216,7 @@ async def _inoltra(porta: int, percorso: str, request: Request):
     try:
         async with httpx.AsyncClient(timeout=30) as cli:
             r = await cli.request(request.method, url, params=parametri,
-                                  content=await request.body(),
+                                  content=corpo,
                                   headers={"content-type": request.headers.get("content-type", "application/json")})
         return Response(content=r.content, status_code=r.status_code,
                         media_type=r.headers.get("content-type", "application/json"),

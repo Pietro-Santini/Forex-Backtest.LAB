@@ -20,6 +20,18 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
+0-ter. **FATTO E APPLICATO DAL VIVO (2 dicembre 2026, sera)** — Dal tablet "Ordini" e "Grafico"
+   non rispondevano più (segnalato dal proprietario dopo l'aggiornamento del semaforo MT5, ma
+   causa SEPARATA e non collegata). Misurato sul server stesso (bypassando la rete): la rotta
+   che gira le richieste del telefono al PC (`_inoltra` in `server_oracle/ponte_server.py`)
+   leggeva SEMPRE `await request.body()`, anche per le GET che non hanno mai un corpo — con
+   più middleware impilati davanti, questo poteva restare in attesa per sempre (lo stesso file
+   aveva già risolto un caso simile per `/kraken/configura`). Corretto: il corpo si legge solo
+   per POST/PUT. **Applicato direttamente sul server e verificato dal vivo**: la stessa
+   richiesta che restava bloccata per sempre ora risponde in 1-4 secondi. 9/9 prove nuove,
+   527/527 prove del ponte verdi in totale. Il tablet dovrebbe funzionare già ora, senza
+   aspettare nessun Setup (questa correzione vive sul server, non nell'app installata).
+
 0. **FATTO, da pubblicare con un Setup nuovo (2 dicembre 2026, sera)** — Causa di fondo del
    blocco ricorrente del ponte/MT5 segnalata dal proprietario: «si blocca ogni tot minuti, devo
    spegnere e ricollegare MT5 a mano, il custode non lo fa ripartire». **Trovato nel codice**:
