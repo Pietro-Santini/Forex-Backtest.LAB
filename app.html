@@ -14676,7 +14676,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.166';
+const FBL_VERSIONE='2.2.167';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -29055,14 +29055,24 @@ function fblDecisioniDisegnaOra(manuale){
   try{ $('status').textContent='Analisi delle decisioni disegnate sul grafico (sola lettura, nessun ordine).'; }catch(e){}
   return true;
 }
+function fblDecisioniAggiornaERicarica(){
+  // Il pannello "Decisioni live" deve vedere la fonte live Python/ICT anche quando
+  // l'overlay "Opportunità sul grafico" è spento: qui si chiama sempre fblLiveOppAggiorna(),
+  // che riempie fblOppGrafico, prima di rileggere le righe.
+  try{
+    const p=fblLiveOppAggiorna();
+    if(p&&typeof p.then==='function')p.then(()=>{ try{ fblDecisioniRicarica(); }catch(e){} });
+  }catch(e){}
+  fblDecisioniRicarica();
+}
 function fblPannelloDecisioniApri(){
   fblPannelloDecisioniAttivo=true;
   const p=$('fblPannelloDecisioni'); if(p)p.style.display='block';
-  fblDecisioniRicarica();
+  fblDecisioniAggiornaERicarica();
   try{ fblDecisioniCaricaConto(); }catch(e){}
   try{ fblSetupRender(); }catch(e){}
   if(fblDecisioniDisegnaApertura)try{ fblDecisioniDisegnaOra(); }catch(e){}
-  if(!fblDecisioniTimer)fblDecisioniTimer=setInterval(()=>{ try{ fblDecisioniRicarica(); }catch(e){} },FBL_DECISIONI_REFRESH_MS);
+  if(!fblDecisioniTimer)fblDecisioniTimer=setInterval(()=>{ try{ fblDecisioniAggiornaERicarica(); }catch(e){} },FBL_DECISIONI_REFRESH_MS);
   try{ $('status').textContent='Tabella decisioni live aperta (SIMULAZIONE / DATO LIVE, NON ORDINE REALE).'; }catch(e){}
 }
 function fblPannelloDecisioniChiudi(){

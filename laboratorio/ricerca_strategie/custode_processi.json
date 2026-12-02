@@ -28,7 +28,11 @@
     {"nome": "confronto_decisore",
      "script": "laboratorio/ricerca_strategie/confronto_decisore_loop.py",
      "dato": "laboratorio/ricerca_strategie/risultati/confronto_decisore_loop.log",
-     "freschezza_max_sec": 900}
+     "freschezza_max_sec": 900},
+    {"nome": "sentinella_sistema",
+     "script": "laboratorio/ricerca_strategie/sentinella_sistema.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/SENTINELLA_SISTEMA.json",
+     "freschezza_max_sec": 300}
   ],
   "servizi": [
     {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",

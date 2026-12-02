@@ -28,6 +28,7 @@ Test rapido:
     POST http://127.0.0.1:8000/order/modify  {"ticket": 123456789, "sl": 1.0800, "tp": 1.0950}
 """
 
+import ctypes
 import datetime
 import json
 import math
@@ -1877,9 +1878,16 @@ class ConnectRequest(BaseModel):
     server: str
 
 
-# Credenziali MT5 tenute SOLO in memoria del processo: servono a riconnettersi da solo quando
-# il collegamento IPC cade, senza chiedere all'utente di chiudere e riavviare tutto.
-# Non vengono mai scritte su disco, nei log o nelle risposte HTTP.
+# Credenziali MT5 tenute in memoria del processo: servono a riconnettersi da solo quando il
+# collegamento IPC cade, senza chiedere all'utente di chiudere e riavviare tutto. Non vengono
+# mai scritte nei log o nelle risposte HTTP.
+#
+# DAL 2 DICEMBRE 2026 (notte), su richiesta esplicita del proprietario, una copia cifrata vive
+# anche su disco (vedi _credenziali_mt5_salva/_credenziali_mt5_carica, piu' sotto, e il
+# commento lungo sopra _CREDENZIALI_MT5_FILE): serve a ricollegarsi da solo anche dopo un
+# riavvio del PONTE, che prima svuotava questo dizionario e lasciava MT5 scollegato finche'
+# qualcuno non riapriva la pagina. Il pulsante "Disconnetti" resta efficace su entrambe le
+# copie: cancella questa E il file su disco (vedi /disconnect).
 _MT5_CREDENZIALI = {"login": None, "password": None, "server": None}
 
 
@@ -1967,8 +1975,16 @@ def _mt5_ripristina_se_necessario():
             # stato sporco: si chiude e si riapre, poi si fa il login con le credenziali in RAM.
             cre = _MT5_CREDENZIALI
             if cre.get("login") is None or not cre.get("password") or not cre.get("server"):
-                mt5_connected = False
-                return False
+                # La RAM e' vuota (es. il ponte e' appena ripartito dopo un riavvio): prima di
+                # arrendersi, si prova il file su disco cifrato con DPAPI. Se non c'e' o non si
+                # decifra (altro PC/utente, o un "Disconnetti" che l'ha cancellato) si resta
+                # correttamente scollegati, come prima di questa cura.
+                caricate = _credenziali_mt5_carica()
+                if not caricate:
+                    mt5_connected = False
+                    return False
+                _MT5_CREDENZIALI.update(caricate)
+                cre = _MT5_CREDENZIALI
             try:
                 mt5.shutdown()
             except Exception:
@@ -2057,6 +2073,120 @@ def _cartella_dati_bot():
 
 
 _IMPOSTAZIONI_BOT_FILE = os.path.join(_cartella_dati_bot(), "impostazioni_bot.json")
+
+
+# ===================== CREDENZIALI MT5 SU DISCO, CIFRATE (richiesto esplicitamente) ===========
+#
+# RICHIESTO DAL PROPRIETARIO (2 dicembre 2026, notte), dopo che una sentinella nuova ha
+# mostrato MT5 scollegato per piu' di un'ora senza che nulla lo correggesse: «salva le
+# credenziali su disco» (cifrate), cosi' il ponte si ricollega da solo dopo un riavvio, senza
+# bisogno che una pagina del browser sia aperta a chiamare /connect.
+#
+# MISURATO quello stesso giorno: le credenziali restavano SOLO in RAM (vedi il commento sopra
+# _MT5_CREDENZIALI, "mai su disco, mai nei log" - era la scelta di sicurezza di prima). Il
+# custode riavvia il ponte quando /health non risponde, ma /health risponde comunque "ok" anche
+# con MT5 scollegato (e' la salute del PONTE, non di MT5): un riavvio del ponte svuota la RAM e
+# nessuno se ne accorge finche' non lo si va a controllare a mano. Fra le 20:54 e le 22:11 il
+# ponte e' stato riavviato tre volte (due dal custode, una a mano) e MT5 e' rimasto scollegato
+# quasi sempre, perche' ogni riavvio perdeva le credenziali e nessuna pagina era aperta per
+# rimetterle.
+#
+# CIFRATURA: DPAPI di Windows (CryptProtectData/CryptUnprotectData), legata all'utente Windows
+# CORRENTE su QUESTO PC - nessuna libreria esterna, nessuna password scelta da noi da
+# proteggere a sua volta. Un file copiato su un altro PC o letto da un altro utente Windows non
+# si decifra: torna None, non un'eccezione che blocca il ponte.
+class _DatiCifratiDPAPI(ctypes.Structure):
+    _fields_ = [("cbData", ctypes.c_uint32), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi_proteggi(dati: bytes):
+    """Cifra `dati` con CryptProtectData. None se non su Windows o se la cifratura fallisce
+    (non deve mai interrompere /connect: il peggio che succede e' non salvare su disco)."""
+    if os.name != "nt":
+        return None
+    try:
+        buf_in = ctypes.create_string_buffer(dati, len(dati))
+        blob_in = _DatiCifratiDPAPI(len(dati), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_char)))
+        blob_out = _DatiCifratiDPAPI()
+        ok = ctypes.windll.crypt32.CryptProtectData(
+            ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out))
+        if not ok:
+            return None
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            ctypes.windll.kernel32.LocalFree(blob_out.pbData)
+    except Exception:
+        return None
+
+
+def _dpapi_sblocca(dati: bytes):
+    """Decifra `dati` cifrati da _dpapi_proteggi. None se non si puo' (altro utente, altro PC,
+    file corrotto): mai un'eccezione che blocca il ponte o il ripristino di MT5."""
+    if os.name != "nt":
+        return None
+    try:
+        buf_in = ctypes.create_string_buffer(dati, len(dati))
+        blob_in = _DatiCifratiDPAPI(len(dati), ctypes.cast(buf_in, ctypes.POINTER(ctypes.c_char)))
+        blob_out = _DatiCifratiDPAPI()
+        ok = ctypes.windll.crypt32.CryptUnprotectData(
+            ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out))
+        if not ok:
+            return None
+        try:
+            return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+        finally:
+            ctypes.windll.kernel32.LocalFree(blob_out.pbData)
+    except Exception:
+        return None
+
+
+_CREDENZIALI_MT5_FILE = os.path.join(_cartella_dati_bot(), "mt5_credenziali.bin")
+
+
+def _credenziali_mt5_salva(login, password: str, server: str) -> None:
+    """Chiamata da /connect dopo un login riuscito. Nessuna eccezione deve risalire fino alla
+    risposta HTTP: un salvataggio fallito lascia l'app connessa adesso, solo senza il
+    ripristino automatico al prossimo riavvio del ponte."""
+    try:
+        corpo = json.dumps({"login": login, "password": password, "server": server}).encode("utf-8")
+        cifrato = _dpapi_proteggi(corpo)
+        if cifrato is None:
+            _log_bridge("[CredenzialiMT5] salvataggio saltato: DPAPI non disponibile su questo sistema.")
+            return
+        os.makedirs(os.path.dirname(_CREDENZIALI_MT5_FILE), exist_ok=True)
+        with open(_CREDENZIALI_MT5_FILE, "wb") as f:
+            f.write(cifrato)
+    except Exception as exc:
+        _log_bridge("[CredenzialiMT5] salvataggio fallito: %s" % exc)
+
+
+def _credenziali_mt5_carica():
+    """None se non ci sono credenziali salvate, o se non si decifrano su questo PC/utente."""
+    try:
+        with open(_CREDENZIALI_MT5_FILE, "rb") as f:
+            cifrato = f.read()
+    except OSError:
+        return None
+    chiaro = _dpapi_sblocca(cifrato)
+    if chiaro is None:
+        return None
+    try:
+        dati = json.loads(chiaro.decode("utf-8"))
+        if dati.get("login") and dati.get("password") and dati.get("server"):
+            return dati
+    except Exception:
+        pass
+    return None
+
+
+def _credenziali_mt5_elimina() -> None:
+    """Chiamata dal "Disconnetti" manuale: una disconnessione VOLUTA deve restare disconnessa
+    anche dopo un riavvio del ponte, non farsi annullare dal file salvato."""
+    try:
+        os.remove(_CREDENZIALI_MT5_FILE)
+    except OSError:
+        pass
 
 
 # ===================== SUPERVISORE DEL CUSTODE: vive DENTRO il ponte, non in un'attivita' =====
@@ -2150,6 +2280,14 @@ def _avvia_supervisore_custode_se_serve():
 
 
 _avvia_supervisore_custode_se_serve()
+# NOTA: nessuna chiamata di ripristino MT5 qui all'avvio del modulo - e' deliberato. Il
+# custode chiama /health ogni 60s (uno dei suoi "servizi" sorvegliati) qualunque cosa succeda,
+# e /health gia' avvia _mt5_avvia_ripristino_in_background() quando MT5 non e' connesso (vedi
+# piu' sopra): entro un giro del custode (<=60s) da un riavvio del ponte, il ripristino con le
+# credenziali salvate su disco parte comunque da solo. Una seconda chiamata qui, a import del
+# modulo, sarebbe ridondante e - in un test che importa bridge con un MetaTrader5 finto e un
+# file di credenziali reale ancora presente da una sessione precedente - rischierebbe di
+# scattare PRIMA che il test possa sostituire il percorso del file, inquinando il banco.
 
 
 class ImpostazioniBotRequest(BaseModel):
@@ -4141,8 +4279,10 @@ def connect(body: ConnectRequest):
         raise HTTPException(status_code=401, detail=f"Login MT5 fallito: {error}")
 
     mt5_connected = True
-    # Ricordate SOLO in RAM per il ripristino automatico: mai su disco, mai nei log.
+    # Ricordate in RAM per il ripristino automatico, e da ora anche su disco (cifrate DPAPI,
+    # richiesto esplicitamente: vedi il commento sopra _CREDENZIALI_MT5_FILE), mai nei log.
     _MT5_CREDENZIALI.update({"login": body.login, "password": body.password, "server": body.server})
+    _credenziali_mt5_salva(body.login, body.password, body.server)
 
     # Tentativo automatico di riaccendere "AutoTrading" se il cambio conto lo ha spento (vedi
     # commento su _try_reenable_autotrading più sopra) — poi si rilegge lo stato VERO, non si
@@ -4293,6 +4433,7 @@ def disconnect(request: Request):
     # cancellarle qui, il primo /health o /positions dopo un "Disconnetti" VOLUTO le userebbe per
     # ricollegare MT5 da solo, vanificando il pulsante. Un /connect successivo le rimette.
     _MT5_CREDENZIALI.update({"login": None, "password": None, "server": None})
+    _credenziali_mt5_elimina()
     try:
         _try_close_mt5_terminal()
     except Exception:

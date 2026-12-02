@@ -87,6 +87,7 @@ if [ "$VELOCE" -eq 0 ]; then
   # qui. Solo questi due, non tutta la cartella (centinaia di script di ricerca, molti con
   # rete vera/durata lunga, non adatti a girare nel collaudo).
   passo custode_processi "$PY" -m pytest -q laboratorio/ricerca_strategie/custode_processi_test.py
+  passo sentinella_sistema "$PY" -m pytest -q laboratorio/ricerca_strategie/sentinella_sistema_test.py
   passo analista_ict_selftest "$PY" laboratorio/ricerca_strategie/analista_ict.py --selftest
   passo posizioni_opposte "$PY" -m pytest -q laboratorio/ricerca_strategie/posizioni_opposte_test.py
   passo tetto_giornaliero_zero "$PY" -m pytest -q laboratorio/ricerca_strategie/tetto_giornaliero_zero_test.py
@@ -99,6 +100,7 @@ else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"
   riga "- ~ custode_processi (saltato: --veloce)"
+  riga "- ~ sentinella_sistema (saltato: --veloce)"
   riga "- ~ analista_ict_selftest (saltato: --veloce)"
   riga "- ~ posizioni_opposte (saltato: --veloce)"
   riga "- ~ tetto_giornaliero_zero (saltato: --veloce)"

@@ -1,5 +1,75 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte, tardi) — perché MT5 si scollegava senza ricollegarsi da solo: credenziali anche su disco
+
+Chiesto dal proprietario di sistemare "in definitiva" i due errori HTTP 400 trovati dalla
+sentinella. Invece di toccare subito `controllo_posizioni_loop`/`segnali_browser_decisore_loop`
+(che si comportano bene: catturano l'errore e non si bloccano), ho controllato dal vivo: MT5
+era scollegato DI NUOVO (terza volta in un'ora e mezza — 20:54, 21:00, 22:07), e lo è rimasto
+per oltre un'ora senza che nulla lo correggesse.
+
+CAUSA: (1) il custode controlla solo che `/health` risponda HTTP 200, e `/health` risponde "ok"
+anche con MT5 scollegato — il custode e' quindi cieco a questo guasto; (2) le credenziali MT5
+vivono SOLO in RAM (`_MT5_CREDENZIALI` in bridge.py): ogni riavvio del ponte (fatto dal custode
+quando il ponte stesso non risponde) le perde, e la riconnessione automatica scatta solo se una
+pagina del browser e' aperta (`maybeOfferMt5AutoReconnect`, app.html).
+
+Proposta la domanda al proprietario con tre opzioni; ha scelto: **salvare le credenziali su
+disco**. Cura in `bridge.py`: nuove `_dpapi_proteggi`/`_dpapi_sblocca` (DPAPI di Windows,
+`ctypes`, nessuna libreria esterna — cifratura legata all'utente Windows corrente su questo PC);
+`_credenziali_mt5_salva/carica/elimina` leggono/scrivono `dati/mt5_credenziali.bin`; `/connect`
+salva dopo un login riuscito; `_mt5_ripristina_se_necessario()` le ricarica dal file quando la
+RAM e' vuota (ripopolandola, non solo per un tentativo); "Disconnetti" cancella anche il file,
+cosi' una disconnessione voluta resta voluta anche dopo un riavvio. Deliberatamente NESSUNA
+chiamata di ripristino al semplice import del modulo: il custode chiama già `/health` ogni 60s
+comunque, che già attiva il ripristino in background — un'altra chiamata all'avvio sarebbe
+ridondante e, nei banchi, rischierebbe di scattare prima che il test sostituisca il percorso
+del file.
+
+BANCO: `laboratorio/ponte/test_credenziali_mt5_su_disco.py`, 12 prove (cifra/decifra, salva poi
+carica, file assente, file corrotto, elimina, ripristino dal file con RAM vuota, nessun file e
+nessuna RAM resta scollegato come prima, /connect salva, /disconnect cancella anche il file).
+Le 8 prove esistenti di `test_mt5_riconnessione_automatica.py` restano verdi.
+
+RESTA DA FARE: nuovo Setup Windows (bridge.py cambia solo con un installer nuovo) e verifica
+dal vivo — riavviare il ponte collegato a MT5 e controllare che si ricolleghi da solo, senza
+aprire nessuna pagina.
+
+## 2 DICEMBRE 2026 (notte) — "Decisioni live" sincronizzato con la fonte Python/ICT, prima sentinella di sistema
+
+Il proprietario: «ho aggiornato l'app controlla che funziona tutto correttamente. Implementa
+anche delle sentinelle, così almeno monitorano tutto».
+
+VERIFICA: ponte 2.2.166 installato, MT5 collegato (demo 10013846026, equity ~5820 EUR), feed
+risponde, tutti i 7 loop del custode vivi e scrivono dati freschi — l'app funziona.
+
+CURA 1 (versione 2.2.167): "Decisioni live" ([app.html:29058](app.html:29058)) apriva senza
+caricare la fonte live Python/ICT a meno che l'overlay "Opportunità sul grafico" fosse acceso
+(leggeva solo la cache `fblOppGrafico`, riempita da `fblLiveOppAggiorna()` solo da quell'overlay).
+Nuova `fblDecisioniAggiornaERicarica()`: chiama sempre `fblLiveOppAggiorna()` prima di rileggere,
+all'apertura e a ogni giro del timer.
+
+CURA 2 — prima sentinella di sistema: `laboratorio/ricerca_strategie/sentinella_sistema.py`,
+un giro ogni 90s, scrive `risultati/SENTINELLA_SISTEMA.json`/`.md` con OK/ATTENZIONE/GUASTO per
+ponte+conto (demo vera, regola 13), feed, i 7 loop del custode, i 4 file dati vitali letti
+dall'app dal vivo, e gli errori HTTP/traceback nelle ultime righe di ogni `*_loop.log` (un
+processo vivo può comunque fallire in silenzio). Registrata come 8° processo nel custode.
+BANCO: `sentinella_sistema_test.py`, 14 prove.
+
+MISURATO durante la cura: `custode_processi.pid_vivo()` su Windows solleva sempre
+`OSError: [WinError 87] Parametro non corretto` (Python non supporta il segnale 0 su questa
+piattaforma) — torna sempre `False`, anche per un pid vivo davvero. Il custode non ne soffre
+perché il suo giro ha sempre un ripiego (`script_in_esecuzione`, una query tasklist/CIM) che
+prende il sopravvento quando `pid_vivo` sbaglia. La prima versione della sentinella usava SOLO
+`pid_vivo` e gridava "processo morto" per tutti e 7 i loop vivi: corretto usando lo stesso
+ripiego, senza toccare `custode_processi.py`.
+
+TROVATO DALLA SENTINELLA, appena acceso il primo giro vero: due loop vivi con dato fresco ma
+errori ripetuti nel log — `controllo_posizioni_loop` ("GET iniziale: HTTPError: HTTP Error 400:
+Bad Request") e `segnali_browser_decisore_loop` ("impossibile leggere /segnali/candidati:
+URLError... Rifiuto persistente del computer di destinazione"). Non ancora diagnosticati: punto
+56 di `LISTA-MAIN-PROPRIETARIO.md`.
+
 ## 2 DICEMBRE 2026 (sera tarda) — timeframe completi, file scomposto, decisore Python collegato, analisi ICT connessa alle aperture
 
 - Il proprietario, dopo aver chiarito chi apre oggi le posizioni (esecutore_demo_live.py, 52

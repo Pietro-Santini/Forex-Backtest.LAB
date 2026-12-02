@@ -273,6 +273,14 @@ serve un'azione o decisione del proprietario.
 
 46. **APERTO** — Test flaky non indagato:
     `test_aggiorna_programma.py::test_un_file_troppo_piccolo_non_viene_lanciato`.
+46-bis. **APERTO** (osservato 2 volte il 2 dicembre 2026, notte, durante i collaudi della cura
+    sulle credenziali MT5) — `ombra_multi_asset.test.mjs` → "11. carico misurato: compute per
+    coppia e costo per compute, non incrementabilita finta": fallisce quando il collaudo
+    completo gira con 10 banchi browser in parallelo (misura un tempo/rapporto di carico con
+    una soglia fissa), ma passa sempre isolato (12/12 due volte di seguito). Sospetto: soglia
+    troppo stretta per la contesa di CPU con 10 Chromium in parallelo. Non indagato a fondo né
+    corretto: se continua a far cadere i collaudi, allargare la tolleranza o spostarlo fuori
+    dal giro parallelo.
 47. **APERTO** — Riarmare un Monitor di sorveglianza su ponte/MT5 se necessario.
 48. **REGOLA PERMANENTE** — Dopo ogni nuova cura: aggiornare SIA questo file SIA
     `RICHIESTE-SESSIONE-30-NOVEMBRE.md` con stato e prova, mai riscrivere lo storico.
@@ -297,8 +305,15 @@ serve un'azione o decisione del proprietario.
 51. **APERTO** — Verificare che l'analisi stia davvero trovando opportunità e che quelle trovate
     aprano per davvero le posizioni (non solo osservazione) — da dimostrare con un banco o un log
     dal vivo, non supporre.
-52. **APERTO** — "Decisioni live" non perfettamente sincronizzato con l'analisi ICT/analista —
-    capire la causa (dati letti da fonti/tempi diversi?) prima di proporre una cura.
+52. **FATTO, DA VERIFICARE DAL VIVO** (2 dicembre 2026) — "Decisioni live" non perfettamente
+    sincronizzato con l'analisi ICT/analista. Causa trovata: `fblPannelloDecisioniApri()`
+    ([app.html:29058](app.html:29058)) chiamava solo `fblDecisioniRicarica()`, che rilegge la
+    cache in memoria `fblOppGrafico` — riempita da `fblLiveOppAggiorna()` SOLO se l'overlay
+    "Opportunità sul grafico" era acceso. Apertura del solo pannello "Decisioni live" non
+    caricava mai il dato fresco di Python/ICT. Cura: nuova `fblDecisioniAggiornaERicarica()`
+    che chiama sempre `fblLiveOppAggiorna()` (rotta `/live/opportunita`) prima di rileggere,
+    sia all'apertura che a ogni giro del timer. Versione 2.2.167. Resta da verificare dal vivo
+    con il pannello aperto senza l'overlay sul grafico.
 53. **APERTO** — Posizioni chiuse aperte dal bot (non quelle aperte a mano dal proprietario né
     quelle delle sale segnali Telegram): per ciascuna va scritto il risultato COMPLETO (non solo
     SL/TP/BE) E la strategia che l'ha aperta (uno dei 9 indicatori o l'analisi ICT), mai "dato non
@@ -317,6 +332,39 @@ serve un'azione o decisione del proprietario.
     Resta da fare: nuovo Setup Windows, verificare dal vivo che il custode sopravviva a un
     riavvio del ponte senza intervento manuale, poi togliere l'attivita' pianificata di Windows
     (diventata inutile) una volta confermato che il nuovo meccanismo regge.
+55. **FATTO E TESTATO** (2 dicembre 2026) — RICHIESTO dal proprietario: «implementa anche delle
+    sentinelle, così almeno monitorano tutto». Il custode riavvia un processo morto o con dato
+    stantio, ma non diceva se il CONTO fosse davvero demo, se i 4 file dati letti dal vivo
+    dall'app fossero aggiornati, o se un processo vivo stesse fallendo in silenzio (log fresco
+    ma pieno di errori HTTP). Nuovo `laboratorio/ricerca_strategie/sentinella_sistema.py`:
+    un giro ogni 90s, scrive `risultati/SENTINELLA_SISTEMA.json`/`.md` con OK/ATTENZIONE/GUASTO
+    per: ponte+conto demo, feed, ciascuno dei 7 loop del custode, i 4 file dati vitali, e gli
+    errori HTTP/traceback nelle ultime righe di ogni `*_loop.log`. Registrato come 8° processo
+    nel custode (`custode_processi.json`), cosi' resta vivo anche lui. Banco:
+    `sentinella_sistema_test.py` (14 prove, verdi). MISURATO durante la cura: `cp.pid_vivo()`
+    su Windows solleva sempre WinError 87 e torna sempre False (anche per un pid vivo) — curato
+    nel nuovo file con lo stesso ripiego (`script_in_esecuzione`) che il custode gia' usa, senza
+    toccare `custode_processi.py` (il suo giro non ne soffre perche' ha sempre lo stesso ripiego).
+56. **FATTO, SERVE NUOVO SETUP** (2 dicembre 2026, notte) — I due errori trovati dalla sentinella
+    (`controllo_posizioni_loop` e `segnali_browser_decisore_loop` con HTTP 400) erano lo STESSO
+    problema, non due: entrambi i loop chiamano `/account` o `/positions`, e il ponte risponde
+    400 "Non connesso: chiama prima /connect" quando MT5 e' scollegato. I due script si
+    comportano correttamente (catturano l'errore, non si bloccano) — non c'era un bug lì.
+    CAUSA VERA trovata misurando dal vivo: MT5 e' caduto 3 volte in un'ora e mezza (20:54,
+    21:00, 22:07) e non si e' MAI riconnesso da solo, perche' (a) il custode controlla solo che
+    `/health` risponda HTTP 200 — e risponde "ok" anche con MT5 scollegato, quindi il custode
+    non vede il problema — e (b) le credenziali MT5 vivono solo in RAM (`_MT5_CREDENZIALI`):
+    ogni riavvio del ponte le perde, e la riconnessione automatica richiede che una pagina del
+    browser sia aperta (`maybeOfferMt5AutoReconnect`). DECISO dal proprietario (scelta esplicita
+    fra tre opzioni): salvare le credenziali su disco. Cura in `bridge.py`: `/connect` le salva
+    cifrate con DPAPI di Windows (legate all'utente Windows corrente su questo PC, nessuna
+    libreria esterna) in `dati/mt5_credenziali.bin`; `_mt5_ripristina_se_necessario()` le
+    ritrova da sole quando la RAM e' vuota; "Disconnetti" cancella anche il file, cosi' una
+    disconnessione voluta resta voluta. Banco: `laboratorio/ponte/test_credenziali_mt5_su_disco.py`
+    (12 prove, verdi), piu' le prove esistenti di `test_mt5_riconnessione_automatica.py` (8,
+    ancora verdi). **Resta da fare**: nuovo Setup Windows (bridge.py cambia solo con un nuovo
+    installer, vedi `cervello/REGOLE.md`) e verifica dal vivo — riavviare il ponte a mano con
+    MT5 collegato e controllare che si ricolleghi senza aprire nessuna pagina.
 
 ---
 
