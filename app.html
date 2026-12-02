@@ -14674,7 +14674,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.153';
+const FBL_VERSIONE='2.2.154';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -42968,7 +42968,7 @@ function fblBotAutosave(){
 }
 function fblBotLeggiValore(id){ const el=$(id); return el?el.value:null; }
 function fblBotLeggiChk(id){ const el=$(id); return el?!!el.checked:false; }
-function fblBotSettingsSalva(){
+async function fblBotSettingsSalva(){
   const d=fblBotDati();
   d.master=fblBotLeggiChk('fblBotMasterChk');
   d.generale={rischioPct:fblBotNumero(fblBotLeggiValore('fblBotRischioPct'),0.5),
@@ -43000,12 +43000,24 @@ function fblBotSettingsSalva(){
   d.salvato_at=new Date().toISOString();
   try{ localStorage.setItem(FBL_BOT_IMPOSTAZIONI_CHIAVE,JSON.stringify(d)); }catch(e){ return false; }
   // Copia autorevole sul computer: sopravvive a cache svuotate e finestre nuove.
+  // MISURATO (2 dicembre 2026): segnalato dal proprietario che le impostazioni non
+  // restavano salvate. Causa trovata: questa POST era "spara e dimentica" (.catch
+  // vuoto, mai atteso) - la barra di stato diceva SEMPRE "salvate (browser + ponte)"
+  // anche quando la copia sul ponte falliva, quindi un fallimento vero restava
+  // invisibile. Ora si attende la risposta vera e si dice la verita'.
+  let espPonte=null;
   try{
-    fetchMt5WithTimeout('/impostazioni-bot',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({dati:d,salvato_at:d.salvato_at})}).catch(()=>{});
+    espPonte=await fetchMt5WithTimeout('/impostazioni-bot',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({dati:d,salvato_at:d.salvato_at})});
+  }catch(e){ espPonte={ok:false,message:String(e&&e.message||e)}; }
+  try{
+    $('status').textContent=(espPonte&&espPonte.ok)
+      ? 'Impostazioni del bot salvate (browser + ponte): restano dopo il riavvio.'
+      : '⚠️ Impostazioni salvate SOLO nel browser: la copia sul ponte è fallita ('
+        +(espPonte&&espPonte.message?espPonte.message:'motivo sconosciuto')+').';
   }catch(e){}
-  try{ $('status').textContent='Impostazioni del bot salvate (browser + ponte): restano dopo il riavvio.'; }catch(e){}
-  return true;
+  return !!(espPonte&&espPonte.ok);
 }
 async function fblBotMlLeggi(){
   try{

@@ -204,6 +204,31 @@ test('6. nessun POST, nessun ordine e nessuna nuova chiave di preferenza', async
   } finally { await browser.close(); }
 });
 
+test('8. copia sul ponte fallita: la barra di stato lo dice davvero, non "salvate"', async () => {
+  // MISURATO (2 dicembre 2026): segnalato dal proprietario che le impostazioni non restavano
+  // salvate dopo la riapertura. fblBotSettingsSalva() diceva SEMPRE "salvate (browser + ponte)"
+  // anche quando la POST falliva (era "spara e dimentica", mai atteso): un fallimento vero
+  // restava invisibile. Ora deve attendere davvero e mostrare l'errore quando la POST fallisce.
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(async ()=>{ ${SORGENTE}
+      APRI_SEZIONE();
+      document.getElementById('fblBotRischioPct').value='0.9';
+      const esito = await fblBotSettingsSalva();
+      const salvato = JSON.parse(localStorage.getItem(FBL_BOT_IMPOSTAZIONI_CHIAVE)||'{}');
+      return {esito, testoStato: document.getElementById('status').textContent,
+        rischioSalvatoInBrowser: salvato.generale && salvato.generale.rischioPct};
+    })()`);
+    assert.equal(r.esito, false, 'il valore di ritorno deve dire che il ponte e fallito');
+    assert.match(r.testoStato, /ponte.*fallit|fallit.*ponte/i,
+      'la barra di stato deve dire che la copia sul ponte e fallita: ' + JSON.stringify(r.testoStato));
+    assert.doesNotMatch(r.testoStato, /^Impostazioni del bot salvate \(browser \+ ponte\)/,
+      'non deve mai dire "salvate (browser + ponte)" quando la POST e fallita');
+    assert.equal(r.rischioSalvatoInBrowser, 0.9, 'il browser deve comunque tenere il valore nuovo');
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
 test('7. le altre sezioni impostazioni non vengono modificate', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {

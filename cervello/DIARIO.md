@@ -1,5 +1,33 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte fonda) — cmd lampeggiante, e la bugia delle impostazioni "salvate"
+
+- **Cmd che si apre e chiude di continuo**: segnalato dal proprietario. Causa: i loop H24
+  (`esecutore_demo_loop.py` ogni 30s, `controllo_posizioni_loop.py` ogni 30s,
+  `ml_post_trade_loop.py` ogni 5 min, e `apertura_live_loop.py` mai committato prima)
+  lanciano un sotto-processo Python a ogni giro senza `creationflags=CREATE_NO_WINDOW`:
+  Windows lampeggiava una finestra console a ogni corsa. Corretto nei quattro file,
+  processi vecchi chiusi e rilanciati dal custode con il codice giusto.
+- **Impostazioni del bot (rischio %, tetto asset, tetto giornaliero, RR minimo) che non
+  restano salvate**: segnalato di nuovo dal proprietario. MISURATO: `GET /impostazioni-bot`
+  risponde `dati: null` e il file `impostazioni_bot.json` non esiste in NESSUNA delle due
+  cartelle candidate (ne' accanto all'eseguibile ne' in %LOCALAPPDATA%) - non e' mai stato
+  scritto una volta sola su questa macchina. Il codice di salvataggio (`fblBotSettingsSalva`)
+  sembra collegato bene leggendolo, ma **mentiva**: la POST a `/impostazioni-bot` era "spara
+  e dimentica" (`.catch(()=>{})`, mai attesa), e la barra di stato diceva SEMPRE
+  "Impostazioni del bot salvate (browser + ponte)" anche quando quella POST falliva
+  davvero - un fallimento vero restava invisibile al proprietario. **Non ho ancora trovato
+  la causa ultima del perche' la POST fallisce** (il login via GitHub Pages impedisce di
+  provarlo dal vivo in questa sessione; CORS e la rotta stessa sembrano a posto da codice).
+  **Corretto quello che potevo correggere subito**: `fblBotSettingsSalva()` ora e' `async`,
+  attende davvero la risposta, e se il ponte fallisce lo dice per nome nella barra di stato
+  invece di mentire. La prossima volta che il proprietario cambia un'impostazione, se fallisce
+  ancora **si vedra' il messaggio vero dell'errore** - quello sveglia la causa reale invece di
+  continuare a indovinare. Test nuovo `bot_impostazioni_sessione.test.mjs` #8, 8/8 verdi.
+- **Promemoria aperto**: la prossima volta che la copia sul ponte fallisce, leggere il
+  messaggio esatto che compare nella barra di stato e scriverlo qui - e' la prova che manca
+  per chiudere questo difetto per davvero.
+
 ## 2 DICEMBRE 2026 (notte, su richiesta esplicita: "trovare il problema di fondo") — due cause vere dei crolli, non una
 
 Il proprietario ha fermato lo studio @ict ("prima sistemiamo tutto quello che è il
