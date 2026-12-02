@@ -65,3 +65,43 @@ test('riaprendo il pannello con la configurazione già salvata, il controllo ris
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
+
+// "PYTHON DECIDE ED APRE" (2 dicembre 2026): stesso identico pattern di segnaliCandidatiAttivo,
+// stesso deposito sincronizzato col ponte. Il proprietario, dopo aver chiesto il periodo di
+// osservazione, ha confermato: «quello deve aprire le posizioni» - niente piu' sola
+// osservazione, questo controllo accende anche l'invio reale (demo) dal lato Python.
+test('il controllo "Python decide ed apre" e nel pannello, parte spento, e accenderlo scrive fblBotDati().generale.decisorePython', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(async () => {
+      localStorage.removeItem('fbl_bot_auto_impostazioni');
+      fblBotSettingsRender();
+      const box = document.querySelector('[data-settings-panel="bot"]');
+      const chk = box && box.querySelector('#fblBotDecisorePythonChk');
+      if (!chk) return {trovato: false};
+      const primaAcceso = chk.checked;
+      chk.checked = true;
+      chk.dispatchEvent(new Event('change', {bubbles:true}));
+      await new Promise(res => setTimeout(res, 500));
+      return {trovato: true, primaAcceso, dopo: fblBotDati().generale.decisorePython};
+    })()`);
+    assert.equal(r.trovato, true, 'il controllo deve stare nel pannello "Bot automatico"');
+    assert.equal(r.primaAcceso, false);
+    assert.equal(r.dopo, true);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('"Python decide ed apre": riaprendo il pannello con la configurazione già salvata, risulta spuntato', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(() => {
+      localStorage.setItem('fbl_bot_auto_impostazioni', JSON.stringify({generale: {decisorePython: true}}));
+      fblBotSettingsRender();
+      const chk = document.querySelector('#fblBotDecisorePythonChk');
+      return {acceso: chk && chk.checked};
+    })()`);
+    assert.equal(r.acceso, true);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});

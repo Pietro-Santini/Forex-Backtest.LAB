@@ -1747,6 +1747,30 @@ def _percorso_analisi_ict_live():
     return principale
 
 
+def _carica_analisi_asset_ict(voce_riassunto: dict):
+    """Legge il file per-asset (risultati/analisi_ict/<ASSET>.json) indicato dal riassunto.
+
+    MISURATO (2 dicembre 2026): da quando analista_ict.py scompone il file monolitico da
+    40 MB in un file per asset (scrittura atomica per ciascuno), ANALISI_ICT_LIVE.json non
+    porta piu' gli oggetti ICT per intero, solo un contatore e il percorso del file vero. Qui
+    si ricostruisce lo stesso dizionario COMPLETO per asset che l'app si aspettava prima del
+    cambio (oggetti_per_tf, oggetti, confluenze), leggendo il file figlio - senza inventare
+    nulla: se il file figlio manca o e' invalido si ritorna None, il chiamante lo tratta come
+    "dato non disponibile" per quell'asset, non un errore per tutti."""
+    _percorso_file = voce_riassunto.get("file") if isinstance(voce_riassunto, dict) else None
+    if not _percorso_file:
+        return None
+    _radice = os.path.dirname(_percorso_analisi_ict_live())
+    _percorso_asset = os.path.join(_radice, os.path.basename(os.path.dirname(_percorso_file)),
+                                   os.path.basename(_percorso_file))
+    try:
+        with open(_percorso_asset, "r", encoding="utf-8") as _f:
+            _analisi = json.load(_f)
+        return _analisi if isinstance(_analisi, dict) else None
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+
+
 @app.get("/live/analisi-ict")
 def live_analisi_ict():
     """Analisi ICT multi-timeframe scritta da analista_ict.py --loop. GET, sola lettura.
@@ -1754,7 +1778,12 @@ def live_analisi_ict():
     Formato: {"ok":true,"fonte":"ANALISI_ICT_LIVE.json","generato_utc":...,"asset":{...},
               "errori":{...}}. Stessa scelta di /live/opportunita: file mancante o invalido
     -> HTTP 200 con ok=false, mai un dato inventato. Header no-store: il browser non deve
-    servire un'analisi vecchia di quella scritta dal loop."""
+    servire un'analisi vecchia di quella scritta dal loop.
+
+    ANALISI_ICT_LIVE.json e' oggi un RIASSUNTO (un file per asset separato, per non riscrivere
+    40 MB ogni giro): questa rotta ricostruisce per l'app lo stesso "asset" completo di
+    sempre, rileggendo ciascun file figlio - stesso shape in uscita, nessuna modifica per chi
+    la consuma."""
     _errore = None
     try:
         with open(_percorso_analisi_ict_live(), "r", encoding="utf-8") as _f:
@@ -1771,11 +1800,19 @@ def live_analisi_ict():
     if _errore:
         _risposta = {"ok": False, "errore": _errore, "asset": {}}
     else:
+        _asset_completo = {}
+        for _sym, _voce in (_dati.get("asset") or {}).items():
+            if isinstance(_voce, dict) and "oggetti" in _voce:
+                _asset_completo[_sym] = _voce          # formato vecchio, mai scomposto
+                continue
+            _analisi_vera = _carica_analisi_asset_ict(_voce)
+            if _analisi_vera is not None:
+                _asset_completo[_sym] = _analisi_vera
         _risposta = {
             "ok": True,
             "fonte": _NOME_ANALISI_ICT_LIVE,
             "generato_utc": _dati.get("generato_utc"),
-            "asset": _dati.get("asset", {}),
+            "asset": _asset_completo,
             "errori": _dati.get("errori", {}),
         }
     return JSONResponse(content=_risposta, headers=_NO_CACHE_HEADERS)

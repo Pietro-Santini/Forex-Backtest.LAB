@@ -74,6 +74,20 @@ def pip_size(asset: str, digits: Optional[int] = None) -> float:
 TF_MAP = {"M1": 1, "M5": 5, "M15": 15, "M30": 30, "H1": 60, "H4": 240, "D1": 1440}
 TF_ORDER = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]
 MIN_BARS = {"M1": 1440, "M5": 288, "M15": 96, "M30": 48, "H1": 168, "H4": 42, "D1": 7}
+# MISURATO (2 dicembre 2026): TF_MAP/TF_ORDER/MIN_BARS dichiaravano gia' H1/H4/D1, ma
+# analizza_asset() caricava solo 2000 candele M1 (~33h) e li AGGREGAVA da quelle: 33h
+# aggregate in H1 danno ~33 barre, in H4 ~8, in D1 ~1 — tutte sotto la soglia "len(candele)
+# < 50: continue", quindi H1/H4/D1 non venivano mai calcolati davvero (lo mostrava
+# oggetti_per_tf: solo M1/M5/M15/M30). Il feed (:8001, mt5_feed_server.py, TIMEFRAME_MAP)
+# supporta nativamente M1..D1 via copy_rates_from_pos: per H1/H4/D1 si chiede quindi la
+# storia DIRETTAMENTE al feed con quel timeframe, invece di aggregarla da M1. Il criterio
+# dichiarato per la storia richiesta e' 3 × MIN_BARS[tf] (lo stesso margine, in proporzione,
+# che M1 gia' usa: 2000 richieste contro 1440 minime = +39%; qui si usa 3x per assorbire
+# mercato chiuso/weekend su timeframe lunghi, dove un buco pesa molto piu' che su M1), con
+# un pavimento di 60 barre: analizza_asset() scarta sotto le 50 ("len(candele) < 50:
+# continue"), e per D1 3×MIN_BARS["D1"]=21 ci finirebbe sotto (7 giorni dichiarati come
+# minimo SPEC non bastano come RICHIESTA al feed, solo come soglia di allarme).
+NATIVE_FETCH_COUNT = {tf: max(60, 3 * MIN_BARS[tf]) for tf in ("H1", "H4", "D1")}
 
 def carica_serie(asset: str, timeframe: str, count: int, fetch=fetch_json) -> list[dict]:
     """GET /history?symbol=...&timeframe=...&count=...
@@ -487,9 +501,18 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
     for tf in TF_ORDER:
         if tf == "M1":
             candele = m1
+        elif tf in NATIVE_FETCH_COUNT:
+            # H1/H4/D1: storia nativa dal feed (vedi commento su NATIVE_FETCH_COUNT), non
+            # aggregata da M1 — 33h di M1 non bastano a dare barre sensate su questi TF.
+            try:
+                candele = carica_serie(asset, tf, NATIVE_FETCH_COUNT[tf], fetch=fetch)
+            except Exception as exc:
+                print(f"Attenzione: feed nativo {tf} per {asset} non disponibile ({exc}); "
+                      f"ripiego su aggregazione da M1 (storia piu' corta)")
+                candele = aggrega_da_m1(m1, tf)
         else:
             candele = aggrega_da_m1(m1, tf)
-        
+
         if len(candele) < 50:
             continue
         
@@ -541,8 +564,20 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
 RISULTATI = Path(__file__).resolve().parent / "risultati"
 P_ANALISI_JSON = RISULTATI / "ANALISI_ICT_LIVE.json"
 P_ANALISI_LOG = RISULTATI / "analista_ict_loop.log"
+DIR_ANALISI_ICT = RISULTATI / "analisi_ict"
 SIMBOLI_LOOP = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "US30", "US500", "XAGUSD"]
 INTERVALLO_LOOP_SECONDI = 30
+
+
+def percorso_asset_ict(asset: str) -> Path:
+    """File separato per asset (MISURATO 2 dicembre 2026: ANALISI_ICT_LIVE.json unico
+    pesava 40 MB e veniva riscritto PER INTERO ogni ~45s, 7 asset x 4 TF (oggi 7x7 con
+    H1/H4/D1) — un carico di scrittura continuo paragonabile a quello gia' risolto con un
+    lock sulle chiamate MT5, ma separato. Un file per asset, non per timeframe o per tipo
+    di oggetto, perche' e' cosi' che l'app consulta i dati: un asset alla volta (il grafico
+    mostra un simbolo per volta); scomporre per TF o per tipo avrebbe costretto a leggere
+    piu' file per mostrare un solo asset, il contrario di quello che serve."""
+    return DIR_ANALISI_ICT / f"{asset}.json"
 
 
 def scrivi_atomico(percorso: Path, testo: str) -> None:
@@ -573,18 +608,52 @@ def scrivi_atomico(percorso: Path, testo: str) -> None:
 
 def un_ciclo_loop(simboli: list[str] = SIMBOLI_LOOP, fetch=fetch_json) -> dict:
     """Un giro completo: analizza ogni asset, nessuna eccezione per un asset deve fermare
-    gli altri. Scrive ANALISI_ICT_LIVE.json (sola analisi, nessun ordine, nessun POST)."""
+    gli altri. Il valore di ritorno resta INVARIATO (dict completo con "asset": {sym:
+    analisi_completa}), per compatibilita' con chi lo chiama/testa in memoria.
+
+    Su disco invece (MISURATO 2 dicembre 2026: un file unico da 40 MB riscritto ogni ~45s):
+    - ogni asset va nel suo file separato, risultati/analisi_ict/<ASSET>.json (vedi
+      percorso_asset_ict), scrittura atomica come prima;
+    - ANALISI_ICT_LIVE.json resta ma diventa un RIASSUNTO piccolo: schema, generato_utc,
+      errori, e per asset solo un contatore + il riferimento al file separato — mai gli
+      oggetti ICT per intero. Chi legge solo il riassunto (es. per sapere se e' fresco) non
+      deve piu' caricare 40 MB.
+    ATTENZIONE (fuori da questo file): il ponte (installer_build/build/bridge.py,
+    endpoint /live/analisi-ict) oggi legge ANALISI_ICT_LIVE.json e ne passa `asset` cosi'
+    com'e' all'app — si aspetta ancora il dizionario COMPLETO per asset. Con questo cambio
+    quell'endpoint continuera' a rispondere (stesso schema a alto livello: "asset" resta un
+    dict chiave=simbolo) ma con dentro solo il riassunto leggero, non piu' gli oggetti ICT:
+    va aggiornato per leggere anche i file in analisi_ict/ prima di tornare a mostrare gli
+    oggetti nell'app. Non l'ho toccato: e' fuori dai file assegnati a questo compito
+    (bridge.py, app.html)."""
     adesso = datetime.now(timezone.utc)
+    generato_utc = adesso.strftime("%Y-%m-%dT%H:%M:%SZ")
     risultato: dict[str, Any] = {
-        "schema": "analista-ict-live-1", "generato_utc": adesso.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "schema": "analista-ict-live-1", "generato_utc": generato_utc,
+        "asset": {}, "errori": {},
+    }
+    riassunto: dict[str, Any] = {
+        "schema": "analista-ict-riassunto-1", "generato_utc": generato_utc,
         "asset": {}, "errori": {},
     }
     for asset in simboli:
         try:
-            risultato["asset"][asset] = analizza_asset(asset, fetch=fetch)
+            analisi = analizza_asset(asset, fetch=fetch)
+            risultato["asset"][asset] = analisi
+            tot_oggetti_asset = sum(analisi.get("oggetti_per_tf", {}).values())
+            scrivi_atomico(percorso_asset_ict(asset),
+                            json.dumps(analisi, ensure_ascii=False, indent=2) + "\n")
+            riassunto["asset"][asset] = {
+                "asset": asset,
+                "file": f"analisi_ict/{asset}.json",
+                "oggetti_totali": tot_oggetti_asset,
+                "confluenze_totali": len(analisi.get("confluenze") or []),
+                "generato_utc": generato_utc,
+            }
         except Exception as exc:
             risultato["errori"][asset] = f"{type(exc).__name__}: {exc}"
-    scrivi_atomico(P_ANALISI_JSON, json.dumps(risultato, ensure_ascii=False, indent=2) + "\n")
+            riassunto["errori"][asset] = f"{type(exc).__name__}: {exc}"
+    scrivi_atomico(P_ANALISI_JSON, json.dumps(riassunto, ensure_ascii=False, indent=2) + "\n")
     tot_oggetti = sum(sum(v.get("oggetti_per_tf", {}).values())
                        for v in risultato["asset"].values())
     tot_confluenze = sum(len(v.get("confluenze") or []) for v in risultato["asset"].values())

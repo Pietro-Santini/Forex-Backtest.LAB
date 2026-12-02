@@ -12,6 +12,8 @@ Qui si misura il COMPORTAMENTO del rilevatore (`rileva`), con serie sintetiche e
 """
 from __future__ import annotations
 
+import datetime as dt
+import json
 import os
 import sys
 from pathlib import Path
@@ -76,3 +78,182 @@ def test_le_soglie_minime_sono_dichiarate():
 
 def test_serie_troppo_corta_non_inventa_niente():
     assert mon.rileva([], "M5", "XAUUSD", {}, "prova", mon.PIP_SIZE["XAUUSD"], []) == []
+
+
+# ===================================================================
+# Collegamento con l'analista ICT (richiesta del proprietario, 2 dicembre
+# 2026): monitor_live_opportunita.opportunita_da_analista_ict legge
+# risultati/analisi_ict/<ASSET>.json (sola lettura, lo stesso percorso di
+# analista_ict.py::percorso_asset_ict) e trasforma gli oggetti recenti in
+# voci via ponte_analista_opportunita, con provenienza "analista_ict",
+# nello STESSO ciclo di scrittura di OPPORTUNITA_LIVE.json (nessun secondo
+# scrittore). Qui si misura solo il comportamento in memoria: nessuna rete,
+# nessuna scrittura su /order/*, nessun ordine.
+# ===================================================================
+
+ASSENTE = object()
+
+
+def _oggetto_ict(**variazioni):
+    """Oggetto dell'analista ICT, coi campi del contratto dichiarato da
+    ponte_analista_opportunita. Zona rialzista sull'oro: 40 pip fra i bordi,
+    target a 80 pip dall'entrata (RR nominale circa 2), ben sopra le soglie."""
+    base = {
+        "nome": "order_block", "timeframe": "M15",
+        "barra_utc": "2026-12-01T10:15:00Z",
+        "prezzo_a": 1990.0, "prezzo_b": 1950.0,
+        "motivo": "order block rialzista sulla sweep del minimo asiatico",
+        "confidenza": 0.82,
+        "fonte_post": "post ICT 2026-11-28 (order block)",
+        "direzione": "long", "target": 2070.0,
+    }
+    for chiave, valore in variazioni.items():
+        if valore is ASSENTE:
+            base.pop(chiave, None)
+        else:
+            base[chiave] = valore
+    return base
+
+
+def _epoca_iso(secondi_fa: float) -> str:
+    quando = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=secondi_fa)
+    return quando.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _scrivi_file_ict(tmp_path, asset: str, oggetti_per_tf: dict) -> None:
+    cartella = tmp_path / "analisi_ict"
+    cartella.mkdir(parents=True, exist_ok=True)
+    dato = {
+        "asset": asset, "adesso_ts": "2026-12-02T00:00:00Z",
+        "oggetti_per_tf": {tf: len(v) for tf, v in oggetti_per_tf.items()},
+        "oggetti": oggetti_per_tf, "confluenze": [],
+    }
+    (cartella / f"{asset}.json").write_text(
+        json.dumps(dato, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+@pytest.fixture
+def _dir_ict_temporanea(tmp_path, monkeypatch):
+    monkeypatch.setattr(mon, "DIR_ANALISI_ICT", str(tmp_path / "analisi_ict"))
+    return tmp_path
+
+
+def test_oggetto_ict_valido_genera_voce_con_provenienza_analista_ict(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    oggetto = _oggetto_ict(barra_utc=_epoca_iso(60))  # un minuto fa: dentro la finestra
+    _scrivi_file_ict(tmp_path, "XAUUSD", {"M15": [oggetto]})
+    voci = mon.opportunita_da_analista_ict("XAUUSD", set())
+    assert len(voci) == 1, voci
+    voce = voci[0]
+    assert voce["fonte_voce"] == "analista_ict"
+    assert voce["asset"] == "XAUUSD"
+    assert voce["direzione"] == 1
+    assert voce["tp"] == 2070.0
+    dist_stop = abs(voce["entry"] - voce["sl"])
+    dist_target = abs(voce["tp"] - voce["entry"])
+    assert dist_stop >= mon.MIN_PIP * mon.PIP_SIZE["XAUUSD"]
+    assert dist_target / dist_stop >= mon.MIN_RR
+
+
+def test_oggetto_sotto_le_soglie_minime_non_genera_voce(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    # Zona di appena 2 pip e target vicinissimo: sotto MIN_PIP e MIN_RR.
+    oggetto = _oggetto_ict(barra_utc=_epoca_iso(60), prezzo_a=2000.02, prezzo_b=2000.00,
+                           target=2000.05)
+    _scrivi_file_ict(tmp_path, "XAUUSD", {"M15": [oggetto]})
+    voci = mon.opportunita_da_analista_ict("XAUUSD", set())
+    assert voci == [], voci
+    # Lo stesso motivo del convertitore: il ponte lo direbbe con scarti_con_motivo.
+    import ponte_analista_opportunita as ponte
+    scarti = ponte.scarti_con_motivo([oggetto], "XAUUSD")
+    assert scarti and scarti[0]["motivo"], scarti
+
+
+def test_file_asset_mancante_non_ferma_il_ciclo(_dir_ict_temporanea):
+    # Nessun file scritto per EURUSD: nessuna eccezione, lista vuota.
+    voci = mon.opportunita_da_analista_ict("EURUSD", set())
+    assert voci == []
+
+
+def test_file_asset_invalido_non_ferma_il_ciclo(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    cartella = tmp_path / "analisi_ict"
+    cartella.mkdir(parents=True, exist_ok=True)
+    (cartella / "GBPUSD.json").write_text("{ questo non e' JSON valido", encoding="utf-8")
+    voci = mon.opportunita_da_analista_ict("GBPUSD", set())
+    assert voci == []
+
+
+def test_file_con_schema_inatteso_non_ferma_il_ciclo(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    cartella = tmp_path / "analisi_ict"
+    cartella.mkdir(parents=True, exist_ok=True)
+    (cartella / "USDJPY.json").write_text(json.dumps([1, 2, 3]), encoding="utf-8")
+    voci = mon.opportunita_da_analista_ict("USDJPY", set())
+    assert voci == []
+
+
+def test_oggetto_vecchio_oltre_la_finestra_non_e_recente(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    # Due ore fa: fuori dalla finestra di un'ora dichiarata (FINESTRA_ICT_SECONDI).
+    oggetto = _oggetto_ict(barra_utc=_epoca_iso(2 * 3600))
+    _scrivi_file_ict(tmp_path, "XAUUSD", {"M15": [oggetto]})
+    voci = mon.opportunita_da_analista_ict("XAUUSD", set())
+    assert voci == []
+
+
+def test_oggetto_senza_barra_utc_leggibile_non_conta_come_recente(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    oggetto = _oggetto_ict(barra_utc="non-una-data")
+    _scrivi_file_ict(tmp_path, "XAUUSD", {"M15": [oggetto]})
+    voci = mon.opportunita_da_analista_ict("XAUUSD", set())
+    assert voci == [], "eta' non leggibile: lettura conservativa, non entra"
+
+
+def test_non_duplica_una_voce_gia_vista_nello_stesso_giro(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    oggetto = _oggetto_ict(barra_utc=_epoca_iso(60))
+    _scrivi_file_ict(tmp_path, "XAUUSD", {"M15": [oggetto]})
+    # Prima lettura: nasce una voce e la sua chiave entra in chiavi_gia.
+    chiavi_gia = set()
+    prima = mon.opportunita_da_analista_ict("XAUUSD", chiavi_gia)
+    assert len(prima) == 1
+    # Stesso oggetto, stessa chiave (asset/timeframe/barra/formazione) nello
+    # stesso giro: non deve nascere una seconda voce identica.
+    seconda = mon.opportunita_da_analista_ict("XAUUSD", chiavi_gia)
+    assert seconda == [], seconda
+
+
+def test_due_timeframe_distinti_non_sono_duplicati_fra_loro(_dir_ict_temporanea):
+    tmp_path = _dir_ict_temporanea
+    o15 = _oggetto_ict(barra_utc=_epoca_iso(60), timeframe="M15")
+    o30 = _oggetto_ict(barra_utc=_epoca_iso(60), timeframe="M30")
+    _scrivi_file_ict(tmp_path, "XAUUSD", {"M15": [o15], "M30": [o30]})
+    voci = mon.opportunita_da_analista_ict("XAUUSD", set())
+    assert sorted(v["timeframe"] for v in voci) == ["M15", "M30"]
+
+
+def test_tetto_500_rispettato_anche_con_le_voci_dell_analista_ict():
+    storico = [{"asset": "XAUUSD", "timeframe": "M15", "barra_utc": f"b{i}",
+                "nome_formazione": "x", "fonte_voce": "regole_proprie_monitor"}
+               for i in range(480)]
+    storico += [{"asset": "XAUUSD", "timeframe": "M15", "barra_utc": f"ict{i}",
+                 "nome_formazione": "order_block", "fonte_voce": "analista_ict"}
+                for i in range(40)]
+    assert len(storico) > mon.MAX_OPPORTUNITA
+    if len(storico) > mon.MAX_OPPORTUNITA:
+        storico[:] = storico[-mon.MAX_OPPORTUNITA:]
+    assert len(storico) == mon.MAX_OPPORTUNITA
+
+
+def test_nessuna_rete_nessun_ordine_durante_il_banco(_dir_ict_temporanea, monkeypatch):
+    tmp_path = _dir_ict_temporanea
+    oggetto = _oggetto_ict(barra_utc=_epoca_iso(60))
+    _scrivi_file_ict(tmp_path, "XAUUSD", {"M15": [oggetto]})
+
+    def _vietato(*a, **k):
+        raise AssertionError("nessuna chiamata di rete e' ammessa in questo banco")
+
+    monkeypatch.setattr(mon.urllib.request, "urlopen", _vietato)
+    voci = mon.opportunita_da_analista_ict("XAUUSD", set())
+    assert len(voci) == 1

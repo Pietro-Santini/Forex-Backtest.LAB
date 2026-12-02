@@ -1,5 +1,28 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (sera tarda) — timeframe completi, file scomposto, decisore Python collegato, analisi ICT connessa alle aperture
+
+- Il proprietario, dopo aver chiarito chi apre oggi le posizioni (esecutore_demo_live.py, 52
+  ordini inviati nella giornata, tetto giornaliero raggiunto): «completa anche i timeframe
+  mancanti, scomponi i 40 MB in sezioni». Fatto da un sub agente: H1/H4/D1 ora calcolati
+  nativamente dalla porta 8001 (prima aggregati da soli 2000 M1, che per D1 davano 1 barra
+  sola, scartata in silenzio sotto la soglia minima di 50). File per asset
+  (risultati/analisi_ict/<ASSET>.json), riassunto sceso da 40 MB a 1,5 KB. Corretta anche
+  bridge.py (/live/analisi-ict) perche' ricomponga l'analisi intera per l'app. 20+7 prove verdi.
+- Il proprietario, chiarendo l'intento: «quello [il decisore Python] deve aprire le posizioni»,
+  non solo osservare - non c'era nulla da confrontare, zero segnali erano mai arrivati dai 9
+  indicatori. Spostato l'interruttore "Python decide ed apre" nello stesso deposito sincronizzato
+  col ponte di "Periodo di osservazione" (stessa causa, stessa cura di prima: non puo' vivere
+  solo nel browser). Pronto, non ancora acceso dal proprietario. 30/30 + 36/36 prove verdi.
+- Richiesta nuova e piu' grande: «implementiamo il collegamento dell'analisi ICT che fa le
+  aperture vere - tutte le analisi, se validate, devono essere aperte, non solo osservate».
+  Collegato `ponte_analista_opportunita.py` (gia' pronto da una sessione precedente, mai
+  integrato) dentro `monitor_live_opportunita.py`: ogni oggetto ICT recente (ultima ora) diventa
+  una voce di opportunita' con le stesse soglie di sempre, eseguibile da esecutore_demo_live.py
+  con le stesse guardie di sempre (RR, tetto per asset, §12, tetto giornaliero) - nessuna regola
+  nuova, una fonte di segnali in piu' nella stessa pipeline sicura. 69/69 prove verdi.
+- Collaudo completo: 0 falliti su 15 passi. Versione 2.2.164.
+
 ## 2 DICEMBRE 2026 (notte) — causa di fondo del blocco ricorrente del ponte/MT5: nessun lock sulle chiamate a MT5
 
 - Il proprietario: «il ponte MT5 continua a bloccarsi senza alcun motivo... devo spegnere e

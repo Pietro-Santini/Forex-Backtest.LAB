@@ -69,8 +69,7 @@ test("con decisorePython attivo, un segnale valido NON chiama placeRealMt5Order 
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate(`(async () => { ${PREPARA}
-      localStorage.setItem('fbl_motore_auto', JSON.stringify({decisorePython: true}));
-      localStorage.setItem('fbl_bot_auto_impostazioni', JSON.stringify({generale: {segnaliCandidatiAttivo: true}}));
+      localStorage.setItem('fbl_bot_auto_impostazioni', JSON.stringify({generale: {decisorePython: true, segnaliCandidatiAttivo: true}}));
       const i = fblIdxPerIndicatori();
       bosAutoApriOpsSetup(nuovoSetup(i), p, 's1', i);
       await new Promise(res => setTimeout(res, 0));
@@ -88,8 +87,7 @@ test('con decisorePython attivo, un segnale scartato dalle guardie resta scartat
   const {browser, pagina, errori} = await apriApp();
   try {
     const r = await pagina.evaluate(`(async () => { ${PREPARA}
-      localStorage.setItem('fbl_motore_auto', JSON.stringify({decisorePython: true}));
-      localStorage.setItem('fbl_bot_auto_impostazioni', JSON.stringify({generale: {segnaliCandidatiAttivo: true}}));
+      localStorage.setItem('fbl_bot_auto_impostazioni', JSON.stringify({generale: {decisorePython: true, segnaliCandidatiAttivo: true}}));
       const i = fblIdxPerIndicatori();
       const minimo = fblStopMinimoAuto('XAUUSD');
       // stop troppo vicino all'entrata: la guardia esistente deve scartare comunque

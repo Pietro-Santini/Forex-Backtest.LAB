@@ -149,6 +149,56 @@ def test_file_invalido_non_inventa_dati(ponte, tmp_path):
     assert "non valido" in dato["errore"], dato
 
 
+def test_riassunto_con_file_per_asset_viene_ricomposto_intero(ponte, tmp_path):
+    """MISURATO (2 dicembre 2026): analista_ict.py non scrive piu' un ANALISI_ICT_LIVE.json da
+    40 MB - scompone in un file per asset (risultati/analisi_ict/<ASSET>.json) e lascia un
+    riassunto leggero (solo contatori + percorso). La rotta deve ricostruire per l'app lo
+    stesso dizionario COMPLETO per asset di sempre, rileggendo il file figlio."""
+    analisi_vera = _analisi()["asset"]["XAUUSD"]
+    cartella_figli = tmp_path / "analisi_ict"
+    cartella_figli.mkdir()
+    _scrivi(cartella_figli / "XAUUSD.json", analisi_vera)
+    riassunto = {
+        "schema": "analista-ict-riassunto-1",
+        "generato_utc": "2026-12-01T23:00:00Z",
+        "asset": {"XAUUSD": {"asset": "XAUUSD", "file": "analisi_ict/XAUUSD.json",
+                              "oggetti_totali": 1, "confluenze_totali": 0,
+                              "generato_utc": "2026-12-01T23:00:00Z"}},
+        "errori": {},
+    }
+    _scrivi(tmp_path / "ANALISI_ICT_LIVE.json", riassunto)
+    from fastapi.testclient import TestClient
+
+    r = TestClient(ponte.app).get("/live/analisi-ict")
+
+    assert r.status_code == 200, r.text
+    dato = r.json()
+    assert dato["ok"] is True
+    assert dato["asset"]["XAUUSD"] == analisi_vera, (
+        "deve tornare l'analisi vera (oggetti/confluenze), non il riassunto: " + str(dato["asset"]))
+
+
+def test_riassunto_con_file_figlio_mancante_omette_l_asset_senza_inventare(ponte, tmp_path):
+    """Un file figlio mancante o rotto non deve far fallire tutta la rotta: quell'asset resta
+    fuori da "asset" (dato non disponibile per lui), gli altri restano intatti."""
+    riassunto = {
+        "schema": "analista-ict-riassunto-1",
+        "generato_utc": "2026-12-01T23:00:00Z",
+        "asset": {"XAUUSD": {"asset": "XAUUSD", "file": "analisi_ict/XAUUSD.json",
+                              "oggetti_totali": 1, "confluenze_totali": 0}},
+        "errori": {},
+    }
+    _scrivi(tmp_path / "ANALISI_ICT_LIVE.json", riassunto)   # nessun file figlio creato
+    from fastapi.testclient import TestClient
+
+    r = TestClient(ponte.app).get("/live/analisi-ict")
+
+    assert r.status_code == 200, r.text
+    dato = r.json()
+    assert dato["ok"] is True
+    assert dato["asset"] == {}, "senza il file figlio non si inventa l'analisi: " + str(dato["asset"])
+
+
 def test_fallback_dalla_home_senza_variabile_ambiente(ponte, monkeypatch, tmp_path):
     """Senza FBL_ANALISI_ICT_LIVE, come il ponte installato, il file va trovato nel checkout
     del proprietario sotto la home (home finta, nessun file reale letto o scritto)."""

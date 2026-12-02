@@ -102,16 +102,15 @@ serve un'azione o decisione del proprietario.
    fail-closed se il ponte non risponde): `segnali_browser_decisore.py`, 26/26 prove verdi.
    Scrive il verdetto in `risultati/DECISIONE_FINALE_PY.json/.md`. Il vecchio riconoscimento
    indipendente (`monitor_live_opportunita.py`) resta per ora in parallelo, non sostituito.
-9. **IN CORSO (osservazione in attesa di dati reali)** — Spegnere l'invio reale degli ordini dal
-   browser. **Costruito e pronto, ma SPENTO**: interruttore `decisorePython` nella
-   configurazione del motore (quando acceso, il browser fa tutte le guardie e continua a
-   esportare il candidato, ma NON chiama più `placeRealMt5Order`: lo fa Python). L'invio reale
-   da Python (`invia_ordine_reale_se_abilitato`, dietro `FBL_ORDINI_DEMO_PY=1`, verifica
-   fail-closed del conto demo, dedup su disco) esiste e è provato, ma non è acceso. **Prima si
-   apre il periodo di osservazione** (vedi punto 8-bis sotto) e si verifica che il giudizio di
-   Python coincida con quello del browser; solo dopo si accendono i due interruttori insieme
-   (deciso in chat il 2 dicembre: «prima verifichiamo... poi attiviamo con ultima verifica
-   finale»).
+9. **FATTO E TESTATO (2 dicembre 2026, confermato dal proprietario: «quello deve aprire le
+   posizioni», non solo osservare)** — Interruttore "🐍 Python decide ed apre" nel pannello Bot
+   automatico (stesso deposito sincronizzato col ponte di "Periodo di osservazione"): quando
+   acceso, il browser fa tutte le guardie e continua a esportare il candidato, ma NON chiama
+   più `placeRealMt5Order` — lo fa Python (`segnali_browser_decisore_loop.py` imposta
+   `FBL_ORDINI_DEMO_PY=1` solo quando questo campo è vero, letto da `/impostazioni-bot`). Solo
+   conto demo, verifica fail-closed del conto, dedup su disco. 30/30 prove verdi lato app, 36/36
+   lato Python (nessuna regressione). **Resta da accendere per davvero** (il proprietario lo fa
+   dal pannello quando vuole iniziare).
    8-bis. **FATTO E TESTATO (corretto 2 dicembre 2026, sera)** — Periodo di osservazione
    visibile: controllo nel pannello **🤖 Bot automatico** ("🐍 Periodo di osservazione...").
    **Causa trovata e corretta di un difetto vero**: il proprietario l'ha acceso ma restava
@@ -184,8 +183,18 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 5 — Obiettivo primario H24: analisi ICT multi-timeframe con apprendimento
 
-20. **APERTO** (R37) — Banco `analista_multi_timeframe.test.mjs`: misura che M1/M5/M15/M30/H1/
-    H4/D1 siano usati davvero.
+20. **FATTO E TESTATO (2 dicembre 2026)** (R37) — Tutti i 7 timeframe (M1/M5/M15/M30/H1/H4/D1)
+    sono ora davvero calcolati dall'analista ICT. Causa del difetto: H1/H4/D1 erano aggregati
+    dagli stessi 2000 M1 (~33h), che per D1 restituivano 1 sola barra — sotto la soglia minima
+    di 50, scartati in silenzio. Corretto: H1/H4/D1 leggono nativamente dalla porta 8001
+    (MT5 li supporta nativamente, verificato nel codice del feed), con fallback
+    all'aggregazione se il feed nativo fallisce per un singolo timeframe. 14 nuove prove +
+    6 esistenti rilanciate, 20/20 verdi. **In più**: il file `ANALISI_ICT_LIVE.json` (40 MB,
+    riscritto ogni ~45s) è stato scomposto in un file per asset
+    (`risultati/analisi_ict/<ASSET>.json`); il file principale resta un riassunto leggero
+    (1,5 KB invece di 40 MB). La rotta del ponte che serve l'app (`/live/analisi-ict`)
+    ricompone l'analisi intera rileggendo il file figlio: 7/7 prove verdi, nessuna rottura per
+    chi legge quella rotta oggi.
 21. **APERTO** (R38) — Banco `analista_storia_lunga.test.mjs`: misura la finestra temporale e la
     candela più vecchia usata.
 22. **APERTO** (R39) — Banco `analista_concetti_ict_pagina.test.mjs`: concetti ICT della pagina
@@ -198,6 +207,20 @@ serve un'azione o decisione del proprietario.
     operazioni.
 27. **APERTO** — Riprendere la squadra multi-agente ICT (analista_ict.py, apprendimento_ict.py,
     ponte_analista_opportunita.py) interrotta per la stabilità.
+27-bis. **FATTO E TESTATO (2 dicembre 2026)** — Collegata l'analisi ICT alla pipeline che apre
+    davvero in demo, come richiesto esplicitamente: «implementiamo il collegamento dell'analisi
+    ICT che fa le aperture vere». Nuova funzione `opportunita_da_analista_ict()` dentro
+    `monitor_live_opportunita.py` (unico scrittore di `OPPORTUNITA_LIVE.json`, nessun secondo
+    processo in conflitto): per ogni asset, legge `risultati/analisi_ict/<ASSET>.json`, prende
+    solo gli oggetti ICT dell'ultima ora (finestra dichiarata, per non riproporre formazioni
+    vecchie), li converte con `ponte_analista_opportunita.py` (già pronto, 37/37) e li aggiunge
+    alle opportunità del giro — stesse soglie minime (MIN_PIP/MIN_RR) rilette dal generatore,
+    nessuna regola nuova. Dedup sulla stessa chiave (asset/timeframe/barra_utc/formazione) con
+    le voci proprie del monitor, nuovo campo `fonte_voce` ("analista_ict" / "regole_proprie_
+    monitor") per sapere sempre da dove nasce una voce. File mancante/invalido per un asset non
+    ferma il ciclo degli altri. `esecutore_demo_live.py` non è stato toccato: esegue queste
+    nuove voci con le stesse guardie di sempre (RR, tetto per asset, §12, tetto giornaliero).
+    69/69 prove verdi (12 nuove + 57 esistenti rilanciate, nessuna regressione).
 
 ## CAPITOLO 6 — Studio della pagina Instagram @ict
 

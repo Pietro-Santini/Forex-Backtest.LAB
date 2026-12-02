@@ -70,6 +70,22 @@ MIN_PIP = 25
 MIN_RR = 1.2
 MAX_OPPORTUNITA = 500
 
+# ------------------------------------------------- collegamento analista ICT
+# Richiesta del proprietario (2 dicembre 2026): l'analisi ICT multi-timeframe
+# (analista_ict.py) deve contribuire a OPPORTUNITA_LIVE.json con le STESSE
+# soglie minime di sempre (MIN_PIP/MIN_RR, rilette dal ponte da questo stesso
+# modulo), nello stesso ciclo di scrittura - non un secondo scrittore.
+# Ogni asset ha il suo file, scritto da analista_ict.py::percorso_asset_ict():
+# risultati/analisi_ict/<ASSET>.json. Qui si legge in sola lettura.
+DIR_ANALISI_ICT = os.path.join(RISULTATI, "analisi_ict")
+# Finestra di "recente": un'ora. L'analista scrive un ciclo ogni 30s e tiene
+# TUTTI gli oggetti dalla sua partenza (anche migliaia): prendere tutto lo
+# storico vorrebbe dire riproporre ogni giro formazioni viste ore prima come
+# se fossero nuove. Un'ora copre piu' cicli del monitor (30s) e piu' cicli
+# dell'analista, abbastanza per non perdere un segnale recente, abbastanza
+# corta da non riscrivere la storia della sessione.
+FINESTRA_ICT_SECONDI = 3600
+
 P_JSON = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.json")
 P_MD = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.md")
 P_SALE = os.path.join(RISULTATI, "SIGNALI_SALE_LIVE.json")
@@ -658,6 +674,89 @@ def chiave_di(opp: dict) -> tuple:
     return (opp.get("asset"), opp.get("timeframe"), opp.get("barra_utc"), opp.get("nome_formazione"))
 
 
+# ------------------------------------------------- collegamento analista ICT
+
+
+def _epoca_oggetto_ict(oggetto: dict):
+    """``barra_utc`` ISO-8601 -> secondi Unix. None se manca o non si legge:
+    lettura conservativa, l'oggetto NON conta come recente (si preferisce
+    scartare un oggetto buono che includerne uno di eta' sconosciuta)."""
+    valore = oggetto.get("barra_utc")
+    if not isinstance(valore, str) or not valore.strip():
+        return None
+    try:
+        quando = dt.datetime.fromisoformat(valore.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=dt.timezone.utc)
+    return quando.timestamp()
+
+
+def leggi_analisi_ict_asset(asset: str, adesso: float | None = None) -> list[dict]:
+    """Oggetti ICT recenti di ``risultati/analisi_ict/<ASSET>.json``, in sola
+    lettura. File mancante, non leggibile o JSON non nel formato atteso ->
+    lista vuota (nessuna eccezione: quell'asset semplicemente non contribuisce
+    in questo giro, gli altri asset proseguono)."""
+    percorso = os.path.join(DIR_ANALISI_ICT, f"{asset}.json")
+    try:
+        with open(percorso, "r", encoding="utf-8") as f:
+            dato = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(dato, dict):
+        return []
+    oggetti_per_tf = dato.get("oggetti")
+    if not isinstance(oggetti_per_tf, dict):
+        return []
+    limite = (adesso if adesso is not None else time.time()) - FINESTRA_ICT_SECONDI
+    recenti = []
+    for lista in oggetti_per_tf.values():
+        if not isinstance(lista, list):
+            continue
+        for oggetto in lista:
+            if not isinstance(oggetto, dict):
+                continue
+            epoca = _epoca_oggetto_ict(oggetto)
+            if epoca is None or epoca < limite:
+                continue
+            recenti.append(oggetto)
+    return recenti
+
+
+def opportunita_da_analista_ict(asset: str, chiavi_gia: set, adesso: float | None = None) -> list[dict]:
+    """Oggetti ICT recenti dell'asset -> voci per OPPORTUNITA_LIVE.json, con
+    provenienza "analista_ict". Usa ``ponte_analista_opportunita`` (libreria
+    pura: stesse soglie MIN_PIP/MIN_RR di questo stesso modulo) e NON duplica
+    una voce gia' presente nello stesso giro (stessa chiave di dedup del
+    generatore: asset/timeframe/barra_utc/nome_formazione - e' la chiave che
+    il monitor usa già per non riscrivere lo storico, piu' precisa di
+    asset+direzione+livelli perche' due formazioni diverse possono condividere
+    direzione e livelli per coincidenza).
+
+    Nessuna eccezione esce da qui: un file mancante/invalido o un oggetto che
+    il ponte non sa leggere non fermano il ciclo per gli altri asset."""
+    oggetti = leggi_analisi_ict_asset(asset, adesso)
+    if not oggetti:
+        return []
+    try:
+        import ponte_analista_opportunita as ponte  # import tardivo: niente giro
+        # circolare al caricamento di questo modulo (il ponte importa
+        # monitor_live_opportunita per rileggere le soglie).
+        voci = ponte.opportunita_da_analisi(oggetti, asset)
+    except Exception:
+        return []
+    nuove = []
+    for voce in voci:
+        voce["fonte_voce"] = "analista_ict"
+        chiave = chiave_di(voce)
+        if chiave in chiavi_gia:
+            continue
+        chiavi_gia.add(chiave)
+        nuove.append(voce)
+    return nuove
+
+
 # -------------------------------------------------------------------- ciclo
 
 
@@ -732,6 +831,7 @@ def main() -> int:
                                 "lotti_ipotetici": round(lotti, 6),
                                 "valore_unita_euro": valore_unita,
                                 "pip_size": pip,
+                                "fonte_voce": "regole_proprie_monitor",
                             }
                             ck = checklist(opp, simbolo, tf, esito, serie_per_tf,
                                            esito["offset"], atr14_val)
@@ -756,6 +856,14 @@ def main() -> int:
                             storico.append(opp)
                             chiavi_gia.add(chiave)
                             nuove += 1
+                    try:
+                        nuove_ict = opportunita_da_analista_ict(simbolo, chiavi_gia, time.time())
+                    except Exception as exc:
+                        nuove_ict = []
+                        log(f"ANALISTA ICT FAIL {simbolo}: {type(exc).__name__}: {exc} — continuo")
+                    for voce_ict in nuove_ict:
+                        storico.append(voce_ict)
+                        nuove += 1
                 except Exception as exc:
                     log(f"ANALISI FAIL {simbolo}: {type(exc).__name__}: {exc} — continuo")
 

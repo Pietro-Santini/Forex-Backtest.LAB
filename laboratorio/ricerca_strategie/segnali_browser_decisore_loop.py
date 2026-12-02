@@ -1,10 +1,12 @@
 """Esegue il decisore Python (segnali_browser_decisore.py) ogni 30 secondi.
 
-PERIODO DI OSSERVAZIONE (2 dicembre 2026): FBL_ORDINI_DEMO_PY NON viene impostato qui.
-Il decisore resta quindi in DRY-RUN (nessun ordine, nessuna POST): legge i segnali che il
-browser esporta quando il proprietario accende "Periodo di osservazione" nel pannello Bot
-automatico, scrive il suo verdetto in risultati/DECISIONE_FINALE_PY.json/.md. L'invio reale
-(demo) si accende in un passo separato e successivo, deciso dal proprietario.
+INVIO REALE DEMO (2 dicembre 2026, confermato dal proprietario: «quello deve aprire le
+posizioni»): FBL_ORDINI_DEMO_PY si accende SOLO quando il controllo "Python decide ed apre" e'
+spuntato nel pannello Bot automatico (fblBotDati().generale.decisorePython, letto da
+/impostazioni-bot come master/rrMinimo/tettoAsset). Spento (default) il decisore resta in
+DRY-RUN: legge i segnali che il browser esporta, scrive il suo verdetto in
+risultati/DECISIONE_FINALE_PY.json/.md, nessun ordine. Acceso, invia davvero (solo conto demo,
+verifica fail-closed del conto dentro segnali_browser_decisore.py).
 """
 import json
 import os
@@ -49,6 +51,10 @@ def env_da_impostazioni_py(dati: dict | None, base: dict) -> dict:
     - master=false -> FBL_MASTER_BOT_PY="0": blocca SEMPRE l'invio reale del decisore,
       qualunque sia FBL_ORDINI_DEMO_PY. Senza 'dati' (pannello mai salvato) l'ambiente di
       base resta invariato: nessuna regressione.
+    - generale.decisorePython=true -> FBL_ORDINI_DEMO_PY="1": SOLO questo controllo accende
+      l'invio reale (demo) del decisore. Spento o assente: resta DRY-RUN, qualunque sia
+      l'ambiente di base (non si eredita un FBL_ORDINI_DEMO_PY lasciato acceso da una prova
+      manuale precedente - il pannello e' sempre l'ultima parola).
     """
     env = dict(base)
     if not isinstance(dati, dict):
@@ -60,6 +66,7 @@ def env_da_impostazioni_py(dati: dict | None, base: dict) -> dict:
         env["FBL_RR_MIN_DECISORE"] = str(generale["rrMinimo"])
     if isinstance(generale.get("tettoAsset"), (int, float)):
         env["FBL_MAX_POSIZIONI_PER_ASSET_PY"] = str(int(generale["tettoAsset"]))
+    env["FBL_ORDINI_DEMO_PY"] = "1" if generale.get("decisorePython") is True else "0"
     return env
 
 

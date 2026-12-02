@@ -3992,6 +3992,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
             <div class="fbOptRow"><label style="flex:none;min-width:150px">Scarto prezzo massimo</label><input id="fblBotScartoMax" type="number" step="0.01" min="0" style="width:90px"></div>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px"><input type="checkbox" id="fblBotChiudiPrimaSessione"> Chiudi prima dell'apertura della sessione</label>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:10px;color:#8fd0c0"><input type="checkbox" id="fblBotSegnaliCandidatiChk"> 🐍 Periodo di osservazione: manda ogni segnale (di qualunque indicatore) anche a Python per il confronto — il browser continua a inviare come oggi, nessun ordine in più</label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px;color:#ff9b70"><input type="checkbox" id="fblBotDecisorePythonChk"> 🐍 Python decide ed apre: il browser smette di inviare l'ordine vero per i 9 indicatori automatici, lo fa Python dopo la sua verifica (solo conto demo)</label>
             <div class="fbSettingsSectionTitle">Sessioni e orari</div>
             <div id="fblBotSessioniGlobaliNote" class="hint" style="margin:-4px 0 10px">Le sessioni qui sotto sono GLOBALI e valgono per tutti gli indicatori/strategie: non ci sono sessioni per singolo indicatore.</div>
             <div id="fblBotDstNote" class="hint" style="margin:-4px 0 10px">Orari in UTC. DST dichiarato: Europa/Rome = CET (UTC+1) d'inverno, CEST (UTC+2) d'estate; gli orari sotto NON cambiano con l'ora legale.</div>
@@ -14675,7 +14676,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.163';
+const FBL_VERSIONE='2.2.164';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -22222,7 +22223,7 @@ function fblEsportaSegnaleCandidato(id, asset, dir, o, accettato, motivo){
     // (POST /impostazioni-bot) — non in fbl_motore_auto (localStorage puro, mai verificabile
     // da remoto: causa misurata del difetto «il controllo non risultava mai acceso», 2/12).
     let _segnaliAttivi=false;
-    try{ _segnaliAttivi=fblBotDati().generale.segnaliCandidatiAttivo===true; }catch(e){}
+    try{ const _g=fblBotDati().generale; _segnaliAttivi=_g.segnaliCandidatiAttivo===true||_g.decisorePython===true; }catch(e){}
     if(!_segnaliAttivi) return;
     const url=fblUrlOrdini()+'/segnali/candidato';
     const corpo=JSON.stringify({indicatore:String(id||'pullback'), asset:String(asset||''),
@@ -22314,16 +22315,19 @@ function fblAutoInviaOrdineDemo(p, asset, op, o){
     fblAutoAperturaSegna(chiave);
     fblEsportaSegnaleCandidato(id, asset, dir, {entry, sl, tp, lots:lotti, chiave}, true, null);
     // PASSO 9 (2 dicembre 2026, via libera del proprietario in chat: «ti do il via python
-    // verifica ed esegue ordini»): quando l'interruttore `decisorePython` e' acceso nella
-    // configurazione del motore (fblMotoreConfig(), chiave FBL_MOTORE_CHIAVE), il browser
-    // fa ESATTAMENTE tutte le guardie sopra e continua a esportare il candidato come sempre
-    // (Python lo rilegge da /segnali/candidati), ma NON manda piu' l'ordine vero da qui:
-    // l'apertura la fa solo Python (segnali_browser_decisore.py), col suo secondo controllo
-    // indipendente. Il segnale resta "valido" (si ritorna true) perche' la decisione di
-    // apertura spetta ormai a Python, non perche' il browser l'abbia aperta. Campo assente o
-    // false = comportamento di oggi, nessuna regressione per chi non lo imposta.
+    // verifica ed esegue ordini», poi confermato: «quello deve aprire le posizioni»): quando il
+    // controllo "Python decide ed apre" e' acceso nel pannello Bot automatico
+    // (fblBotDati().generale.decisorePython, STESSO deposito sincronizzato col ponte di
+    // segnaliCandidatiAttivo - non piu' fbl_motore_auto, mai verificabile da remoto, causa
+    // misurata del difetto gemello), il browser fa ESATTAMENTE tutte le guardie sopra e
+    // continua a esportare il candidato come sempre (Python lo rilegge da /segnali/candidati),
+    // ma NON manda piu' l'ordine vero da qui: l'apertura la fa solo Python
+    // (segnali_browser_decisore.py), col suo secondo controllo indipendente. Il segnale resta
+    // "valido" (si ritorna true) perche' la decisione di apertura spetta ormai a Python, non
+    // perche' il browser l'abbia aperta. Campo assente o false = comportamento di oggi,
+    // nessuna regressione per chi non lo imposta.
     let decisorePython=false;
-    try{ decisorePython=fblMotoreConfig().decisorePython===true; }catch(e){}
+    try{ decisorePython=fblBotDati().generale.decisorePython===true; }catch(e){}
     if(decisorePython) return true;
     Promise.resolve(placeRealMt5Order(dir,{sym:asset, prezzo:prezzoOra, lots:lotti, sl,
       tp:Number.isFinite(tp)?tp:null, senzaConferma:true, ritornaTicket:true, meta}))
@@ -42993,7 +42997,8 @@ function fblBotDefault(){
   });
   return {master:false,
     generale:{rischioPct:0.5,tettoAsset:3,tettoGiornaliero:5,rrMinimo:1.5,
-      stopMinimo:0,scartoMax:0.2,chiudiPrimaSessione:false,segnaliCandidatiAttivo:false},
+      stopMinimo:0,scartoMax:0.2,chiudiPrimaSessione:false,segnaliCandidatiAttivo:false,
+      decisorePython:false},
     sessioni:{sydney:'01:00-08:00',tokyo:'02:00-09:00',londra:'09:00-16:00',newyork:'14:30-00:00',
       dst:'Ora LOCALE Europa/Rome. Conversione UTC dichiarata: inverno (CET) UTC+1, estate (CEST) UTC+2.',finestraMinuti:15,
       notizieHighBlocca:true,notizieHighMinuti:30},
@@ -43054,6 +43059,7 @@ function fblBotSettingsRender(){
   // bot (fblBotDati/generale), con la stessa copia autorevole sul ponte (POST /impostazioni-bot)
   // e lo stesso autosave del pannello: niente listener a parte.
   fblBotImpostaValore('fblBotSegnaliCandidatiChk', g.segnaliCandidatiAttivo===true);
+  fblBotImpostaValore('fblBotDecisorePythonChk', g.decisorePython===true);
   fblBotImpostaValore('fblBotSessionSydney',s.sydney); fblBotImpostaValore('fblBotSessionTokyo',s.tokyo);
   fblBotImpostaValore('fblBotSessionLondra',s.londra); fblBotImpostaValore('fblBotSessionNy',s.newyork);
   fblBotImpostaValore('fblBotFinestraMin',s.finestraMinuti); fblBotImpostaValore('fblBotNotizieHighChk',s.notizieHighBlocca);
@@ -43115,7 +43121,8 @@ async function fblBotSettingsSalva(){
     stopMinimo:fblBotNumero(fblBotLeggiValore('fblBotStopMin'),0),
     scartoMax:fblBotNumero(fblBotLeggiValore('fblBotScartoMax'),0.2),
     chiudiPrimaSessione:fblBotLeggiChk('fblBotChiudiPrimaSessione'),
-    segnaliCandidatiAttivo:fblBotLeggiChk('fblBotSegnaliCandidatiChk')};
+    segnaliCandidatiAttivo:fblBotLeggiChk('fblBotSegnaliCandidatiChk'),
+    decisorePython:fblBotLeggiChk('fblBotDecisorePythonChk')};
   d.sessioni={sydney:String(fblBotLeggiValore('fblBotSessionSydney')||''),
     tokyo:String(fblBotLeggiValore('fblBotSessionTokyo')||''),
     londra:String(fblBotLeggiValore('fblBotSessionLondra')||''),
