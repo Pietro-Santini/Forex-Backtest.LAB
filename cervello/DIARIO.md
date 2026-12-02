@@ -1,5 +1,45 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte molto fonda) — trovata la pipeline vera, e la causa della perdita di -3.335€/24h
+
+- **Richiesta del proprietario**: capire da dove vengono DAVVERO le posizioni aperte in
+  automatico (non solo quelle del motore Python, che non ha mai inviato un ordine), dare
+  nome di strategia e motivo di chiusura a TUTTE, e analizzare perche' una serie di SELL e'
+  stata chiusa a stop perdendo migliaia di euro in una notte.
+- **Pipeline vera trovata**: NON e' `esecutore_demo_live.py` (Python, mai un INVIATO nel suo
+  registro). E' tutta nel browser: `bosAutoApriOpsSetup()` (pull back/No-Wick) e il motore in
+  sottofondo chiamano `fblAutoInviaOrdineDemo()` - porta unica - che chiama
+  `placeRealMt5Order()` - POST reale `/order/market`. Il Python e il browser sono DUE sistemi
+  paralleli che non si parlano: ml_post_trade.py (Python) non vedra' MAI la strategia di una
+  posizione aperta dal browser, perche' legge solo file che il browser non scrive.
+- **MISURATO con `/history_deals` reale (ultime 24h)**: P/L totale **-3.334,98 €**. SELL da
+  soli: -2.855,66 € (114 trade). XAUUSD SELL da solo: **-1.783,23 €** su 92 trade. Guardando
+  l'orario: cluster di 3-5 SELL aperti entro 1-3 minuti l'uno dall'altro, **quasi allo stesso
+  prezzo e con lo stesso identico stop**, chiusi a stop in **0-15 secondi** (es. 10:31:22,
+  10:31:53, 10:32:25, 10:33:28, 10:34:01 - cinque SELL, stesso SL 3656.13, tutti persi in
+  pochi secondi). Non e' il mercato che si muove contro: e' lo stesso segnale che si apre
+  piu' volte senza nessun freno.
+- **Due cause, entrambe misurate**:
+  1. **Nessun tetto di posizioni e nessuna regola §12** in `fblAutoInviaOrdineDemo` - la
+     pipeline delle sale Telegram (`fblSaleInviaDemo`, righe ~29390-29397) aveva GIA' da
+     tempo sia il tetto di 5 posizioni per asset sia la regola §12 (una sola posizione per
+     strategia+asset+direzione, salvo scaletta TP dichiarata); questa pipeline (quella che
+     davvero apre le posizioni sul conto del proprietario) non le aveva MAI avute. **Corrette
+     ora**, stesso schema gia' provato: guardia 5 (tetto 5/asset) e guardia 6 (regola §12,
+     chiave strategia+asset+direzione, letta da `strategiaNome` - lo stesso campo appena
+     collegato per il Trade Journal, che ora serve anche a questo). 9 test nuovi in
+     `bos_auto_open_demo.test.mjs`, nessuna regressione (50/50 banchi vicini ancora verdi).
+  2. **Stop minimo troppo stretto per l'oro**: `fblStopMinimoAuto()` vale appena 0,10-0,20 di
+     prezzo su XAUUSD (3x spread o 10 pip) - una frazione del movimento normale in pochi
+     secondi. **Non corretto stanotte**: la cura giusta e' ancorare la soglia all'ATR vero
+     dell'asset (`mssAtr()` esiste gia' nel codice), ma questa funzione oggi non ha sempre
+     sottomano la serie di candele dell'asset del segnale (puo' arrivare da un asset diverso
+     da quello a grafico). Documentato nel codice, dichiarato come prossimo passo - non una
+     toppa affrettata su soldi (anche demo).
+- **Il nome strategia ora arriva anche al Trade Journal per le aperture automatiche**
+  (`meta.strategiaNome`, collegato alla 2.2.156): prima di stanotte NESSUNA delle posizioni
+  aperte da questa pipeline aveva una strategia leggibile, ne' nel Journal ne' sul broker.
+
 ## 2 DICEMBRE 2026 (notte molto fonda) — il conto demo finiva in Prop Firm da solo
 
 - **Segnalato dal proprietario, con il conto aperto in diretta nel browser**: collegando il

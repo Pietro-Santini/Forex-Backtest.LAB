@@ -161,3 +161,64 @@ test('in REPLAY resta tutto simulato: nessun ordine a MT5', async () => {
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
+
+// MISURATO (2 dicembre 2026): segnalato dal proprietario - perdita di migliaia di euro in 24h,
+// quasi tutta da SELL su XAUUSD aperti e chiusi a stop in pochi secondi. Letto /history_deals:
+// fino a 5 SELL aperti entro 2-3 minuti l'uno dall'altro, stesso prezzo, stesso stop. Questa
+// pipeline (pull back/No-Wick/motore, bosAutoApriOpsSetup -> fblAutoInviaOrdineDemo) non aveva
+// MAI il tetto di 5 posizioni per asset ne' la regola §12 (una per strategia+asset+direzione)
+// che la pipeline delle sale Telegram (fblSaleInviaDemo) gia' aveva da tempo. Le prove sotto
+// coprono le due guardie nuove, aggiunte con lo stesso schema gia' provato.
+
+test('guardia 5: tetto di 5 posizioni per asset, anche su strategie diverse', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(async () => { ${PREPARA}
+      for (let k = 0; k < 5; k++) {
+        positions.push({id: 'esistente' + k, asset: 'XAUUSD', side: 'SELL', mt5Ticket: 500000 + k,
+          strategiaNome: 'altra_strategia_' + k});
+      }
+      const i = fblIdxPerIndicatori();
+      const st = nuovoSetup(i, {dir: -1, entry: prezzo, sl: prezzo + 3, tp: prezzo - 6});
+      bosAutoApriOpsSetup(st, p, 's1', i);
+      await new Promise(res => setTimeout(res, 0));
+      return {ordini: __ordini.length, motivo: fblAutoUltimoMotivo};
+    })()`);
+    assert.equal(r.ordini, 0, 'con 5 posizioni gia aperte su XAUUSD, la sesta non deve partire: ' + JSON.stringify(r));
+    assert.match(r.motivo, /tetto di 5 posizioni per asset/i);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('guardia 6 (regola §12): stessa strategia+asset+direzione gia aperta, niente doppione', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(async () => { ${PREPARA}
+      positions.push({id: 'esistente', asset: 'XAUUSD', side: 'BUY', mt5Ticket: 600001, strategiaNome: 'pullback'});
+      const i = fblIdxPerIndicatori();
+      const st = nuovoSetup(i);                 // stessa direzione (dir:1=BUY), stesso 'pullback' (default id)
+      bosAutoApriOpsSetup(st, p, 's1', i);
+      await new Promise(res => setTimeout(res, 0));
+      return {ordini: __ordini.length, motivo: fblAutoUltimoMotivo};
+    })()`);
+    assert.equal(r.ordini, 0, 'stessa strategia, stesso asset, stessa direzione: non deve riaprire: ' + JSON.stringify(r));
+    assert.match(r.motivo, /regola §12/i);
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});
+
+test('guardia 6: direzione OPPOSTA della stessa strategia non viene bloccata da questa guardia', async () => {
+  const {browser, pagina, errori} = await apriApp();
+  try {
+    const r = await pagina.evaluate(`(async () => { ${PREPARA}
+      positions.push({id: 'esistente', asset: 'XAUUSD', side: 'SELL', mt5Ticket: 600002, strategiaNome: 'pullback'});
+      const i = fblIdxPerIndicatori();
+      const st = nuovoSetup(i);                 // dir:1 = BUY, lato opposto a quello gia aperto
+      bosAutoApriOpsSetup(st, p, 's1', i);
+      await new Promise(res => setTimeout(res, 0));
+      return {ordini: __ordini.length, motivo: fblAutoUltimoMotivo};
+    })()`);
+    assert.equal(r.ordini, 1, 'la guardia §12 guarda asset+direzione, non blocca il lato opposto: ' + JSON.stringify(r));
+    assert.deepEqual(errori, []);
+  } finally { await browser.close(); }
+});

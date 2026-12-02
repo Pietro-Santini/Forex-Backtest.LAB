@@ -14674,7 +14674,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.156';
+const FBL_VERSIONE='2.2.157';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -22109,6 +22109,14 @@ function fblStopMinimoAuto(asset){
   let pip=0; try{ pip=pipSizeForAsset(asset); }catch(e){}
   if(sp>0)min=Math.max(min,3*sp);
   if(pip>0)min=Math.max(min,10*pip);
+  // MISURATO (2 dicembre 2026): segnalato dal proprietario - perdita di migliaia di euro in 24h.
+  // Letto /history_deals: su XAUUSD lo stop minimo qui sopra (3x spread o 10 pip) vale appena
+  // 0,10-0,20 di prezzo - una frazione del movimento normale dell'oro in pochi secondi. Risultato
+  // misurato: cluster di SELL con stop a 0,2-0,4 di prezzo, chiusi a stop in 0-15 secondi, PRIMA
+  // ancora che il segnale avesse il tempo di dimostrarsi giusto o sbagliato. NON corretto qui:
+  // una soglia giusta per asset volatili va ancorata all'ATR vero dell'asset (mssAtr() esiste
+  // gia', serve pero' la serie di quell'asset, che questa funzione non ha sempre sottomano per
+  // i segnali fuori dal grafico a vista) - prossimo passo dichiarato, non una toppa affrettata.
   return min;
 }
 const FBL_RR_MINIMO_AUTO=1.5;
@@ -22176,6 +22184,19 @@ function fblAutoInviaOrdineDemo(p, asset, op, o){
     let lots=o.lots;
     const id=op.indicatore||'pullback';
     if(fblAutoApertureCarica().has(chiave)) return _no('segnale gia\' aperto');   // guardia 4
+    // MISURATO (2 dicembre 2026): segnalato dal proprietario - perdita di migliaia di euro in
+    // 24h, quasi tutta da SELL su XAUUSD chiusi a stop in pochi secondi. Letto lo storico vero
+    // (/history_deals): fino a 5 SELL aperti entro 2-3 minuti l'uno dall'altro, quasi allo
+    // stesso prezzo, stesso stop - nessuna delle due guardie che esistono gia' per la pipeline
+    // delle sale Telegram (fblSaleInviaDemo, righe ~29390-29397: tetto 5 posizioni per asset,
+    // regola §12 una sola posizione per strategia+asset+direzione) era mai stata applicata a
+    // QUESTA pipeline (pull back/No-Wick/motore), che e' quella che ha aperto le posizioni
+    // vere di stanotte. Le aggiungo qui, stesso schema gia' provato.
+    const aperteAsset=(Array.isArray(positions)?positions:[]).filter(x=>x&&String(x.asset)===asset).length;
+    if(aperteAsset>=5) return _no('tetto di 5 posizioni per asset gia\' raggiunto su '+asset);   // guardia 5
+    const giaApertaStrategia=(Array.isArray(positions)?positions:[]).some(x=>x&&x.mt5Ticket!=null
+      &&String(x.asset||'')===asset&&String(x.side||'').toUpperCase()===dir&&String(x.strategiaNome||'')===id);
+    if(giaApertaStrategia) return _no('regola §12: esiste gia\' una posizione aperta di '+id+' su '+asset+' '+dir);   // guardia 6
     let prezzoOra=NaN; try{ prezzoOra=Number(currentPrice()); }catch(e){}
     if(!Number.isFinite(prezzoOra)||prezzoOra<=0) prezzoOra=entry;
     const distOra=Math.abs(prezzoOra-sl), distPrevista=Math.abs(entry-sl);
