@@ -14674,7 +14674,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.155';
+const FBL_VERSIONE='2.2.156';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -22208,7 +22208,15 @@ function fblAutoInviaOrdineDemo(p, asset, op, o){
     }
     if(!fblPuoAprireSulConto(p, id)) return _no(fblMotivoContoNo(id));    // guardia 1, all'istante dell'invio
     const reale=fblTipoConto()==='reale';
-    const meta=Object.assign({}, o.meta||{}, reale?{autoContoReale:true}:{});
+    // MISURATO (2 dicembre 2026): le posizioni aperte da qui (pull back, No-Wick, motore)
+    // non portavano mai il nome della strategia fino al broker - ne' nel commento MT5 ne'
+    // nel registro Python, che non le vede proprio (pipeline diversa). 'id' (il nome
+    // dell'indicatore/regola che ha generato il segnale) e' gia' calcolato sopra per le
+    // guardie di rischio/conto: qui si aggiunge anche a 'meta.strategiaNome', lo stesso
+    // campo che mt5RicordaSegnale/mt5ApplicaSegnale gia' usano per etichettare la posizione
+    // nel browser - e che placeRealMt5Order ora usa anche per il commento mandato a MT5.
+    const meta=Object.assign({}, o.meta||{}, {strategiaNome: o.meta&&o.meta.strategiaNome || id},
+      reale?{autoContoReale:true}:{});
     if(reale){
       // sul reale il rischio per operazione non supera quello impostato per il reale (0,25% per difetto)
       try{ const l=scalettaLotto(entry, sl, {assoluto:fblRischio(id, true)}); const lr=Number(l&&l.lotti);
@@ -37858,10 +37866,19 @@ async function placeRealMt5Order(side,forz){
  // davvero la finestra di corsa nonostante il contatore torni a 0 un istante prima del push.
  mt5OwnMarketOrderInFlight++;
  let result;
+ // MISURATO (2 dicembre 2026): il commento MT5 (campo gia' accettato dal ponte, bridge.py
+ // tronca a 31 caratteri) non veniva mai mandato da qui - ogni ordine reale arrivava al
+ // broker con l'etichetta generica "ForexBacktestLAB", perdendo il nome della strategia
+ // anche li' dove resterebbe per sempre (il commento del deal, letto da /history_deals).
+ // "Manuale" per i click diretti (nessun forz.meta): mai un nome inventato oltre quello
+ // che il chiamante dichiara.
+ const commento=(forz&&forz.meta&&forz.meta.strategiaNome)
+   ? String(forz.meta.strategiaNome).slice(0,31) : 'Manuale';
  try{
    result=await fetchMt5WithTimeout('/order/market',{
      method:'POST',headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({symbol,side,volume:lots,sl:Number.isFinite(sl)?sl:undefined,tp:Number.isFinite(tp)?tp:undefined})
+     body:JSON.stringify({symbol,side,volume:lots,sl:Number.isFinite(sl)?sl:undefined,tp:Number.isFinite(tp)?tp:undefined,
+       comment:commento})
    });
  }finally{
    // Il push in positions[] (poche righe sotto, se result.ok) avviene PRIMA di uscire da questa
