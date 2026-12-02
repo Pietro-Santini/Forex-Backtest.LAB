@@ -1,5 +1,124 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte, su richiesta esplicita: "trovare il problema di fondo") — due cause vere dei crolli, non una
+
+Il proprietario ha fermato lo studio @ict ("prima sistemiamo tutto quello che è il
+progetto") e ha chiesto di smettere di limitarsi a rilanciare il ponte, trovando invece
+la causa di fondo. Misurate DUE cause distinte, non una sola:
+
+- **Causa 1 — bug asyncio/Windows, ora corretto**: letto `ForexBacktestLAB.log` (il log
+  vero dell'app installata, non quello di questa sessione) intorno agli orari dei
+  crolli di stanotte. **40 occorrenze identiche** di "Accept failed on a socket" sulla
+  porta 8000, con `OSError: [WinError 64] Il nome di rete specificato non e' piu'
+  disponibile` dentro `asyncio\windows_events.py` (`IocpProactor.accept -> accept_coro`).
+  E' un difetto documentato di asyncio su Windows col `ProactorEventLoop` (quello che
+  `uvicorn.run()` usa di default su Windows): un adattatore di rete virtuale che va su
+  e giu' (Tailscale, usato per l'accesso da altri dispositivi) rompe l'operazione IOCP
+  di `accept()` in corso. L'eccezione viene solo loggata da asyncio come "Task exception
+  was never retrieved" - non risale al nostro `except Exception` attorno a
+  `uvicorn.run()`, quindi il ciclo non si riavvia da solo: il processo resta vivo (porta
+  ancora LISTENING, spiega il "non risponde" osservato) ma quella singola accept() non
+  si ripresenta mai piu'. **Cura**: `_imposta_event_loop_policy_windows()` in
+  `bridge.py`, chiamata PRIMA di `uvicorn.run()`, passa al `SelectorEventLoop` (non usa
+  IOCP, non ha questo bug) - sicuro perche' verificato che il file non usa mai
+  `asyncio.create_subprocess*` (l'unica cosa che il SelectorEventLoop non sa fare su
+  Windows). 2 test nuovi in `laboratorio/ponte/test_event_loop_policy.py` (il ramo
+  Windows vero si salta sul collaudo GitHub, che gira su ubuntu-24.04).
+- **Causa 2 — non e' un bug, sono click reali**: il log mostra anche
+  `[Disconnect] manuale: MT5 disconnesso, custode e feed server fermati, bridge vivo`
+  alle 01:00:23 e alle 01:38:52 di stanotte - 2 minuti dopo che il custode era stato
+  rilanciato e si era appena riconnesso. Letto il codice (`bridge.py` riga ~3972 e
+  `app.html` riga ~68996): questa riga nel log parte SOLO dal pulsante "⏻ Spegni MT5"
+  dell'app, dietro una conferma esplicita (`appConfirm`, un vero click, nessuna via
+  automatica trovata). Per progetto quel pulsante ferma ANCHE il custode e il feed
+  server, non solo MT5 - quindi ogni volta che viene premuto sembra "il sistema che
+  crolla da solo", ma e' il pulsante stesso a fermare tutto. **Da chiedere al
+  proprietario**: e' stato lui (o chi ha accesso al PC) a premerlo, senza accorgersi
+  che spegne anche il resto? Se si', la cura non e' nel codice ma nel saperlo.
+  **CONFERMATO dal proprietario** (stesso turno, segnalando "il programma si e' bloccato
+  di nuovo" alle 02:20 UTC): e' stato lui, "forse per errore". Verificato PRIMA di
+  chiedere: ponte, feed e custode tutti sani e in esecuzione ininterrotta da ore, nessun
+  nuovo crollo - solo MT5 scollegato da quel click, nessuno si era piu' ricollegato da
+  42 minuti. Non e' un bug.
+
+## 2 DICEMBRE 2026 (notte, dopo i riavvii) — motore di apprendimento, v1
+
+- **Richiesta esplicita del proprietario**: un sistema che impara dalle operazioni reali
+  del conto demo, con piena autonomia (puo' anche creare e attivare da solo varianti
+  nuove di una strategia, non solo aggiustare parametri), soglia di campione 25 trade
+  chiusi per (strategia, asset) prima di qualunque correzione.
+- **Costruito `motore_apprendimento.py`** (sola lettura di `ML_POST_TRADE.json` e
+  `REGISTRO_TRADE_LIVE.json`, nessun ordine, nessuna POST): raggruppa le posizioni chiuse
+  per (strategia, asset), misura win rate/R medio/motivo di chiusura (SL/TP dal broker).
+  Sotto soglia (25) scrive solo la lezione misurata, mai un parametro. Sopra soglia:
+  spegne la strategia se il campione mostra perdita sistematica (R medio negativo E
+  SL >=60%), oppure alza l'RR minimo di 0,5 (fino a un tetto 3.0) se il campione e'
+  debole ma non negativo. **Varianti nuove**: se una sessione (campione >=15) ha un
+  winrate almeno 15 punti sopra il gruppo intero, crea una variante condizionata alla
+  sessione (`strategia::asset::sessione`) - resta sempre un SOTTOINSIEME misurato di una
+  strategia che esiste gia', non un pattern inventato dal nulla (limite dichiarato
+  esplicitamente nel file, per restare dentro "impara e correggi", non "inventa").
+  20/20 selftest.
+- **Collegato a `esecutore_demo_live.py`**: nuova `parametri_strategia()` (sola lettura
+  di `risultati/PARAMETRI_STRATEGIA.json`, fail-safe totale - file assente/malformato =
+  nessun effetto, zero regressione per chi non ha mai fatto girare il motore). Tre punti
+  d'uso in `valuta()`: disattivazione subito dopo che si conosce la strategia, poi RR
+  minimo e distanza minima effettivi al posto dei globali fissi. **Bug trovato e corretto
+  durante il test**: il primo argomento passato era `riga["strategia"]`, che e' GIA' nel
+  formato `nome|asset` (vedi `chiave_strategia()`) - sbagliato, serviva `nome_strategia(opp)`
+  (il nome puro). Un secondo bug: `percorso: str = P_PARAMETRI_STRATEGIA` come default
+  argument cattura il valore alla definizione, non lo rilegge piu' - un test che
+  sovrascriveva `P_PARAMETRI_STRATEGIA` del modulo non aveva nessun effetto; corretto con
+  `percorso: str | None = None` e lettura della variabile del modulo dentro la funzione.
+  11 test nuovi in `motore_apprendimento_test.py`, nessuna regressione sulla regola §12.
+- **`ml_post_trade_loop.py` agganciato al ciclo H24** (intervallo 5 minuti, legge fino a
+  10.000 candele per asset) e registrato in `custode_processi.py`/`.json`.
+- **Limite onesto da dichiarare al proprietario**: oggi (2 dicembre 2026) NESSUNA delle
+  65 posizioni chiuse ha una strategia attribuita (`nome_formazione: dato non disponibile`
+  per tutte - sono precedenti alla regola §12). Il motore funzionera' per davvero solo
+  quando le posizioni aperte da ORA in avanti (§12 gia' attivo) si saranno chiuse in
+  numero sufficiente: ci vorranno giorni, non e' un interruttore che parte gia' pieno.
+  Misurato anche: nel registro attuale (`REGISTRO_TRADE_LIVE.json`) non c'e' mai stato un
+  solo "INVIATO" - le 25 posizioni oggi aperte sul conto non vengono dalla pipeline
+  attuale di `esecutore_demo_live.py`, probabilmente da uno degli script sperimentali
+  `agenteN_*.py` o aperte a mano: da capire in una sessione futura se e' rilevante.
+- **Promemoria**: dopo aver toccato `esecutore_demo_live.py`, `custode_processi.py`/`.json`,
+  o uno qualunque degli script che girano in loop, vale la stessa lezione di sopra -
+  chiudere e rilanciare i processi vivi, altrimenti girano col codice vecchio.
+
+## 2 DICEMBRE 2026 (notte) — processi vecchi chiusi e riavviati, ml_post_trade in loop H24
+
+- **Lezione ripetuta due volte nella stessa notte**: sia `esecutore_demo_loop.py` (dalle 9:01
+  del 30/11) sia `custode_processi.py` (dalle 9:01 del 1/12) erano rimasti accesi da PRIMA che
+  le cure di oggi (lettura pannello, riavvio automatico del ponte) fossero scritte - Python non
+  si ricarica da solo, un processo vivo continua a girare col codice che aveva in memoria
+  all'avvio. Il proprietario ha notato lui stesso il sintomo (tetto per asset 5 invece di 10,
+  tetto giornaliero 50 invece di 0): misura corretta, causa confermata leggendo `/health` dal
+  vivo e la data di creazione dei processi (`Get-CimInstance ... CreationDate`). Chiusi e
+  rilanciati entrambi (autorizzazione esplicita del proprietario, "Vai, pensaci tutto tu
+  direttamente"): il nuovo custode ha riavviato da solo il ponte (gia' autorizzato in
+  precedenza), MT5 si e' riconnesso da solo pochi minuti dopo. **Promemoria per il futuro**:
+  dopo OGNI pubblicazione che tocca `esecutore_demo_loop.py`, `controllo_posizioni_loop.py`,
+  `analista_ict_loop.py`, `ml_post_trade_loop.py` o `custode_processi.py`, questi processi
+  vanno richiusi e rilanciati (il custode non si riavvia da solo): altrimenti girano col
+  codice vecchio finche' qualcuno non se ne accorge.
+- **`ml_post_trade.py` agganciato al ciclo H24** (richiesta esplicita del proprietario:
+  "immagazzina in memoria... impara dalle operazioni che fai"). Lo script esisteva gia',
+  sola lettura, con `motivo_broker` (SL/TP/EA letto dal broker, non indovinato) e
+  attribuzione per strategia/sessione/asset in `ML_POST_TRADE.json/.md` - ma nessuno lo
+  richiamava mai in un ciclo. Nuovo `ml_post_trade_loop.py` (stesso schema di
+  `esecutore_demo_loop.py`), intervallo 5 minuti (non 30s: ogni corsa legge fino a 10.000
+  candele M1 per asset), aggiunto a `custode_processi.py`/`.json`. 21/21 selftest verdi.
+- **Regola §12 (una posizione per strategia/asset, salvo scaletta TP dichiarata) e motivo di
+  chiusura dal broker esistevano GIA'** esattamente come richiesto oggi dal proprietario (n
+  posizioni con scaletta TP = una sola posizione concettuale): nessuna modifica necessaria,
+  solo verificato che il codice gia' scritto corrisponde alla richiesta.
+- **Appunti ICT -> regole operative**: richiesto dal proprietario che i concetti estratti dai
+  post @ict vengano "spiegati in tempo reale" non solo come appunti separati. Il subagente
+  che legge i post sta creando `cervello/ICT-STUDIO/REGOLE-OPERATIVE.md` (una riga sintetica
+  per concetto, pensata per essere tradotta in codice) e lo aggiorna da ora in avanti insieme
+  a ogni nuovo file di appunti, invece di farlo solo a fine lettura.
+
 ## 1 DICEMBRE 2026 (dopo la pubblicazione 2.2.152) — trovato il perche' il bot non apre, in diretta
 
 - **Il dubbio del proprietario era fondato**: misurato alle 21:46 UTC con il ponte vivo
