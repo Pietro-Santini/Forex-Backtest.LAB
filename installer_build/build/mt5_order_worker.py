@@ -32,6 +32,7 @@ Test rapido:
     POST http://127.0.0.1:8002/order/send   corpo: {"request": {...dizionario MT5...}}
 """
 
+import os
 import sys
 import traceback
 
@@ -42,6 +43,45 @@ try:
     import MetaTrader5 as mt5
 except ImportError:
     mt5 = None
+
+# ===================== BUG RISOLTO ("AttributeError: 'NoneType' object has no attribute
+# 'isatty'" all'avvio di Mt5OrderWorker.exe, misurato dal proprietario il 3 dicembre 2026) =====
+# Stessa identica causa/cura gia' presente in bridge.py e mt5_feed_server.py (vedi i commenti
+# gemelli li'): PyInstaller compilato con --windowed imposta sys.stdout/sys.stderr a None quando
+# il programma non e' lanciato da un terminale - uvicorn, in fase di avvio, configura il proprio
+# logging colorato chiamando sys.stdout.isatty(), che con stdout=None crasha PRIMA che il worker
+# arrivi a partire. File nuovo, non aveva mai ereditato la cura: qui con un log proprio
+# (Mt5OrderWorker.log) cosi' i tre processi non condividono nulla.
+_LOG_WORKER_MAX_BYTE = 5 * 1024 * 1024
+
+
+def _ruota_log_se_grosso(percorso):
+    """Se il log ha passato il tetto lo sposta in .1 e riparte da zero. Non solleva mai: un log
+    che impedisce l'avvio del servizio e' peggio di nessun log."""
+    try:
+        if os.path.exists(percorso) and os.path.getsize(percorso) > _LOG_WORKER_MAX_BYTE:
+            vecchio = percorso + ".1"
+            try:
+                if os.path.exists(vecchio):
+                    os.remove(vecchio)
+            except OSError:
+                pass
+            os.replace(percorso, vecchio)
+    except Exception:
+        pass
+
+
+if getattr(sys, "frozen", False) and sys.stdout is None:
+    try:
+        _via_log = os.path.join(os.path.dirname(sys.executable), "Mt5OrderWorker.log")
+        _ruota_log_se_grosso(_via_log)
+        _log_fh = open(_via_log, "a", buffering=1, encoding="utf-8")
+        sys.stdout = _log_fh
+        sys.stderr = _log_fh
+    except Exception:
+        import io
+        sys.stdout = io.StringIO()
+        sys.stderr = io.StringIO()
 
 
 app = FastAPI()
