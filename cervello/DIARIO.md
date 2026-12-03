@@ -1,5 +1,84 @@
 # DIARIO
 
+## 4 DICEMBRE 2026 (notte) — canale ordini guarito, e il quadro vero del ciclo automatico
+
+**La 2.2.178 è pubblicata e verificata dal vivo** (installata sul PC del proprietario su sua
+richiesta esplicita): worker `/health` `ok:true`, ponte 200 con `mt5_connesso:true` su
+MetaQuotes-Demo 10013846026, ordine di prova EURUSD BUY 0,01 eseguito in 0,063 s e chiuso, e prova
+manuale del proprietario riuscita. Collaudo GitHub verde (run 47217327893). Da questa notte il canale
+ordini tiene, quindi **le misure sui risultati reali sono finalmente attendibili**.
+
+**Misurato subito dopo mezzanotte (quello che il proprietario aveva chiesto di vedere):**
+- 8 loop Python vivi e freschi: monitor 5 s, esecutore 5 s, controllo posizioni 5 s, analista ICT
+  ~85 s reali (dichiara 60), ML 5 min, decisore 5 s, confronto 60 s, sentinella 60 s (14/14 OK).
+- Le aperture automatiche **partono davvero**: 22 ordini il 3 dicembre (10:24–10:36 UTC, commento
+  `FBL-Demo-*` che esiste solo in `esecutore_demo_live.py`) e altre nelle prime ore del 4.
+- Sugli stessi dati, il difetto grosso: **posizioni duplicate**. 3 XAGUSD in 14 secondi con lo stesso
+  commento (00:00:06/13/20 UTC), 8 GBPUSD in 47 secondi con lo stesso SL/TP, e altre 10 XAUUSD in
+  mezz'ora: 25 posizioni, −140,23 EUR. Viola la regola §12. L'anti-doppione esiste in codice
+  (`prepara_regola_unica`, `esecutore_demo_live.py:495-545`) ma è cieco: il registro non scrive il
+  `ticket` (0 su 7.436 righe), quindi il collegamento posizione→strategia della terza guardia non
+  può funzionare. Il proprietario ha scelto di **non** fermare il ciclo in attesa della cura.
+- Registro: `inviate: 0`, 0 ticket, e le opportunità davvero eseguite scritte come «SCARTATO, blocco
+  di sicurezza /health 503».
+- Gestione posizioni: 0 chiusure e 0 stop spostati oggi; 18 decisioni di break-even/trailing
+  rifiutate dal ponte **con esito non salvato** (`controllo_posizioni_live.py:998` tronca a 150
+  caratteri, il file eventi viene riscritto vuoto), 14 giri senza struttura valutabile.
+- Confidenza: 95/100 sul 100% delle 1.580 decisioni (saturazione con controlli scritti a mano) e
+  mai usata come soglia dall'esecutore.
+- Apprendimento: `ml_post_trade` misura, ma `motore_apprendimento` non è agganciato a nessun loop e
+  genera una chiave (`NON_ATTRIBUITA`) che l'esecutore non incontrerebbe; `apprendimento_ict` fermo
+  al 1/12, `apprendimento_live` al 30/11.
+- Motori spenti: `osserva_trade_live` (buco di 19 ore), `esiti_condivisi` (3 giorni),
+  `apertura_live_coda` (mai avviata).
+- Sessioni/notizie/tetto: tetto 0 = nessun tetto **funziona**; sessioni definite in 4 posti diversi
+  con 1 ora di scarto locale/UTC e nessun filtro in apertura; filtro notizie high **non esiste** nel
+  percorso che apre (`/news` del ponte mai chiamata); spread di sessione non registrato.
+
+**Precisazioni del proprietario (4 dicembre, notte), da rispettare nelle cure:**
+1. «dobbiamo risolvere il problema delle posizioni duplicate e fargli aprire soltanto una posizione
+   per analisi confermata e validata, è molto importante.»
+2. «la chiusura deve essere **N minuti prima** del cambio sessione, non dopo, e **l'analista decide
+   internamente** se effettivamente chiudere, usando quella regola insieme agli altri segnali.»
+3. «tutti gli errori che stiamo trovando dobbiamo risolverli, e i risultati veri si vedono ora che il
+   canale è guarito.»
+4. «tutto quello che stiamo facendo va trasportato sui file inerenti del progetto, scritto nel
+   dettaglio, per non perdere il filo e per poterlo ridare a più intelligenze artificiali.»
+
+**Lavoro aperto in questa notte** (agenti in parallelo, none cura committata): popup di conferma
+manuale (causa trovata e curata in working tree: `popupTargetDoc()` = `app.html:13537`), fibonacci
+estensione, testo libero, disegni con punto A/B, etichette ancorate, frecce, analista ICT a blocchi
+con i concetti mancanti, registro esiti, esiti del controllo posizioni, confidenza, ciclo di
+apprendimento, cache dell'analista, strumenti volumetrici. Il promemoria completo per la prossima
+sessione è in `cervello/PROMPT-PER-OPEN-CODE-4-DICEMBRE.md`.
+
+## 3 DICEMBRE 2026 (sera tardi) — 2.2.178 verificata DAL VIVO: gli ordini ora partono
+
+Installata la 2.2.178 sul PC del proprietario (su sua richiesta esplicita), fermando solo i
+processi dell'app e lasciando intatti MT5, il conto demo e i dati. Setup dalla release
+v2.2.178, hash scaricato `df83ee43...` uguale a quello della release. Misure:
+
+- prima: `/health` del ponte 503 `mt5_canale_trading: "rotto"`, worker `/health`
+  `{"ok":false}`, 590 risposte 502 su `/order/market` e 7 righe `[-2, 'Unnamed arguments not
+  allowed']` nei log;
+- dopo l'installazione (versione 2.2.177 di prima vs 2.2.178 dichiarata): worker `/health`
+  `{"ok":true}` in 5 ms e `/pronto` `{"pronto":true}`, ponte `/health` 200 `mt5_connesso:true`
+  su MetaQuotes-Demo 10013846026, feed 200. Il ponte ha pagato il primo aggancio a MT5 (come
+  previsto dalla 2.2.177) e poi ha risposto in 0,039 s;
+- ordine di prova inviato e riuscito: EURUSD BUY 0,01, ticket 153008398887, deal 152848597784,
+  prezzo 1,08174, **risposta in 0,063 s**; chiusura subito dopo, retcode 10009, volume eseguito
+  0,01. Registrato sia in `dati/ordini_ponte.json` (apertura con commento FBL-TEST-2178 e
+  chiusura) sia visibile in `/positions`;
+- nessun riavvio del worker dopo l'installazione: in log compare solo «worker ordini avviato»,
+  nessun nuovo «esito ignoto»;
+- processi: app, shell, feed e worker vivi e in ascolto su 8000/8001/8002, i 9 loop Python del
+  bot vivi e il ponte segnali sulla 8769. Nessun traceback nuovo nei log;
+- prova manuale del proprietario dal grafico: riuscita anche lei.
+
+Resta aperto il punto 0-sexies (registro dei trade che non segna gli invii) e la prova di
+carico `ombra_multi_asset` che su GitHub cade a intermittenza perche' misura rapporti di tempo
+fermi (misurato: rapporto 1,1247 contro soglia 1,2 su GitHub, mentre in locale passa).
+
 ## 3 DICEMBRE 2026 (sera, dopo la 2.2.177) — 2.2.178: gli ordini non partivano per un `**kwargs` vuoto
 
 Dopo aver installato la 2.2.177 il proprietario ha mostrato l'errore «Ordine reale non eseguito:

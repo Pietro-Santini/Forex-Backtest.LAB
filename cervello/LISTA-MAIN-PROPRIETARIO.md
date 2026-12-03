@@ -577,6 +577,62 @@ serve un'azione o decisione del proprietario.
     il prezzo 3742.42 non deve scivolare sul bordo dei prezzi. Banco in `laboratorio/app/` che
     misuri la posizione dell'etichetta prima e dopo pan/zoom e il suo nascondersi fuori area.
 
+## CAPITOLO 14 — Ciclo automatico intelligente (richieste del 3 dicembre 2026, notte)
+
+60. **APERTO** — **Sessioni, orari, notizie e chiuse a tempo.** Verificare e curare: (a) quali
+    sessioni (Asia/Londra/New York) e orari il bot prende nota e se li usa davvero per decidere;
+    (b) il filtro **notizie high-impact con finestra in minuti** deve essere rispettato DAVVERO
+    prima di ogni apertura (parametro in minuti, blocco reale, non solo dichiarato); (c) la
+    **chiusura al raggiungimento della finestra della sessione** espressa in minuti deve avvenire
+    sul serio, calcolata sulle sessioni precedenti; (d) il **tetto giornaliero: 0 = nessun tetto**
+    da verificare nel codice e nelle impostazioni salvate. Fronte affidato a un agente di misura.
+
+64. **APERTO (precisazione del proprietario, 4 dicembre 2026)** — **Chiusura in prossimità del
+    cambio sessione: "N minuti PRIMA", e decide l'analista.** La regola temporale deve essere «N
+    minuti **prima** del cambio sessione», non dopo. La decisione finale di chiudere o meno la
+    prende **l'analista internamente** (`controllo_posizioni_live.py::decidi()`), usando quel segnale
+    insieme a struttura, P/L e progresso verso il target: la regola temporale è un **ingresso**, non
+    un interruttore con soglia fissa. Misurato oggi: `finestraMinuti=1` nel pannello (default di
+    riserva 15) e `SOGLIA_PROGRESSO_SESSIONE=0.6` come costante nel codice — vogli parametri e
+    soglie apprese, non numeri scelti due volte.
+
+61. **APERTO** — **Strumenti di volume dentro le decisioni automatiche.** Richiesta: profilo
+    volumetrico con **VAL/VAH/POC in automatico, tracciato internamente e SENZA disegno a
+    grafico**; **footprint/heatmap** usato come conferma; **zone a buco di contratti (zero print /
+    not volume)** tenute sotto osservazione per reazione; **zone a basso volume ("punti di ripresa")**
+    sugli istogrammi giornalieri e di sessione; **zone di dominio** e schema **AMD
+    (Accumulation-Manipulation-Direction)**. Usare le impostazioni già settate nel programma
+    (zero print, sensitivity, tolleranze, numero barre) invece di costanti duplicate: elencare le
+    costanti che oggi vivono in due posti.
+
+63. **IN CORSO (3 dicembre 2026, notte)** — **Analista ICT modulare a blocchi + concetti mancanti.**
+    Richiesta: «addestriamo l'analista con questi nuovi concetti... rendilo a blocchi non un blocco
+    unico, sennò cicla lento e non sarebbe performante per l'analisi in tempo reale». Concetti da
+    aggiungere a quelli già calcolati (BOS, CHoCH, FVG, IFVG, order block, displacement, liquidity
+    sweep, premium/discount, prev_day/session high-low): **Judas swing, silver bullet, AMD
+    (Accumulation-Manipulation-Direction), CRT, BPR, SMT divergence, unicorn, turtle soup, breaker
+    block, dealing range, killzone orarie, equal high/low**. Struttura: un modulo per concetto con
+    la stessa interfaccia e la stessa tracciabilità `fonte_post`, un registro unico che li carica e
+    li accende/spegne (aggiungere un concetto = un file + una riga, non toccare il motore), costo
+    misurato per concetto e tetto dichiarato, output nella stessa forma di oggi.
+
+62. **APERTO** — **Scrivere sempre il perché.** «abituandoci a scrivere sempre i risultati e del
+    perché ha funzionato e perché non ha funzionato». Misurare quali file hanno davvero un campo
+    motivo numerico oggi (contare le voci reali), correggere le posizioni che risultano "dato non
+    disponibile", e progettare campi strutturati riutilizzabili dall'apprendimento.
+
+59. **IN CORSO (3 dicembre 2026, sera tardi)** — **Ripristinare il popup di conferma per gli ordini
+    MANUALI.** Misurato dal vivo: un ordine manuale inviato dalla **barra rapida dentro al grafico**
+    (#quickBuyBtn/#quickSellBtn) è partito senza che comparisse la conferma (ticket EURUSD SELL
+    0,01, commento "Manuale", 22:08:56 UTC). `placeRealMt5Order` (app.html:37975) chiede conferma
+    quando non è `forz.senzaConferma`, e i pulsanti rapidi inoltrano solo il click a BUY/SELL: quindi
+    la conferma DOVREBBE esserci — la causa vera va misurata (sospetto: popup mostrato in un
+    documento/finestra non visibile, oppure una strada manuale che passa `senzaConferma`). Regola
+    del proprietario: «si chiede sempre la conferma dell'esecuzione dell'ordine, ovviamente solo
+    ordini manuali, quelli automatici non serve». Le strade automatiche (segnali Telegram
+    app.html:51120-51173, motore browser 22333, chiusure 38411) restano senza conferma. Banco in
+    `laboratorio/app/` che misura la VISIBILITA' della conferma al click manuale.
+
 58. **APERTO** — Aggiungere alla barra degli strumenti un **Testo singolo / testo libero**: si
     inserisce un testo qualsiasi sul grafico, senza linee, frecce o altri elementi. È un disegno
     come gli altri: va salvato come **modello** e va inserito nella lista "**Modello**" con i disegni

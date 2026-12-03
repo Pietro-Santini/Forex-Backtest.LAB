@@ -1,5 +1,22 @@
 # Lezioni (errori di ragionamento da non ripetere)
 
+50. **Un campo motivo valorizzato solo per le sconfitte è metà del lavoro: se l'apertura non ha
+     numeri, il motore impara dal nulla e la regola 12 non ha prova.**
+     (3-4 dicembre 2026, misurato.) Il progetto sapeva scrivere ottimi motivi per gli scarti (7.436
+     righe di registro, motivo numerico nel 98,8% dei casi) e non ne scriveva uno solo per i successi:
+     in `ML_POST_TRADE.json` 76 posizioni su 76 con `strategia = "dato non disponibile"`, in
+     `osserva_trade_eventi.json` 611 eventi su 611 «non attribuita», e in 47 secondi 8 posizioni
+     GBPUSD aperte con lo stesso stop e lo stesso target, tutte senza una riga che dicesse perché.
+     Due conseguenze misurate, non teoriche: (1) l'anti-doppione della regola 12 conta le posizioni
+     aperte **per strategia**, ma senza il legame posizione→strategia il conteggio resta zero e le
+     posizioni duplicate passano (3 XAGUSD in 14 secondi, 25 posizioni aperte); (2) il motore di
+     apprendimento raggruppa per `nome_formazione`, quindi con 0 attribuzioni impara dal bucket
+     `NON_ATTRIBUITA` e deciderebbe di spegnere tutto.
+     **LA REGOLA CHE RESTA:** il perché dell'apertura si scrive **prima** dell'ordine, con gli stessi
+     campi usati per gli scarti (strategia, timeframe, tempo assoluto della candela, direzione, RR
+     dopo costi, distanza stop, confidenza, id dell'opportunità), e se un campo manca l'ordine non
+     parte. E un "dato non disponibile" è ammesso solo dove il dato non esiste davvero.
+
 49. **Un `**kwargs` vuoto non e' innocuo: cambia la chiamata per la libreria vera.**
      (3 dicembre 2026, misurato con MetaTrader5 5.0.6231 su Python 3.14.7.) Quattro intermediari
      del progetto inoltravano sempre `fn(*args, **kwargs)`. In un finto Python le due forme

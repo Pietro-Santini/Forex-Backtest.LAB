@@ -1,5 +1,39 @@
 # BUG
 
+## 2026-12-04 - Posizioni duplicate: l'anti-doppione della regola §12 non vede le posizioni già aperte (IN CURA)
+- **Sintomo misurato** (4 dicembre, dalle 00:00 UTC): 3 posizioni XAGUSD aperte in 14 secondi con lo
+  stesso commento `FBL-Demo-af901807`, 8 GBPUSD in 47 secondi con lo stesso SL/TP, e altre 10 XAUUSD
+  in mezz'ora: 25 posizioni, −140,23 EUR. Il canale ordini funziona (2.2.178 verificata dal vivo), ma
+  la regola §12 di `cervello/REGOLE.md` (una posizione per coppia strategia/asset) non blocca nulla.
+- **Causa misurata**: `esecutore_demo_live.py:495-545` `prepara_regola_unica()` ha tre guardie; la
+  terza conta le posizioni aperte **per strategia** (`conta_posizioni_per_strategia` ~475-482) tramite
+  il collegamento posizione→strategia, che passa dal `ticket` scritto nel registro. Il registro non
+  scrive il ticket (0 ticket su 7.436 righe) → il collegamento è vuoto → `aperte == 0` → nessun blocco.
+  Il commento dell'ordine si costruisce a ~2055 come `FBL-Demo-{id_opportunita[:8]}`.
+- **Cura in corso**: dedup indipendente dal ticket, su chiave stabile (tempo assoluto della candela +
+  direzione + strategia/asset), fail-closed se i dati mancano, con il motivo esatto già previsto
+  (`motivo_una_posizione` ~394-397). Le scalette TP dichiarate restano ammesse. Effetto entro 5 s dal
+  salvataggio: `esecutore_demo_loop.py` lancia un processo nuovo a ogni giro, non serve riavviare.
+- **Prova richiesta**: tre candidati identiche → una sola POST (rosso prima: 3).
+
+## 2026-12-04 - Popup di conferma ordine manuale invisibile con grafico staccato (CURATO in working tree)
+- **Sintomo**: aprendo un ordine manuale dalla barra rapida dentro al grafico, con il grafico nella
+  finestra separata, il proprietario non vedeva nessuna conferma e temeva il tocco accidentale.
+- **Causa misurata**: `popupTargetDoc()` (`app.html:13537`) sceglieva il documento con
+  `document.hasFocus()` invece della regola documentata `popupHostDoc()` (`app.html:39439`, basata su
+  `lastInteractionDoc`): il popup veniva creato nella pagina principale, dove l'utente non guardava
+  (misurato: 440×265 px, `display:flex`, documento "principale" invece di "finestra-separata").
+- **Cura**: `popupTargetDoc()` rimanda a `popupHostDoc()`. Le strade automatiche restano senza
+  conferma, come richiesto.
+- **Prova**: `laboratorio/app/conferma_ordine_manuale.test.mjs` (4 prove, rosso prima).
+
+## 2026-12-04 - Gli esiti del controllo posizioni non sopravvivono al giro (IN CURA)
+- **Sintomo**: 18 decisioni di break-even/trailing rifiutate dal ponte oggi sono invisibili;
+  `controllo_posizioni_eventi.json` contiene `[]`; 0 chiusure e 0 stop spostati su 11 posizioni.
+- **Causa**: `controllo_posizioni_live.py:998` stampa il motivo troncato a 150 caratteri e `salva()`
+  riscrive il file eventi con i soli eventi nuovi del giro; inoltre un solo interruttore accende sia
+  chiusura anticipata sia spostamento stop (`post_modify` ~645-651).
+
 ## 2026-12-01 - Ponte (8000) morto dopo ~10 minuti: `math` non importato (curato e pubblicato)
 - **Sintomo** (segnalato dal proprietario, più volte): «mt5 si collega in maniera automatica dopo
   un po' di tempo, cioè non risponde più il ponte di collegamento... devo per forza chiudere
