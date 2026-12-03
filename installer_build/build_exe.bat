@@ -198,12 +198,19 @@ if errorlevel 1 (
 
 echo.
 echo === 3c) Creo Mt5OrderWorker.exe con PyInstaller (il worker che manda davvero gli ordini a MT5, in un eseguibile SEPARATO)... ===
+REM --collect-all numpy: stesso identico bug risolto sopra per Mt5FeedServer.exe ("numpy._core.
+REM multiarray failed to import", vedi il commento al punto 3a/3b) - mancava qui, aggiunto il
+REM 3 dicembre 2026 dopo averlo TROVATO dal vivo: senza, "import MetaTrader5" falliva in silenzio
+REM dentro l'exe (il file lo intercetta con un try/except ImportError e pone mt5=None), quindi
+REM /health del worker rispondeva sempre "non agganciato al terminale MT5" - non un guasto del
+REM canale ordini, un pacchetto incompleto nell'exe.
 pyinstaller ^
   --name Mt5OrderWorker ^
   --onefile ^
   --windowed ^
   --icon build\icon.ico ^
   --collect-all MetaTrader5 ^
+  --collect-all numpy ^
   --collect-all uvicorn ^
   build\mt5_order_worker.py
 

@@ -39,11 +39,6 @@ import traceback
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-try:
-    import MetaTrader5 as mt5
-except ImportError:
-    mt5 = None
-
 # ===================== BUG RISOLTO ("AttributeError: 'NoneType' object has no attribute
 # 'isatty'" all'avvio di Mt5OrderWorker.exe, misurato dal proprietario il 3 dicembre 2026) =====
 # Stessa identica causa/cura gia' presente in bridge.py e mt5_feed_server.py (vedi i commenti
@@ -52,6 +47,10 @@ except ImportError:
 # logging colorato chiamando sys.stdout.isatty(), che con stdout=None crasha PRIMA che il worker
 # arrivi a partire. File nuovo, non aveva mai ereditato la cura: qui con un log proprio
 # (Mt5OrderWorker.log) cosi' i tre processi non condividono nulla.
+# Il redirect sta QUI, PRIMA del tentativo di "import MetaTrader5" sotto: se quell'import
+# fallisce (visto dal vivo il 3 dicembre: /health rispondeva sempre "non agganciato" perche'
+# MetaTrader5 non si importava affatto dentro l'exe) il traceback deve finire nel file di log,
+# non sparire in un sys.stdout che PyInstaller ha gia' messo a None.
 _LOG_WORKER_MAX_BYTE = 5 * 1024 * 1024
 
 
@@ -82,6 +81,12 @@ if getattr(sys, "frozen", False) and sys.stdout is None:
         import io
         sys.stdout = io.StringIO()
         sys.stderr = io.StringIO()
+
+try:
+    import MetaTrader5 as mt5
+except Exception:
+    print("[Mt5OrderWorker] import MetaTrader5 fallito:\n" + traceback.format_exc())
+    mt5 = None
 
 
 app = FastAPI()
