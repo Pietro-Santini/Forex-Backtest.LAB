@@ -121,6 +121,11 @@ def _modulo_con_posizione(tmp_path, monkeypatch, motivo_nel_body):
         retcode=10009, order=9001, deal=9002, price=3638.04, volume=0.02, comment="finto")
     mod.mt5 = finto
     mod.mt5_connected = True
+    # L'invio vero non avviene piu' in questo processo ma nel worker separato
+    # mt5_order_worker.py (vedi il commento sopra _mt5_order_worker_proc in bridge.py): qui si
+    # misura l'etichetta, non quella separazione, quindi _worker_order_send si limita a
+    # inoltrare al finto order_send qui sopra, esattamente come faceva prima questo stesso test.
+    monkeypatch.setattr(mod, "_worker_order_send", lambda req, timeout=8.0: finto.order_send(req))
     corpo = {"ticket": 4242}
     if motivo_nel_body is not None:
         corpo["motivo"] = motivo_nel_body

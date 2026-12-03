@@ -61,16 +61,18 @@ class _Esito:
 
 
 def _finta_mt5(bridge, monkeypatch, esiti):
-    """Sostituisce order_send: restituisce gli esiti della lista, uno per invio, e conta."""
+    """Sostituisce _worker_order_send (non piu' mt5.order_send: l'invio vero vive nel worker
+    separato mt5_order_worker.py dal 3 dicembre 2026 notte, vedi il commento sopra
+    _mt5_order_worker_proc in bridge.py) - restituisce gli esiti della lista, uno per invio, e
+    conta."""
     inviati = []
 
-    def _send(req):
+    def _send(req, timeout=8.0):
         inviati.append(dict(req))
         e = esiti[len(inviati) - 1] if len(inviati) <= len(esiti) else esiti[-1]
         return e
 
-    monkeypatch.setattr(bridge.mt5, "order_send", _send, raising=False)
-    monkeypatch.setattr(bridge.mt5, "last_error", lambda: (1, "finto"), raising=False)
+    monkeypatch.setattr(bridge, "_worker_order_send", _send, raising=False)
     for nome, valore in (("ORDER_FILLING_IOC", 1), ("ORDER_FILLING_FOK", 0), ("ORDER_FILLING_RETURN", 2),
                          ("TRADE_RETCODE_DONE", 10009)):
         monkeypatch.setattr(bridge.mt5, nome, valore, raising=False)
@@ -155,8 +157,7 @@ def test_esito_ignoto_segna_la_connessione_da_ricollegare(monkeypatch):
 
 def test_esito_ignoto_su_invio_semplice_segna_la_connessione_da_ricollegare(monkeypatch):
     bridge = _bridge()
-    monkeypatch.setattr(bridge.mt5, "order_send", lambda req: None, raising=False)
-    monkeypatch.setattr(bridge.mt5, "last_error", lambda: (1, "finto"), raising=False)
+    monkeypatch.setattr(bridge, "_worker_order_send", lambda req, timeout=8.0: None, raising=False)
     bridge.mt5_connected = True
 
     with pytest.raises(Exception):

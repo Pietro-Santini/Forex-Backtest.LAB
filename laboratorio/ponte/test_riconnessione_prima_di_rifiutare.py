@@ -175,6 +175,11 @@ def modulo_ponte():
     mod.mt5 = falso
     mod.mt5_connected = False  # IL CASO VERO del difetto: già scollegato
     mod._MT5_CREDENZIALI.update({"login": None, "password": None, "server": None})
+    # L'invio vero non avviene piu' in questo processo ma nel worker separato
+    # mt5_order_worker.py (vedi il commento sopra _mt5_order_worker_proc in bridge.py): questo
+    # banco misura la riconnessione prima di rifiutare, non quella separazione, quindi
+    # _worker_order_send si limita a inoltrare al finto order_send qui sopra, come prima.
+    mod._worker_order_send = lambda req, timeout=8.0: falso.order_send(req)
     return mod, falso
 
 

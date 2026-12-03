@@ -95,6 +95,11 @@ def ponte(monkeypatch):
     mod = importlib.import_module("bridge")
     mod.mt5 = finto
     mod.mt5_connected = True
+    # L'invio vero non avviene piu' in questo processo ma nel worker separato
+    # mt5_order_worker.py (vedi il commento sopra _mt5_order_worker_proc in bridge.py): questo
+    # banco misura la chiusura a blocco, non quella separazione, quindi _worker_order_send si
+    # limita a inoltrare al finto order_send qui sopra, esattamente come prima.
+    monkeypatch.setattr(mod, "_worker_order_send", lambda req, timeout=8.0: finto.order_send(req))
     return mod, finto
 
 

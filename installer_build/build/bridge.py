@@ -806,6 +806,10 @@ def _spegni_tutto_adesso():
         _stop_mt5_feed_server()
     except Exception:
         pass
+    try:
+        _stop_mt5_order_worker()
+    except Exception:
+        pass
     print("[Ponte] Nessun client e' tornato: spengo MT5 e il servizio.")
     os._exit(0)
 
@@ -1508,6 +1512,145 @@ def _stop_mt5_feed_server():
     except Exception:
         pass
     _mt5_feed_proc = None
+
+
+# ===================== WORKER SEPARATO PER L'INVIO ORDINI (mt5_order_worker.py, porta 8002) ===
+# MISURATO la notte del 3 dicembre 2026: il canale "ordini" della libreria MetaTrader5, dentro
+# QUESTO processo (bridge.py) che vive per ore, puo' rompersi da solo (order_send() torna None,
+# "Unnamed arguments not allowed") senza che account_info()/positions_get() se ne accorgano. Un
+# mt5.shutdown()+initialize()+login() fatto QUI DENTRO non lo ripara - provato dal vivo, l'ordine
+# seguente fallisce identico. Funziona SOLO un processo NUOVO. Percio' l'invio ordini vero (non
+# le letture) si manda a mt5_order_worker.py, un processo piccolo e usa-e-getta: quando si rompe,
+# lo si uccide e lo si fa ripartire in un secondo - SENZA toccare grafico/pannelli/il resto di
+# QUESTO bridge, che non si riavvia mai per questo motivo (vedi _worker_order_send() piu' sotto,
+# e _canale_trading_ancora_rotto() che ora chiede la conferma A LUI, non piu' a questo processo).
+_mt5_order_worker_proc = None
+_ORDER_WORKER_PORTA = 8002
+
+
+def _mt5_order_worker_exe_path():
+    """Stessa logica di _mt5_feed_server_exe_path() qui sopra: da .exe installato cerca
+    Mt5OrderWorker.exe accanto a questo stesso eseguibile; in sviluppo usa lo script .py nella
+    stessa cartella di bridge.py, con l'interprete Python corrente."""
+    if getattr(sys, "frozen", False):
+        candidate = os.path.join(os.path.dirname(sys.executable), "Mt5OrderWorker.exe")
+        return candidate if os.path.isfile(candidate) else None
+    candidate = os.path.join(_BASE_DIR, "mt5_order_worker.py")
+    return candidate if os.path.isfile(candidate) else None
+
+
+def _start_mt5_order_worker():
+    """Best-effort, non blocca mai l'avvio di bridge.py: se il worker non parte, l'invio ordini
+    lo scopre alla prima chiamata (_worker_order_send tornera' "esito ignoto") e lo riprova al
+    giro successivo - mai un crash di QUESTO processo per questo."""
+    global _mt5_order_worker_proc
+    if _mt5_order_worker_proc is not None and _mt5_order_worker_proc.poll() is None:
+        return  # gia' in esecuzione
+    if _servizio_gia_vivo(_ORDER_WORKER_PORTA):
+        print("[OrderWorker] worker ordini gia' attivo sulla porta 8002: non ne avvio un altro.")
+        return
+    target = _mt5_order_worker_exe_path()
+    if not target:
+        print("[OrderWorker] Mt5OrderWorker.exe/mt5_order_worker.py non trovato accanto al "
+              "bridge: l'invio ordini restera' fermo finche' non viene rigenerato l'installer.")
+        return
+    try:
+        if getattr(sys, "frozen", False):
+            cmd = [target]
+        else:
+            cmd = [sys.executable, "-m", "uvicorn", "mt5_order_worker:app",
+                   "--port", str(_ORDER_WORKER_PORTA)]
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        _mt5_order_worker_proc = subprocess.Popen(
+            cmd,
+            cwd=_BASE_DIR if not getattr(sys, "frozen", False) else os.path.dirname(target),
+            creationflags=creationflags,
+        )
+        print(f"[OrderWorker] worker ordini avviato (pid {_mt5_order_worker_proc.pid}) "
+              f"su http://127.0.0.1:{_ORDER_WORKER_PORTA}/")
+    except Exception as e:
+        print(f"[OrderWorker] avvio del worker ordini fallito (non bloccante): {e}")
+
+
+def _stop_mt5_order_worker():
+    """Simmetrico ad _start_mt5_order_worker(): chiamato alla disconnessione/chiusura di questo
+    bridge, stessa filosofia di _stop_mt5_feed_server()."""
+    global _mt5_order_worker_proc
+    if _mt5_order_worker_proc is None:
+        return
+    try:
+        if _mt5_order_worker_proc.poll() is None:
+            _mt5_order_worker_proc.terminate()
+    except Exception:
+        pass
+    _mt5_order_worker_proc = None
+
+
+def _riavvia_mt5_order_worker():
+    """Uccide e rifa' partire SOLO il worker ordini: la cura vera per il canale ordini rotto
+    (vedi il commento sopra _mt5_order_worker_proc). Chiamata da _worker_order_send() quando
+    l'ordine appena tentato e' tornato con esito ignoto o il worker non ha risposto affatto -
+    MAI per ritentare QUELL'ordine (resta rifiutato, come da regola), solo per presentare un
+    processo pulito al PROSSIMO tentativo, qualunque esso sia."""
+    global _mt5_order_worker_proc
+    try:
+        if _mt5_order_worker_proc is not None and _mt5_order_worker_proc.poll() is None:
+            _mt5_order_worker_proc.terminate()
+            try:
+                _mt5_order_worker_proc.wait(timeout=3)
+            except Exception:
+                _mt5_order_worker_proc.kill()
+    except Exception:
+        pass
+    _mt5_order_worker_proc = None
+    _start_mt5_order_worker()
+
+
+def _worker_order_send(request: dict, timeout: float = 8.0):
+    """Manda `request` al worker ordini (porta 8002) invece di chiamare mt5.order_send() in
+    QUESTO processo - vedi il commento sopra _mt5_order_worker_proc per il perche'. Stesso
+    contratto che _send_trying_fillings()/_send_and_check() gia' si aspettavano da
+    mt5.order_send(): torna un oggetto con .retcode/.order/.deal/.price/.volume/.comment in
+    caso di risposta, o None per "esito ignoto" (mai un'eccezione che risalga a chi chiama).
+    Su QUALUNQUE esito ignoto - worker irraggiungibile, timeout, o lui stesso dice che MT5 non
+    ha risposto - il worker viene riavviato subito, cosi' il PROSSIMO tentativo (mai questo)
+    trova un processo pulito."""
+    import types
+
+    corpo = json.dumps({"request": request}).encode("utf-8")
+    richiesta = urllib.request.Request(
+        f"http://127.0.0.1:{_ORDER_WORKER_PORTA}/order/send",
+        data=corpo, headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(richiesta, timeout=timeout) as resp:
+            dati = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        _stampa_custode(f"[OrderWorker] richiesta ordine fallita, riavvio il worker: {exc}")
+        _riavvia_mt5_order_worker()
+        return None
+    esito = dati.get("esito")
+    if esito is None:
+        _stampa_custode(f"[OrderWorker] esito ignoto riportato dal worker, lo riavvio: "
+                        f"{dati.get('last_error')}")
+        _riavvia_mt5_order_worker()
+        return None
+    return types.SimpleNamespace(**esito)
+
+
+def _worker_canale_ordini_vivo() -> bool:
+    """GET /health sul worker ordini: stessa IPC di order_send() ma che non esegue nulla. Usata
+    da _canale_trading_ancora_rotto() per confermare se il guasto e' ancora li' PRIMA di dire al
+    custode di intervenire - ora che a inviare ordini e' il worker, la conferma deve chiedersi a
+    lui, non piu' al processo di bridge.py."""
+    try:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{_ORDER_WORKER_PORTA}/health", timeout=3
+        ) as resp:
+            dati = json.loads(resp.read().decode("utf-8"))
+        return bool(dati.get("ok"))
+    except Exception:
+        return False
 
 
 # ===================== CUSTODE DEL SERVIZIO DATI MT5 (mt5_feed_server.py, porta 8001) =====
@@ -2473,28 +2616,13 @@ def segnali_candidati_leggi(dopo: Optional[str] = None):
 
 
 def _canale_trading_ancora_rotto() -> bool:
-    """Conferma con mt5.order_check() - stessa IPC di order_send(), ma che NON esegue nessun
-    ordine - se il guasto misurato il 3 dicembre 2026 notte (order_send che torna None con
-    account_info()/positions_get() sani) e' ancora presente in QUESTO processo. Usata da
-    /health SOLO dopo che un vero order_send ha gia' fallito (_mt5_canale_trading_rotto):
-    nell'uso normale non costa nulla in piu'."""
-    try:
-        if not _mt5_api_lock.acquire(timeout=1.5):
-            return True  # occupato da un altro ordine in questo istante: si resta prudenti
-        try:
-            tick = mt5.symbol_info_tick("XAUUSD")
-            if tick is None:
-                return True
-            richiesta = {
-                "action": mt5.TRADE_ACTION_DEAL, "symbol": "XAUUSD", "volume": 0.01,
-                "type": mt5.ORDER_TYPE_BUY, "price": tick.ask,
-                "type_time": mt5.ORDER_TIME_GTC, "type_filling": mt5.ORDER_FILLING_IOC,
-            }
-            return mt5.order_check(richiesta) is None
-        finally:
-            _mt5_api_lock.release()
-    except Exception:
-        return True
+    """Conferma se il guasto misurato il 3 dicembre 2026 notte (order_send che torna None con
+    account_info()/positions_get() sani) e' ancora presente. Usata da /health SOLO dopo che un
+    vero order_send ha gia' fallito (_mt5_canale_trading_rotto). Da quando l'invio ordini vive
+    nel worker separato (mt5_order_worker.py, porta 8002 - vedi il commento sopra
+    _mt5_order_worker_proc), la conferma va chiesta A LUI con un order_check() - un order_check()
+    fatto QUI, nel processo di bridge.py, non direbbe piu' niente sul canale che conta davvero."""
+    return not _worker_canale_ordini_vivo()
 
 
 @app.get("/health")
@@ -2746,6 +2874,10 @@ def aggiorna_programma_dettaglio(timeout=300, versione_voluta=None):
         pass
     try:
         _stop_mt5_feed_server()
+    except Exception:
+        pass
+    try:
+        _stop_mt5_order_worker()
     except Exception:
         pass
     # Il ponte dei segnali si ferma a mano, non con segnali_stop(): quella e' una ROTTA HTTP e
@@ -4435,6 +4567,10 @@ def connect(body: ConnectRequest):
         except Exception as _e:
             _log_bridge("[Connect] riavvio feed server fallito (non bloccante): %s" % _e)
         try:
+            _start_mt5_order_worker()
+        except Exception as _e:
+            _log_bridge("[Connect] avvio worker ordini fallito (non bloccante): %s" % _e)
+        try:
             _avvia_custode_mt5_feed()
         except Exception as _e:
             _log_bridge("[Connect] riavvio custode fallito (non bloccante): %s" % _e)
@@ -4564,6 +4700,10 @@ def disconnect(request: Request):
         pass
     try:
         _stop_mt5_feed_server()  # niente processo dati MT5 orfano dopo la disconnessione
+    except Exception:
+        pass
+    try:
+        _stop_mt5_order_worker()  # niente worker ordini orfano dopo la disconnessione
     except Exception:
         pass
     _log_bridge("[Disconnect] manuale: MT5 disconnesso, custode e feed server fermati, bridge vivo.")
@@ -4921,26 +5061,22 @@ def _send_trying_fillings(request: dict):
         try:
             # MISURATO (3 dicembre 2026 notte): SEGNALATO dal proprietario - un ordine reale
             # (manuale e dal decisore Python) rifiutato con "ESITO SCONOSCIUTO" e un dettaglio
-            # MT5 incoerente (es. "Unnamed arguments not allowed", che non ha nulla a che
-            # vedere con l'invio di un ordine). Causa: `mt5.order_send(req)` e la successiva
-            # `mt5.last_error()`, qui sotto, erano DUE chiamate separate, ciascuna presa sotto
-            # _mt5_api_lock SOLO per la propria durata (vedi _Mt5LockingProxy sopra). Tra l'una
-            # e l'altra il lock veniva rilasciato: una richiesta concorrente di un altro thread
-            # (es. il calcolo del margine per /positions) poteva intromettersi, fare la SUA
-            # chiamata mt5.* e sporcare lo stato di errore globale di MT5 prima che questa
-            # funzione lo leggesse - il messaggio mostrato non c'entrava con l'ordine. Ora le
-            # due chiamate sono ATOMICHE: un solo _mt5_api_lock le tiene insieme, cosi'
-            # last_error() legge sempre e solo l'errore di QUESTO order_send.
-            #
-            # MISURATO di nuovo (3 dicembre 2026 notte, dopo la cura sopra): un ordine isolato,
-            # senz'altre richieste verso bridge.py nello stesso istante, falliva comunque con lo
-            # STESSO errore - quindi non bastava. Causa vera: mt5_feed_server.py, un processo
-            # SEPARATO (vedi _mt5_ordine_lock_cross_processo sopra), che interroga il terminale
-            # ogni 150-250ms per conto suo. _mt5_api_lock protegge solo i thread DENTRO questo
-            # processo, non un altro eseguibile. Il lock a file qui sotto lo avvisa di aspettare.
-            with _mt5_ordine_lock_cross_processo(), _mt5_api_lock:
-                result = mt5.order_send(req)
-                errore_letto = None if result is not None else mt5.last_error()
+            # MT5 incoerente (es. "Unnamed arguments not allowed"). Causa vera, isolata quella
+            # stessa notte: il canale "ordini" della connessione MT5 di QUESTO processo (bridge.py,
+            # di lunga durata) si guasta da solo, e ne' le due chiamate atomiche order_send()+
+            # last_error() ne' il lock cross-processo contro mt5_feed_server.py (provati entrambi
+            # per primi) lo riparavano - un ordine isolato, senz'altre richieste concorrenti,
+            # falliva comunque identico. Un mt5.shutdown()+initialize()+login() rifatto DENTRO
+            # QUESTO processo non lo ripara nemmeno lui: provato dal vivo, l'ordine seguente
+            # fallisce uguale. L'UNICA cosa che ripara il canale ordini e' un processo NUOVO -
+            # percio' l'invio vero non avviene piu' qui, ma nel worker separato
+            # mt5_order_worker.py (porta 8002, vedi _worker_order_send()): quando si guasta, lui
+            # si uccide e riparte in un secondo, senza toccare questo processo. Il lock
+            # cross-processo resta qui perche' e' un file (_mt5_ordine_lock_cross_processo),
+            # indifferente a quale processo lo tiene: avvisa comunque mt5_feed_server.py di
+            # aspettare finche' il worker sta mandando l'ordine.
+            with _mt5_ordine_lock_cross_processo():
+                result = _worker_order_send(req)
         except Exception:
             last_exc = traceback.format_exc()
             continue
@@ -4951,20 +5087,8 @@ def _send_trying_fillings(request: dict):
             # eseguito»: vuol dire che non lo sappiamo. Rimandare una richiesta di trade dopo
             # un esito ignoto puo' DUPLICARLA, e su una chiusura significa aprire la posizione
             # opposta. L'unica risposta onesta e' fermarsi e dirlo: chi chiama deve rileggere
-            # posizioni e deal per sapere cos'e' successo davvero.
-            #
-            # MISURATO (3 dicembre 2026 notte, causa vera): order_calc_margin/order_calc_profit
-            # - chiamati di continuo da GET /positions - fallivano SEMPRE sulla connessione MT5
-            # di lunga durata del ponte (margine di ogni posizione a None), mentre la STESSA
-            # chiamata da una connessione NUOVA (mt5.initialize() in un processo appena avviato)
-            # funzionava subito. Il canale "trading" della connessione si guasta per conto suo,
-            # SENZA che account_info()/positions_get() (il canale "dati") smettano di
-            # funzionare - per questo _mt5_ripristina_se_necessario() non se ne accorgeva mai:
-            # guarda solo account_info(). Un order_send senza risposta e' il sintomo piu'
-            # chiaro di questo guasto: si forza qui una riconnessione completa (stesso ciclo
-            # shutdown/initialize/login di _mt5_ripristina_se_necessario, con le credenziali
-            # gia' in RAM) PRIMA del prossimo tentativo - mai di QUESTO, che resta rifiutato
-            # com'era prima, per non rischiare un doppione.
+            # posizioni e deal per sapere cos'e' successo davvero. _worker_order_send() ha gia'
+            # riavviato da solo il worker ordini per il PROSSIMO tentativo - mai per questo.
             global mt5_connected, _mt5_canale_trading_rotto
             mt5_connected = False
             _mt5_canale_trading_rotto = True
@@ -4972,10 +5096,8 @@ def _send_trying_fillings(request: dict):
                 status_code=502,
                 detail=("ESITO SCONOSCIUTO: il terminale non ha risposto all'invio. L'operazione "
                         "potrebbe essere stata eseguita lo stesso. NON e' stata rimandata, per non "
-                        "rischiare un doppione: controlla le posizioni prima di riprovare. La "
-                        "connessione MT5 e' stata segnata da riconnettere per il prossimo "
-                        "tentativo. "
-                        f"(MT5: {errore_letto})"),
+                        "rischiare un doppione: controlla le posizioni prima di riprovare. Il "
+                        "worker ordini e' stato riavviato per il prossimo tentativo."),
             )
         if result.retcode == mt5.TRADE_RETCODE_DONE or result.retcode == 10010:
             # Un vero order_send e' arrivato fino in fondo: il canale trading funziona di
@@ -5008,12 +5130,11 @@ def _send_and_check(request: dict):
     richieste che non riguardano l'esecuzione di un ordine a mercato/chiusura (es. modifica
     SL/TP via TRADE_ACTION_SLTP, dove il filling mode non si applica)."""
     try:
-        # Stessa cura di _send_trying_fillings (3 dicembre 2026 notte): order_send() e
-        # last_error() atomici, E lock a file contro mt5_feed_server.py (processo separato
-        # che interroga il terminale per conto suo) - vedi i commenti li' per il perche'.
-        with _mt5_ordine_lock_cross_processo(), _mt5_api_lock:
-            result = mt5.order_send(request)
-            errore_letto = None if result is not None else mt5.last_error()
+        # Stessa cura di _send_trying_fillings (vedi il commento lungo li'): l'invio vero avviene
+        # nel worker separato (porta 8002), mai in questo processo. Il lock a file contro
+        # mt5_feed_server.py resta qui.
+        with _mt5_ordine_lock_cross_processo():
+            result = _worker_order_send(request)
     except Exception:
         raise HTTPException(
             status_code=500,
@@ -5021,13 +5142,13 @@ def _send_and_check(request: dict):
         )
     global mt5_connected, _mt5_canale_trading_rotto
     if result is None:
-        # Stessa cura di _send_trying_fillings qui sopra: forza una riconnessione completa
-        # prima del prossimo tentativo, mai di questo (vedi il commento lungo li').
+        # Stessa cura di _send_trying_fillings qui sopra: _worker_order_send() ha gia' riavviato
+        # da solo il worker ordini per il PROSSIMO tentativo, mai per questo.
         mt5_connected = False
         _mt5_canale_trading_rotto = True
         raise HTTPException(status_code=500,
-            detail=f"order_send non ha risposto: {errore_letto}. Connessione MT5 segnata "
-                   "da riconnettere per il prossimo tentativo.")
+            detail="order_send non ha risposto. Il worker ordini e' stato riavviato per il "
+                   "prossimo tentativo.")
     if result.retcode != mt5.TRADE_RETCODE_DONE:
         msg = RETCODE_MESSAGES.get(result.retcode, f"codice {result.retcode}")
         raise HTTPException(status_code=400, detail=f"Ordine rifiutato dal broker: {msg} (retcode {result.retcode})")
@@ -6465,6 +6586,7 @@ if __name__ == "__main__":
     # questi e non i servizi che stiamo per avviare.
     _pid_prima_dei_nostri = _pid_dei_nostri()
     _start_mt5_feed_server()  # vedi commento sulla funzione: best-effort, non blocca questo avvio
+    _start_mt5_order_worker()  # idem, per il worker ordini (porta 8002)
     try:
         _avvia_ascolto_segnali()
     except Exception as _e:

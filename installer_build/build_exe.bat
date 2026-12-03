@@ -10,16 +10,19 @@ REM      il Python che hai gia' installato sul PC
 REM   2) ci installa dentro fastapi, uvicorn, MetaTrader5, pywinauto (le
 REM      librerie che servono a bridge.py) + PyInstaller (lo strumento che
 REM      "congela" tutto in un .exe)
-REM   3) lancia PyInstaller DUE volte: crea dist\ForexBacktestLAB.exe (il
-REM      bridge che esegue gli ordini reali) E dist\Mt5FeedServer.exe (il
-REM      servizio SEPARATO che fornisce a app.html i dati per il grafico
-REM      quando un conto MT5 e' collegato - tenuto in un eseguibile a parte
-REM      di proposito, cosi' un bug li' non puo' mai toccare l'esecuzione
-REM      ordini: bridge.py lo avvia da solo, come processo figlio, ogni
-REM      volta che parte lui stesso - non serve avviarlo a mano) - questi
-REM      due file sono quello che poi Inno Setup (vedi installer.iss)
-REM      impacchetta nel vero e proprio programma di installazione da dare
-REM      ai tuoi utenti.
+REM   3) lancia PyInstaller piu' volte: crea dist\ForexBacktestLAB.exe (il
+REM      bridge), dist\Mt5FeedServer.exe (il servizio SEPARATO che fornisce
+REM      a app.html i dati per il grafico quando un conto MT5 e' collegato -
+REM      tenuto in un eseguibile a parte di proposito, cosi' un bug li' non
+REM      puo' mai toccare l'esecuzione ordini) E dist\Mt5OrderWorker.exe (il
+REM      worker SEPARATO che manda davvero gli ordini a MT5 - tenuto a parte
+REM      perche' il suo canale puo' guastarsi da solo dopo ore di vita, e
+REM      l'unica cura e' ucciderlo e farlo ripartire: bridge.py lo fa da
+REM      solo, in un secondo, senza toccare se stesso) - bridge.py avvia
+REM      entrambi da solo, come processi figli, ogni volta che parte lui
+REM      stesso - non serve avviarli a mano. Questi file sono quello che poi
+REM      Inno Setup (vedi installer.iss) impacchetta nel vero e proprio
+REM      programma di installazione da dare ai tuoi utenti.
 REM
 REM Richiede Python installato sul PC (vedo che hai gia'
 REM python-3.13.15-amd64.exe sul Desktop: va benissimo, usa quello) e
@@ -194,7 +197,30 @@ if errorlevel 1 (
 )
 
 echo.
-echo === 3c) Creo SegnaliBridge.exe con PyInstaller (il ponte delle sale segnali Telegram)... ===
+echo === 3c) Creo Mt5OrderWorker.exe con PyInstaller (il worker che manda davvero gli ordini a MT5, in un eseguibile SEPARATO)... ===
+pyinstaller ^
+  --name Mt5OrderWorker ^
+  --onefile ^
+  --windowed ^
+  --icon build\icon.ico ^
+  --collect-all MetaTrader5 ^
+  --collect-all uvicorn ^
+  build\mt5_order_worker.py
+
+if errorlevel 1 (
+  echo.
+  echo ERRORE durante la creazione di Mt5OrderWorker.exe: guarda il messaggio sopra.
+  echo ForexBacktestLAB.exe sopra si e' comunque creato correttamente: se preferisci
+  echo puoi anche proseguire senza Mt5OrderWorker.exe - gli ordini reali resteranno
+  echo nel vecchio percorso dentro bridge.py ^(nessun crash, ma il canale ordini
+  echo torna a non ripararsi da solo se si guasta: serve il riavvio dell'intera
+  echo app, come prima di questa cura^).
+  pause
+  exit /b 1
+)
+
+echo.
+echo === 3d) Creo SegnaliBridge.exe con PyInstaller (il ponte delle sale segnali Telegram)... ===
 REM Qui si usa il file .spec invece dei soliti parametri a riga di comando: telethon si porta
 REM dietro parecchia roba caricata a runtime, e l'elenco dei --collect-all sarebbe lungo e facile
 REM da sbagliare. SegnaliBridge.spec, accanto a questo file, e' l'unico posto in cui e' scritto.
@@ -268,16 +294,18 @@ if errorlevel 1 (
 )
 
 echo === FATTO ===
-echo Trovi ForexBacktestLAB.exe, Mt5FeedServer.exe, SegnaliBridge.exe E ForexBacktestLABDesktop.exe in "dist"
+echo Trovi ForexBacktestLAB.exe, Mt5FeedServer.exe, Mt5OrderWorker.exe, SegnaliBridge.exe
+echo E ForexBacktestLABDesktop.exe in "dist"
 echo ^(DEVONO stare insieme nella stessa cartella quando li distribuisci - vedi
-echo installer.iss, che li installa gia' entrambi nello stesso posto^).
+echo installer.iss, che li installa gia' tutti nello stesso posto^).
 echo PROVALI SUBITO: doppio click su ForexBacktestLAB.exe - NON deve aprirsi
 echo NESSUNA finestra ^(--windowed = servizio invisibile, come richiesto^) - e'
 echo normale e corretto cosi'. Per controllare che sia davvero partito, apri
-echo Gestione attivita' e cerca sia "ForexBacktestLAB.exe" SIA "Mt5FeedServer.exe"
-echo tra i processi ^(il primo avvia da solo il secondo, vedi bridge.py^), oppure
-echo vai col browser su http://127.0.0.1:8000/health e http://127.0.0.1:8001/health
-echo ^(devono rispondere entrambi, non dare errore di connessione^). Se un print^(^)
+echo Gestione attivita' e cerca "ForexBacktestLAB.exe", "Mt5FeedServer.exe" E
+echo "Mt5OrderWorker.exe" tra i processi ^(il primo avvia da solo gli altri due,
+echo vedi bridge.py^), oppure vai col browser su http://127.0.0.1:8000/health,
+echo http://127.0.0.1:8001/health e http://127.0.0.1:8002/health
+echo ^(devono rispondere tutti e tre, non dare errore di connessione^). Se un print^(^)
 echo crasha o vuoi vedere i log, li trovi nel file ForexBacktestLAB.log accanto
 echo all'exe. Se funziona, prova anche a collegarti davvero a MT5 dall'app e
 echo verificare che il grafico passi a MT5 come previsto. Solo se tutto va bene

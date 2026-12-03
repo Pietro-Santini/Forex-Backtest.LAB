@@ -263,7 +263,8 @@ def servizio_risponde(url: str, timeout: int = 8) -> tuple[bool, str]:
 # proprietario chiuda e riapra tutto cancellando le tracce. Sola lettura: tasklist e netstat,
 # nessuna scrittura sul sistema, nessun ordine.
 PROVE_ARRESTO_LOG = RISULTATI / "sentinella_arresti.log"
-_NOMI_PROCESSI_NOTI = ("ForexBacktestLAB.exe", "Mt5FeedServer.exe", "SegnaliBridge.exe", "python.exe")
+_NOMI_PROCESSI_NOTI = ("ForexBacktestLAB.exe", "Mt5FeedServer.exe", "Mt5OrderWorker.exe",
+                       "SegnaliBridge.exe", "python.exe")
 
 
 def _istantanea_processi_noti() -> str:

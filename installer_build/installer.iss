@@ -19,7 +19,7 @@
 ; la riscrive da sw.js (unica fonte: il CACHE_NAME) prima di compilare, cosi' non puo' restare
 ; indietro. Il numero qui sotto serve a chi compila a mano: prima era rimasto fermo a 1.0.77
 ; mentre uscivano quattro Setup diversi, tutti con lo stesso nome.
-#define MyAppVersion "2.2.170"
+#define MyAppVersion "2.2.171"
 #define MyAppPublisher "Pietro Santini"
 #define MyAppExeName "ForexBacktestLAB.exe"
 ; LA FINESTRA DELL'APPLICAZIONE: l'unico eseguibile che l'utente VEDE e apre. Gli altri
@@ -94,6 +94,15 @@ Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; creava lo stesso e il programma ripiegava sui sorgenti .py, che senza Python e librerie
 ; (pip install) non partono. Se manca, la compilazione si ferma: rifai build_exe.bat.
 Source: "dist\Mt5FeedServer.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Worker SEPARATO per l'invio ordini (vedi build_exe.bat, punto 3c, e il commento sopra
+; _mt5_order_worker_proc in bridge.py): il canale ordini della libreria MetaTrader5 puo'
+; guastarsi da solo dentro un processo di lunga durata, e l'unica cura e' un processo NUOVO -
+; bridge.py lo trova e lo avvia da solo accanto a se', come Mt5FeedServer.exe, e lo uccide e
+; rifa' partire in un secondo quando serve, senza toccare grafico/pannelli/il resto dell'app.
+; skipifsourcedoesntexist: se manca (sviluppatore che non ha rifatto il punto 3c), l'app resta
+; installabile - gli ordini restano nel vecchio percorso dentro bridge.py, senza riparazione
+; automatica del canale se si guasta (come prima di questa cura).
+Source: "dist\Mt5OrderWorker.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 ; Ponte delle SALE SEGNALI Telegram: un TERZO eseguibile, installato accanto agli altri due.
 ; Lo avvia il servizio MT5 quando l'utente preme "Collegamento" nella sezione Telegram (vedi
 ; /segnali-launch in bridge.py), senza far comparire nessuna finestra.
@@ -260,6 +269,7 @@ begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ForexBacktestLABDesktop.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
   // Poi i figli, compresi eventuali orfani lasciati da un aggiornamento precedente andato storto.
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Mt5FeedServer.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Mt5OrderWorker.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM SegnaliBridge.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
 end;
 
@@ -274,6 +284,7 @@ begin
   for Giro := 1 to 10 do
   begin
     Restano := ProcessoVivo('ForexBacktestLAB.exe') or ProcessoVivo('Mt5FeedServer.exe')
+            or ProcessoVivo('Mt5OrderWorker.exe')
             or ProcessoVivo('SegnaliBridge.exe') or ProcessoVivo('ForexBacktestLABDesktop.exe');
     if not Restano then
       Break;
