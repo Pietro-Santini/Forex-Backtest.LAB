@@ -80,6 +80,24 @@ import traceback
 # resta comunque impossibile che DUE thread diversi siano dentro una chiamata mt5.* insieme.
 _mt5_api_lock = threading.RLock()
 
+# MISURATO DAL VIVO (3 dicembre 2026, 13:40): il ponte smetteva di rispondere PERFINO a /health,
+# che pure non aspetta MT5. netstat: decine di connessioni CLOSE_WAIT sulla porta 8000. Causa:
+# FastAPI esegue le rotte `def` in un gruppo FISSO di thread (~40). Qui sotto ogni chiamata mt5.*
+# aspettava il lock SENZA LIMITE: bastava una sola chiamata appesa (il primo initialize() dopo
+# l'avvio del terminale e' stato misurato a 33 s, e puo' durare di piu') perche' il polling
+# dell'app (/positions, /orders, /account piu' volte al secondo) riempisse tutti i thread in coda
+# sul lock. Senza thread liberi nessuna richiesta riceveva risposta: il launcher restava su
+# "Sto avviando", il login su "connessione bridge MT5 in corso", e il custode, non avendo
+# risposta da /health, riavviava tutto ogni 2 minuti, con altri initialize() che si sommavano.
+# CURA: si aspetta il lock al massimo _MT5_LOCK_ATTESA_MAX_S, poi si rinuncia con Mt5Occupato
+# PRIMA di toccare il terminale (quindi e' sempre sicuro, anche per gli ordini: non parte niente).
+# La richiesta fallisce in fretta e il thread torna libero; il prossimo polling riprova.
+_MT5_LOCK_ATTESA_MAX_S = 8
+
+
+class Mt5Occupato(RuntimeError):
+    """Il terminale MT5 e' impegnato da un'altra chiamata da troppo tempo: questa non e' partita."""
+
 
 class _Mt5LockingProxy:
     """Involucro attorno al modulo MetaTrader5: ogni funzione che espone viene chiamata sotto
@@ -94,8 +112,16 @@ class _Mt5LockingProxy:
         valore = getattr(object.__getattribute__(self, "_modulo_vero"), nome)
         if callable(valore):
             def _chiamata_serializzata(*args, **kwargs):
-                with _mt5_api_lock:
+                # Tetto sull'attesa: vedi _MT5_LOCK_ATTESA_MAX_S sopra. RLock: lo stesso thread
+                # che lo tiene gia' (es. il ripristino) lo riprende subito, senza attendere.
+                if not _mt5_api_lock.acquire(timeout=_MT5_LOCK_ATTESA_MAX_S):
+                    raise Mt5Occupato(
+                        "MT5 occupato da un'altra operazione da oltre %d s: %s non eseguita"
+                        % (_MT5_LOCK_ATTESA_MAX_S, nome))
+                try:
                     return valore(*args, **kwargs)
+                finally:
+                    _mt5_api_lock.release()
             _chiamata_serializzata.__name__ = getattr(valore, "__name__", nome)
             return _chiamata_serializzata
         return valore
@@ -2681,7 +2707,34 @@ def _canale_trading_ancora_rotto() -> bool:
     return not _worker_canale_ordini_vivo()
 
 
+import concurrent.futures as _cf
+
+# /health NON DEVE MAI RESTARE SENZA RISPOSTA (3 dicembre 2026, misurato dal vivo): e' la rotta che
+# guardano il launcher ("Sto avviando...") e il custode (che riavvia il ponte se tace). Come rotta
+# `def` girava nello stesso gruppo di thread delle altre rotte: quando quel gruppo era pieno di
+# richieste in coda sul lock MT5, /health non partiva nemmeno. Ora la rotta HTTP e' `async`: gira
+# sul ciclo di eventi, non ha bisogno di un thread libero del gruppo, e il lavoro vero (health()
+# qui sotto, invariata) va in un piccolo esecutore tutto suo con un tetto di tempo. Se il tetto
+# scade si risponde comunque 200 con lo stato noto e "mt5_occupato": il processo e' VIVO, solo
+# impegnato, e il custode non deve ucciderlo.
+_HEALTH_ESECUTORE = _cf.ThreadPoolExecutor(max_workers=2, thread_name_prefix="health")
+_HEALTH_TETTO_S = 5
+
+
 @app.get("/health")
+async def health_http():
+    loop = asyncio.get_running_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(_HEALTH_ESECUTORE, health),
+                                      _HEALTH_TETTO_S)
+    except asyncio.TimeoutError:
+        if not mt5_connected:
+            _mt5_avvia_ripristino_in_background()
+        return {"status": "ok", "app": versione_servita(),
+                "mt5_connesso": bool(mt5_connected), "mt5_ripristinato": False,
+                "mt5_occupato": True}
+
+
 def health():
     # `app` dice QUALE app il ponte sta servendo e da dove l'ha presa. Serve a non indovinare:
     # il difetto piu' lungo di questo progetto e' stato un utente che usava una versione vecchia
@@ -4531,6 +4584,11 @@ def accesso_remoto_imposta(body: dict, request: Request):
     return risposta
 
 
+_MSG_MT5_OCCUPATO_CONNECT = ("MT5 si sta gia' collegando (il primo collegamento dopo l'avvio del "
+                             "terminale puo' richiedere fino a un minuto). Riprova tra qualche "
+                             "secondo.")
+
+
 @app.post("/connect")
 def connect(body: ConnectRequest):
     global mt5_connected, mt5_terminal_exe_path
@@ -4546,6 +4604,10 @@ def connect(body: ConnectRequest):
     # controllare il prompt dei comandi.
     try:
         init_ok = mt5.initialize()
+    except Mt5Occupato:
+        # Un ripristino automatico sta gia' collegando MT5 (vedi _MT5_LOCK_ATTESA_MAX_S): non si
+        # tocca niente, l'app riprova tra poco e lo trovera' collegato.
+        raise HTTPException(status_code=503, detail=_MSG_MT5_OCCUPATO_CONNECT)
     except Exception:
         raise HTTPException(
             status_code=500,
@@ -4572,6 +4634,9 @@ def connect(body: ConnectRequest):
 
     try:
         ok = mt5.login(login=body.login, password=body.password, server=body.server)
+    except Mt5Occupato:
+        # MAI shutdown() qui: chiuderebbe il collegamento che l'altra operazione sta facendo.
+        raise HTTPException(status_code=503, detail=_MSG_MT5_OCCUPATO_CONNECT)
     except Exception:
         mt5.shutdown()
         mt5_connected = False

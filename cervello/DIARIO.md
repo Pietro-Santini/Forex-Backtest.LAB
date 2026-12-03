@@ -9872,3 +9872,26 @@ riavvia spesso - da qui i lampi di finestre e i riavvii frequenti. Piano propost
 scelto): A) attenuare il guardiano, B) un solo processo tenta la connessione vera e gli altri si
 agganciano al suo segnale (consigliata), C) fondere i processi (sconsigliata, perde
 l'isolamento ordini/feed).
+
+## 3 DICEMBRE 2026 (tardo pomeriggio) - 2.2.176: il ponte non resta piu' muto
+
+Misurato dal vivo con la 2.2.175 installata: ponte, feed e worker muti (curl HTTP 000), 25+
+CLOSE_WAIT sulla 8000, custode che riavviava il ponte ogni 2 minuti. Il terminale MT5 era sano:
+una sonda Python a parte leggeva conto, posizioni e prezzi in 0.0 s. Pero' il PRIMO initialize()
+dopo l'avvio del terminale ha impiegato 33 s, anche con timeout=15000.
+
+Causa vera: FastAPI serve le rotte `def` con un gruppo fisso di thread (~40). Ogni chiamata mt5.*
+aspettava il lock SENZA LIMITE, quindi una sola chiamata lenta faceva accodare tutto il polling
+dell'app finche' i thread finivano, e /health non partiva piu'. Da li' il launcher fermo su
+"Sto avviando", il login su "connessione bridge MT5 in corso" e il custode che riavviava (e ogni
+riavvio aggiungeva altri initialize()).
+
+Cura 2.2.176: tetto di 8 s sull'attesa del lock (ponte e feed). Oltre il tetto si rinuncia PRIMA
+di toccare il terminale, quindi e' sicuro anche per gli ordini. /health di ponte, feed e worker
+diventa async con un esecutore suo e risponde sempre ("occupato" se serve). /connect con MT5
+occupato risponde 503 e non fa piu' shutdown() del collegamento in corso. 9 test nuovi in
+laboratorio/ponte/test_ponte_non_si_incastra.py.
+
+Lezione: un timeout dentro la chiamata bloccata (initialize(timeout=...)) non basta; quello che
+conta e' che CHI ASPETTA abbia un tetto e che la rotta di salute non dipenda dallo stesso gruppo
+di thread.

@@ -20,7 +20,21 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
-0-quater. **APERTO, BLOCCANTE (3 dicembre 2026)** — Causa di fondo vera del blocco ricorrente
+0-quater. **CURA PUBBLICATA NELLA 2.2.176, DA VERIFICARE DAL VIVO (3 dicembre 2026, pomeriggio).**
+   Misurato con la 2.2.175 installata: il terminale MT5 è sano (sonda a parte: conto, 15
+   posizioni e prezzi in 0.0 s), ma il PRIMO `initialize()` dopo l'avvio del terminale dura 33 s
+   anche con `timeout=15000`. Il ponte invece era muto, con 25+ `CLOSE_WAIT`, e il custode lo
+   riavviava ogni 2 min. La cura agisce dove Python *può* agire, cioè su chi aspetta e non sulla
+   chiamata appesa: (1) l'attesa del lock MT5 ha un tetto di 8 s, in `_Mt5LockingProxy` del
+   ponte e in `_mt5_call` del feed. Oltre il tetto la richiesta rinuncia PRIMA di toccare il
+   terminale (`Mt5Occupato` / 503), quindi i thread non si accumulano più. (2) `/health` di
+   ponte, feed e worker è `async` e ha un esecutore suo con un tetto: risponde sempre 200
+   («occupato»), così il launcher apre la finestra e il custode non uccide più un processo vivo.
+   (3) Se un ripristino sta già collegando, `/connect` risponde 503 «riprova» e NON fa più
+   `shutdown()`. Test: `laboratorio/ponte/test_ponte_non_si_incastra.py`. La direzione (B) qui
+   sotto resta una semplificazione utile, ma non è più necessaria per sbloccare l'app.
+   Testo originale della diagnosi:
+   **APERTO, BLOCCANTE (3 dicembre 2026)** — Causa di fondo vera del blocco ricorrente
    del ponte, trovata DOPO aver installato e provato dal vivo la cura "0" qui sotto (quella con
    `_mt5_api_lock`/`_Mt5LockingProxy`) più due tentativi di correzione fatti oggi stesso
    (tetto di 10s su `mt5.initialize()`/`login()`, poi un tetto di 12s su TUTTA l'attesa in

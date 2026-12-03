@@ -192,9 +192,22 @@ def _mt5_call(fn, *args, **kwargs):
     """Esegue UNA chiamata mt5.* sotto il lock globale — vedi commento sopra. Usare SEMPRE
     questa invece di chiamare mt5.* direttamente, in ogni funzione di questo file (sync o dentro
     asyncio.to_thread), altrimenti la protezione ha dei buchi."""
-    with _mt5_lock:
+    # Tetto sull'attesa (3 dicembre 2026, misurato dal vivo): senza, una sola chiamata appesa
+    # (il primo initialize() dopo l'avvio del terminale: 33 s misurati) faceva accodare TUTTE le
+    # richieste sul lock finche' i thread del server finivano e la porta 8001 smetteva di
+    # rispondere. Stesso difetto e stessa cura di _MT5_LOCK_ATTESA_MAX_S in bridge.py: si rinuncia
+    # prima di toccare il terminale, la richiesta fallisce in fretta e il thread torna libero.
+    if not _mt5_lock.acquire(timeout=_MT5_LOCK_ATTESA_MAX_S):
+        raise HTTPException(status_code=503,
+                            detail="MT5 occupato da un'altra operazione: riprova tra poco.")
+    try:
         _attendi_se_ordine_in_corso()
         return fn(*args, **kwargs)
+    finally:
+        _mt5_lock.release()
+
+
+_MT5_LOCK_ATTESA_MAX_S = 8
 
 # CORS aperto come in bridge.py: la pagina di test/l'app girano da file:// o da un dominio
 # diverso da localhost, quindi il browser deve poter chiamare questo servizio da lì.
@@ -550,7 +563,25 @@ def _resolve_symbol(symbol: str) -> Optional[str]:
     return None
 
 
+import concurrent.futures as _cf
+
+# /health risponde SEMPRE (3 dicembre 2026): rotta async, lavoro vero in un esecutore suo con un
+# tetto. Se MT5 e' impegnato si risponde 200 con "occupato": il processo e' vivo e non va ucciso.
+_HEALTH_ESECUTORE = _cf.ThreadPoolExecutor(max_workers=2, thread_name_prefix="health")
+_HEALTH_TETTO_S = 5
+
+
 @app.get("/health")
+async def health_http():
+    loop = asyncio.get_running_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(_HEALTH_ESECUTORE, health),
+                                      _HEALTH_TETTO_S)
+    except asyncio.TimeoutError:
+        return {"ok": False, "mt5_initialized": None, "occupato": True,
+                "detail": "MT5 impegnato da un'altra operazione: il servizio e' vivo."}
+
+
 def health():
     try:
         ok = _mt5_call(mt5.initialize)

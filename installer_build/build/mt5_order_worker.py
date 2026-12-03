@@ -214,7 +214,27 @@ def _assicura_connesso() -> bool:
     return _pronto
 
 
+import asyncio
+import concurrent.futures as _cf
+
+# /health risponde SEMPRE (3 dicembre 2026, misurato dal vivo: la porta 8002 restava muta mentre
+# il primo initialize() dopo l'avvio del terminale durava 33 s). Rotta async, lavoro vero in un
+# esecutore suo con un tetto: se scade si risponde "non ancora pronto", che per bridge.py vuol
+# dire esattamente quello, e il processo non viene dato per morto.
+_HEALTH_ESECUTORE = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="health")
+_HEALTH_TETTO_S = 2.5   # sotto i 3 s con cui bridge.py la interroga (_worker_canale_ordini_vivo)
+
+
 @app.get("/health")
+async def health_http():
+    loop = asyncio.get_running_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(_HEALTH_ESECUTORE, health),
+                                      _HEALTH_TETTO_S)
+    except asyncio.TimeoutError:
+        return {"ok": False, "motivo": "MT5 impegnato: il worker e' vivo, non ancora pronto"}
+
+
 def health():
     """Conferma con mt5.order_check() — stessa IPC di order_send(), ma che NON esegue nessun
     ordine — che il canale ordini di QUESTO processo risponde. Usata da bridge.py per sapere se
