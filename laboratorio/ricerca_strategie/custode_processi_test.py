@@ -342,6 +342,7 @@ class _FintoEsitoPowershell:
         self.stdout = stdout
 
 
+@pytest.mark.skipif(os.name != "nt", reason="altra_istanza_del_custode_attiva usa PowerShell, solo Windows")
 def test_altra_istanza_esclude_il_proprio_pid(monkeypatch):
     proprio = os.getpid()
     altro = proprio + 1

@@ -31,12 +31,20 @@ class _FintoMt5:
 if "MetaTrader5" not in sys.modules:
     sys.modules["MetaTrader5"] = _FintoMt5()
 else:
+    # Un altro file di test, collezionato prima di questo nello stesso processo pytest, puo'
+    # aver lasciato in sys.modules uno stub che non conosce tutte le costanti che
+    # mt5_feed_server.py usa a livello di modulo (vedi il commento in test_event_loop_policy.py,
+    # dove e' successo davvero). Si rattoppano QUI tutte quelle note, non solo TIMEFRAME_M1.
     _f = sys.modules["MetaTrader5"]
-    for _n, _v in (("SYMBOL_TRADE_MODE_DISABLED",0),("COPY_TICKS_ALL",0)):
-        if not hasattr(_f, _n): setattr(_f, _n, _v)
-    if not hasattr(_f, "TIMEFRAME_M1"):
-        try: setattr(_f, "TIMEFRAME_M1", 1)
-        except Exception: pass
+    for _n, _v in (
+        ("SYMBOL_TRADE_MODE_DISABLED", 0), ("COPY_TICKS_ALL", 0),
+        ("TIMEFRAME_M1", 1), ("TIMEFRAME_M5", 5), ("TIMEFRAME_M15", 15),
+        ("TIMEFRAME_M30", 30), ("TIMEFRAME_H1", 60), ("TIMEFRAME_H4", 240),
+        ("TIMEFRAME_D1", 1440), ("TIMEFRAME_W1", 10080), ("TIMEFRAME_MN1", 43200),
+    ):
+        if not hasattr(_f, _n):
+            try: setattr(_f, _n, _v)
+            except Exception: pass
 if "pywinauto" not in sys.modules:
     sys.modules["pywinauto"] = types.ModuleType("pywinauto")
 

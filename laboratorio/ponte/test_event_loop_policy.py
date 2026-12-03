@@ -23,13 +23,27 @@ RADICE = os.path.dirname(os.path.dirname(QUI))
 sys.path.insert(0, os.path.join(RADICE, "installer_build", "build"))
 
 # MetaTrader5 e' solo per Windows e non c'e' su GitHub (Ubuntu). bridge.py lo importa a
-# livello di modulo: si sostituisce con un modulo vuoto, come fa test_login_html_servito.py -
+# livello di modulo: si sostituisce con un modulo finto, come fa test_login_html_servito.py -
 # ma SOLO se il modulo vero non si importa, altrimenti si rompono gli altri test del ponte
 # che girano nello stesso processo pytest e usano le costanti vere di mt5 (es. TIMEFRAME_M5).
+#
+# MISURATO (3 dicembre 2026 notte): un modulo VUOTO (`types.ModuleType("MetaTrader5")`, senza
+# __getattr__ di riserva) qui rompeva test_scarto_broker_calendario.py e test_scarto_ricordato.py,
+# collezionati DOPO questo file in ordine alfabetico nello stesso processo pytest: quei file
+# trovano "MetaTrader5" gia' in sys.modules e si limitano a rattoppare qualche costante (es. solo
+# TIMEFRAME_M1), non tutte quelle che mt5_feed_server.py usa a livello di modulo (TIMEFRAME_M5 e
+# le altre). Un __getattr__ che risponde a qualunque TIMEFRAME_* evita di dover elencarle tutte,
+# qui e in ogni altro file che le riusa.
+class _ModuloMt5Vuoto(types.ModuleType):
+    def __getattr__(self, nome):
+        if nome.startswith("TIMEFRAME_") or nome.startswith("COPY_TICKS_") or nome.isupper():
+            return 0
+        raise AttributeError(nome)
+
 try:
     import MetaTrader5  # noqa: F401
 except ImportError:
-    sys.modules["MetaTrader5"] = types.ModuleType("MetaTrader5")
+    sys.modules["MetaTrader5"] = _ModuloMt5Vuoto("MetaTrader5")
 
 import bridge
 
