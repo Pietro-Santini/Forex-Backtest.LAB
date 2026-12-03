@@ -147,11 +147,53 @@ _ACCESSO = _accesso.carica_accesso()
 _mt5_lock = threading.Lock()
 
 
+# ===================== LOCK TRA PROCESSI CON bridge.py (3 dicembre 2026 notte) =====
+# MISURATO dal vivo: un ordine mandato da bridge.py, da solo, senza nessun'altra richiesta A
+# bridge.py nello stesso istante, falliva comunque con un errore MT5 incoerente. Il lock
+# _mt5_lock qui sopra protegge questo processo da se stesso (thread diversi, stesso processo),
+# ma bridge.py e' un ALTRO processo, con una sua connessione MT5 indipendente: i due si
+# agganciano allo stesso terminale (vedi il commento in testa al file) e le loro chiamate
+# possono incepparsi a vicenda, stesso difetto noto del pacchetto per cui esiste _mt5_lock,
+# solo fra processi invece che fra thread. CURA: bridge.py scrive un file di lock appena prima
+# di un ordine vero e lo toglie subito dopo (vedi _mt5_ordine_lock_cross_processo() li');
+# questo servizio lo controlla qui, PRIMA di ogni sua chiamata mt5.*, e se lo trova fresco
+# aspetta un istante invece di interrogare il terminale nello stesso momento - non serve
+# nessuna porta o rete in piu', solo un file sul disco che entrambi gia' condividono (stessa
+# cartella di mt5_credenziali.bin, scritta da bridge.py).
+def _cartella_dati_condivisa():
+    if getattr(sys, "frozen", False):
+        return os.path.join(os.path.dirname(sys.executable), "dati")
+    radice = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(radice, "dati")
+
+
+_MT5_ORDINE_LOCK_FILE = os.path.join(_cartella_dati_condivisa(), "_mt5_ordine_in_corso.lock")
+_MT5_ORDINE_LOCK_ETA_MASSIMA_S = 2.0   # un lock piu' vecchio di cosi' e' considerato orfano (crash)
+_MT5_ORDINE_LOCK_ATTESA_MASSIMA_S = 1.5
+
+
+def _attendi_se_ordine_in_corso():
+    """Aspetta (al massimo _MT5_ORDINE_LOCK_ATTESA_MASSIMA_S) se bridge.py sta mandando un
+    ordine vero in questo stesso istante. Mai bloccare per sempre: un lock rimasto per un crash
+    di bridge.py e' ignorato dopo _MT5_ORDINE_LOCK_ETA_MASSIMA_S, e qualunque errore nel
+    leggerlo (file non ancora scritto del tutto, permessi) non deve fermare questo servizio."""
+    attesa_iniziata = time.time()
+    while time.time() - attesa_iniziata < _MT5_ORDINE_LOCK_ATTESA_MASSIMA_S:
+        try:
+            eta = time.time() - os.path.getmtime(_MT5_ORDINE_LOCK_FILE)
+        except OSError:
+            return  # nessun lock (o sparito nel frattempo): via libera
+        if eta > _MT5_ORDINE_LOCK_ETA_MASSIMA_S:
+            return  # lock orfano: non aspettare un processo che non c'e' piu'
+        time.sleep(0.05)
+
+
 def _mt5_call(fn, *args, **kwargs):
     """Esegue UNA chiamata mt5.* sotto il lock globale — vedi commento sopra. Usare SEMPRE
     questa invece di chiamare mt5.* direttamente, in ogni funzione di questo file (sync o dentro
     asyncio.to_thread), altrimenti la protezione ha dei buchi."""
     with _mt5_lock:
+        _attendi_se_ordine_in_corso()
         return fn(*args, **kwargs)
 
 # CORS aperto come in bridge.py: la pagina di test/l'app girano da file:// o da un dominio

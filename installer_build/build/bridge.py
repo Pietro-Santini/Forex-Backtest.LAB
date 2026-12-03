@@ -681,6 +681,52 @@ _grazia_timer = None
 _grazia_lock = threading.Lock()
 _mt5_order_lock = threading.Lock()
 
+# ===================== LOCK TRA PROCESSI CON mt5_feed_server.py (3 dicembre 2026 notte) =====
+# MISURATO dal vivo: un ordine inviato in isolamento (nessun'altra richiesta a bridge.py nello
+# stesso istante) falliva comunque con lo stesso errore MT5 incoerente ("Unnamed arguments not
+# allowed"). Il lock _mt5_api_lock qui sopra protegge solo le chiamate FATTE DA bridge.py: non
+# protegge da mt5_feed_server.py, un PROCESSO SEPARATO con una sua connessione MT5 indipendente
+# (vedi il commento in testa a mt5_feed_server.py), che interroga il terminale per i prezzi ogni
+# 150-250ms. I due processi condividono lo STESSO terminale MT5 sottostante: le chiamate
+# dell'uno possono incepparsi con quelle dell'altro, esattamente come accadeva PRIMA del 2
+# dicembre fra i thread DENTRO un solo processo (vedi _Mt5LockingProxy sopra) - stesso difetto
+# noto del pacchetto Python di MetaTrader5, qui fra due processi invece che fra due thread.
+#
+# CURA: un file di lock, nella stessa cartella dove vive gia' mt5_credenziali.bin (stesso posto
+# per entrambi gli eseguibili, frozen o no - vedi _cartella_dati_bot()). bridge.py lo crea
+# appena prima di mandare un ordine vero (order_send) e lo toglie subito dopo; mt5_feed_server.py
+# lo controlla prima di OGNI sua chiamata mt5.* e, se lo trova fresco, aspetta un istante invece
+# di interrogare il terminale nello stesso momento. Niente IPC vero fra i due processi: solo un
+# file, letto/scritto sul disco locale, che non richiede nessuna porta o rete in piu'.
+# Percorso calcolato PIGRO (non al caricamento del modulo): _cartella_dati_bot() e' definita
+# piu' sotto nel file e non esiste ancora a questo punto dell'esecuzione.
+def _mt5_ordine_lock_file():
+    return os.path.join(_cartella_dati_bot(), "_mt5_ordine_in_corso.lock")
+
+
+def _mt5_ordine_lock_cross_processo():
+    """Context manager: segnala a mt5_feed_server.py che un ordine vero sta per partire, cosi'
+    non interroga il terminale nello stesso istante. Scrive e toglie SEMPRE il file, anche se
+    l'invio solleva un'eccezione (try/finally)."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def _cm():
+        percorso = _mt5_ordine_lock_file()
+        try:
+            with open(percorso, "w", encoding="utf-8") as f:
+                f.write(str(time.time()))
+        except OSError:
+            pass  # il lock e' solo una cortesia verso l'altro processo: non deve bloccare l'ordine
+        try:
+            yield
+        finally:
+            try:
+                os.remove(percorso)
+            except OSError:
+                pass
+    return _cm()
+
 # UNA SOLA FOTOGRAFIA PER TUTTE LE FINESTRE APERTE (15 novembre 2026).
 #
 # SEGNALATO dal proprietario (voce 9 delle finestre duplicate): «la chiusura e' gia' lenta di suo,
@@ -4827,7 +4873,14 @@ def _send_trying_fillings(request: dict):
             # funzione lo leggesse - il messaggio mostrato non c'entrava con l'ordine. Ora le
             # due chiamate sono ATOMICHE: un solo _mt5_api_lock le tiene insieme, cosi'
             # last_error() legge sempre e solo l'errore di QUESTO order_send.
-            with _mt5_api_lock:
+            #
+            # MISURATO di nuovo (3 dicembre 2026 notte, dopo la cura sopra): un ordine isolato,
+            # senz'altre richieste verso bridge.py nello stesso istante, falliva comunque con lo
+            # STESSO errore - quindi non bastava. Causa vera: mt5_feed_server.py, un processo
+            # SEPARATO (vedi _mt5_ordine_lock_cross_processo sopra), che interroga il terminale
+            # ogni 150-250ms per conto suo. _mt5_api_lock protegge solo i thread DENTRO questo
+            # processo, non un altro eseguibile. Il lock a file qui sotto lo avvisa di aspettare.
+            with _mt5_ordine_lock_cross_processo(), _mt5_api_lock:
                 result = mt5.order_send(req)
                 errore_letto = None if result is not None else mt5.last_error()
         except Exception:
@@ -4876,9 +4929,9 @@ def _send_and_check(request: dict):
     SL/TP via TRADE_ACTION_SLTP, dove il filling mode non si applica)."""
     try:
         # Stessa cura di _send_trying_fillings (3 dicembre 2026 notte): order_send() e
-        # last_error() atomici sotto lo stesso _mt5_api_lock, altrimenti una chiamata
-        # concorrente di un altro thread puo' sporcare l'errore letto qui.
-        with _mt5_api_lock:
+        # last_error() atomici, E lock a file contro mt5_feed_server.py (processo separato
+        # che interroga il terminale per conto suo) - vedi i commenti li' per il perche'.
+        with _mt5_ordine_lock_cross_processo(), _mt5_api_lock:
             result = mt5.order_send(request)
             errore_letto = None if result is not None else mt5.last_error()
     except Exception:
