@@ -225,6 +225,14 @@ _HEALTH_ESECUTORE = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="he
 _HEALTH_TETTO_S = 2.5   # sotto i 3 s con cui bridge.py la interroga (_worker_canale_ordini_vivo)
 
 
+@app.get("/pronto")
+async def pronto():
+    """Il worker ha gia' fatto il suo primo collegamento a MT5? Non tocca il terminale. Se il
+    processo e' ancora congelato nel primo initialize() (GIL tenuto dalla libreria) questa rotta
+    non risponde affatto: per bridge.py anche quello vuol dire "non ancora pronto"."""
+    return {"pronto": bool(_pronto)}
+
+
 @app.get("/health")
 async def health_http():
     loop = asyncio.get_running_loop()
@@ -292,5 +300,17 @@ def order_send(body: OrdineRichiesta):
 
 
 if __name__ == "__main__":
+    import threading
     import uvicorn
+
+    # Collegamento a MT5 SUBITO all'avvio, non al primo ordine: il primo initialize() congela il
+    # processo per 33-97 s (misurato, vedi _preriscalda_mt5 in bridge.py).
+    def _preriscalda():
+        time.sleep(2)   # prima la porta, cosi' chi controlla vede il processo vivo
+        try:
+            _assicura_connesso()
+        except Exception:
+            pass
+
+    threading.Thread(target=_preriscalda, daemon=True, name="mt5-preriscaldo").start()
     uvicorn.run(app, host="127.0.0.1", port=8002)

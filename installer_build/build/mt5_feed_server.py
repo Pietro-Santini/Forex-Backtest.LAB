@@ -1682,4 +1682,15 @@ if __name__ == "__main__":
           f"http://{_host}:{PORT}/ — bridge.py (ordini reali) resta separato sulla porta 8000.")
     if _accesso.carica_accesso().get("rete"):
         print("  Accesso da altri dispositivi ACCESO (via Tailscale): serve la chiave.")
+
+    # Collegamento a MT5 SUBITO all'avvio, non alla prima richiesta del grafico: il primo
+    # initialize() congela il processo per 33-97 s (misurato, vedi _preriscalda_mt5 in bridge.py).
+    def _preriscalda():
+        time.sleep(2)   # prima la porta, cosi' chi controlla vede il processo vivo
+        try:
+            _mt5_call(mt5.initialize)
+        except Exception:
+            pass
+
+    threading.Thread(target=_preriscalda, daemon=True, name="mt5-preriscaldo").start()
     uvicorn.run(app, host=_host, port=PORT)

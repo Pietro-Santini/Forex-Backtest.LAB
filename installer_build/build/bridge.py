@@ -1653,6 +1653,16 @@ def _worker_order_send(request: dict, timeout: float = 8.0):
     trova un processo pulito."""
     import types
 
+    # PRIMA DI INVIARE: il worker e' gia' collegato a MT5? (3 dicembre 2026, MISURATO: il primo
+    # initialize() di un processo dura 33-97 s e lo congela tutto.) Senza questo controllo un
+    # ordine arrivato in quel minuto andava in timeout, veniva dato per "esito ignoto" e il worker
+    # veniva RIAVVIATO - cioe' rimandato a rifare da capo lo stesso collegamento lento, senza
+    # diventare mai pronto. Qui non e' partito niente: si rifiuta in chiaro e non si riavvia nulla.
+    if not _worker_pronto():
+        raise Mt5Occupato("Il collegamento del servizio ordini a MetaTrader 5 e' ancora in corso "
+                          "(il primo dopo l'avvio puo' richiedere un paio di minuti). Nessun "
+                          "ordine e' stato inviato: riprova tra poco.")
+
     corpo = json.dumps({"request": request}).encode("utf-8")
     richiesta = urllib.request.Request(
         f"http://127.0.0.1:{_ORDER_WORKER_PORTA}/order/send",
@@ -1672,6 +1682,23 @@ def _worker_order_send(request: dict, timeout: float = 8.0):
         _riavvia_mt5_order_worker()
         return None
     return types.SimpleNamespace(**esito)
+
+
+def _worker_pronto(timeout: float = 2.0) -> bool:
+    """GET /pronto sul worker: non tocca MT5. Falso anche se non risponde (processo congelato nel
+    suo primo collegamento) o se e' un worker vecchio senza questa rotta: in quel caso si prova
+    /health, come prima."""
+    try:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{_ORDER_WORKER_PORTA}/pronto", timeout=timeout
+        ) as resp:
+            return bool(json.loads(resp.read().decode("utf-8")).get("pronto"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return _worker_canale_ordini_vivo()
+        return False
+    except Exception:
+        return False
 
 
 def _worker_canale_ordini_vivo() -> bool:
@@ -2305,6 +2332,29 @@ def _mt5_avvia_o_aggancia_ripristino():
 # riconnettersi da solo un istante dopo, e fermando il feed server insieme a lui. Il ciclo si
 # ripeteva da solo. Cura: il ripristino vero parte in un thread a parte - /health non aspetta
 # mai nulla.
+def _preriscalda_mt5():
+    """Il collegamento a MT5 SUBITO all'avvio, non alla prima richiesta (3 dicembre 2026).
+
+    MISURATO con una sonda a due thread: il PRIMO mt5.initialize() di un processo dura 33-97 s
+    con il terminale build 6368, e per tutto quel tempo la libreria tiene il GIL: il processo e'
+    congelato, nessuna rotta risponde. Dopo, ogni chiamata (anche un nuovo initialize nello stesso
+    processo) dura 0.0 s. Non si puo' evitare, ma si puo' scegliere QUANDO pagarlo: qui, all'avvio,
+    mentre la finestra mostra "Sto avviando" (e aspetta fino a 240 s), in parallelo con il feed e il
+    worker che fanno lo stesso. Cosi' il login e il primo ordine trovano il collegamento gia' fatto.
+    I 2 s iniziali lasciano a uvicorn il tempo di aprire la porta: la finestra e il custode vedono
+    il processo vivo e non ne lanciano un altro."""
+    time.sleep(2)
+    try:
+        evento, esito = _mt5_avvia_o_aggancia_ripristino()
+        evento.wait()
+        if not esito.get("ok"):
+            # Nessuna credenziale salvata: ci si aggancia comunque al terminale, cosi' il
+            # "Connetti" dell'app trova la parte lenta gia' pagata.
+            mt5.initialize()
+    except Exception:
+        pass
+
+
 def _mt5_avvia_ripristino_in_background():
     """Usata da /health: fa partire il ripristino se serve (o si aggancia a uno gia' in corso),
     senza mai aspettare il risultato."""
@@ -6738,6 +6788,7 @@ if __name__ == "__main__":
     # Le attese qui costavano fino a 20 secondi in piu' PRIMA di uvicorn.run, mentre la finestra
     # del programma si arrende dopo 30: sommate alle prime, era il "non risponde" alla riapertura.
     _kill_stale_instances(solo_pid=_pid_prima_dei_nostri, aspetta_porte=False)
+    threading.Thread(target=_preriscalda_mt5, daemon=True, name="mt5-preriscaldo").start()
     while True:
         try:
             uvicorn.run(app, host=_host, port=PORT)

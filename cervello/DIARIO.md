@@ -9895,3 +9895,30 @@ laboratorio/ponte/test_ponte_non_si_incastra.py.
 Lezione: un timeout dentro la chiamata bloccata (initialize(timeout=...)) non basta; quello che
 conta e' che CHI ASPETTA abbia un tetto e che la rotta di salute non dipenda dallo stesso gruppo
 di thread.
+
+## 3 DICEMBRE 2026 (sera) - 2.2.177: la causa vera e' il GIL, non i thread
+
+La 2.2.176 installata dall'agente (su richiesta del proprietario) NON bastava: ponte, feed e
+worker ancora muti, e perfino una rotta inesistente (404) impiegava 5+ s. Quindi non era una
+coda: era l'intero processo fermo.
+
+MISURATO con una sonda a due thread (uno batte ogni 50 ms, l'altro chiama MT5): il PRIMO
+mt5.initialize() di un processo dura 58-97 s (anche con path esplicito e timeout=5000, che viene
+ignorato) e in quel tempo l'altro thread batte ZERO volte su ~1500. La libreria MetaTrader5 tiene
+il GIL: il processo Python e' congelato per intero. Dopo, ogni chiamata e' 0.0 s. Il terminale e'
+la build 6368 del 2 dicembre 2026 (aggiornata da sola ieri, quando sono cominciati i guai); la
+libreria 5.0.6231 e' gia' l'ultima su PyPI. Il terminale non era carico (0.47 s di CPU in 5 s).
+
+Perche' il blocco era infinito: il custode riavviava il ponte al PRIMO /health fallito (8 s), il
+launcher dopo 60 s si arrendeva e ne lanciava un secondo, e ogni ordine arrivato durante il
+collegamento del worker lo faceva riavviare. Ogni processo nuovo ripagava da capo il minuto e mezzo.
+
+Cura 2.2.177: (1) custode: porta in ascolto ma muta = vivo e occupato, riavvio solo dopo 6
+controlli di fila; porta chiusa = morto, dopo 2; il contatore riparte da 0 dopo un riavvio.
+(2) launcher: con la porta gia' in ascolto non lancia un secondo ponte; attende fino a 240 s con
+un messaggio onesto. (3) ponte, feed e worker si collegano a MT5 SUBITO all'avvio, in parallelo,
+cosi' il minuto e mezzo si paga una volta sola dietro "Sto avviando". (4) prima di ogni ordine il
+ponte chiede /pronto al worker: se non e' pronto nessun invio e nessun riavvio.
+
+Lezione: misurare con un secondo thread che batte; un tetto in Python non serve a niente se la
+chiamata C tiene il GIL.

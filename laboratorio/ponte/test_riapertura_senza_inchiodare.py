@@ -180,8 +180,15 @@ def test_il_guscio_non_si_accontenta_della_porta_aperta():
     dentro = sorgente.split("def _ensure_backend(")[1].split("\ndef ", 1)[0]
     assert "_ponte_risponde(" in dentro, (
         "_ensure_backend deve usare la verifica vera, non _is_port_open")
-    assert "_is_port_open(PORTA_LOCALE)" not in dentro, (
-        "_ensure_backend non deve piu' accontentarsi della porta aperta")
+    # Dal 3 dicembre 2026 la porta aperta si guarda di nuovo, ma per un'altra domanda: NON per
+    # dire "pronto" (quello resta solo _ponte_risponde), bensi' per NON lanciare un secondo ponte
+    # quando il primo e' vivo ma congelato nel suo primo collegamento a MT5 (33-97 s misurati).
+    for riga in dentro.splitlines():
+        if "_is_port_open(PORTA_LOCALE)" in riga:
+            assert "return" not in riga, (
+                "_ensure_backend non deve accontentarsi della porta aperta per dire 'pronto'")
+    assert "not _is_port_open(PORTA_LOCALE)" in dentro, (
+        "con la porta gia' in ascolto non si deve lanciare un secondo ForexBacktestLAB.exe")
     assert "secondi_di_attesa=60" in sorgente, (
         "il margine d'attesa predefinito deve restare largo: la pulizia del ponte puo' "
         "prendersi 20 secondi. (Dal 13 novembre l'attesa e' un parametro, non piu' un 60 "

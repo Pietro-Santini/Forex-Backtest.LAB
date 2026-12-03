@@ -41,6 +41,16 @@ def _bridge():
     return bridge
 
 
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _worker_gia_pronto(monkeypatch):
+    """Dal 3 dicembre 2026 _worker_order_send chiede prima /pronto al worker (vedi il test in
+    fondo a questo file). Questi test parlano di cosa succede DOPO: il worker e' gia' pronto."""
+    monkeypatch.setattr(_bridge(), "_worker_pronto", lambda timeout=2.0: True)
+
+
 class _RispostaFinta:
     """Sta al posto dell'oggetto che urllib.request.urlopen() restituisce: basta .read()."""
     def __init__(self, corpo: dict):
@@ -235,3 +245,42 @@ def test_mt5_order_worker_order_send_senza_terminale_non_esegue_nulla(monkeypatc
 
     assert r.json()["esito"] is None
     assert not chiamate, "senza terminale agganciato non si deve nemmeno provare order_send"
+
+
+# ---------------------------------------------------------------------------------------------
+# WORKER ANCORA NEL SUO PRIMO COLLEGAMENTO (3 dicembre 2026, MISURATO: il primo initialize() di
+# un processo dura 33-97 s e lo congela tutto). Prima un ordine arrivato in quel minuto andava in
+# timeout, diventava "esito ignoto" e RIAVVIAVA il worker, rimandandolo a ricollegarsi da capo:
+# il worker non diventava mai pronto. Ora: nessun invio, nessun riavvio, errore chiaro.
+# ---------------------------------------------------------------------------------------------
+def test_worker_non_pronto_nessun_invio_e_nessun_riavvio(monkeypatch):
+    bridge = _bridge()
+    monkeypatch.setattr(bridge, "_worker_pronto", lambda timeout=2.0: False)
+    riavvii, inviati = [], []
+    monkeypatch.setattr(bridge, "_riavvia_mt5_order_worker", lambda: riavvii.append(1))
+    monkeypatch.setattr(bridge.urllib.request, "urlopen",
+                        lambda req, timeout=None: inviati.append(req))
+    with pytest.raises(bridge.Mt5Occupato):
+        bridge._worker_order_send({"symbol": "XAUUSD", "volume": 0.1})
+    assert inviati == [], "con il worker non pronto l'ordine non deve partire"
+    assert riavvii == [], "un worker che si sta collegando non va riavviato"
+
+
+def test_worker_pronto_legge_la_rotta_pronto(monkeypatch):
+    bridge = _bridge()
+    monkeypatch.undo()  # togliere la finta della fixture: qui si prova la funzione vera
+    viste = []
+
+    def _apri(req, timeout=None):
+        viste.append(req if isinstance(req, str) else req.full_url)
+        return _RispostaFinta({"pronto": True})
+
+    monkeypatch.setattr(bridge.urllib.request, "urlopen", _apri)
+    assert bridge._worker_pronto() is True
+    assert viste and viste[0].endswith("/pronto")
+
+    def _muto(req, timeout=None):
+        raise TimeoutError("congelato nel primo initialize")
+
+    monkeypatch.setattr(bridge.urllib.request, "urlopen", _muto)
+    assert bridge._worker_pronto() is False

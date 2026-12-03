@@ -20,7 +20,14 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
-0-quater. **CURA PUBBLICATA NELLA 2.2.176, DA VERIFICARE DAL VIVO (3 dicembre 2026, pomeriggio).**
+0-quater. **CAUSA VERA MISURATA E CURATA NELLA 2.2.177 (3 dicembre 2026, sera).** Il primo
+   `mt5.initialize()` di ogni processo dura 58-97 s con il terminale build 6368 (2 dic 2026) e la
+   libreria MetaTrader5 tiene il GIL: il processo intero e' congelato (sonda a due thread: 0 battiti
+   su ~1500). Custode (riavvio solo dopo 6 min se la porta e' in ascolto), launcher (niente secondo
+   ponte, attesa 240 s), collegamento a MT5 all'avvio in tutti e tre i processi, /pronto del worker
+   prima di ogni ordine. Vedi DIARIO 3 dicembre sera. La 2.2.176 qui sotto era necessaria ma non
+   sufficiente.
+   Storia: **CURA PUBBLICATA NELLA 2.2.176 (3 dicembre 2026, pomeriggio).**
    Misurato con la 2.2.175 installata: il terminale MT5 è sano (sonda a parte: conto, 15
    posizioni e prezzi in 0.0 s), ma il PRIMO `initialize()` dopo l'avvio del terminale dura 33 s
    anche con `timeout=15000`. Il ponte invece era muto, con 25+ `CLOSE_WAIT`, e il custode lo

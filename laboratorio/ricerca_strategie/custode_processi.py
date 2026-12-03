@@ -255,6 +255,39 @@ def servizio_risponde(url: str, timeout: int = 8) -> tuple[bool, str]:
         return False, f"{type(exc).__name__}: {exc}"
 
 
+def porta_in_ascolto(url: str, timeout: float = 2.0) -> bool:
+    """La porta del servizio accetta connessioni? Se si', il processo e' VIVO anche se non
+    risponde in tempo: e' occupato, non morto."""
+    import socket
+    try:
+        resto = url.split("://", 1)[-1].split("/", 1)[0]
+        host, porta = resto.rsplit(":", 1)
+        with socket.create_connection((host, int(porta)), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
+# OCCUPATO NON VUOL DIRE MORTO (3 dicembre 2026, MISURATO dal vivo con una sonda a due thread):
+# il PRIMO mt5.initialize() di ogni processo dura 33-97 s con il terminale build 6368, e per
+# tutto quel tempo la libreria MetaTrader5 tiene il GIL: l'intero processo Python e' congelato,
+# nessun thread gira (0 battiti su ~1500 attesi), quindi nemmeno /health puo' rispondere. Il
+# custode riavviava il ponte al PRIMO controllo fallito (8 s): uccideva ogni volta un ponte che
+# stava finendo di collegarsi, e il nuovo ricominciava da capo, all'infinito. Ora:
+#   - porta in ascolto ma nessuna risposta = processo vivo e occupato: si riavvia solo dopo
+#     FALLIMENTI_PRIMA_DI_RIAVVIO_OCCUPATO controlli di fila (uno al minuto);
+#   - porta chiusa/rifiutata = processo morto: dopo FALLIMENTI_PRIMA_DI_RIAVVIO_MORTO.
+FALLIMENTI_PRIMA_DI_RIAVVIO_OCCUPATO = 6
+FALLIMENTI_PRIMA_DI_RIAVVIO_MORTO = 2
+
+
+def fallimenti_necessari(vivo_ma_occupato: bool, config: dict) -> int:
+    if vivo_ma_occupato:
+        return int(config.get("riavvio_app_dopo_fallimenti_occupato",
+                              FALLIMENTI_PRIMA_DI_RIAVVIO_OCCUPATO))
+    return int(config.get("riavvio_app_dopo_fallimenti_morto", FALLIMENTI_PRIMA_DI_RIAVVIO_MORTO))
+
+
 # LA SENTINELLA CHIESTA DAL PROPRIETARIO (1 dicembre 2026, sera): «si interrompe da un momento
 # all'altro senza motivo... voglio trovare il colpevole». Finora, quando il ponte smetteva di
 # rispondere, restava solo scritto "non risponde": nessuna prova di COSA fosse successo in quel
@@ -401,9 +434,14 @@ def un_giro(config: dict, stato: dict) -> dict:
         nome, url = voce.get("nome"), voce.get("url")
         if not nome or not url:
             continue
-        era_ok = stato.get("servi", {}).get(nome, {}).get("ok", True)
+        prima = stato.get("servi", {}).get(nome, {})
+        era_ok = prima.get("ok", True)
         ok, errore = servizio_risponde(url)
-        stato.setdefault("servi", {})[nome] = {"ok": ok, "at": ora_iso(), "errore": errore}
+        di_fila = 0 if ok else int(prima.get("fallimenti_di_fila", 0)) + 1
+        vivo_ma_occupato = (not ok) and porta_in_ascolto(url)
+        stato.setdefault("servi", {})[nome] = {"ok": ok, "at": ora_iso(), "errore": errore,
+                                               "fallimenti_di_fila": di_fila,
+                                               "vivo_ma_occupato": vivo_ma_occupato}
         rapporto["servizi"].append({"nome": nome, "ok": ok, "errore": errore})
         if not ok:
             scrivi_log(f"SERVIZIO {nome} NON RISPONDE: {errore}")
@@ -417,7 +455,14 @@ def un_giro(config: dict, stato: dict) -> dict:
                 except (ValueError, IndexError):
                     pass
                 cattura_prove_arresto(nome, url, errore, _porta)
-            if voce.get("riavvio_app") and config.get("autorizza_riavvio_app"):
+            servono = fallimenti_necessari(vivo_ma_occupato, config)
+            if voce.get("riavvio_app") and config.get("autorizza_riavvio_app") and di_fila < servono:
+                scrivi_log(f"RIAVVIO APP di {nome} rimandato: "
+                           f"{'vivo ma occupato (porta in ascolto)' if vivo_ma_occupato else 'porta chiusa'}"
+                           f", {di_fila}/{servono} controlli falliti di fila.")
+                rapporto["riavvii"].append({"servizio": nome, "autorizzato": True,
+                                            "esito": f"rimandato ({di_fila}/{servono})"})
+            elif voce.get("riavvio_app") and config.get("autorizza_riavvio_app"):
                 ultimo = stato.setdefault("ultimo_riavvio_app", {}).get(nome)
                 cooldown = int(config.get("riavvio_app_cooldown_sec", 120))
                 if ultimo and (time.time() - ultimo) < cooldown:
@@ -427,6 +472,8 @@ def un_giro(config: dict, stato: dict) -> dict:
                 else:
                     stato["ultimo_riavvio_app"][nome] = time.time()
                     ok_riavvio, messaggio = riavvia_app_exe(voce.get("exe", "ForexBacktestLAB.exe"))
+                    # Il ponte appena rilanciato ha diritto alla sua pazienza intera: si riparte da 0.
+                    stato["servi"][nome]["fallimenti_di_fila"] = 0
                     scrivi_log(f"RIAVVIO APP {nome} richiesto dal proprietario nella configurazione: "
                                f"{'riuscito' if ok_riavvio else 'FALLITO'} - {messaggio}")
                     stato.setdefault("riavvii", []).append({"at": ora_iso(), "nome": nome,

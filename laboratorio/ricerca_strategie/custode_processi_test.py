@@ -191,11 +191,13 @@ def test_giro_con_eccezione_non_interrompe_il_custode(tmp_path, monkeypatch):
 # automatica di aver scritto questo codice).
 
 def test_servizio_rotto_con_autorizzazione_chiama_davvero_il_riavvio(tmp_path, monkeypatch):
-    cfg = _config(tmp_path, monkeypatch, {"autorizza_riavvio_app": True})
+    cfg = _config(tmp_path, monkeypatch, {"autorizza_riavvio_app": True,
+                                          "riavvio_app_dopo_fallimenti_morto": 1})
     monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
     monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
     monkeypatch.setattr(cp, "avvia", lambda script: 1)
     monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "timeout"))
+    monkeypatch.setattr(cp, "porta_in_ascolto", lambda url, timeout=2.0: False)
     chiamate = []
     monkeypatch.setattr(cp, "riavvia_app_exe", lambda nome_exe="ForexBacktestLAB.exe": (
         chiamate.append(nome_exe), (True, "rilanciato finto"))[1])
@@ -218,7 +220,9 @@ def test_senza_autorizzazione_il_riavvio_non_viene_mai_chiamato(tmp_path, monkey
 
 
 def test_riavvio_ripetuto_rispetta_il_cooldown(tmp_path, monkeypatch):
-    cfg = _config(tmp_path, monkeypatch, {"autorizza_riavvio_app": True, "riavvio_app_cooldown_sec": 300})
+    cfg = _config(tmp_path, monkeypatch, {"autorizza_riavvio_app": True, "riavvio_app_cooldown_sec": 300,
+                                          "riavvio_app_dopo_fallimenti_morto": 1})
+    monkeypatch.setattr(cp, "porta_in_ascolto", lambda url, timeout=2.0: False)
     monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
     monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
     monkeypatch.setattr(cp, "avvia", lambda script: 1)
@@ -230,6 +234,44 @@ def test_riavvio_ripetuto_rispetta_il_cooldown(tmp_path, monkeypatch):
     cp.un_giro(cfg, stato)
     cp.un_giro(cfg, stato)  # stesso stato: il secondo giro è entro il cooldown
     assert chiamate == ["ForexBacktestLAB.exe"], "due tentativi ravvicinati devono restare uno solo"
+
+
+# OCCUPATO NON VUOL DIRE MORTO (3 dicembre 2026, MISURATO): il primo mt5.initialize() di un
+# processo dura 33-97 s e congela il ponte (GIL tenuto dalla libreria MetaTrader5). Il custode lo
+# riavviava al primo controllo fallito: ogni ponte nuovo veniva ucciso prima di finire il suo
+# collegamento, all'infinito.
+def _prepara_rotto(tmp_path, monkeypatch, porta_aperta):
+    cfg = _config(tmp_path, monkeypatch, {"autorizza_riavvio_app": True, "riavvio_app_cooldown_sec": 0})
+    monkeypatch.setattr(cp, "pid_vivo", lambda pid: True)
+    monkeypatch.setattr(cp, "dato_fresco", lambda percorso, max_sec: True)
+    monkeypatch.setattr(cp, "avvia", lambda script: 1)
+    monkeypatch.setattr(cp, "servizio_risponde", lambda url, timeout=8: (False, "timeout"))
+    monkeypatch.setattr(cp, "porta_in_ascolto", lambda url, timeout=2.0: porta_aperta)
+    chiamate = []
+    monkeypatch.setattr(cp, "riavvia_app_exe", lambda nome_exe="ForexBacktestLAB.exe": (
+        chiamate.append(nome_exe), (True, "ok"))[1])
+    return cfg, chiamate
+
+
+def test_ponte_vivo_ma_occupato_non_si_riavvia_prima_di_sei_minuti(tmp_path, monkeypatch):
+    cfg, chiamate = _prepara_rotto(tmp_path, monkeypatch, porta_aperta=True)
+    stato = cp.leggi_stato()
+    for _ in range(cp.FALLIMENTI_PRIMA_DI_RIAVVIO_OCCUPATO - 1):
+        cp.un_giro(cfg, stato)
+    assert chiamate == [], "un ponte vivo che si sta collegando a MT5 non va ucciso"
+    cp.un_giro(cfg, stato)
+    assert chiamate == ["ForexBacktestLAB.exe"], "dopo sei minuti di silenzio si interviene"
+    cp.un_giro(cfg, stato)
+    assert chiamate == ["ForexBacktestLAB.exe"], "il ponte rilanciato riparte con la pazienza intera"
+
+
+def test_ponte_morto_si_riavvia_al_secondo_controllo(tmp_path, monkeypatch):
+    cfg, chiamate = _prepara_rotto(tmp_path, monkeypatch, porta_aperta=False)
+    stato = cp.leggi_stato()
+    cp.un_giro(cfg, stato)
+    assert chiamate == []
+    cp.un_giro(cfg, stato)
+    assert chiamate == ["ForexBacktestLAB.exe"]
 
 
 def test_trova_eseguibile_app_cerca_nei_percorsi_del_setup(tmp_path, monkeypatch):

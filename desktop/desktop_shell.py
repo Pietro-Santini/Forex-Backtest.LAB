@@ -47,6 +47,10 @@ BRIDGE_EXE = os.path.join(INSTALLED_APP, "ForexBacktestLAB.exe")
 
 NOME_APP = "Forex Backtest LAB"
 
+# Quanto la finestra aspetta il ponte prima di arrendersi. 60 s non bastavano piu' (3 dicembre
+# 2026): il primo collegamento a MT5 congela il ponte fino a ~100 s misurati. Vedi _ensure_backend.
+ATTESA_PONTE_S = 240
+
 
 def _is_port_open(port, host="127.0.0.1", timeout=1.0):
     try:
@@ -135,7 +139,12 @@ def _ensure_backend(secondi_di_attesa=60):
     """
     if _ponte_risponde():
         return _url_app()
-    if os.path.isfile(BRIDGE_EXE):
+    # PORTA APERTA MA NESSUNA RISPOSTA = PONTE VIVO E OCCUPATO, NON ASSENTE (3 dicembre 2026,
+    # MISURATO): il primo mt5.initialize() del ponte dura 33-97 s con il terminale build 6368 e
+    # in quel tempo la libreria MetaTrader5 congela l'intero processo (tiene il GIL), quindi
+    # /health tace. Qui si lanciava un SECONDO ForexBacktestLAB.exe, che rifaceva da capo lo
+    # stesso collegamento lento. Se la porta e' gia' in ascolto si aspetta e basta.
+    if os.path.isfile(BRIDGE_EXE) and not _is_port_open(PORTA_LOCALE):
         subprocess.Popen(
             [BRIDGE_EXE],
             cwd=INSTALLED_APP,
@@ -148,6 +157,7 @@ def _ensure_backend(secondi_di_attesa=60):
         # ponte stava per nascere. Il secondo giro adesso non aspetta piu' (vedi bridge.py), ma il
         # margine qui resta largo: arrendersi un secondo troppo presto costa un avvio fallito,
         # aspettare qualche secondo in piu' non costa niente a nessuno.
+    if os.path.isfile(BRIDGE_EXE) or _is_port_open(PORTA_LOCALE):
         for _ in range(max(0, int(secondi_di_attesa))):
             time.sleep(1)
             if _ponte_risponde():
@@ -195,8 +205,8 @@ def _pagina_attesa():
         "p{color:#93a1b3;font-size:13px;margin:6px 0}"
         "</style></head><body><div>"
         "<b>Sto avviando Forex Backtest LAB...</b>"
-        "<p>Il servizio dell'applicazione sta partendo. Puo' metterci una ventina di secondi "
-        "quando si riapre subito dopo un aggiornamento.</p>"
+        "<p>Il servizio dell'applicazione si sta collegando a MetaTrader 5. Il primo "
+        "collegamento dopo l'avvio puo' richiedere un paio di minuti: e' normale.</p>"
         "<p>La finestra si apre da sola appena e' pronto.</p>"
         "</div></body></html>"
     )
@@ -574,7 +584,7 @@ class _Api(object):
                 except Exception:
                     pass
 
-            _attendi_ponte_poi(_poi, 60)
+            _attendi_ponte_poi(_poi, ATTESA_PONTE_S)
             return False
         if url and finestra is not None:
             try:
@@ -737,7 +747,7 @@ def main():
     # viene eseguita DOPO che la finestra e' pronta. Da li' in poi load_url si puo' chiamare.
     def _quando_la_finestra_e_pronta():
         if da_fare_quando_pronta is not None:
-            _attendi_ponte_poi(da_fare_quando_pronta, 60)
+            _attendi_ponte_poi(da_fare_quando_pronta, ATTESA_PONTE_S)
         try:
             _sorveglia_memoria(finestra, url)
         except Exception:
