@@ -9847,3 +9847,28 @@ cura aggiunta - pubblicare solo a banco verde. Dopo la pubblicazione, il proprie
 installare il Setup 2.2.175 e verificare che login e pannello non restino piu bloccati.
 Il tracciamento invii in REGISTRO_TRADE_LIVE.json (zero INVIATO/ticket nonostante ordini
 reali) resta un problema aperto, non ancora indagato.
+
+## 3 DICEMBRE 2026 (pomeriggio) - la 2.2.175 pubblicata non bastava: launcher bloccato su "Sto avviando"
+
+Il proprietario ha installato la 2.2.175 (tetto su initialize()/login()) e segnalato che il
+launcher restava fermo su "Sto avviando Forex Backtest LAB..." senza mai aprirsi. Causa: il
+launcher (desktop/desktop_shell.py, _attendi_ponte_poi) aspetta /health fino a 60s prima di
+aprire la finestra vera - e dentro _mt5_tenta_ripristino_corpo(), account_info() e shutdown()
+(chiamati PRIMA di initialize()/login()) non accettano nessun tetto di tempo nella libreria
+MetaTrader5: potevano restare bloccati senza limite, prima che il tetto di ieri su
+initialize()/login() avesse la possibilita' di intervenire.
+
+Cura: chi aspetta il risultato (_mt5_ripristina_se_necessario(), usata da /positions e prima di
+ogni ordine) ora aspetta al massimo _MT5_RIPRISTINO_ATTESA_MAX_S (12s) tramite un Event,
+agganciandosi a un unico tentativo in corso condiviso con /health (nuova funzione
+_mt5_avvia_o_aggancia_ripristino()) invece di rifarne uno proprio. Se il tentativo vero resta
+incastrato oltre il tetto, chi aspetta torna "non connesso" entro 12s e il tentativo prosegue da
+solo in sottofondo - non piu' un blocco senza fine. Verificato: 572 test della suite ponte verdi.
+
+IN SOSPESO: collaudo completo in corso, da pubblicare solo a banco verde. Resta ancora aperta la
+causa di fondo piu' profonda gia' condivisa con il proprietario: tre processi (ponte, feed,
+worker) si agganciano ciascuno per conto proprio allo stesso terminale MT5, e il guardiano li
+riavvia spesso - da qui i lampi di finestre e i riavvii frequenti. Piano proposto (non ancora
+scelto): A) attenuare il guardiano, B) un solo processo tenta la connessione vera e gli altri si
+agganciano al suo segnale (consigliata), C) fondere i processi (sconsigliata, perde
+l'isolamento ordini/feed).

@@ -2157,16 +2157,24 @@ class ModifyPendingRequest(BaseModel):
 
 _bridge_account_last = {"login": None, "server": None, "changed_at": None}
 
-# Tetto (millisecondi) per initialize()/login() dentro _mt5_ripristina_se_necessario: vedi il
+# Tetto (millisecondi) per initialize()/login() dentro _mt5_tenta_ripristino_corpo: vedi il
 # commento li' dentro per il motivo (3 dicembre 2026).
 _MT5_RIPRISTINO_TIMEOUT_MS = 10000
 
+# Tetto (SECONDI, non millisecondi) per chi aspetta il risultato da _mt5_ripristina_se_necessario
+# (/positions, prima di ogni ordine). Vedi il commento su _mt5_ripristina_se_necessario per il
+# motivo per cui serve anche questo, oltre al tetto sopra (3 dicembre 2026).
+_MT5_RIPRISTINO_ATTESA_MAX_S = 12
 
-def _mt5_ripristina_se_necessario():
-    """Ristabilisce il collegamento MT5 caduto, usando le credenziali date a /connect.
+_mt5_recovery_lock_avvio = threading.Lock()
+_mt5_recovery_in_corso = False
+_mt5_recovery_evento = threading.Event()
+_mt5_recovery_esito = {"ok": False}
 
-    Ritorna True se MT5 risponde. Chiamata dal percorso caldo: /health, /positions e prima
-    di ogni ordine. Nessun thread nuovo, nessuna scrittura su disco, nessuna password nei log.
+
+def _mt5_tenta_ripristino_corpo():
+    """Il vero tentativo di ripristino (chiudi/riapri/login con le credenziali in RAM). Chiamato
+    SOLO da _mt5_avvia_o_aggancia_ripristino, mai direttamente: vedi li' per il motivo.
 
     MISURATO (1 dicembre 2026, sera): SEGNALATO dal proprietario come "il ponte si interrompe
     da un momento all'altro... quando provo a riconnettermi mi dice che il servizio non
@@ -2236,6 +2244,31 @@ def _mt5_ripristina_se_necessario():
             return False
 
 
+def _mt5_avvia_o_aggancia_ripristino():
+    """Fa partire _mt5_tenta_ripristino_corpo in un thread a parte se non ce n'e' gia' uno in
+    corso, altrimenti si aggancia a quello gia' partito (un solo tentativo vero alla volta,
+    chiunque lo chieda). Ritorna (evento, esito): `evento` si pone a 1 quando il tentativo
+    finisce, `esito["ok"]` dice se e' andato bene - vedi _mt5_ripristina_se_necessario() e
+    _mt5_avvia_ripristino_in_background() per come si usano."""
+    global _mt5_recovery_in_corso
+    with _mt5_recovery_lock_avvio:
+        if not _mt5_recovery_in_corso:
+            _mt5_recovery_in_corso = True
+            _mt5_recovery_evento.clear()
+
+            def _corpo():
+                global _mt5_recovery_in_corso
+                try:
+                    _mt5_recovery_esito["ok"] = _mt5_tenta_ripristino_corpo()
+                finally:
+                    with _mt5_recovery_lock_avvio:
+                        _mt5_recovery_in_corso = False
+                    _mt5_recovery_evento.set()
+
+            threading.Thread(target=_corpo, daemon=True, name="mt5-ripristino").start()
+    return _mt5_recovery_evento, _mt5_recovery_esito
+
+
 # MISURATO (2 dicembre 2026, sera): SEGNALATO dal proprietario come "MT5 si scollega ancora in
 # maniera casuale e non si ricollega". Causa: /health chiamava _mt5_ripristina_se_necessario()
 # per intero e ASPETTAVA la risposta - compreso, quando MT5 era scollegato, un intero
@@ -2244,31 +2277,32 @@ def _mt5_ripristina_se_necessario():
 # "riavvio_app": true: se il login lento superava quella soglia, il custode leggeva "non
 # risponde" e UCCIDEVA l'intero programma - scollegando per davvero un MT5 che magari stava per
 # riconnettersi da solo un istante dopo, e fermando il feed server insieme a lui. Il ciclo si
-# ripeteva da solo. Cura: il ripristino vero parte in un thread a parte, _mt5_ripristina_se_
-# necessario() resta INVARIATA e resta sincrona dove serve davvero attendere il risultato
-# (/positions, prima di ogni ordine) - cambia solo come la chiama /health.
-_mt5_recovery_lock_avvio = threading.Lock()
-_mt5_recovery_in_corso = False
-
-
+# ripeteva da solo. Cura: il ripristino vero parte in un thread a parte - /health non aspetta
+# mai nulla.
 def _mt5_avvia_ripristino_in_background():
-    """Avvia il ripristino MT5 in un thread a parte, senza farlo mai attendere da /health.
-    Se un tentativo e' gia' in corso non ne parte un secondo."""
-    global _mt5_recovery_in_corso
-    with _mt5_recovery_lock_avvio:
-        if _mt5_recovery_in_corso:
-            return
-        _mt5_recovery_in_corso = True
+    """Usata da /health: fa partire il ripristino se serve (o si aggancia a uno gia' in corso),
+    senza mai aspettare il risultato."""
+    _mt5_avvia_o_aggancia_ripristino()
 
-    def _corpo():
-        global _mt5_recovery_in_corso
-        try:
-            _mt5_ripristina_se_necessario()
-        finally:
-            with _mt5_recovery_lock_avvio:
-                _mt5_recovery_in_corso = False
 
-    threading.Thread(target=_corpo, daemon=True, name="mt5-ripristino").start()
+# MISURATO (3 dicembre 2026): col solo tetto su initialize()/login() (vedi sopra) il ciclo di
+# riavvii del ponte e il blocco del login nell'app NON si fermavano. Causa: account_info() e
+# shutdown(), chiamati PRIMA di initialize()/login() dentro _mt5_tenta_ripristino_corpo, non
+# accettano nessun parametro di tempo nella libreria MetaTrader5 - quando il canale era davvero
+# incastrato, uno di questi due poteva restare bloccato senza limite, prima che il tetto su
+# initialize()/login() avesse la possibilita' di intervenire. Cura: chi aspetta il risultato
+# (questa funzione, usata da /positions e da ogni ordine) non aspetta mai piu' di
+# _MT5_RIPRISTINO_ATTESA_MAX_S secondi, qualunque sia la chiamata mt5.* che si e' incastrata - il
+# tentativo vero, se piu' lento di questo, resta comunque in corso in sottofondo (lo stesso
+# meccanismo di /health) e puo' finire piu' tardi da solo.
+def _mt5_ripristina_se_necessario():
+    """Ristabilisce il collegamento MT5 caduto, usando le credenziali date a /connect.
+
+    Ritorna True se MT5 risponde, entro _MT5_RIPRISTINO_ATTESA_MAX_S secondi al massimo. Chiamata
+    dal percorso caldo: /positions e prima di ogni ordine."""
+    evento, esito = _mt5_avvia_o_aggancia_ripristino()
+    evento.wait(timeout=_MT5_RIPRISTINO_ATTESA_MAX_S)
+    return bool(esito.get("ok"))
 
 
 # IMPOSTAZIONI DEL BOT: una copia sul disco del computer, oltre al localStorage del browser.
