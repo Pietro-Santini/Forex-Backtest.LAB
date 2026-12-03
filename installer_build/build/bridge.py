@@ -103,6 +103,16 @@ class _Mt5LockingProxy:
     def __setattr__(self, nome, valore):
         setattr(object.__getattribute__(self, "_modulo_vero"), nome, valore)
 
+    def __delattr__(self, nome):
+        # TROVATO IN CI (3 dicembre 2026): senza questo, il monkeypatch.setattr(bridge.mt5, ...,
+        # raising=False) dei test funziona all'avvio ma il teardown di pytest, per togliere un
+        # attributo che prima non esisteva sul modulo vero, chiama delattr(bridge.mt5, nome).
+        # Senza un __delattr__ che inoltri, Python usa quello di default (object.__delattr__),
+        # che cerca l'attributo SUL PROXY stesso (mai impostato li', _setattr__ lo scrive solo
+        # sul modulo vero) e fallisce con AttributeError - rompendo il test SUCCESSIVO, non
+        # quello che ha fatto il monkeypatch. Stesso schema di __setattr__ sopra.
+        delattr(object.__getattribute__(self, "_modulo_vero"), nome)
+
     def __bool__(self):
         return bool(object.__getattribute__(self, "_modulo_vero"))
 
