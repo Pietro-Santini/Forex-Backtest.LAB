@@ -20,8 +20,16 @@ import os
 import sys
 import types
 
+import pytest
+
 RADICE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(RADICE, "installer_build", "build"))
+
+# _dpapi_proteggi/_dpapi_sblocca (bridge.py) ritornano sempre None quando os.name != "nt": e'
+# CryptProtectData/CryptUnprotectData di Windows, non esiste altrove. I banchi che hanno
+# davvero bisogno di una cifratura funzionante sono quindi solo-Windows; quelli che misurano
+# il comportamento "senza file"/"file corrotto" restano validi ovunque e NON hanno questo skip.
+_SOLO_WINDOWS = pytest.mark.skipif(os.name != "nt", reason="DPAPI (CryptProtectData) esiste solo su Windows")
 
 
 class FintoMt5:
@@ -80,6 +88,7 @@ def modulo_ponte(tmp_path):
     return mod, falso
 
 
+@_SOLO_WINDOWS
 def test_cifra_e_decifra_va_avanti_e_indietro(tmp_path):
     mod, _ = modulo_ponte(tmp_path)
     corpo = b'{"login": 1, "password": "segreta", "server": "s"}'
@@ -89,6 +98,7 @@ def test_cifra_e_decifra_va_avanti_e_indietro(tmp_path):
     assert mod._dpapi_sblocca(cifrato) == corpo
 
 
+@_SOLO_WINDOWS
 def test_salva_poi_carica_le_stesse_credenziali(tmp_path):
     mod, _ = modulo_ponte(tmp_path)
     mod._credenziali_mt5_salva(10013846026, "segreta", "MetaQuotes-Demo")
@@ -112,6 +122,7 @@ def test_file_corrotto_torna_none_e_non_solleva(tmp_path):
     assert mod._credenziali_mt5_carica() is None
 
 
+@_SOLO_WINDOWS
 def test_elimina_toglie_il_file(tmp_path):
     mod, _ = modulo_ponte(tmp_path)
     mod._credenziali_mt5_salva(1, "p", "s")
@@ -125,6 +136,7 @@ def test_elimina_senza_file_non_solleva(tmp_path):
     mod._credenziali_mt5_elimina()  # nessun file: non deve sollevare
 
 
+@_SOLO_WINDOWS
 def test_ripristino_usa_il_file_quando_la_ram_e_vuota(tmp_path):
     """Il caso vero: il ponte riparte (RAM vuota), ma le credenziali erano salvate su disco da
     un /connect precedente — _mt5_ripristina_se_necessario() deve ritrovarle da solo."""
@@ -145,6 +157,7 @@ def test_senza_file_e_senza_ram_resta_scollegato_come_prima(tmp_path):
     assert falso.login_chiamate == 0
 
 
+@_SOLO_WINDOWS
 def test_connect_riuscito_salva_su_disco(tmp_path):
     mod, falso = modulo_ponte(tmp_path)
     falso.account_risposta = types.SimpleNamespace(trade_mode=0, server="MetaQuotes-Demo")

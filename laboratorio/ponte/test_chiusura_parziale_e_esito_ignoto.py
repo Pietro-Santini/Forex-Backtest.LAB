@@ -35,9 +35,18 @@ import pytest
 
 def _bridge():
     if "MetaTrader5" not in sys.modules:
+        # Le costanti ORDER_FILLING_*/TRADE_RETCODE_DONE sono gia' qui (non solo nel
+        # monkeypatch di _finta_mt5 sotto): se mancano al momento del primo monkeypatch.setattr,
+        # questo passa dal proxy _Mt5LockingProxy (bridge.py) fino a questo stub senza trovarle,
+        # e il teardown tenta poi un delattr che il proxy non supporta - MISURATO in CI (Linux,
+        # dove questo stub e' davvero il primo a definire "MetaTrader5" in sys.modules):
+        # AttributeError: '_Mt5LockingProxy' object has no attribute 'TRADE_RETCODE_DONE'.
         sys.modules["MetaTrader5"] = types.SimpleNamespace(
             initialize=lambda *a, **k: False, shutdown=lambda: None,
-            terminal_info=lambda: None, account_info=lambda: None, last_error=lambda: (0, ""))
+            terminal_info=lambda: None, account_info=lambda: None, last_error=lambda: (0, ""),
+            order_send=lambda req: None,
+            ORDER_FILLING_IOC=1, ORDER_FILLING_FOK=0, ORDER_FILLING_RETURN=2,
+            TRADE_RETCODE_DONE=10009)
     if "pywinauto" not in sys.modules:
         sys.modules["pywinauto"] = types.ModuleType("pywinauto")
     import bridge
@@ -121,6 +130,40 @@ def test_un_rifiuto_vero_resta_un_rifiuto(monkeypatch):
     testo = str(getattr(errore.value, "detail", errore.value))
     assert "rifiutat" in testo.lower(), "un rifiuto vero va ancora detto come rifiuto: %r" % testo
     assert len(inviati) == 1, "con un motivo diverso da 10030 non si cambia modalita'"
+
+
+# ---------------------------------------------------------------------------------------------
+# 4. ESITO IGNOTO: LA CONNESSIONE SI SEGNA DA RICOLLEGARE (3 dicembre 2026 notte)
+#
+# MISURATO: la causa vera dietro l'esito ignoto era la connessione MT5 di lunga durata del
+# ponte che si guastava sul canale "trading" (order_calc_margin/order_send) restando viva sul
+# canale "dati" (account_info) - per cui _mt5_ripristina_se_necessario() non se ne accorgeva
+# mai da sola. Ora un esito ignoto forza mt5_connected=False, cosi' il prossimo health/ordine
+# fa il ciclo shutdown/initialize/login completo PRIMA di ritentare.
+# ---------------------------------------------------------------------------------------------
+def test_esito_ignoto_segna_la_connessione_da_ricollegare(monkeypatch):
+    bridge = _bridge()
+    _finta_mt5(bridge, monkeypatch, [None, None, None])
+    bridge.mt5_connected = True
+
+    with pytest.raises(Exception):
+        bridge._send_trying_fillings({"symbol": "XAUUSD", "volume": 0.10, "type_filling": 0})
+
+    assert bridge.mt5_connected is False, (
+        "un esito ignoto deve forzare la riconnessione al prossimo tentativo")
+
+
+def test_esito_ignoto_su_invio_semplice_segna_la_connessione_da_ricollegare(monkeypatch):
+    bridge = _bridge()
+    monkeypatch.setattr(bridge.mt5, "order_send", lambda req: None, raising=False)
+    monkeypatch.setattr(bridge.mt5, "last_error", lambda: (1, "finto"), raising=False)
+    bridge.mt5_connected = True
+
+    with pytest.raises(Exception):
+        bridge._send_and_check({"symbol": "XAUUSD", "action": "SLTP"})
+
+    assert bridge.mt5_connected is False, (
+        "anche _send_and_check (usata per SL/TP) deve segnare la riconnessione su esito ignoto")
 
 
 def test_il_filling_non_supportato_fa_ancora_cambiare_modalita(monkeypatch):
