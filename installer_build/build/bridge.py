@@ -877,6 +877,29 @@ async def _torna_qualcuno(request: Request, call_next):
 
 # Stato minimo: sappiamo solo se siamo attualmente collegati a un terminale MT5.
 mt5_connected = False
+# IL CANALE "TRADING" PUO' GUASTARSI SENZA STACCARE IL CANALE "DATI" (3 dicembre 2026 notte).
+#
+# MISURATO DAL VIVO: con mt5_connected=True e account_info()/positions_get() che rispondono
+# benissimo, order_send() di questo PROCESSO tornava SEMPRE None ("Unnamed arguments not
+# allowed"), su qualunque richiesta - apertura, modifica SL, chiusura. Una connessione MT5
+# NUOVA, in un processo Python appena avviato, eseguiva la STESSA richiesta al primo colpo.
+# Anche rifare shutdown()+initialize()+login() DENTRO questo stesso processo (la cura di
+# stanotte, mt5_connected=False forzato su esito ignoto) NON basta: riprovato dal vivo, lo
+# stesso identico ordine e' tornato a fallire subito dopo un "ripristino" riuscito. La rottura
+# e' quindi nel PROCESSO, non nella connessione che si puo' rifare al suo interno - serve
+# l'unica cosa che nei due banchi di prova ha sempre funzionato: un processo NUOVO.
+#
+# _mt5_canale_trading_rotto lo segna una vera chiamata order_send() che torna None (non un
+# rifiuto: quello e' un canale che FUNZIONA e dice no). /health lo verifica con un
+# mt5.order_check() - stessa IPC di order_send, ma che NON esegue nessun ordine - e se e'
+# ancora rotto risponde 503. Il proprietario ha GIA' autorizzato esplicitamente ("vai vai ti
+# autorizzo", 1 dicembre 2026) il riavvio automatico di ForexBacktestLAB.exe quando /health
+# risulta non rispondente (custode_processi.py, autorizza_riavvio_app=true): bastava che
+# /health si accorgesse del guasto vero per far scattare una cura gia' pronta, gia' testata,
+# gia' autorizzata - mai il terminale MT5, solo questo processo (vedi
+# cervello/NON-INTERROMPERE-MAI-MT5.md: qui si restituisce un servizio che non esegue PIU'
+# NESSUN ordine da solo, non se ne interrompe uno in corso).
+_mt5_canale_trading_rotto = False
 # Percorso completo (cartella + eseguibile) del terminale MT5 a cui siamo REALMENTE connessi ora,
 # catturato in /connect da mt5.terminal_info().path appena il login riesce — usato da
 # _try_close_mt5_terminal() per chiudere PRECISAMENTE quel processo (e nessun altro) alla
@@ -2449,6 +2472,31 @@ def segnali_candidati_leggi(dopo: Optional[str] = None):
         return {"ok": False, "voci": [], "errore": str(exc)}
 
 
+def _canale_trading_ancora_rotto() -> bool:
+    """Conferma con mt5.order_check() - stessa IPC di order_send(), ma che NON esegue nessun
+    ordine - se il guasto misurato il 3 dicembre 2026 notte (order_send che torna None con
+    account_info()/positions_get() sani) e' ancora presente in QUESTO processo. Usata da
+    /health SOLO dopo che un vero order_send ha gia' fallito (_mt5_canale_trading_rotto):
+    nell'uso normale non costa nulla in piu'."""
+    try:
+        if not _mt5_api_lock.acquire(timeout=1.5):
+            return True  # occupato da un altro ordine in questo istante: si resta prudenti
+        try:
+            tick = mt5.symbol_info_tick("XAUUSD")
+            if tick is None:
+                return True
+            richiesta = {
+                "action": mt5.TRADE_ACTION_DEAL, "symbol": "XAUUSD", "volume": 0.01,
+                "type": mt5.ORDER_TYPE_BUY, "price": tick.ask,
+                "type_time": mt5.ORDER_TIME_GTC, "type_filling": mt5.ORDER_FILLING_IOC,
+            }
+            return mt5.order_check(richiesta) is None
+        finally:
+            _mt5_api_lock.release()
+    except Exception:
+        return True
+
+
 @app.get("/health")
 def health():
     # `app` dice QUALE app il ponte sta servendo e da dove l'ha presa. Serve a non indovinare:
@@ -2488,6 +2536,16 @@ def health():
             out["mt5_account_changed_at"] = _bridge_account_last.get("changed_at")
     except Exception:
         pass
+    # SOLO dopo un vero order_send gia' fallito con esito ignoto: una conferma leggera (nessun
+    # ordine eseguito) prima di dire al custode "riavviami" (gia' autorizzato dal proprietario
+    # per questo preciso servizio - vedi _mt5_canale_trading_rotto sopra).
+    global _mt5_canale_trading_rotto
+    if mt5_connected and _mt5_canale_trading_rotto:
+        if _canale_trading_ancora_rotto():
+            out["status"] = "degradato"
+            out["mt5_canale_trading"] = "rotto"
+            raise HTTPException(status_code=503, detail=out)
+        _mt5_canale_trading_rotto = False
     return out
 
 
@@ -4907,8 +4965,9 @@ def _send_trying_fillings(request: dict):
             # shutdown/initialize/login di _mt5_ripristina_se_necessario, con le credenziali
             # gia' in RAM) PRIMA del prossimo tentativo - mai di QUESTO, che resta rifiutato
             # com'era prima, per non rischiare un doppione.
-            global mt5_connected
+            global mt5_connected, _mt5_canale_trading_rotto
             mt5_connected = False
+            _mt5_canale_trading_rotto = True
             raise HTTPException(
                 status_code=502,
                 detail=("ESITO SCONOSCIUTO: il terminale non ha risposto all'invio. L'operazione "
@@ -4918,6 +4977,10 @@ def _send_trying_fillings(request: dict):
                         "tentativo. "
                         f"(MT5: {errore_letto})"),
             )
+        if result.retcode == mt5.TRADE_RETCODE_DONE or result.retcode == 10010:
+            # Un vero order_send e' arrivato fino in fondo: il canale trading funziona di
+            # nuovo, qualunque fosse il motivo del guasto precedente.
+            _mt5_canale_trading_rotto = False
         if result.retcode == mt5.TRADE_RETCODE_DONE:
             return result
         if result.retcode == 10010:
@@ -4956,17 +5019,19 @@ def _send_and_check(request: dict):
             status_code=500,
             detail="Eccezione durante l'invio dell'ordine a MT5:\n" + traceback.format_exc(),
         )
+    global mt5_connected, _mt5_canale_trading_rotto
     if result is None:
         # Stessa cura di _send_trying_fillings qui sopra: forza una riconnessione completa
         # prima del prossimo tentativo, mai di questo (vedi il commento lungo li').
-        global mt5_connected
         mt5_connected = False
+        _mt5_canale_trading_rotto = True
         raise HTTPException(status_code=500,
             detail=f"order_send non ha risposto: {errore_letto}. Connessione MT5 segnata "
                    "da riconnettere per il prossimo tentativo.")
     if result.retcode != mt5.TRADE_RETCODE_DONE:
         msg = RETCODE_MESSAGES.get(result.retcode, f"codice {result.retcode}")
         raise HTTPException(status_code=400, detail=f"Ordine rifiutato dal broker: {msg} (retcode {result.retcode})")
+    _mt5_canale_trading_rotto = False
     return result
 
 

@@ -166,6 +166,73 @@ def test_esito_ignoto_su_invio_semplice_segna_la_connessione_da_ricollegare(monk
         "anche _send_and_check (usata per SL/TP) deve segnare la riconnessione su esito ignoto")
 
 
+# ---------------------------------------------------------------------------------------------
+# 5. IL CANALE TRADING ROTTO FA DIRE A /health DI RIAVVIARE L'APP (3 dicembre 2026 notte)
+#
+# MISURATO DAL VIVO sulla 2.2.169: il fix sopra (mt5_connected=False su esito ignoto) non basta
+# - riprovato un ordine identico dopo il "ripristino", falliva di nuovo nello stesso processo.
+# Una connessione NUOVA (altro processo) eseguiva lo stesso ordine al primo colpo: il guasto e'
+# nel processo, non nella connessione che si puo' rifare al suo interno. Il proprietario ha
+# GIA' autorizzato il riavvio automatico di ForexBacktestLAB.exe quando /health non risponde
+# (custode_processi.py, autorizza_riavvio_app=true, "vai vai ti autorizzo" del 1 dicembre):
+# bastava che /health si accorgesse del guasto vero. Qui si misura solo /health; il riavvio
+# vero (custode_processi.py) ha i suoi banchi a parte.
+# ---------------------------------------------------------------------------------------------
+def test_health_rimane_ok_quando_il_canale_non_e_mai_stato_segnato_rotto(monkeypatch):
+    bridge = _bridge()
+    bridge.mt5_connected = True
+    bridge._mt5_canale_trading_rotto = False
+    monkeypatch.setattr(bridge, "_canale_trading_ancora_rotto", lambda: (_ for _ in ()).throw(
+        AssertionError("non deve nemmeno provare la conferma se non c'e' stato un vero esito ignoto")))
+
+    out = bridge.health()
+
+    assert out["status"] == "ok"
+    assert "mt5_canale_trading" not in out
+
+
+def test_health_risponde_503_se_il_canale_e_ancora_rotto(monkeypatch):
+    bridge = _bridge()
+    bridge.mt5_connected = True
+    bridge._mt5_canale_trading_rotto = True  # un vero order_send e' gia' tornato None
+    monkeypatch.setattr(bridge, "_canale_trading_ancora_rotto", lambda: True)  # confermato
+
+    with pytest.raises(Exception) as errore:
+        bridge.health()
+
+    dettaglio = getattr(errore.value, "status_code", None)
+    assert dettaglio == 503, "il custode riavvia solo su un /health che NON risponde 2xx"
+    corpo = getattr(errore.value, "detail", {})
+    assert corpo.get("mt5_canale_trading") == "rotto"
+
+
+def test_health_si_autocorregge_se_il_canale_si_era_gia_risanato(monkeypatch):
+    """Il guasto misurato stanotte non e' per forza permanente: se un ordine successivo (es.
+    dal decisore) e' riuscito prima della prossima /health, non si deve chiedere un riavvio
+    inutile."""
+    bridge = _bridge()
+    bridge.mt5_connected = True
+    bridge._mt5_canale_trading_rotto = True
+    monkeypatch.setattr(bridge, "_canale_trading_ancora_rotto", lambda: False)  # si era risanato
+
+    out = bridge.health()
+
+    assert out["status"] == "ok"
+    assert bridge._mt5_canale_trading_rotto is False, (
+        "una conferma riuscita deve pulire la bandiera, altrimenti ogni /health riprova per sempre")
+
+
+def test_un_ordine_riuscito_pulisce_la_bandiera_del_canale_rotto(monkeypatch):
+    bridge = _bridge()
+    bridge._mt5_canale_trading_rotto = True  # un tentativo precedente era fallito
+    _finta_mt5(bridge, monkeypatch, [_Esito(10009)])  # questo invece riesce
+
+    bridge._send_trying_fillings({"symbol": "XAUUSD", "volume": 0.10, "type_filling": 0})
+
+    assert bridge._mt5_canale_trading_rotto is False, (
+        "un order_send riuscito e' la prova che il canale funziona di nuovo")
+
+
 def test_il_filling_non_supportato_fa_ancora_cambiare_modalita(monkeypatch):
     """PROVA DI CONTROLLO: il motivo per cui questa funzione esiste - il retcode 10030 - deve
     continuare a far provare la modalita' successiva, o si rompe la compatibilita' coi broker
