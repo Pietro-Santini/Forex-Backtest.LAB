@@ -591,12 +591,22 @@ def test_corsa_allinea_gli_stop_del_gruppo_in_profitto(monkeypatch, tmp_path):
 
     r = cpl.corsa(fetch, fetch_post, ORA)
 
-    assert len(chiamate) == 1
-    assert chiamate[0][0] == cpl.URL_MODIFY
-    # 902 ha gia' lo SL piu' vicino all'entrata (2045 > 2040 per un BUY): e' 901 che si sposta.
-    assert chiamate[0][1] == {"ticket": 901, "sl": 2045.0}
+    # RICHIESTO dal proprietario (3 dicembre 2026 notte): da quando break-even/trailing sono
+    # automatici (PASSO 2ter), 902 - gia' a +1.2R da _buy(sl=2045, price_open=2050,
+    # price_current=2056) - va in break-even per conto suo, IN PIU' rispetto all'allineamento
+    # di gruppo su 901: non e' piu' una sola chiamata, sono due, una per ciascuna cura.
+    assert len(chiamate) == 2
+    per_ticket = {c[1]["ticket"]: c for c in chiamate}
+    assert all(c[0] == cpl.URL_MODIFY for c in chiamate)
+    # 902 ha gia' lo SL piu' vicino all'entrata (2045 > 2040 per un BUY): e' 901 che si sposta
+    # per l'allineamento di gruppo.
+    assert per_ticket[901][1] == {"ticket": 901, "sl": 2045.0}
+    # 902: break-even, SL portato a pareggio (entrata 2050 + margine a favore).
+    assert per_ticket[902][1]["sl"] > 2050.0
     sl_eventi = [e for e in r["eventi"] if e["azione"] == "sl_allineato"]
     assert len(sl_eventi) == 1 and sl_eventi[0]["ticket"] == 901
+    be_eventi = [e for e in r["eventi"] if e["azione"] == "break_even"]
+    assert len(be_eventi) == 1 and be_eventi[0]["ticket"] == 902
 
 
 # ===================== ATTRIBUZIONE STRATEGIA PER L'APPRENDIMENTO (R48) =====================
@@ -731,5 +741,9 @@ def test_corsa_non_allinea_due_volte_lo_stesso_spostamento(monkeypatch, tmp_path
     stato["eventi"] = [e["chiave"] for e in primo["eventi"]]
     cpl.salva(stato, primo["eventi"])
     secondo = cpl.corsa(fetch, fetch_post, ORA)
-    assert len(chiamate) == 1, "il secondo giro non deve rimandare lo stesso spostamento"
+    # Come nel banco sopra: col break-even automatico (PASSO 2ter) il PRIMO giro manda 2
+    # chiamate (allineamento di gruppo su 911 + break-even su 912), non piu' 1 - ma il dedup
+    # e' quello che qui si vuole provare: il SECONDO giro non deve aggiungerne nessun'altra.
+    assert len(chiamate) == 2, "il secondo giro non deve rimandare lo stesso spostamento"
     assert not any(e["azione"] == "sl_allineato" for e in secondo["eventi"])
+    assert not any(e["azione"] == "break_even" for e in secondo["eventi"])

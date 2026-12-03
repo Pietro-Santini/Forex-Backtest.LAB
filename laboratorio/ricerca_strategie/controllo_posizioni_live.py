@@ -432,6 +432,118 @@ def decidi_allinea_stop(gruppo: list[dict], invalidata_per_ticket: dict,
     }
 
 
+# ===================== BREAK-EVEN E TRAILING AUTOMATICI =====================
+# RICHIESTO dal proprietario (3 dicembre 2026): break-even e trailing stop VERI e automatici
+# su ogni posizione, non solo per il gruppo. Alla domanda su quale soglia usare per il
+# break-even, la risposta e' stata esplicita: «non è mai una regola fissa [...] deve seguire
+# degli schemi, validità, seguire il trend e far riferimento ai punti importanti sul mercato
+# del posizionamento delle candele nello storico, punti di liquidità» — quindi NESSUNA
+# percentuale fissa del target (quella era solo una mia proposta, scartata). La regola usa
+# invece l'unita' di rischio GIA' dichiarata dal broker per quella posizione (distanza
+# apertura-stop, il classico "1R"), misurata su quanto e' stato percorso A FAVORE, insieme
+# alla struttura (lo stesso riferimento usato per l'invalidazione, §14 sopra: il punto di
+# liquidita'/swing piu' recente) — mai un numero isolato dal resto della regola.
+#
+# Alla domanda sul trailing, la risposta e' stata netta: «Segue la struttura ICT
+# (intelligente)» — quindi NON una distanza fissa in pip, ma lo stesso riferimento di
+# struttura di valuta_struttura(), che si stringe solo quando il mercato avanza a favore
+# (mai un passo all'indietro).
+SOGLIA_R_BREAKEVEN = float(os.environ.get("FBL_SOGLIA_R_BREAKEVEN", "1.0"))
+
+
+def distanza_r(pos: dict) -> float | None:
+    """|price_open - sl| dichiarato ORA dal broker per questa posizione: l'unita' di rischio
+    (1R) su cui si misura l'avanzamento verso il break-even. None se il broker non ha (piu')
+    un SL dichiarato - mai un numero inventato: senza uno stop non esiste un'unita' di
+    rischio da cui misurare, e un trade senza stop non puo' andare in break-even da solo."""
+    apertura = pos.get("price_open")
+    sl = pos.get("sl")
+    if not isinstance(apertura, (int, float)) or not isinstance(sl, (int, float)) or not sl:
+        return None
+    return abs(apertura - sl)
+
+
+def progresso_r(pos: dict) -> float | None:
+    """Quanti multipli di R si sono gia' percorsi A FAVORE (negativo = contro). None se manca
+    il prezzo attuale, il lato o l'unita' di rischio (vedi distanza_r)."""
+    r = distanza_r(pos)
+    if r is None or r == 0:
+        return None
+    apertura, attuale = pos.get("price_open"), pos.get("price_current")
+    if not isinstance(apertura, (int, float)) or not isinstance(attuale, (int, float)):
+        return None
+    lato = lato_posizione(pos)
+    if lato is None:
+        return None
+    segno = 1 if lato == "buy" else -1
+    return segno * (attuale - apertura) / r
+
+
+def decidi_breakeven(pos: dict, struttura: dict, pip: float | None) -> dict | None:
+    """None = nessuna azione. Sposta lo stop all'entrata (+ un margine minimo di 0,1 pip A
+    FAVORE, mai contro: altrimenti lo spread da solo potrebbe far risultare una piccola
+    perdita netta su un trade "a pareggio") quando: sono stati percorsi almeno
+    SOGLIA_R_BREAKEVEN multipli di rischio A FAVORE, la struttura e' confermata valida
+    (invalidata is False: con il dato mancante non si agisce, fail-safe, stessa regola di
+    decidi_allinea_stop) e lo stop non e' GIA' all'entrata o oltre (in quel caso e' il
+    trailing, sotto, a doversene occupare)."""
+    if struttura.get("invalidata") is not False:
+        return None
+    r = progresso_r(pos)
+    if r is None or r < SOGLIA_R_BREAKEVEN:
+        return None
+    lato = lato_posizione(pos)
+    apertura = pos.get("price_open")
+    if lato is None or not isinstance(apertura, (int, float)):
+        return None
+    margine = 0.1 * pip if isinstance(pip, (int, float)) and pip > 0 else 0.0
+    nuovo_sl = apertura + margine if lato == "buy" else apertura - margine
+    sl_attuale = pos.get("sl")
+    if isinstance(sl_attuale, (int, float)) and sl_attuale:
+        gia_oltre = (sl_attuale >= nuovo_sl) if lato == "buy" else (sl_attuale <= nuovo_sl)
+        if gia_oltre:
+            return None
+    return {
+        "nuovo_sl": nuovo_sl,
+        "motivo": (f"break-even: {r:.2f}R percorsi a favore (soglia {SOGLIA_R_BREAKEVEN:.1f}R "
+                   "di rischio, non una percentuale fissa del target), struttura confermata "
+                   f"valida verso il target - stop portato a pareggio ({nuovo_sl:.5g})"),
+    }
+
+
+def decidi_trailing(pos: dict, struttura: dict, pip: float | None) -> dict | None:
+    """None = nessuna azione. Si applica SOLO a una posizione GIA' in pareggio o meglio
+    (altrimenti e' decidi_breakeven, sopra, la prima cura: mai le due nello stesso giro).
+    Lo stop segue l'ULTIMO punto di struttura confermato dal mercato (lo stesso riferimento
+    di valuta_struttura: minimo/massimo delle candele precedenti, il punto di liquidita'/
+    swing piu' recente) — mai una distanza fissa in pip. Non allarga MAI lo stop (solo un
+    passo avanti, un ratchet)."""
+    if struttura.get("invalidata") is not False:
+        return None
+    riferimento = struttura.get("riferimento")
+    if not isinstance(riferimento, (int, float)):
+        return None
+    lato = lato_posizione(pos)
+    apertura, sl_attuale = pos.get("price_open"), pos.get("sl")
+    if (lato is None or not isinstance(apertura, (int, float))
+            or not isinstance(sl_attuale, (int, float)) or not sl_attuale):
+        return None
+    in_pareggio = (sl_attuale >= apertura) if lato == "buy" else (sl_attuale <= apertura)
+    if not in_pareggio:
+        return None
+    margine = 0.1 * pip if isinstance(pip, (int, float)) and pip > 0 else 0.0
+    nuovo_sl = riferimento - margine if lato == "buy" else riferimento + margine
+    migliora = (nuovo_sl > sl_attuale) if lato == "buy" else (nuovo_sl < sl_attuale)
+    if not migliora:
+        return None
+    return {
+        "nuovo_sl": nuovo_sl,
+        "motivo": (f"trailing stop: spostato al punto di struttura confermato dal mercato "
+                   f"({riferimento:.5g}), piu' vicino al prezzo di quello attuale - segue la "
+                   "struttura ICT, mai una distanza fissa, mai all'indietro"),
+    }
+
+
 def chiave_evento(ticket: object, barra: object, azione: str) -> str:
     return f"v{VERSIONE_REGOLA}|{ticket}@{barra}@{azione}"
 
@@ -695,7 +807,8 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         if decisione["azione"] == "da_chiudere":
             cap_residuo -= 1
         decisioni.append({"ticket": ticket, "asset": asset, "pl": pl, "pos": pos,
-                          "struttura": struttura, "decisione": decisione})
+                          "struttura": struttura, "decisione": decisione,
+                          "pip": pip.get(asset)})
 
     # PASSO 2: ESECUZIONE A BLOCCO (RICHIESTO dal proprietario, 1 dicembre 2026 notte): piu'
     # posizioni dello STESSO asset da chiudere in questo giro -> UNA sola chiamata
@@ -788,6 +901,50 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                 "strategia": nome_formazione, "nome_formazione": nome_formazione,
                 "motivo": azione_sl["motivo"], "esito": esito, "struttura": None, "chiave": chiave,
             })
+
+    # PASSO 2ter: BREAK-EVEN E TRAILING AUTOMATICI (RICHIESTO dal proprietario, 3 dicembre
+    # 2026 notte). Per-posizione, non per gruppo: ogni ticket e' indipendente. Esclude i
+    # ticket GIA' toccati in questo stesso giro dall'allineamento di gruppo qui sopra (PASSO
+    # 2bis), per non spedire due POST /order/modify in conflitto sullo stesso ticket nello
+    # stesso giro - quello di gruppo vince, perche' e' la cura RICHIESTA prima (1 dicembre).
+    tickets_gia_modificati = {e["ticket"] for e in eventi_sl}
+    for d in ancora_aperte:
+        ticket = d["ticket"]
+        if ticket in tickets_gia_modificati:
+            continue
+        struttura = d["struttura"]
+        azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
+        azione_be_tr = azione_be or decidi_trailing(d["pos"], struttura, d["pip"])
+        if azione_be_tr is None:
+            continue
+        nome_azione = "break_even" if azione_be is not None else "trailing_stop"
+        nuovo_sl = azione_be_tr["nuovo_sl"]
+        chiave = chiave_evento(ticket, nuovo_sl, nome_azione)
+        if chiave in chiavi:
+            continue
+        if not ABILITATO:
+            azione, esito = "proposta", (f"{azione_be_tr['motivo']}; non inviato perche' "
+                                         "FBL_CHIUSURA_AUTOMATICA non e' 1")
+        else:
+            try:
+                risposta = post_modify(fetch_post, ticket, nuovo_sl, ABILITATO)
+                code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP
+                if str(code) == "200":
+                    azione, esito = nome_azione, f"HTTP {code}: SL spostato a {nuovo_sl:.5g}"
+                else:
+                    corpo = risposta.get("corpo") if isinstance(risposta, dict) else None
+                    azione, esito = "rifiutato", f"HTTP {code}: {corpo}"
+            except Exception as exc:
+                azione, esito = "rifiutato", f"{type(exc).__name__}: {exc}"
+        chiavi.add(chiave)
+        nome_formazione = strategia_per_ticket(ticket)
+        eventi_sl.append({
+            "at": rapporto["at"], "ticket": ticket, "asset": d["asset"],
+            "lato": struttura.get("lato"), "azione": azione, "pl_netto_eur": d["pl"],
+            "strategia": nome_formazione, "nome_formazione": nome_formazione,
+            "motivo": azione_be_tr["motivo"], "esito": esito, "struttura": None,
+            "chiave": chiave,
+        })
 
     # PASSO 3: un evento per posizione, nello stesso ordine e con la stessa forma di prima.
     for d in decisioni:

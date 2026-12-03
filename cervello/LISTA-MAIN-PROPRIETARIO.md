@@ -412,6 +412,23 @@ serve un'azione o decisione del proprietario.
     completo. RIMEDIO VERO (non ancora fatto): cache delle barre e dei pattern già calcolati,
     aggiungendo solo le candele nuove e invalidando solo la finestra toccata.
 
+60. **APERTO, CAUSA TROVATA** (3 dicembre 2026, notte) — SEGNALATO dal proprietario: un setup
+    "Valid BOS Pullback" perfetto su XAU/USD (confermato, con RR e struttura a posto) NON si è
+    aperto da solo, né su M5 né su M1. Trovato nel codice (`app.html`): i 9 indicatori del
+    "motore" (`FBL_MOTORE_REGOLE`, righe ~24698+: sweep, ifvg_sweep, ifvg_inv, trendline, hs,
+    hs_retest, triangoli, sweep15_c, ifvg_spike_c) girano in sottofondo su una copia invisibile
+    delle candele, indipendentemente dal grafico aperto (RICHIESTO esplicitamente dal
+    proprietario il 27 novembre: «le posizioni si devono aprire indifferentemente dal time
+    frame che si sta guardando»). **`valid_bos_pullback` e `no_wick_retest` non sono MAI stati
+    portati in quel motore**: il loro `compute()` (riga ~30377) gira solo sulle candele `rows`
+    del grafico che l'utente ha davanti in quel momento, sul timeframe che sta guardando — non
+    su quello impostato nel pannello Bot automatico. Se il setup si forma mentre il proprietario
+    guarda un altro asset/timeframe (o l'app è chiusa), per questi due indicatori non scatta
+    nessuna apertura automatica, a differenza degli altri 9. RIMEDIO (non ancora fatto):
+    migrare `valid_bos_pullback` e `no_wick_retest` dentro `FBL_MOTORE_REGOLE` (o un motore
+    gemello con la stessa logica di candele invisibili), cosi' tutti e 11 gli indicatori
+    automatici abbiano la stessa indipendenza dal grafico in primo piano.
+
 ---
 
 ## Come si aggiorna questo file

@@ -4815,7 +4815,21 @@ def _send_trying_fillings(request: dict):
     for mode in candidates:
         req = dict(request, type_filling=mode)
         try:
-            result = mt5.order_send(req)
+            # MISURATO (3 dicembre 2026 notte): SEGNALATO dal proprietario - un ordine reale
+            # (manuale e dal decisore Python) rifiutato con "ESITO SCONOSCIUTO" e un dettaglio
+            # MT5 incoerente (es. "Unnamed arguments not allowed", che non ha nulla a che
+            # vedere con l'invio di un ordine). Causa: `mt5.order_send(req)` e la successiva
+            # `mt5.last_error()`, qui sotto, erano DUE chiamate separate, ciascuna presa sotto
+            # _mt5_api_lock SOLO per la propria durata (vedi _Mt5LockingProxy sopra). Tra l'una
+            # e l'altra il lock veniva rilasciato: una richiesta concorrente di un altro thread
+            # (es. il calcolo del margine per /positions) poteva intromettersi, fare la SUA
+            # chiamata mt5.* e sporcare lo stato di errore globale di MT5 prima che questa
+            # funzione lo leggesse - il messaggio mostrato non c'entrava con l'ordine. Ora le
+            # due chiamate sono ATOMICHE: un solo _mt5_api_lock le tiene insieme, cosi'
+            # last_error() legge sempre e solo l'errore di QUESTO order_send.
+            with _mt5_api_lock:
+                result = mt5.order_send(req)
+                errore_letto = None if result is not None else mt5.last_error()
         except Exception:
             last_exc = traceback.format_exc()
             continue
@@ -4832,7 +4846,7 @@ def _send_trying_fillings(request: dict):
                 detail=("ESITO SCONOSCIUTO: il terminale non ha risposto all'invio. L'operazione "
                         "potrebbe essere stata eseguita lo stesso. NON e' stata rimandata, per non "
                         "rischiare un doppione: controlla le posizioni prima di riprovare. "
-                        f"(MT5: {mt5.last_error()})"),
+                        f"(MT5: {errore_letto})"),
             )
         if result.retcode == mt5.TRADE_RETCODE_DONE:
             return result
@@ -4861,14 +4875,19 @@ def _send_and_check(request: dict):
     richieste che non riguardano l'esecuzione di un ordine a mercato/chiusura (es. modifica
     SL/TP via TRADE_ACTION_SLTP, dove il filling mode non si applica)."""
     try:
-        result = mt5.order_send(request)
+        # Stessa cura di _send_trying_fillings (3 dicembre 2026 notte): order_send() e
+        # last_error() atomici sotto lo stesso _mt5_api_lock, altrimenti una chiamata
+        # concorrente di un altro thread puo' sporcare l'errore letto qui.
+        with _mt5_api_lock:
+            result = mt5.order_send(request)
+            errore_letto = None if result is not None else mt5.last_error()
     except Exception:
         raise HTTPException(
             status_code=500,
             detail="Eccezione durante l'invio dell'ordine a MT5:\n" + traceback.format_exc(),
         )
     if result is None:
-        raise HTTPException(status_code=500, detail=f"order_send non ha risposto: {mt5.last_error()}")
+        raise HTTPException(status_code=500, detail=f"order_send non ha risposto: {errore_letto}")
     if result.retcode != mt5.TRADE_RETCODE_DONE:
         msg = RETCODE_MESSAGES.get(result.retcode, f"codice {result.retcode}")
         raise HTTPException(status_code=400, detail=f"Ordine rifiutato dal broker: {msg} (retcode {result.retcode})")
@@ -5994,25 +6013,29 @@ def order_break_even(body: dict):
         raise HTTPException(status_code=404, detail=f"Posizione {ticket} non trovata (forse è già chiusa).")
     pos = pos_list[0]
     
+    # Lato letto da pos.type (0=BUY, 1=SELL in MT5: POSITION_TYPE_BUY/POSITION_TYPE_SELL).
+    # pos.side non esiste sulle posizioni MT5 - bug corretto il 3 dicembre 2026.
+    e_buy = pos.type == mt5.POSITION_TYPE_BUY
+
     # Verifica che la posizione sia in guadagno (per modalità profitto)
     if modalita == "profitto":
         tick = mt5.symbol_info_tick(pos.symbol)
         if tick is None:
             raise HTTPException(status_code=400, detail="Impossibile leggere il prezzo corrente")
-        prezzo_corrente = tick.ask if pos.side == 1 else tick.bid  # 1=BUY, 2=SELL in MT5
+        prezzo_corrente = tick.ask if e_buy else tick.bid
         entry = pos.price_open
-        profit_pct = ((prezzo_corrente - entry) / entry) * 100 if pos.side == 1 else ((entry - prezzo_corrente) / entry) * 100
+        profit_pct = ((prezzo_corrente - entry) / entry) * 100 if e_buy else ((entry - prezzo_corrente) / entry) * 100
         if profit_pct < 0:
             raise HTTPException(status_code=400, detail="La posizione è in perdita: break-even non applicabile")
-    
+
     # Calcolo nuovo SL
     if modalita == "entry":
         nuovo_sl = pos.price_open
     else:  # "profitto"
         # Usa il prezzo corrente come riferimento (letto da tick)
-        nuovo_sl = pos.price_open + (percentuale / 100) * (prezzo_corrente - pos.price_open) if pos.side == 1 else pos.price_open - (percentuale / 100) * (pos.price_open - prezzo_corrente)
-    
-    return order_modify(ModifyRequest(sl=nuovo_sl, tp=None))
+        nuovo_sl = pos.price_open + (percentuale / 100) * (prezzo_corrente - pos.price_open) if e_buy else pos.price_open - (percentuale / 100) * (pos.price_open - prezzo_corrente)
+
+    return order_modify(ModifyRequest(ticket=ticket, sl=nuovo_sl, tp=None))
 
 
 # ===================== MOVE STOP SU TICK (trailing) =====================
