@@ -20,6 +20,79 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
+0-quater. **APERTO, BLOCCANTE (3 dicembre 2026)** — Causa di fondo vera del blocco ricorrente
+   del ponte, trovata DOPO aver installato e provato dal vivo la cura "0" qui sotto (quella con
+   `_mt5_api_lock`/`_Mt5LockingProxy`) più due tentativi di correzione fatti oggi stesso
+   (tetto di 10s su `mt5.initialize()`/`login()`, poi un tetto di 12s su TUTTA l'attesa in
+   `_mt5_ripristina_se_necessario()` tramite un `threading.Event` condiviso con `/health`).
+   Entrambe le correzioni sono state pubblicate (v2.2.175, commit `f23c1b0` e `917b6e8`, collaudo
+   verde, 572/572 test della suite ponte) ma **NON hanno risolto il sintomo dal vivo**: dopo
+   un'installazione fresca nella stessa cartella e il lancio dell'app, il ponte (`bridge.py`,
+   porta 8000) resta su `/health` irraggiungibile (curl: `HTTP 000`, connessione rifiutata o mai
+   servita) nonostante il log del processo dica "Uvicorn running on http://127.0.0.1:8000" e il
+   processo risulti vivo (non crashato). **Misurato con `netstat -ano`**: decine di connessioni
+   TCP sulla porta 8000, tutte intestate allo stesso PID, in stato `CLOSE_WAIT`/`FIN_WAIT_2` (il
+   client ha chiuso, il server non ha mai risposto e non chiude la sua parte) — sintomo di
+   esaurimento del pool di thread di Uvicorn/FastAPI, non di un singolo endpoint lento.
+   **Diagnosi**: `_mt5_api_lock` è un `RLock` globale preso da OGNI chiamata `mt5.*` nel
+   processo (tramite `_Mt5LockingProxy`), e tenuto per l'INTERA durata di
+   `_mt5_tenta_ripristino_corpo()` (shutdown+initialize+login). Se il canale IPC verso il
+   terminale MT5 è davvero incastrato (lo stesso guasto "canale ordini rotto nei processi di
+   lunga durata" già diagnosticato nei giorni scorsi, causa originaria del worker separato
+   `Mt5OrderWorker.exe`), una chiamata come `mt5.account_info()` o `mt5.shutdown()` — che NON
+   accettano nessun parametro di tempo nella libreria MetaTrader5, a differenza di
+   `initialize()`/`login()` — può restare bloccata A LIVELLO DI SISTEMA OPERATIVO/DLL per
+   sempre. Un timeout scritto in Python (un `threading.Event.wait(timeout=...)`, come nella cura
+   di oggi) limita SOLO quanto aspetta IL CHIAMANTE che ha avviato quel tentativo: il thread che
+   esegue davvero la chiamata bloccata continua a esistere, non si può interrompere da Python
+   (non si può "killare" un singolo thread bloccato in una chiamata C), e continua a tenere
+   `_mt5_api_lock`. Ogni richiesta successiva che tocca MT5 (anche solo `/health` che fa un
+   `account_info()` leggero, anche `/positions`, anche un ordine) si mette in coda dietro quel
+   lock mai rilasciato — e visto che FastAPI esegue le rotte sincrone in un pool di thread
+   limitato (default ~40), bastano decine di richieste in coda (il pannello che fa polling, i
+   5-7 processi bot in sottofondo, il custode) per saturare TUTTO il pool: a quel punto anche
+   richieste che NON avrebbero bisogno del lock restano senza un thread libero per essere
+   servite, e il servizio appare completamente morto dall'esterno pur avendo la porta aperta.
+   **Perché "prima del bot" non succedeva**: un solo processo (il ponte) parlava con MT5. Oggi
+   tre processi lo fanno in parallelo (ponte, `Mt5FeedServer.exe`, `Mt5OrderWorker.exe`), ognuno
+   con le proprie chiamate `mt5.initialize()`/riconnessione indipendenti, più il custode che
+   riavvia il ponte ogni 1-2 minuti quando lo vede "non rispondere" (giustamente, dato quanto
+   sopra) — ogni riavvio fa ripartire da zero un nuovo tentativo di aggancio al terminale MT5,
+   che a sua volta può incastrarsi di nuovo. Da qui anche il sintomo visivo riportato dal
+   proprietario: il terminale MT5 che si porta in primo piano e "lampi" di finestre ogni 1-3
+   minuti (comportamento della piattaforma MetaTrader5 quando un client si aggancia via IPC, non
+   del nostro codice). **Cosa NON risolve il problema**: nessun ulteriore timeout lato Python
+   dentro la stessa architettura — il blocco è a un livello che Python non può interrompere
+   unilateralmente. **Direzioni da valutare per la cura vera** (nessuna ancora scelta né
+   iniziata):
+   - **(A) Automatica:** un supervisore che rileva quando `_mt5_api_lock` è tenuto da più di N
+     secondi (es. confrontando un timestamp scritto all'acquisizione) e, SOLO in quel caso,
+     termina e riavvia l'intero processo del ponte da solo (più aggressivo del custode attuale,
+     ma mirato: non aspetta un timeout HTTP, agisce sul sintomo vero). Rischio: un riavvio in
+     più non risolve la causa (il terminale MT5 può restare esso stesso in uno stato sporco) e
+     potrebbe non bastare da solo.
+   - **(B) Architetturale (consigliata, già condivisa e accettata dal proprietario il 3
+     dicembre):** UN SOLO processo tenta davvero la connessione/riconnessione a MT5 (il ponte);
+     `Mt5FeedServer.exe` e `Mt5OrderWorker.exe` restano processi separati (per l'isolamento
+     ordini/feed, scelta deliberata e documentata — vedi intestazione di
+     `installer_build/build/mt5_feed_server.py`) ma SMETTONO di chiamare `mt5.initialize()` per
+     conto proprio: leggono invece un segnale condiviso su disco ("MT5 è connesso adesso, questa
+     è la sessione") scritto dal ponte. Elimina la gara a tre contendenti sullo stesso terminale
+     senza fondere i processi e senza perdere la protezione contro un crash del feed che si
+     porterebbe dietro gli ordini.
+   - **(C) Da NON fare (valutata e scartata il 3 dicembre):** fondere ponte/feed/worker in un
+     solo processo — annullerebbe l'isolamento voluto (un bug nel canale dati ad alta frequenza
+     bloccherebbe anche l'esecuzione di ordini veri).
+   - **Indipendente dal codice:** nelle impostazioni del terminale MT5 stesso c'è di solito
+     un'opzione per avviarlo riducendolo a icona — il proprietario può impostarla direttamente,
+     a prescindere da qualunque correzione software.
+   **Verificato ma NON sufficiente da solo**: 572/572 test della suite `laboratorio/ponte/`
+   restano verdi con le due cure di oggi (non le invalidano, semplicemente non coprono questo
+   scenario: usano uno stub finto di MetaTrader5 che non può mai restare bloccato come fa la
+   libreria vera contro un terminale IPC guasto). Serve un test che SIMULI una chiamata `mt5.*`
+   che non ritorna mai, per riprodurre la saturazione del pool di thread in laboratorio prima di
+   scegliere e applicare la cura vera.
+
 0-ter. **FATTO E APPLICATO DAL VIVO (2 dicembre 2026, sera)** — Dal tablet "Ordini" e "Grafico"
    non rispondevano più (segnalato dal proprietario dopo l'aggiornamento del semaforo MT5, ma
    causa SEPARATA e non collegata). Misurato sul server stesso (bypassando la rete): la rotta
