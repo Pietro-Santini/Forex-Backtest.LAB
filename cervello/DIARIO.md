@@ -9768,3 +9768,41 @@ procedere con 171. `CACHE_NAME` confermato su `origin/main` dopo la pubblicazion
 IN SOSPESO: verifica dal vivo del worker (apertura/chiusura/guasto simulato/riavvio del solo
 worker) — serve il nuovo Setup installato, lavoro del proprietario. Esito del Collaudo CI e
 dell'Installer Windows sul commit 980032f da controllare quando finiscono.
+
+## 3 dicembre 2026 (mattina) — v2.2.172 e v2.2.173: due bug trovati installando il worker
+
+Il proprietario ha installato il Setup della 2.2.171 e segnalato il crash di `Mt5OrderWorker.exe`
+all'avvio: `AttributeError: 'NoneType' object has no attribute 'isatty'` dentro
+`uvicorn/logging`. STESSA causa gia' risolta per `bridge.py` e `Mt5FeedServer.exe`:
+PyInstaller `--windowed` lascia `sys.stdout=None`, e uvicorn in avvio chiama
+`sys.stdout.isatty()` per il proprio logging colorato. Il file nuovo non aveva mai ereditato
+quella cura. **v2.2.172**: stesso rimedio (redirect su `Mt5OrderWorker.log`, con lo stesso tetto
+di rotazione 5 MB degli altri due log).
+
+Controllando poi perche' il Collaudo CI restava rosso anche sulla 2.2.171/172, trovato un
+secondo bug, preesistente e scollegato dal worker: `_Mt5LockingProxy` (bridge.py) aveva
+`__setattr__` ma non `__delattr__`. Quando il `monkeypatch` di pytest imposta un attributo che
+lo stub finto di MetaTrader5 non aveva ancora (es. `TRADE_RETCODE_DONE` — dipende da QUALE file
+di test tra la trentina in `laboratorio/ponte/` registra per primo lo stub, visto che tutti
+condividono lo stesso `sys.modules["MetaTrader5"]` per l'intera sessione pytest) e poi lo
+rimuove a fine test per tornare allo stato di prima, Python usa il `delattr` di default, che
+cerca l'attributo SUL PROXY (mai scritto li', `__setattr__` lo manda solo al modulo vero) e
+fallisce — rompendo il test SUCCESSIVO, non quello che aveva fatto il monkeypatch. In locale non
+si vedeva mai: MetaTrader5 vero e' gia' installato, quindi la guardia `if "MetaTrader5" not in
+sys.modules` non entra mai nel ramo dello stub incompleto. Su CI (Ubuntu, senza MetaTrader5),
+l'ordine alfabetico dei file decide quale stub "vince" per tutta la sessione, e cambia a ogni
+collaudo in base a quali file sono toccati. **v2.2.173**: `__delattr__` che inoltra al modulo
+vero, stesso schema di `__setattr__`. Verificato in isolamento e con tutta la suite
+`laboratorio/ponte/` (572 passati, prima mai lanciata tutta insieme in questa sessione).
+
+LEZIONE: un comportamento che il collaudo locale non vede mai (perche' una libreria vera e'
+installata solo li') si vede comunque, prima o poi, perche' la CI gira senza. Il Collaudo CI non
+e' un doppione del collaudo locale: intercetta classi di bug diverse.
+
+Pubblicate entrambe separatamente, con collaudo locale verde (Falliti: 0) prima di ciascuna:
+v2.2.172 (commit `62adfd2`) e v2.2.173 (commit `8ebc1ec`), `CACHE_NAME` confermato su
+`origin/main` dopo ognuna.
+
+IN SOSPESO: il proprietario deve installare il Setup 2.2.173 e riprovare. Verifica dal vivo del
+worker (apertura/chiusura/guasto simulato/riavvio del solo worker) ancora da fare dopo
+l'installazione.
