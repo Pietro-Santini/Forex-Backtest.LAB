@@ -9719,3 +9719,52 @@ messaggio di mercato chiuso scatta rispetto al clic. CURA: `oraDiRoma` sceglie s
 feriale (sabato e domenica -> il venerdi' appena passato); misurato: vecchio = sabato 15:00
 'closed', nuovo = venerdi' 15:00 'mt5'. Banchi che la usano: tosto_be_posizioni (7 prove con
 chiusura_ora_del_server, tutte verdi di sabato).
+
+## 3 dicembre 2026 — v2.2.171: invio ordini isolato nel Mt5OrderWorker, processo separato
+
+MISURATO dal vivo nella notte: il canale ORDINI della libreria MetaTrader5, dentro il processo di
+lunga durata del ponte (ForexBacktestLAB.exe), si guasta — `order_send` torna `None` con
+`last_error (-2, 'Unnamed arguments not allowed')`. Il canale DATI (`account_info`,
+`positions_get`) resta sano: per questo il grafico e i prezzi continuavano a funzionare mentre gli
+ordini no. Un processo Python nuovo, con `import MetaTrader5` fresco, invia gli stessi ordini
+senza problemi (retcode 10009) — confermato con un BUY/chiusura XAUUSD 0.01 vero sul conto demo.
+`mt5.shutdown()+initialize()+login()` dentro lo STESSO processo non ripara il canale ordini
+(misurato nella 2.2.169/2.2.170): il guasto e' nel processo, non nella sessione.
+
+CONSEGUENZA GRAVE osservata stanotte: con la sola rete di sicurezza della 2.2.170 (`/health`
+risponde 503 se il canale resta rotto, e il custode riavvia l'intera app quando `/health` non
+risponde), il ponte e' entrato in un CICLO DI RIAVVII CONTINUI ogni 1-2 minuti dalle 06:51 alle
+07:13 UTC: ogni riavvio rifaceva la stessa sessione MT5 nello stesso processo nuovo, che si
+guastava di nuovo nello stesso modo. Riavviare l'app non basta quando il guasto si riproduce
+appena riparte.
+
+CURA (proprietario: "Procedi e risolviamo"): l'invio ordini (`_send_trying_fillings`,
+`_send_and_check`) non chiama piu' `mt5.order_send` dentro il processo del ponte. Passa per
+`_worker_order_send()` -> `POST http://127.0.0.1:8002/order/send` verso un processo NUOVO e
+DEDICATO, `Mt5OrderWorker.exe` (da `mt5_order_worker.py`), avviato e riavviato dal ponte da solo
+(mirror delle funzioni gia' usate per `Mt5FeedServer.exe`). `_canale_trading_ancora_rotto()`
+interroga `GET :8002/health` del worker invece di fare un `order_check` vero nel processo del
+ponte. Se il canale ordini si guasta di nuovo, il ponte dovrebbe poter riavviare SOLO il worker
+(processo piccolo, riparte in pochi secondi) invece di tutta l'app — da verificare dal vivo dopo
+l'installazione del nuovo Setup (il proprietario installa, l'agente non scrive in
+`app_aggiornata`).
+
+BANCO: `test_worker_ordini_separato.py` (nuovo) + `test_chiusura_parziale_e_esito_ignoto.py`,
+`test_etichetta_ea.py`, `test_order_close_batch.py`, `test_riconnessione_prima_di_rifiutare.py`
+aggiornati per inviare tramite il worker. Collaudo locale completo: verde, Falliti: 0.
+
+TROVATO E RISOLTO DI PASSAGGIO: il Collaudo CI su GitHub (Ubuntu, senza MetaTrader5 vero) era
+rosso su `18da666` (la 2.2.170 pubblicata) — `AttributeError: '_Mt5LockingProxy' object has no
+attribute 'TRADE_RETCODE_DONE'`. Non e' un bug di invio ordini: sull'ambiente CI, dove lo stub
+Python di MetaTrader5 e' il primo a definire il modulo in `sys.modules`, il monkeypatch dei test
+arrivava prima che le costanti fossero definite sullo stub. Risolto registrando lo stub con le
+costanti necessarie (`ORDER_FILLING_*`, `TRADE_RETCODE_DONE`) PRIMA dell'import di `bridge`, nei
+test toccati dalla cura di oggi.
+
+Pubblicato: `FBL_VERSIONE`, `CACHE_NAME`, `MyAppVersion` a 2.2.171, commit `980032f` su `main`,
+release `v2.2.171`. Controllata PRIMA la versione vera su `origin/main` (2.2.170): giusto
+procedere con 171. `CACHE_NAME` confermato su `origin/main` dopo la pubblicazione.
+
+IN SOSPESO: verifica dal vivo del worker (apertura/chiusura/guasto simulato/riavvio del solo
+worker) — serve il nuovo Setup installato, lavoro del proprietario. Esito del Collaudo CI e
+dell'Installer Windows sul commit 980032f da controllare quando finiscono.
