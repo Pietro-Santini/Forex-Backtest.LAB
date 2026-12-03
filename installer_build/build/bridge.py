@@ -4894,11 +4894,28 @@ def _send_trying_fillings(request: dict):
             # un esito ignoto puo' DUPLICARLA, e su una chiusura significa aprire la posizione
             # opposta. L'unica risposta onesta e' fermarsi e dirlo: chi chiama deve rileggere
             # posizioni e deal per sapere cos'e' successo davvero.
+            #
+            # MISURATO (3 dicembre 2026 notte, causa vera): order_calc_margin/order_calc_profit
+            # - chiamati di continuo da GET /positions - fallivano SEMPRE sulla connessione MT5
+            # di lunga durata del ponte (margine di ogni posizione a None), mentre la STESSA
+            # chiamata da una connessione NUOVA (mt5.initialize() in un processo appena avviato)
+            # funzionava subito. Il canale "trading" della connessione si guasta per conto suo,
+            # SENZA che account_info()/positions_get() (il canale "dati") smettano di
+            # funzionare - per questo _mt5_ripristina_se_necessario() non se ne accorgeva mai:
+            # guarda solo account_info(). Un order_send senza risposta e' il sintomo piu'
+            # chiaro di questo guasto: si forza qui una riconnessione completa (stesso ciclo
+            # shutdown/initialize/login di _mt5_ripristina_se_necessario, con le credenziali
+            # gia' in RAM) PRIMA del prossimo tentativo - mai di QUESTO, che resta rifiutato
+            # com'era prima, per non rischiare un doppione.
+            global mt5_connected
+            mt5_connected = False
             raise HTTPException(
                 status_code=502,
                 detail=("ESITO SCONOSCIUTO: il terminale non ha risposto all'invio. L'operazione "
                         "potrebbe essere stata eseguita lo stesso. NON e' stata rimandata, per non "
-                        "rischiare un doppione: controlla le posizioni prima di riprovare. "
+                        "rischiare un doppione: controlla le posizioni prima di riprovare. La "
+                        "connessione MT5 e' stata segnata da riconnettere per il prossimo "
+                        "tentativo. "
                         f"(MT5: {errore_letto})"),
             )
         if result.retcode == mt5.TRADE_RETCODE_DONE:
@@ -4940,7 +4957,13 @@ def _send_and_check(request: dict):
             detail="Eccezione durante l'invio dell'ordine a MT5:\n" + traceback.format_exc(),
         )
     if result is None:
-        raise HTTPException(status_code=500, detail=f"order_send non ha risposto: {errore_letto}")
+        # Stessa cura di _send_trying_fillings qui sopra: forza una riconnessione completa
+        # prima del prossimo tentativo, mai di questo (vedi il commento lungo li').
+        global mt5_connected
+        mt5_connected = False
+        raise HTTPException(status_code=500,
+            detail=f"order_send non ha risposto: {errore_letto}. Connessione MT5 segnata "
+                   "da riconnettere per il prossimo tentativo.")
     if result.retcode != mt5.TRADE_RETCODE_DONE:
         msg = RETCODE_MESSAGES.get(result.retcode, f"codice {result.retcode}")
         raise HTTPException(status_code=400, detail=f"Ordine rifiutato dal broker: {msg} (retcode {result.retcode})")
