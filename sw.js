@@ -664,7 +664,10 @@
 // v2.2.112 - BOS auto-open: lotti da op.lotto.lotti; scan non chiude birth bar in replay.
 // v2.2.113 - Live: non congelare il grafico dopo l'orario se MT5 riporta simbolo tradabile.
 // v2.2.114 - BOS: sync TP/SL/BE/chiusura su posizioni auto; beTp1; tocco valid pullback intra-bar; realCloseAt.
-const CACHE_NAME = "forex-backtest-lab-v2.2.177";
+// v2.2.178 - Invio ordini: gli intermediari MT5 non inoltrano piu' un **kwargs vuoto (Python 3.14
+//            rifiutava order_send/order_check con -2 "Unnamed arguments not allowed": esito
+//            sconosciuto, canale ordini rotto e riavvii inutili del worker).
+const CACHE_NAME = "forex-backtest-lab-v2.2.178";
 // LE PAGINE CHE SI POSSONO APRIRE COL DITO. Devono stare qui TUTTE: una pagina assente da questo
 // elenco non ha una copia sul dispositivo, e una navigazione che non trova la copia e non trova la
 // rete finisce sulla pagina di errore del sistema. MISURATO il 17 ottobre 2026 dentro l'APK: il

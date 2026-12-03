@@ -119,7 +119,11 @@ class _Mt5LockingProxy:
                         "MT5 occupato da un'altra operazione da oltre %d s: %s non eseguita"
                         % (_MT5_LOCK_ATTESA_MAX_S, nome))
                 try:
-                    return valore(*args, **kwargs)
+                    # NON INOLTRARE MAI **kwargs VUOTO (3 dicembre 2026, MISURATO): con Python 3.14 la libreria
+                    # MetaTrader5 rifiuta order_check/order_send chiamate come f(*args, **{}) con -2 'Unnamed
+                    # arguments not allowed' - e' il "canale ordini rotto" visto per giorni, NON un guasto del
+                    # processo. f(*args) senza kwargs funziona. Test: laboratorio/ponte/test_kwargs_vuoti_mt5.py.
+                    return valore(*args, **kwargs) if kwargs else valore(*args)
                 finally:
                     _mt5_api_lock.release()
             _chiamata_serializzata.__name__ = getattr(valore, "__name__", nome)
@@ -5230,22 +5234,20 @@ def _send_trying_fillings(request: dict):
     for mode in candidates:
         req = dict(request, type_filling=mode)
         try:
-            # MISURATO (3 dicembre 2026 notte): SEGNALATO dal proprietario - un ordine reale
-            # (manuale e dal decisore Python) rifiutato con "ESITO SCONOSCIUTO" e un dettaglio
-            # MT5 incoerente (es. "Unnamed arguments not allowed"). Causa vera, isolata quella
-            # stessa notte: il canale "ordini" della connessione MT5 di QUESTO processo (bridge.py,
-            # di lunga durata) si guasta da solo, e ne' le due chiamate atomiche order_send()+
-            # last_error() ne' il lock cross-processo contro mt5_feed_server.py (provati entrambi
-            # per primi) lo riparavano - un ordine isolato, senz'altre richieste concorrenti,
-            # falliva comunque identico. Un mt5.shutdown()+initialize()+login() rifatto DENTRO
-            # QUESTO processo non lo ripara nemmeno lui: provato dal vivo, l'ordine seguente
-            # fallisce uguale. L'UNICA cosa che ripara il canale ordini e' un processo NUOVO -
-            # percio' l'invio vero non avviene piu' qui, ma nel worker separato
-            # mt5_order_worker.py (porta 8002, vedi _worker_order_send()): quando si guasta, lui
-            # si uccide e riparte in un secondo, senza toccare questo processo. Il lock
-            # cross-processo resta qui perche' e' un file (_mt5_ordine_lock_cross_processo),
-            # indifferente a quale processo lo tiene: avvisa comunque mt5_feed_server.py di
-            # aspettare finche' il worker sta mandando l'ordine.
+            # MISURATO (3 dicembre 2026, tardi nella serata): la causa dell'"ESITO SCONOSCIUTO"
+            # NON e' il processo di lunga durata ne' il canale IPC guasto, come si era creduto
+            # inizialmente (vedi il vecchio commento qui sotto, lasciato come storia). Con
+            # Python 3.14 e MetaTrader5 5.0.6231, order_send/order_check rifiutano un **kwargs
+            # VUOTO: f(*args, **{}) torna None con -2 "Unnamed arguments not allowed", mentre
+            # f(*args) funziona. Gli intermediari di tutti e tre i processi inoltravano **{} e
+            # quindi rompevano l'invio anche in un processo appena nato - per questo riavviare
+            # il worker non riparava niente. Ora nessun intermediario inoltra kwargs vuoti
+            # (test: laboratorio/ponte/test_kwargs_vuoti_mt5.py).
+            # L'invio vero resta nel worker separato mt5_order_worker.py (porta 8002, vedi
+            # _worker_order_send()): quando un esito e' davvero ignoto, il worker viene
+            # riavviato SOLO per il tentativo successivo, mai per ritentare questo ordine.
+            # Il lock cross-processo e' un file (_mt5_ordine_lock_cross_processo), indifferente
+            # a quale processo lo tiene: avvisa mt5_feed_server.py di aspettare durante l'invio.
             with _mt5_ordine_lock_cross_processo():
                 result = _worker_order_send(req)
         except Exception:

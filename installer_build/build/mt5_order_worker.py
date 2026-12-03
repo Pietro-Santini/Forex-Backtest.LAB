@@ -1,16 +1,18 @@
 """
 Worker SEPARATO per l'INVIO ORDINI MT5 — Forex Backtest LAB.
 
-PERCHE' ESISTE (misurato la notte del 3 dicembre 2026). Il canale "ordini" della libreria
-MetaTrader5, dentro un processo di lunga durata come bridge.py, puo' rompersi da solo:
-order_send() torna None con un errore MT5 incoerente ("Unnamed arguments not allowed"), SENZA
-che il canale "dati" (account_info()/positions_get()) se ne accorga minimamente. Un
-mt5.shutdown()+mt5.initialize()+mt5.login() fatto DENTRO LO STESSO PROCESSO non lo ripara:
-provato dal vivo, l'ordine seguente fallisce allo stesso modo. L'UNICA cosa che lo ripara e' un
-processo NUOVO — una connessione MT5 appena nata, mai usata per nient'altro, apre e chiude
-ordini subito, sempre. Questo file e' apposta piccolo e usa-e-getta: bridge.py lo uccide e lo fa
-ripartire in un secondo quando il canale ordini si rompe, SENZA toccare grafico/pannelli/resto
-dell'app, che restano nel processo di bridge.py — mai riavviato per questo motivo.
+PERCHE' ESISTE (misurato la notte del 3 dicembre 2026, causa vera chiarita in serata). Il canale
+"ordini" della libreria MetaTrader5 puo' dare order_send()/order_check() = None con -2
+"Unnamed arguments not allowed", SENZA che il canale "dati" (account_info()/positions_get()) se
+ne accorga. La causa NON e' il processo di lunga durata ne' un IPC guasto, come si era creduto
+prima: con Python 3.14 la libreria rifiuta quei metodi quando ricevono un **kwargs VUOTO, e tutti
+i nostri intermediari lo inoltravano. Ora non lo inoltrano piu' (test
+laboratorio/ponte/test_kwargs_vuoti_mt5.py), quindi un processo nuovo e uno vecchio si comportano
+uguale e riavviare il worker non e' piu' la cura.
+Questo file resta separato per l'isolamento voluto: un guasto nel canale dati ad alta frequenza
+non deve poter bloccare l'esecuzione degli ordini. Se un esito e' davvero ignoto, bridge.py uccide
+e fa ripartire questo processo SOLO per il tentativo successivo, mai per ritentare lo stesso
+ordine, e senza toccare grafico/pannelli/resto dell'app.
 
 AGGANCIO AL TERMINALE: nessuna credenziale, nessun login qui. Esattamente come
 mt5_feed_server.py (leggere il suo commento in cima per il perche' funziona): piu' processi
@@ -177,7 +179,11 @@ def _mt5_call_annuncia(fn, *args, **kwargs):
     e' sempre "fresco", scritto da bridge un istante fa) e costerebbe fino a 1,5s di ritardo su
     OGNI invio/modifica ordine per niente: nessuno sta davvero aspettando di entrare."""
     with _segnala_canale_occupato():
-        return fn(*args, **kwargs)
+        # NON INOLTRARE MAI **kwargs VUOTO (3 dicembre 2026, MISURATO): con Python 3.14 la libreria
+        # MetaTrader5 rifiuta order_check/order_send chiamate come f(*args, **{}) con -2 'Unnamed
+        # arguments not allowed' - e' il "canale ordini rotto" visto per giorni, NON un guasto del
+        # processo. f(*args) senza kwargs funziona. Test: laboratorio/ponte/test_kwargs_vuoti_mt5.py.
+        return fn(*args, **kwargs) if kwargs else fn(*args)
 
 
 def _mt5_call_attendi(fn, *args, **kwargs):
@@ -186,7 +192,11 @@ def _mt5_call_attendi(fn, *args, **kwargs):
     per lui)."""
     _attendi_se_ordine_in_corso()
     with _segnala_canale_occupato():
-        return fn(*args, **kwargs)
+        # NON INOLTRARE MAI **kwargs VUOTO (3 dicembre 2026, MISURATO): con Python 3.14 la libreria
+        # MetaTrader5 rifiuta order_check/order_send chiamate come f(*args, **{}) con -2 'Unnamed
+        # arguments not allowed' - e' il "canale ordini rotto" visto per giorni, NON un guasto del
+        # processo. f(*args) senza kwargs funziona. Test: laboratorio/ponte/test_kwargs_vuoti_mt5.py.
+        return fn(*args, **kwargs) if kwargs else fn(*args)
 
 
 def _assicura_connesso() -> bool:

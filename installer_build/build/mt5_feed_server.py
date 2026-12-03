@@ -202,7 +202,11 @@ def _mt5_call(fn, *args, **kwargs):
                             detail="MT5 occupato da un'altra operazione: riprova tra poco.")
     try:
         _attendi_se_ordine_in_corso()
-        return fn(*args, **kwargs)
+        # NON INOLTRARE MAI **kwargs VUOTO (3 dicembre 2026, MISURATO): con Python 3.14 la libreria
+        # MetaTrader5 rifiuta order_check/order_send chiamate come f(*args, **{}) con -2 'Unnamed
+        # arguments not allowed' - e' il "canale ordini rotto" visto per giorni, NON un guasto del
+        # processo. f(*args) senza kwargs funziona. Test: laboratorio/ponte/test_kwargs_vuoti_mt5.py.
+        return fn(*args, **kwargs) if kwargs else fn(*args)
     finally:
         _mt5_lock.release()
 

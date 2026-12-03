@@ -20,6 +20,37 @@ serve un'azione o decisione del proprietario.
 
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
+0-quinquies. **IN CORSO — 2.2.178 (3 dicembre 2026, sera): gli ordini di grafico e bot non
+   arrivavano a MT5 per un `**kwargs` vuoto.** MISURATO con `order_check` (non esegue ordini):
+   `f(req)` e `f(*(req,))` danno `(0,'Done')`, `f(*(req,), **{})` dà `None` con `-2 "Unnamed
+   arguments not allowed"` (Python 3.14.7, MetaTrader5 5.0.6231, build 6368). Quattro
+   intermediari inoltravano `**{}`: `_Mt5LockingProxy._chiamata_serializzata` (bridge.py),
+   `_mt5_call` (mt5_feed_server.py), `_mt5_call_annuncia`/`_mt5_call_attendi`
+   (mt5_order_worker.py). Nei log installati: 590 risposte 502 su `/order/market`, 7 righe con
+   `-2`, `/health` 503 `canale_trading:rotto`, worker `ok:false`. Gli EXE in uso erano delle 14:21,
+   prima della correzione delle 21:38: il PC girava con codice vecchio e riavviare il worker non
+   poteva servire (stesso intermediario). Cura: i quattro intermediari non inoltrano più kwargs
+   vuoti; commenti sbagliati sul «canale rotto» riscritti; banco
+   `laboratorio/ponte/test_kwargs_vuoti_mt5.py` (7 prove, due con la libreria vera). 592 prove del
+   ponte verdi. **Richiede Setup nuovo**: il proprietario installa, poi `/health` del worker deve
+   dare `ok:true` e quello del ponte 200 senza canale rotto. Resta APERTO il tracciamento degli
+   invii: 10 posizioni GBPUSD reali aperte dalla pipeline browser, 0 `INVIATO`/0 ticket nel
+   registro Python e 825 tentativi `SCARTATO` con 502 (vedi DIARIO 3 dicembre sera).
+
+0-sexies. **APERTO, indagato il 3 dicembre 2026 — il registro dei trade non segna gli invii
+   riusciti.** MISURATO: `REGISTRO_TRADE_LIVE.json` ha 7364 tentativi, **0 `INVIATO`, 0 ticket**;
+   825 hanno `invio_tentato` (521 col 502 e 304 col 400, tutti `SCARTATO`). Nelle stessa finestra
+   il ponte ha registrato 20 aperture in `ordini_ponte.json` con commento `FBL-Demo-*`, e
+   `GET /positions` mostra 10 posizioni GBPUSD reali: 48 dei 53 commenti eseguiti non compaiono
+   affatto nel registro. Causa: `esecutore_demo_live.py` scrive il file intero SOLO a fine corsa
+   (`:2011`); le 18 corse che hanno fatto POST non sono arrivate alla scrittura, e corse successive
+   hanno riscritto il file con la propria fotografia. Difetto separato nel ponte:
+   `ponte_registra_ordine` salva `result.deal` mentre `/order/market` restituisce `result.order`,
+   quindi i due file non si ricongiungono per ticket. Da NON fare in questa release: toccare la
+   catena ordini mentre si pubblica la cura dei kwargs. Lavoro autonomo con tre test comportamentali
+   (persistenza subito dopo la POST; identificatore unico deal+order; riconciliazione delle quattro
+   fonti usando il commento `FBL-Demo-*` come chiave di join). Vedi DIARIO 3 dicembre, ultima voce.
+
 0-quater. **CAUSA VERA MISURATA E CURATA NELLA 2.2.177 (3 dicembre 2026, sera).** Il primo
    `mt5.initialize()` di ogni processo dura 58-97 s con il terminale build 6368 (2 dic 2026) e la
    libreria MetaTrader5 tiene il GIL: il processo intero e' congelato (sonda a due thread: 0 battiti

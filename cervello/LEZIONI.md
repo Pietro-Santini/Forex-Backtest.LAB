@@ -1,5 +1,20 @@
 # Lezioni (errori di ragionamento da non ripetere)
 
+49. **Un `**kwargs` vuoto non e' innocuo: cambia la chiamata per la libreria vera.**
+     (3 dicembre 2026, misurato con MetaTrader5 5.0.6231 su Python 3.14.7.) Quattro intermediari
+     del progetto inoltravano sempre `fn(*args, **kwargs)`. In un finto Python le due forme
+     `f(*a)` e `f(*a, **{})` sono indistinguibili, quindi nessun banco con una libreria finta le
+     poteva separare. Con la libreria vera, invece, `order_check`/`order_send` rispondono `None`
+     con `-2 "Unnamed arguments not allowed"` solo quando arriva il `**{}` vuoto; le letture no.
+     Per questo il guasto sembrava un «canale ordini che si rompe nei processi di lunga durata»:
+     il worker separato, appena nato, aveva lo stesso intermediario e falliva uguale. Riavviarlo
+     non era una cura, era solo un modo per ripagare il danno.
+     **LA REGOLA CHE RESTA:** in un wrapper generico non si inoltra mai `**kwargs` senza aver
+     controllato che contenga qualcosa — `fn(*args, **kwargs) if kwargs else fn(*args)`. E quando
+     un difetto si vede solo con la libreria vera, il banco deve usarla davvero (con una calls
+     che non esegue ordini, qui `order_check`), non limitarsi a guardare il sorgente: il controllo
+     del sorgente e' un ripiego per quando la libreria non c'e', non la prova del comportamento.
+
 48. **`return` dentro un `forEach` è un `continue`: convertito in `for...of` diventa un'uscita
      dalla funzione, e la cura peggiora il difetto.**
      (19 novembre 2026, trovato e misurato il 20.) Rendendo `fblAvvisiMt5Giro` asincrono per

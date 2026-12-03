@@ -1,5 +1,50 @@
 # DIARIO
 
+## 3 DICEMBRE 2026 (sera, dopo la 2.2.177) — 2.2.178: gli ordini non partivano per un `**kwargs` vuoto
+
+Dopo aver installato la 2.2.177 il proprietario ha mostrato l'errore «Ordine reale non eseguito:
+ESITO SCONOSCIUTO… Il worker ordini e' stato riavviato per il prossimo tentativo». MISURATO (non
+supposto) con una sonda che usa solo `order_check`, che NON esegue ordini, su Python 3.14.7 +
+MetaTrader5 5.0.6231 + terminale build 6368:
+
+- `mt5.order_check(req)` → `(0, 'Done')`;
+- `mt5.order_check(*(req,), **{})` → `None`, `last_error = (-2, 'Unnamed arguments not allowed')`;
+- `mt5.order_check(*(req,))` → `(0, 'Done')`.
+
+Solo `order_check` e `order_send` sono colpiti: le letture (posizioni, conto, candele, tick)
+funzionano in entrambi i modi. Nei log installati (`ForexBacktestLAB.log`) 7 righe esatte
+`[OrderWorker] esito ignoto … [-2, 'Unnamed arguments not allowed']`, 590 risposte 502 su
+`/order/market` (175 nel log corrente + 415 in quello ruotato) e soli 47 HTTP 200. `/health` del
+ponte diceva `mt5_canale_trading: "rotto"` perche' chiede al worker un `order_check`, che moriva
+con lo stesso difetto; il worker rispondeva `{"ok":false}`. Gli EXE installati erano delle 14:21,
+mentre la correzione e' stata scritta alle 21:38: quindi il PC girava ancora con codice vecchio e
+riavviare il worker non poteva riparare niente: il processo nuovo aveva lo stesso intermediario.
+
+CAUSA VERA: quattro intermediari inoltravano sempre `fn(*args, **kwargs)`, anche con `kwargs`
+vuoto — `_Mt5LockingProxy._chiamata_serializzata` (bridge.py), `_mt5_call` (mt5_feed_server.py),
+`_mt5_call_annuncia` e `_mt5_call_attendi` (mt5_order_worker.py). La teoria del «canale ordini che
+si guasta nei processi di lunga durata» era sbagliata: il difetto e' riproducibile in un Python
+pulito con una riga di codice. Corretti i quattro intermediari con la regola «se non ci sono
+argomenti per nome, non se ne passa nessuno».
+
+BANCO: `laboratorio/ponte/test_kwargs_vuoti_mt5.py`, 7 prove (4 guardano i quattro intermediari,
+una verifica che i kwargs veri passino ancora, due usano la libreria vera con `order_check`).
+Prova del rosso gia' fatta nella sessione precedente: senza la correzione cadono 4 casi. Verificati
+anche 592 test della suite ponte verdi in 142 s. Ho inoltre riscritto i due commenti lunghi che
+attribuivano il guasto al processo di lunga durata, perche' un commento sbagliato e' una trappola
+per la prossima sessione.
+
+POSIZIONI AUTOMATICHE (misurato, non ipotizzato): `GET /positions` mostra 10 posizioni GBPUSD BUY
+aperture fra le 10:24:59 e le 10:35:54 UTC, con SL/TP: sono passate dalla pipeline del browser
+(`app.html:fblAutoInviaOrdineDemo` → `placeRealMt5Order` → `POST /order/market`), la stessa porta
+dell'ordine manuale. Il registro Python dei bot ha 7342 tentativi, **0 `INVIATO` e 0 ticket**, ma
+825 `invio_tentato` (386 nella giornata) tutti `SCARTATO` con motivo `502`: i bot provano, ma non
+ricevono ticket e non scrivono l'esito. Il tracciamento degli invii resta un problema APERTO, non
+risolto da questa versione.
+
+**Da fare dal proprietario**: installare il Setup 2.2.178 (l'agente non tocca l'app in uso) e
+verificare `GET :8002/health` → `ok:true` e `GET :8000/health` → 200 senza `canale_trading:rotto`.
+
 ## 2 DICEMBRE 2026 (notte, ancora più tardi) — Setup 2.2.168 pubblicato
 
 Flusso GitHub "Installer Windows" partito da solo al push di `6ad41cd` (porta `bridge.py` con
