@@ -1,5 +1,13 @@
 # DIARIO
 
+## 2 DICEMBRE 2026 (notte, ancora più tardi) — Setup 2.2.168 pubblicato
+
+Flusso GitHub "Installer Windows" partito da solo al push di `6ad41cd` (porta `bridge.py` con
+PID del custode letto da file e le credenziali MT5 cifrate DPAPI, finora solo nel repository,
+alla app installata). Finito verde: Setup, release e APK tutti completati. Pubblicata
+**v2.2.168** su GitHub (https://github.com/Pietro-Santini/Forex-Backtest.LAB/releases/tag/v2.2.168).
+Installazione sul PC resta al proprietario (l'agente non installa per regola).
+
 ## 2 DICEMBRE 2026 (notte, ancora più tardi) — pipeline bot stretta a 5s, interruttore chiusura automatica
 
 Scelta del proprietario dopo l'indagine su custodi/latenza: "Pipeline a eventi". Rischio di una

@@ -257,3 +257,82 @@ def test_nessuna_rete_nessun_ordine_durante_il_banco(_dir_ict_temporanea, monkey
     monkeypatch.setattr(mon.urllib.request, "urlopen", _vietato)
     voci = mon.opportunita_da_analista_ict("XAUUSD", set())
     assert len(voci) == 1
+
+
+# -------------------------------------------- archivio dei segnali scaduti (2 dicembre 2026)
+#
+# RICHIESTA del proprietario, dopo aver visto 1734 candidate rivalutate per nulla ad ogni
+# giro (segnale scaduto: 300-374 minuti di eta'): «togliamoli di mezzo per liberare spazio» —
+# ma poi corretto: NON si cancellano, si spostano fuori dalla memoria calda in un archivio
+# separato, destinato a uno strumento di analisi/backtest offline, "fuori dall'app mi
+# raccomando" e con un file che dice a cosa servono.
+
+
+def _voce(asset="XAUUSD", minuti_fa=0.0, adesso=None):
+    adesso = adesso or dt.datetime(2026, 12, 2, 23, 0, 0, tzinfo=dt.timezone.utc)
+    creato = adesso - dt.timedelta(minutes=minuti_fa)
+    return {"asset": asset, "timeframe": "M5", "barra_utc": creato.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "nome_formazione": "rejection_wick",
+            "timestamp_utc": creato.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
+def test_separa_scadute_lascia_fresche_le_voci_sotto_soglia():
+    adesso = dt.datetime(2026, 12, 2, 23, 0, 0, tzinfo=dt.timezone.utc)
+    fresca = _voce(minuti_fa=10.0, adesso=adesso)
+    fresche, scadute = mon.separa_scadute([fresca], adesso, scadenza_minuti=30.0)
+    assert fresche == [fresca] and scadute == []
+
+
+def test_separa_scadute_sposta_fuori_le_voci_sopra_soglia():
+    adesso = dt.datetime(2026, 12, 2, 23, 0, 0, tzinfo=dt.timezone.utc)
+    vecchia = _voce(minuti_fa=374.0, adesso=adesso)
+    fresche, scadute = mon.separa_scadute([vecchia], adesso, scadenza_minuti=30.0)
+    assert fresche == [] and scadute == [vecchia]
+
+
+def test_separa_scadute_non_tocca_una_voce_di_eta_illeggibile():
+    """Stesso criterio prudente dell'analista ICT: non si capisce l'eta', non si archivia."""
+    adesso = dt.datetime(2026, 12, 2, 23, 0, 0, tzinfo=dt.timezone.utc)
+    ignota = {"asset": "XAUUSD", "timeframe": "M5", "barra_utc": "boh",
+              "nome_formazione": "rejection_wick", "timestamp_utc": None}
+    fresche, scadute = mon.separa_scadute([ignota], adesso, scadenza_minuti=30.0)
+    assert fresche == [ignota] and scadute == []
+
+
+def test_archivia_scadute_accoda_e_non_tocca_i_file_live(tmp_path):
+    adesso = dt.datetime(2026, 12, 2, 23, 0, 0, tzinfo=dt.timezone.utc)
+    vecchia = _voce(asset="XAGUSD", minuti_fa=374.0, adesso=adesso)
+    percorso = tmp_path / "archivio_segnali" / "SEGNALI_SCADUTI.jsonl"
+    leggimi = tmp_path / "archivio_segnali" / "LEGGIMI.md"
+
+    mon.archivia_scadute([vecchia], adesso, percorso=str(percorso), leggimi=str(leggimi))
+
+    righe = percorso.read_text(encoding="utf-8").strip().splitlines()
+    assert len(righe) == 1
+    riga = json.loads(righe[0])
+    assert riga["asset"] == "XAGUSD"
+    assert riga["eta_al_momento_dell_archiviazione_minuti"] == 374.0
+    assert riga["archiviato_il_utc"] == "2026-12-02T23:00:00Z"
+    assert leggimi.exists(), "il file che spiega a cosa serve l'archivio deve esistere"
+    assert "backtest" in leggimi.read_text(encoding="utf-8").lower()
+    assert not (tmp_path / "OPPORTUNITA_LIVE.json").exists(), \
+        "l'archiviazione non deve creare né toccare i file live"
+
+
+def test_archivia_scadute_accoda_senza_sovrascrivere_i_giri_precedenti(tmp_path):
+    adesso = dt.datetime(2026, 12, 2, 23, 0, 0, tzinfo=dt.timezone.utc)
+    percorso = tmp_path / "SEGNALI_SCADUTI.jsonl"
+    leggimi = tmp_path / "LEGGIMI.md"
+    mon.archivia_scadute([_voce(minuti_fa=374.0, adesso=adesso)], adesso,
+                          percorso=str(percorso), leggimi=str(leggimi))
+    mon.archivia_scadute([_voce(minuti_fa=400.0, adesso=adesso)], adesso,
+                          percorso=str(percorso), leggimi=str(leggimi))
+    righe = percorso.read_text(encoding="utf-8").strip().splitlines()
+    assert len(righe) == 2, "due giri, due righe: niente si perde e niente si sovrascrive"
+
+
+def test_archivia_scadute_senza_niente_da_archiviare_non_crea_file(tmp_path):
+    percorso = tmp_path / "SEGNALI_SCADUTI.jsonl"
+    mon.archivia_scadute([], dt.datetime.now(dt.timezone.utc), percorso=str(percorso),
+                          leggimi=str(tmp_path / "LEGGIMI.md"))
+    assert not percorso.exists()

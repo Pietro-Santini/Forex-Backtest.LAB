@@ -1132,6 +1132,25 @@ def tick_da_posizioni(posizioni: list, asset: str) -> dict | None:
     return None
 
 
+def tick_da_quote(asset: str, bridge: str = BRIDGE) -> dict | None:
+    """Riserva di tick_da_posizioni: GET /quote?symbol=X, sola lettura, non serve una
+    posizione aperta su quell'asset. SEGNALATO dal proprietario (2 dicembre 2026): senza
+    questa riserva, un asset a zero posizioni (es. XAGUSD, US500) risultava sempre "nessun
+    tick MT5" anche a mercato aperto e con il feed /history vivo per lo stesso simbolo —
+    era la fonte sbagliata (/positions), non il mercato chiuso."""
+    url = bridge + "/quote?" + urllib.parse.urlencode({"symbol": asset})
+    corpo, _, errore = get_json(url)
+    if errore or not isinstance(corpo, dict):
+        return None
+    bid, ask = numero(corpo.get("bid")), numero(corpo.get("ask"))
+    if bid is not None and ask is not None and ask >= bid > 0:
+        return {
+            "bid": bid, "ask": ask, "spread": ask - bid,
+            "fonte": "GET /quote (bid/ask del tick MT5, sola lettura, senza posizioni aperte)",
+        }
+    return None
+
+
 def costi_riprezzo(pip: float, valore_unita: float, lotti: float) -> dict:
     """1 pip per lato + 1,50 EUR/lotto, espressi anche in unita' di prezzo.
 
@@ -1254,7 +1273,7 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
         )
 
     # 3) entry all'ask/bid corrente (compra a ask, vende a bid).
-    tick = tick_da_posizioni(posizioni, asset)
+    tick = tick_da_posizioni(posizioni, asset) or tick_da_quote(asset)
     if tick is None:
         blocchi.append("bid/ask corrente non disponibile in sola lettura (nessun tick MT5 per l'asset)")
     else:

@@ -93,6 +93,19 @@ P_MD = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.md")
 P_SALE = os.path.join(RISULTATI, "SIGNALI_SALE_LIVE.json")
 P_LOG = os.path.join(RISULTATI, "monitor_live.log")
 
+# RICHIESTO dal proprietario (2 dicembre 2026, notte): i segnali scaduti (eta' oltre la stessa
+# soglia usata da esecutore_demo_live.py per non inviarli, FBL_SCADENZA_MINUTI) non si cancellano
+# e non restano nella memoria "calda" che l'app e i loop live rileggono a ogni giro (appesantiva
+# il programma senza motivo: una volta scaduti, nessun loop li puo' piu' usare per aprire un
+# ordine). Si spostano in un archivio SEPARATO, fuori da OPPORTUNITA_LIVE.json/SIGNALI_SALE_LIVE
+# e fuori dalla cache dell'app (sw.js non lo tocca: non e' un file che l'app serve o richiede):
+# servira' solo a uno strumento di analisi/backtest offline, scollegato dalla sessione live.
+# Vedi risultati/archivio_segnali/LEGGIMI.md per cosa contiene e cosa farci.
+SCADENZA_MINUTI = float(os.environ.get("FBL_SCADENZA_MINUTI", "30"))
+DIR_ARCHIVIO = os.path.join(RISULTATI, "archivio_segnali")
+P_ARCHIVIO = os.path.join(DIR_ARCHIVIO, "SEGNALI_SCADUTI.jsonl")
+P_ARCHIVIO_LEGGIMI = os.path.join(DIR_ARCHIVIO, "LEGGIMI.md")
+
 NOMI_CHECKLIST = (
     [f"passo_{i:02d}" for i in range(1, 16)]
     + ["tf_M1", "tf_M5", "tf_M15", "tf_M30", "tf_H1"]
@@ -676,6 +689,74 @@ def chiave_di(opp: dict) -> tuple:
     return (opp.get("asset"), opp.get("timeframe"), opp.get("barra_utc"), opp.get("nome_formazione"))
 
 
+def _eta_minuti(opp: dict, adesso: dt.datetime) -> float | None:
+    """Minuti trascorsi da ``timestamp_utc`` (creazione della voce). None se illeggibile:
+    si preferisce NON archiviare una voce di eta' sconosciuta, piuttosto che perderla per
+    sbaglio con una lettura storta del timestamp."""
+    try:
+        creato = dt.datetime.strptime(str(opp.get("timestamp_utc")), "%Y-%m-%dT%H:%M:%SZ") \
+            .replace(tzinfo=dt.timezone.utc)
+    except (ValueError, TypeError):
+        return None
+    return (adesso - creato).total_seconds() / 60.0
+
+
+def separa_scadute(storico: list[dict], adesso: dt.datetime,
+                    scadenza_minuti: float = SCADENZA_MINUTI) -> tuple[list[dict], list[dict]]:
+    """Divide in (fresche, scadute). Una voce di eta' non leggibile resta fresca: lo stesso
+    criterio prudente di _epoca_oggetto_ict, non si archivia per sbaglio ciò che non si capisce."""
+    fresche, scadute = [], []
+    for opp in storico:
+        eta = _eta_minuti(opp, adesso)
+        (scadute if eta is not None and eta > scadenza_minuti else fresche).append(opp)
+    return fresche, scadute
+
+
+def archivia_scadute(scadute: list[dict], adesso: dt.datetime,
+                      percorso: str = P_ARCHIVIO, leggimi: str = P_ARCHIVIO_LEGGIMI) -> None:
+    """Accoda le voci scadute all'archivio offline, una per riga (JSON Lines: si può
+    aggiungere senza rileggere e riscrivere tutto il file ad ogni giro, a differenza di
+    OPPORTUNITA_LIVE.json). Non tocca mai OPPORTUNITA_LIVE.json/SIGNALI_SALE_LIVE.json: questo
+    file non lo legge nessun loop live, solo uno strumento di analisi/backtest offline futuro."""
+    if not scadute:
+        return
+    os.makedirs(os.path.dirname(percorso), exist_ok=True)
+    with open(percorso, "a", encoding="utf-8", newline="\n") as f:
+        for opp in scadute:
+            riga = dict(opp)
+            riga["eta_al_momento_dell_archiviazione_minuti"] = round(
+                _eta_minuti(opp, adesso) or 0.0, 2)
+            riga["archiviato_il_utc"] = adesso.strftime("%Y-%m-%dT%H:%M:%SZ")
+            f.write(json.dumps(riga, ensure_ascii=False) + "\n")
+    if not os.path.exists(leggimi):
+        _scrivi_leggimi_archivio(leggimi)
+
+
+def _scrivi_leggimi_archivio(percorso: str) -> None:
+    scrivi_atomico(percorso, (
+        "# Archivio segnali scaduti — SEGNALI_SCADUTI.jsonl\n\n"
+        "**Cosa è:** ogni opportunità ICT che `monitor_live_opportunita.py` ha trovato e che "
+        "ha superato i {scadenza:.0f} minuti ammessi senza essere stata inviata (stesso limite "
+        "di `esecutore_demo_live.py`, variabile `FBL_SCADENZA_MINUTI`). Prima restava per sempre "
+        "dentro `OPPORTUNITA_LIVE.json`/`SIGNALI_SALE_LIVE.json`, rilette e re-filtrate ad ogni "
+        "giro da tutti i loop live (migliaia di candidate inutili ad ogni corsa, appesantiva il "
+        "programma senza nessun beneficio: un segnale scaduto non può più diventare un ordine).\n\n"
+        "**Cosa NON è:** non è letto da nessun processo live (monitor, decisore, esecutore, "
+        "app), non è nella cache del Service Worker (`sw.js`) e non rallenta la sessione in uso.\n\n"
+        "**A cosa serve:** è materiale per uno strumento di analisi/backtest SEPARATO, da "
+        "costruire fuori dalla sessione live — per studiare, offline, quante delle opportunità "
+        "scartate per età sarebbero state buone se inviate in tempo, con quali formazioni/asset/"
+        "timeframe funzionano meglio, ecc. Nessun collegamento automatico: va letto ed elaborato "
+        "a mano o con uno script dedicato quando si deciderà di farlo.\n\n"
+        "**Formato:** JSON Lines (un oggetto JSON per riga, stesso schema delle voci di "
+        "`OPPORTUNITA_LIVE.json`) con due campi aggiunti: `eta_al_momento_dell_archiviazione_"
+        "minuti` e `archiviato_il_utc`.\n\n"
+        "**Manutenzione:** questo file CRESCE e non si svuota da solo — nessun codice lo "
+        "ruota o lo cancella. Tocca al proprietario decidere quando leggerlo/elaborarlo e "
+        "quando, se vorrà, archiviarlo altrove o troncarlo.\n"
+    ).format(scadenza=SCADENZA_MINUTI))
+
+
 # ------------------------------------------------- collegamento analista ICT
 
 
@@ -868,6 +949,17 @@ def main() -> int:
                         nuove += 1
                 except Exception as exc:
                     log(f"ANALISI FAIL {simbolo}: {type(exc).__name__}: {exc} — continuo")
+
+            # RICHIESTO dal proprietario (2 dicembre 2026, notte): i segnali scaduti si
+            # archiviano fuori dalla memoria calda invece di restare qui per sempre in attesa
+            # del tetto di 500 — nessun loop live può più usarli per aprire un ordine.
+            adesso_dt = dt.datetime.now(dt.timezone.utc)
+            storico[:], scadute = separa_scadute(storico, adesso_dt)
+            if scadute:
+                archivia_scadute(scadute, adesso_dt)
+                chiavi_gia = {chiave_di(x) for x in storico}
+                log(f"CICLO {stats['cicli']} — archiviate {len(scadute)} voci scadute "
+                    f"(oltre {SCADENZA_MINUTI:.0f} minuti) in {P_ARCHIVIO}")
 
             # Tetto: si conservano le 500 piu' recenti, senza riscrivere le esistenti.
             if len(storico) > MAX_OPPORTUNITA:

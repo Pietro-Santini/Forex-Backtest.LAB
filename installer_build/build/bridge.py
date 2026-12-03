@@ -5180,6 +5180,30 @@ def get_positions(response: Response):
     return out
 
 
+@app.get("/quote")
+def get_quote(symbol: str):
+    """Bid/ask corrente di QUALSIASI simbolo, sola lettura, anche senza posizioni aperte su di
+    esso. SEGNALATO dal proprietario (2 dicembre 2026): la riprezzatura in sola lettura
+    (esecutore_demo_live.py) leggeva bid/ask SOLO da GET /positions (simbolo per simbolo,
+    solo quelli con una posizione aperta), quindi un asset senza posizioni risultava sempre
+    "nessun tick MT5" anche a mercato aperto e con il feed /history perfettamente vivo per
+    quello stesso simbolo — non era il mercato chiuso, era la fonte sbagliata."""
+    if not _mt5_ripristina_se_necessario():
+        raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
+    info = _ensure_symbol(symbol)
+    tick = mt5.symbol_info_tick(symbol)
+    if tick is None or not (tick.ask >= tick.bid > 0):
+        raise HTTPException(status_code=503, detail=f"Impossibile leggere la quotazione di {symbol}: {mt5.last_error()}")
+    return {
+        "symbol": symbol,
+        "bid": tick.bid,
+        "ask": tick.ask,
+        "spread": tick.ask - tick.bid,
+        "time": min(tick.time - _offset_server_cache([symbol]), time.time()),
+        "digits": info.digits,
+    }
+
+
 _commissioni_cache = {}
 
 
