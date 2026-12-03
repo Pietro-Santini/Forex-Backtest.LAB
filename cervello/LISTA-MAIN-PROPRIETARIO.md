@@ -556,6 +556,36 @@ serve un'azione o decisione del proprietario.
 
 ---
 
+## CAPITOLO 13 — Richieste del proprietario (3 dicembre 2026, sera tardi, con tre immagini)
+
+56. **APERTO** — Aggiungere l'**estensione Fibonacci** accanto al ritracciamento Fibonacci già
+    presente: nel punto in cui sta ora il pulsante del ritracciamento va messo un **menù a tendina**
+    di scelta, con la stessa logica del menù a tendina delle linee sul pannello laterale degli
+    strumenti. Logica da seguire: TradingView, con tre punti **A, B, C** (nell'immagine A è 0 a
+    4.564,117, B è 1 a 4.347,140, C è il punto di proiezione). Livelli visibili come in figura:
+    0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618 (4.213,049) e 2.618 (3.996,072); le estensioni
+    si propagano da B nella direzione A→B. Ogni livello va disegnato con etichetta numerica e
+    prezzo, come il ritracciamento attuale. Prima di toccare `app.html`: misurare come sono
+    costruiti il pulsante e il menù delle linee, e scrivere un banco che verifichi i prezzi dei
+    livelli calcolati dai tre punti (non un controllo sul testo del sorgente).
+
+57. **APERTO** — Le etichette di testo apposte sui disegni **si spostano lungo il bordo del grafico**
+    quando si trascina il grafico o si fa zoom, invece di restare ferme sulla posizione del disegno.
+    Comportamento richiesto: pan e zoom non devono mai muovere il testo rispetto al disegno; quando
+    il disegno esce fuori dall'area visibile, il testo **va nascosto insieme a lui**, non riportato
+    sul margine. Nelle immagini: "DOMAIN" e "TARGET" restano attaccati ai rispettivi riquadri, e
+    il prezzo 3742.42 non deve scivolare sul bordo dei prezzi. Banco in `laboratorio/app/` che
+    misuri la posizione dell'etichetta prima e dopo pan/zoom e il suo nascondersi fuori area.
+
+58. **APERTO** — Aggiungere alla barra degli strumenti un **Testo singolo / testo libero**: si
+    inserisce un testo qualsiasi sul grafico, senza linee, frecce o altri elementi. È un disegno
+    come gli altri: va salvato come **modello** e va inserito nella lista "**Modello**" con i disegni
+    esistenti. Banco che verifichi che un testo creato diventi un modello salvabile e riapplicabile.
+
+Nota comune: sono tre modifiche a `app.html`; ognuna richiede il suo banco in `laboratorio/app/`,
+il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo verde e un nuovo
+`CACHE_NAME`. Vanno fatte dopo la pubblicazione della 2.2.178, non dentro quella versione.
+
 ## Come si aggiorna questo file
 
 1. Prima di lavorare su un punto: leggere la riga, capire cosa manca davvero (non supporre).
