@@ -32,8 +32,10 @@ Test rapido:
     POST http://127.0.0.1:8002/order/send   corpo: {"request": {...dizionario MT5...}}
 """
 
+import contextlib
 import os
 import sys
+import time
 import traceback
 
 from fastapi import FastAPI
@@ -92,28 +94,121 @@ except Exception:
 app = FastAPI()
 
 # Nessun lock: questo processo serve UN SOLO bridge.py alla volta, che gia' serializza i suoi
-# ordini da solo (vedi _mt5_api_lock/_mt5_ordine_lock_cross_processo in bridge.py) prima di
-# chiamare qui. Aggiungerne un altro qui non protegge niente in piu'.
+# ordini da solo (vedi _mt5_api_lock in bridge.py, che protegge SOLO le chiamate fatte DA
+# bridge.py). Qui serve l'ALTRA meta' della stessa protezione, verso gli altri due processi.
 _pronto = False
+
+# ===================== LOCK TRA I TRE PROCESSI (3 dicembre 2026, mattina) =====================
+# TROVATO dal vivo installando questo worker: ponte e feed smettevano di rispondere insieme,
+# a ondate ogni 2-7 minuti, con ordini VERI in corso (i deal del conto salivano nel frattempo) -
+# e anche il tablet restava piantato su "connessione al bridge MT5 in corso" durante un'ondata.
+# CAUSA: bridge.py e mt5_feed_server.py si scambiano gia' un file di lock di cortesia
+# (_mt5_ordine_lock_cross_processo in bridge.py, _attendi_se_ordine_in_corso in
+# mt5_feed_server.py) per non toccare insieme il canale IPC del terminale MT5 - lo stesso difetto
+# del pacchetto Python, noto da prima di questo worker, qui fra PROCESSI invece che fra thread.
+# Questo worker e' un TERZO processo che tocca lo stesso terminale (initialize/account_info ad
+# ogni /health e ad ogni /order/send, oltre all'order_send vero) e non partecipava affatto a
+# quello scambio: bridge.py scrive il lock SOLO quando manda un ordine vero, ma il worker faceva
+# le sue chiamate anche FUORI da quella finestra (es. /health), senza avvisare nessuno e senza
+# aspettare se bridge o feed stavano gia' usando il canale in quell'istante.
+# CURA: stesso file, stessa cartella (vedi _cartella_dati_condivisa() sotto, identica a quella di
+# bridge.py/mt5_feed_server.py). Qui il worker fa ENTRAMBE le meta': aspetta se il lock e' fresco
+# (come fa mt5_feed_server.py) PRIMA di ogni sua chiamata mt5.*, poi lo scrive lui stesso per
+# tutta la durata della chiamata (come fa bridge.py) - cosi' anche feed e bridge aspettano LUI,
+# non solo lui ad aspettare loro.
+
+
+def _cartella_dati_condivisa():
+    """Stessa cartella di bridge.py (_cartella_dati_bot()) e mt5_feed_server.py
+    (_cartella_dati_condivisa() li'): accanto all'eseguibile quando frozen, cosi' i tre processi
+    vedono lo stesso file senza bisogno di porte o rete in piu'."""
+    if getattr(sys, "frozen", False):
+        return os.path.join(os.path.dirname(sys.executable), "dati")
+    radice = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(radice, "dati")
+
+
+_MT5_ORDINE_LOCK_FILE = os.path.join(_cartella_dati_condivisa(), "_mt5_ordine_in_corso.lock")
+_MT5_ORDINE_LOCK_ETA_MASSIMA_S = 2.0   # un lock piu' vecchio di cosi' e' orfano (crash di un altro processo)
+_MT5_ORDINE_LOCK_ATTESA_MASSIMA_S = 1.5
+
+
+def _attendi_se_ordine_in_corso():
+    """Aspetta (al massimo _MT5_ORDINE_LOCK_ATTESA_MASSIMA_S) se bridge.py o mt5_feed_server.py
+    stanno usando il canale MT5 in questo stesso istante. Mai per sempre: un lock orfano (un
+    crash altrove) e' ignorato dopo _MT5_ORDINE_LOCK_ETA_MASSIMA_S, e qualunque errore nel
+    leggerlo non deve fermare questo worker."""
+    attesa_iniziata = time.time()
+    while time.time() - attesa_iniziata < _MT5_ORDINE_LOCK_ATTESA_MASSIMA_S:
+        try:
+            eta = time.time() - os.path.getmtime(_MT5_ORDINE_LOCK_FILE)
+        except OSError:
+            return
+        if eta > _MT5_ORDINE_LOCK_ETA_MASSIMA_S:
+            return
+        time.sleep(0.05)
+
+
+@contextlib.contextmanager
+def _segnala_canale_occupato():
+    """Scrive il file di lock per la durata del blocco `with`, cosi' bridge.py e
+    mt5_feed_server.py aspettano QUESTO worker esattamente come lui aspetta loro. Scrive e
+    toglie SEMPRE il file (try/finally): il lock e' solo una cortesia, non deve mai restare
+    scritto per sempre se qualcosa qui dentro solleva un'eccezione."""
+    try:
+        with open(_MT5_ORDINE_LOCK_FILE, "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        try:
+            os.remove(_MT5_ORDINE_LOCK_FILE)
+        except OSError:
+            pass
+
+
+def _mt5_call_annuncia(fn, *args, **kwargs):
+    """Esegue UNA chiamata mt5.* annunciandola agli altri due processi (scrive il lock per la
+    sua durata), SENZA aspettare prima. Per le chiamate che gia' avvengono dentro una finestra
+    protetta da bridge.py (/order/send: bridge scrive il lock PRIMA di chiamare questo worker
+    e aspetta la risposta HTTP per tutta la sua durata) - aspettare qui sarebbe inutile (il lock
+    e' sempre "fresco", scritto da bridge un istante fa) e costerebbe fino a 1,5s di ritardo su
+    OGNI invio/modifica ordine per niente: nessuno sta davvero aspettando di entrare."""
+    with _segnala_canale_occupato():
+        return fn(*args, **kwargs)
+
+
+def _mt5_call_attendi(fn, *args, **kwargs):
+    """Come sopra, ma aspetta PRIMA se il canale e' occupato da qualcun altro. Per le chiamate
+    di QUESTO worker che bridge.py NON protegge (ad oggi, solo /health: nessuno scrive il lock
+    per lui)."""
+    _attendi_se_ordine_in_corso()
+    with _segnala_canale_occupato():
+        return fn(*args, **kwargs)
 
 
 def _assicura_connesso() -> bool:
     """True se il terminale risponde. Si aggancia una volta sola, poi si fida finche' regge: un
     mt5.initialize() ripetuto ad ogni richiesta non costa molto ma non serve, e se il terminale
     e' sparito davvero lo si scopre comunque dal prossimo account_info()/order_send() che torna
-    None."""
+    None. Chiamata sia da /health (non protetta altrimenti) sia da /order/send (gia' dentro la
+    finestra protetta da bridge.py): usa sempre la variante "annuncia" qui, e lascia a /health
+    il compito di proteggere le SUE chiamate aggiuntive (symbol_info_tick/order_check) con la
+    variante "attendi", visto che quelle non hanno nessun'altra protezione."""
     global _pronto
     if mt5 is None:
         return False
     if _pronto:
         try:
-            if mt5.account_info() is not None:
+            if _mt5_call_annuncia(mt5.account_info) is not None:
                 return True
         except Exception:
             pass
         _pronto = False
     try:
-        _pronto = bool(mt5.initialize())
+        _pronto = bool(_mt5_call_annuncia(mt5.initialize))
     except Exception:
         _pronto = False
     return _pronto
@@ -123,11 +218,14 @@ def _assicura_connesso() -> bool:
 def health():
     """Conferma con mt5.order_check() — stessa IPC di order_send(), ma che NON esegue nessun
     ordine — che il canale ordini di QUESTO processo risponde. Usata da bridge.py per sapere se
-    il worker appena (ri)avviato e' gia' pronto."""
+    il worker appena (ri)avviato e' gia' pronto. Le chiamate qui sotto sono le SOLE di questo
+    worker che bridge.py non protegge con il suo lock (vedi _canale_trading_ancora_rotto in
+    bridge.py: chiede QUESTA rotta, non manda un ordine) - per questo usano _mt5_call_attendi,
+    non _mt5_call_annuncia."""
     if not _assicura_connesso():
         return {"ok": False, "motivo": "non agganciato al terminale MT5"}
     try:
-        tick = mt5.symbol_info_tick("XAUUSD")
+        tick = _mt5_call_attendi(mt5.symbol_info_tick, "XAUUSD")
         if tick is None:
             return {"ok": False, "motivo": "nessun tick per XAUUSD"}
         richiesta = {
@@ -135,7 +233,7 @@ def health():
             "type": mt5.ORDER_TYPE_BUY, "price": tick.ask,
             "type_time": mt5.ORDER_TIME_GTC, "type_filling": mt5.ORDER_FILLING_IOC,
         }
-        return {"ok": mt5.order_check(richiesta) is not None}
+        return {"ok": _mt5_call_attendi(mt5.order_check, richiesta) is not None}
     except Exception as exc:
         return {"ok": False, "motivo": str(exc)}
 
@@ -160,12 +258,12 @@ def order_send(body: OrdineRichiesta):
     if not _assicura_connesso():
         return {"esito": None, "last_error": ["non agganciato al terminale MT5"]}
     try:
-        result = mt5.order_send(body.request)
+        result = _mt5_call_annuncia(mt5.order_send, body.request)
     except Exception:
         return {"esito": None, "last_error": [traceback.format_exc()]}
     if result is None:
         try:
-            errore = list(mt5.last_error())
+            errore = list(_mt5_call_annuncia(mt5.last_error))
         except Exception:
             errore = ["sconosciuto"]
         return {"esito": None, "last_error": errore}

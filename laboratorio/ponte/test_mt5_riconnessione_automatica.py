@@ -39,11 +39,11 @@ class FintoMt5:
     def shutdown(self):
         self.shutdown_chiamate += 1
 
-    def initialize(self):
+    def initialize(self, *a, **k):
         self.init_chiamate += 1
         return self.init_risposta
 
-    def login(self, login=None, password=None, server=None):
+    def login(self, login=None, password=None, server=None, timeout=None):
         self.login_chiamate += 1
         self.ultimo_login = (login, password, server)
         return self.login_risposta

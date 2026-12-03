@@ -9806,3 +9806,44 @@ v2.2.172 (commit `62adfd2`) e v2.2.173 (commit `8ebc1ec`), `CACHE_NAME` conferma
 IN SOSPESO: il proprietario deve installare il Setup 2.2.173 e riprovare. Verifica dal vivo del
 worker (apertura/chiusura/guasto simulato/riavvio del solo worker) ancora da fare dopo
 l'installazione.
+
+## 3 DICEMBRE 2026 (mattina/pomeriggio) — login e pannello bloccati, lock su initialize/login senza tetto
+
+Segnalato dal proprietario: dopo un riavvio del PC, la finestra di Forex Backtest LAB si apre
+normalmente ma il login al conto MT5 resta fermo su "connessione bridge MT5 in corso" per
+minuti, senza fare nulla. Il test di collegamento della pagina confermava: servizio Ordini
+(porta 8000) e servizio Grafico (porta 8001) senza risposta in 6s, mentre Segnali (sul server)
+rispondeva normale - quindi il guasto era tutto sul ponte/feed locali, non sul server.
+
+Causa trovata in `bridge.py`: `_mt5_ripristina_se_necessario()` tiene `_mt5_api_lock` (lo stesso
+lock usato da OGNI chiamata mt5.* nel processo) per tutta la sua durata, deliberatamente, per
+rendere atomico shutdown+initialize+login. Ma `mt5.initialize()` e `mt5.login()` non avevano
+nessun tetto di tempo: quando il canale verso il broker e il canale ordini gia diagnosticato
+guasto nei giorni scorsi (processi di lunga durata) restava bloccato, questi due potevano
+restare bloccati per minuti - e con loro, tramite il lock condiviso, OGNI altra richiesta nel
+processo (login, pannello, /positions di unaltra pagina). Gia capitato in forma simile il 2
+dicembre per /health (vedi sopra), ma quella cura copriva solo /health: le altre 19 rotte che
+chiamano `_mt5_ripristina_se_necessario()` (restando sincrone di proposito, serve davvero
+aspettare il risultato per /positions e prima di ogni ordine) restavano col rischio di blocco
+senza fine.
+
+Cura: `_MT5_RIPRISTINO_TIMEOUT_MS = 10000` passato come `timeout=` sia a `mt5.initialize()` che
+a `mt5.login()` - il pacchetto MetaTrader5 lo accetta in millisecondi. Non cambia latomicita
+(il lock resta preso per tutta la funzione), cambia solo che ora non puo restare bloccata per
+piu di ~10s invece di potenzialmente per sempre. Aggiornati anche gli stub finti di MetaTrader5
+nei test (`test_health_non_bloccante.py`, `test_credenziali_mt5_su_disco.py`,
+`test_mt5_chiamate_serializzate.py`, `test_mt5_riconnessione_automatica.py`,
+`test_riconnessione_prima_di_rifiutare.py`) per accettare il nuovo parametro `timeout`.
+Verificato: 572 test della suite ponte verdi dopo la cura.
+
+Stesso giorno, prima di questa cura: trovata lorigine delle due posizioni XAUUSD apertesi
+alle 10:24:58 UTC (ticket 153004228467 e 153004228499, SELL 0.03) - strategia `sweep_liquidita`
+su M15 sessione Londra, checklist e confidenza 95/100 in `ML_POST_TRADE.json`, catena
+monitor_live_opportunita -> decisore -> esecutore. Confermato che bot/analisi ICT/strategie
+funzionano quando il ponte e su.
+
+IN SOSPESO: collaudo completo (`laboratorio/collauda.sh`) in corso per la 2.2.175 con questa
+cura aggiunta - pubblicare solo a banco verde. Dopo la pubblicazione, il proprietario deve
+installare il Setup 2.2.175 e verificare che login e pannello non restino piu bloccati.
+Il tracciamento invii in REGISTRO_TRADE_LIVE.json (zero INVIATO/ticket nonostante ordini
+reali) resta un problema aperto, non ancora indagato.

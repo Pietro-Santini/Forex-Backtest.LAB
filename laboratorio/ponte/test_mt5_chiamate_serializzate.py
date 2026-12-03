@@ -72,11 +72,11 @@ class FintoMt5Concorrente:
         self.shutdown_chiamate += 1
         return self._simula()
 
-    def initialize(self):
+    def initialize(self, *a, **k):
         self.init_chiamate += 1
         return self._simula(self.init_risposta)
 
-    def login(self, login=None, password=None, server=None):
+    def login(self, login=None, password=None, server=None, timeout=None):
         self.login_chiamate += 1
         return self._simula(self.login_risposta)
 

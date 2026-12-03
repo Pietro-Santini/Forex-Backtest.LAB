@@ -2157,6 +2157,10 @@ class ModifyPendingRequest(BaseModel):
 
 _bridge_account_last = {"login": None, "server": None, "changed_at": None}
 
+# Tetto (millisecondi) per initialize()/login() dentro _mt5_ripristina_se_necessario: vedi il
+# commento li' dentro per il motivo (3 dicembre 2026).
+_MT5_RIPRISTINO_TIMEOUT_MS = 10000
+
 
 def _mt5_ripristina_se_necessario():
     """Ristabilisce il collegamento MT5 caduto, usando le credenziali date a /connect.
@@ -2211,10 +2215,18 @@ def _mt5_ripristina_se_necessario():
                 mt5.shutdown()
             except Exception:
                 pass
-            if not mt5.initialize():
+            # MISURATO (3 dicembre 2026): senza un tetto, initialize()/login() possono restare
+            # bloccati per minuti quando il canale verso il broker e' nello stato guasto gia'
+            # diagnosticato - e qui sopra si tiene _mt5_api_lock per TUTTA la funzione (deliberato,
+            # vedi il commento sopra), quindi ogni altra richiesta nel processo (anche /health e
+            # /positions di un'altra pagina) resta bloccata con lui, non solo questa. Il tetto
+            # (10s, lo stesso accettato dal pacchetto MetaTrader5 in millisecondi) libera il lock
+            # comunque, anche quando il login al broker non ce la fa.
+            if not mt5.initialize(timeout=_MT5_RIPRISTINO_TIMEOUT_MS):
                 mt5_connected = False
                 return False
-            if not mt5.login(login=cre["login"], password=cre["password"], server=cre["server"]):
+            if not mt5.login(login=cre["login"], password=cre["password"], server=cre["server"],
+                              timeout=_MT5_RIPRISTINO_TIMEOUT_MS):
                 mt5_connected = False
                 return False
             mt5_connected = True

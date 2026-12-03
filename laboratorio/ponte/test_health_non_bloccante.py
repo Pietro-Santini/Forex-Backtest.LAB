@@ -32,10 +32,10 @@ class FintoMt5Lento:
     def shutdown(self):
         pass
 
-    def initialize(self):
+    def initialize(self, *a, **k):
         return True
 
-    def login(self, login=None, password=None, server=None):
+    def login(self, login=None, password=None, server=None, timeout=None):
         self.login_chiamate += 1
         time.sleep(self.login_ritardo_sec)
         return True
