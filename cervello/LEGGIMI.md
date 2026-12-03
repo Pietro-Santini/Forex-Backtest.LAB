@@ -17,7 +17,9 @@ prossimo giro è dimenticata.
 | `PUBBLICARE.md` | **Come si pubblica un aggiornamento** (sito, computer, server) e come funziona il collaudo: la procedura passo passo, anche da fare a mano | chi cambia il modo di pubblicare |
 | `CONSEGNA.md` | **Da leggere per primo se riprendi il lavoro senza aver visto le sessioni precedenti**: com'e' fatto il sistema, cosa e' stato fatto, cosa manca | chi consegna il lavoro |
 | `LISTA-MAIN-PROPRIETARIO.md` | **LISTA PRINCIPALE** (dal 2 dicembre 2026, richiesta esplicita del proprietario): tutto il lavoro rimasto, a capitoli, in ordine di lavoro. Si legge PRIMA di scegliere cosa fare, si aggiorna a ogni cura con stato e prova | chiunque lavori: si legge prima, si aggiorna dopo |
-| `RICHIESTE-SESSIONE-30-NOVEMBRE.md` | **Registro autoritativo delle richieste del proprietario** (28/29/30 novembre + 1-2 dicembre): voci con data, richiesta, cosa fatto, STATO e file di prova; procedure di aggiornamento e verifica incrociata | chi coordina; ogni nuova richiesta va aggiunta qui |
+| `RICHIESTE-SESSIONE-30-NOVEMBRE.md` | **Registro autoritativo delle richieste del proprietario** (28/29/30 novembre + 1-2 dicembre + **sessione 3-4 dicembre** in testa al registro): voci con data, richiesta, cosa fatto, STATO e file di prova; procedure di aggiornamento e verifica incrociata | chi coordina; ogni nuova richiesta va aggiunta qui |
+| `PROMPT-PER-OPEN-CODE-4-DICEMBRE.md` | **Promemoria di lavoro del 4 dicembre 2026** (notte): la cura madre del canale ordini, i 12 difetti aperti con file:riga e numeri, le regole non negoziabili e l'ordine di lavoro consigliato. È il file da incollare a una sessione nuova o da dare a un agente | chi riprende il lavoro o divide i compiti |
+| `PROMPT-PER-OPEN-CODE-3-DICEMBRE.md` | Promemoria precedente (3 dicembre): il blocco all'avvio e il canale ordini, per storico | come sopra |
 | `CONSEGNA-OPENCODE-19-NOVEMBRE.md` | La **consegna del 24 novembre** (registro modifiche, sezione 11). In fondo: «AGGIORNAMENTO 30 NOVEMBRE / 1 DICEMBRE 2026» con indicatori, strategie, bot H24, pannelli, analista, persistenza e MT5 | chi consegna il lavoro |
 
 ## Protocollo (vale per ogni agente)

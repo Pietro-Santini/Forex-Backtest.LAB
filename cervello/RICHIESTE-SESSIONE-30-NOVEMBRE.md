@@ -38,6 +38,45 @@ verdetto Valid BOS Pullback: **0 ordini inviati**).
 
 ---
 
+## SESSIONE 3–4 DICEMBRE 2026 — il canale ordini è guarito (2.2.178), e il lavoro sulla qualità delle aperture
+
+**Promemoria completo per la prossima sessione:** `cervello/PROMPT-PER-OPEN-CODE-4-DICEMBRE.md`.
+**Misure della notte:** `cervello/DIARIO.md` (voce del 4 dicembre). **Difetti aperti:**
+`cervello/BUG.md` (prime tre voci). **Lista di lavoro:** `cervello/LISTA-MAIN-PROPRIETARIO.md`
+punti 56–64.
+
+**Fatto e verificato (3 dicembre sera / 4 dicembre notte):**
+- **2.2.178 pubblicata e installata sul PC del proprietario su sua richiesta esplicita.** Causa madre
+  degli ordini che non partivano: i quattro intermediari MT5 inoltravano un `**kwargs` vuoto, che con
+  Python 3.14 fa fallire `order_send`/`order_check` con `-2 "Unnamed arguments not allowed"`.
+  Verifica dal vivo: worker `/health` `ok:true`, ponte 200 con `mt5_connesso:true` su
+  MetaQuotes-Demo 10013846026, ordine di prova eseguito in 0,063 s e chiuso, prova manuale del
+  proprietario riuscita. Collaudo GitHub verde (run 47217327893).
+- **Pop-up di conferma degli ordini manuali** (richiesta del proprietario, §12 delle regole):
+  causa trovata e curata nella working tree — il popup compariva nel documento sbagliato con il
+  grafico staccato (`popupTargetDoc()` = `app.html:13537`). Banco
+  `laboratorio/app/conferma_ordine_manuale.test.mjs` (4/4, rosso prima della cura).
+
+**Richieste del proprietario di questa sessione (con stato):**
+
+| data | richiesta (sua parole, in sintesi) | stato |
+|---|---|---|
+| 3/12 sera | risolvere assolutamente l'invio ordini al terminale MT5 dal grafico e dal bot e tutte le posizioni che si aprono in automatico | **FATTO E VERIFICATO DAL VIVO** (2.2.178) |
+| 3/12 sera | installare la nuova versione, aprire l'applicazione, misurare crash/malfunzionamenti, testare il collegamento al conto demo e inviare un ordine di prova, direttamente sul suo PC | **FATTO** (tutti i numeri nel DIARIO 4 dicembre) |
+| 3/12 notte | ritracciamento fibonacci **estensione** con valori modificabili, nel menu a tendina accanto al ritracciamento | **IN CORSO** (agente `app.html`) |
+| 3/12 notte | testo dei disegni ancorato alla posizione, non sul bordo; linee/disegni con punto A e punto B; strumento **testo libero** salvabile come modello | **IN CORSO** (agente `app.html`) |
+| 4/12 notte | **risolvere le posizioni duplicate: una sola posizione per analisi confermata e validata** | **IN CORSO, PRIORITÀ** (causa misurata in `cervello/BUG.md`: registro senza ticket → anti-doppione §12 cieco; 3 XAGUSD in 14 s, 8 GBPUSD in 47 s, 31 posizioni aperte) |
+| 4/12 notte | chiusura **N minuti prima** del cambio sessione, e **l'analista decide internamente** se chiudere | **APERTO** (lista punto 64: la regola temporale è un segnale, non un interruttore) |
+| 4/12 notte | verificare sessioni, filtro notizie high con finestra in minuti, chiusura a tempo, tetto giornaliero 0 = nessun tetto | **MISURATO**: tetto funziona; sessioni 4 definizioni divergenti + 1 h di scarto; **filtro notizie non esiste**; spread sessione non registrato |
+| 4/12 notte | strumenti di volume nelle decisioni: VAL/VAH/POC in automatico senza disegno, footprint/heatmap, zero print, zone a basso volume (punti di ripresa), dominio, AMD | **APERTO** (lista punto 61, progetto misurato) |
+| 4/12 notte | analista ICT **a blocchi** con i concetti mancanti (Judas, silver bullet, AMD, CRT, BPR, SMT, unicorn, turtle soup, breaker, dealing range, killzone, equal high/low) | **IN CORSO** (lista punto 63) |
+| 4/12 notte | cache per l'analisi in background (aggiornare solo le ultime candele) e candele dei grafici monitorati salvate in locale | **APERTO** (misura: 46 MB scritti e 554 MB/min riletti; cura a rischio zero verificata) |
+| 4/12 notte | scrivere sempre i risultati e il perché ha funzionato / non ha funzionato | **APERTO** (lista punto 62, lezione 50) |
+| 4/12 notte | tutto quello che si dice va trasportato sui file interni del progetto | **FATTO** (QUESTO file + DIARIO + BUG + LEZIONI + LISTA + nuovo PROMPT-PER-OPEN-CODE-4-DICEMBRE.md) |
+
+**Stato del conto demo alla chiusura di questa nota** (4 dicembre ~01:00): 31 posizioni aperte,
+profitto −97,17 EUR; il tetto di 10 posizioni per asset è ciò che frena le aperture, non la regola §12.
+
 ## OBIETTIVO PRIMARIO H24 — Analisi ICT multi-timeframe con apprendimento
 
 **Dichiarato dal proprietario il 1 dicembre 2026. Obiettivo primario, in esecuzione H24.**
