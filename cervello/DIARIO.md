@@ -45,6 +45,55 @@ ordini tiene, quindi **le misure sui risultati reali sono finalmente attendibili
 4. «tutto quello che stiamo facendo va trasportato sui file inerenti del progetto, scritto nel
    dettaglio, per non perdere il filo e per poterlo ridare a più intelligenze artificiali.»
 
+**MISURATO — il campione di stop del 4 dicembre (dai deal veri del conto demo):**
+17 posizioni chiuse dal 00:00 UTC: **16 XAUUSD + 1 EURUSD**, P/L totale **−358,94 EUR**,
+**1 sola chiusa in profitto**, 16 a stop. Le **10 XAUUSD SELL sono state chiuse tutte nello stesso
+secondo (00:12:08 UTC)**, cioè nella finestra di apertura di Sydney (00:00 UTC = 01:00 Roma): è la
+prova numerica delle due osservazioni del proprietario qui sotto (serve chiudere prima
+dell'apertura della prima sessione; e non aprire 10 posizioni sullo stesso segnale). Nel registro
+del bot, invece, di quelle chiusure non c'è traccia (`esito_finale` valorizzato solo in 9 righe
+oggi): la riconciliazione fa parte del lavoro del motore di apprendimento.
+
+**Due osservazioni del proprietario sul conto demo (4 dicembre, notte), da tradurre in regole:**
+1. **Le posizioni sull'oro sono arricate quasi a stop loss "per un pelo"** (11 XAUUSD SELL, stop
+   comune 3738,87, perdite da −13,76 a −19,98 EUR). Lezione: quando il prezzo risale dentro la
+   zona di ingresso e lo stop è unico per tutte le posizioni della stessa famiglia, una singola
+   accelerata porta tutto il gruppo a stop insieme. Da misurare quante volte il gruppo intero viene
+   fermato nello stesso minuto, e da qui la regola «una posizione per analisi confermata» (punto
+   1 del piano) e lo stop riferito alla struttura di *ogni* posizione, non uno stop uguale per
+   tutte.
+2. **Apertura della sessione di Sydney (01:00 di Roma = 00:00 UTC, la prima del giorno nuovo):**
+   «per proteggermi avrei chiuso prima della apertura della sessione proprio per evitare di andare
+   in perdita, succede molto spesso, specialmente con Sydney che è la prima ad aprire allo scattare
+   del giorno nuovo». Questo rende la cura del punto 64 (chiudere **N minuti prima** del cambio
+   sessione, decisione interna dell'analista) una **priorità alta**, non una rifinitura: la finestra
+   va misurata per sessione (Sydney in testa) insieme all'analisi del footprint sulle no-print.
+
+**Esempio didattico del proprietario sulle zone NO-PRINT (4 dicembre, notte).** Con un grafico del
+footprint ha spiegato: la fascia grigia è una zona senza contratti scambiati; il mercato è tornato
+lì, ha preso i contratti mancanti e ha continuato il trend con un rimbalzo. «Questi esempi li devi
+capire, comprendere e analizzare: con apprendimento autonomo è proprio questo, vedere e analizzare
+queste situazioni, farci dei test e vedere come posizionarsi.» Il calcolo delle zone esiste già in
+`app.html` (`footprintFindZeroPrintRowsForCandle` :59526, `footprintBuildZeroPrintZones` :59560,
+parametri :57585-57596) e l'archivio per minuto pure, ma **nessuno ha mai misurato se e quando il
+rientro in una no-print producia un movimento continuativo**. Piano in lista punto 61-bis:
+misurare (riempita sì/no, minuti, direzione, R con stop oltre il bordo opposto, per
+asset/sessione/timeframe), poi ombra con campione, poi ingresso solo con aspettativa positiva.
+
+**Guasto grave trovato e riparato nella stessa notte: il custode era MORTO** (nessun processo
+`custode_processi.py` dalle 20:24 del 3 dicembre). Gli 8 loop giravano senza sorveglianza: se uno
+fosse morto, nessuno lo avrebbe rialzato. Riavviato su autorizzazione del proprietarie alle 23:48
+con **12 processi**: gli 8 di sempre (nessun duplicato) + `motore_apprendimento` (chiude il ciclo
+di apprendimento), `osserva_trade_live` (buco di 19 ore chiuso: «aperture viste 31»),
+`esiti_condivi` (file fermo da 3 giorni rigenerato: 65 trade) e `apertura_live_coda` (DRY-RUN).
+`PARAMETRI_STRATEGIA.json` non esisteva e ora esiste (parametri generati: 0 — corretto, per
+prudenza finché le chiavi non corrispondono).
+
+**Effetto dal vivo delle cure (misurato, senza riavvii perché i loop ricaricano il codice ogni
+5 s):** il registro passa da «0 INVIATO, 0 ticket» a **2 ordini INVIATO con ticket e deal** (uno
+riparato dal giornale `ESITI_POST.jsonl`), 3 righe lasciate onestamente `PRONTO_INVIO`
+("non si sa"), `RIFIUTATO_PONTE` con codice HTTP, 18 righe col campo del motore di apprendimento.
+
 **Lavoro aperto in questa notte** (agenti in parallelo, none cura committata): popup di conferma
 manuale (causa trovata e curata in working tree: `popupTargetDoc()` = `app.html:13537`), fibonacci
 estensione, testo libero, disegni con punto A/B, etichette ancorate, frecce, analista ICT a blocchi

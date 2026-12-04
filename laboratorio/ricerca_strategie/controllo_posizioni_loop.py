@@ -15,6 +15,12 @@ default. Cura: come esecutore_demo_loop.py/segnali_browser_decisore_loop.py, que
 ora /impostazioni-bot e mappa generale.chiusuraAutomatica (default true se il pannello non ha
 mai salvato nulla, o se la chiave non esiste in un salvataggio vecchio) su
 FBL_CHIUSURA_AUTOMATICA; il proprietario lo spegne da lì, non piu' a mano sul sistema.
+
+SEGNALATO dal proprietario (4 dicembre 2026): quell'unico interruttore accendeva INSIEME la
+chiusura anticipata e lo spostamento degli stop (break-even/trailing/allineamento), perche'
+post_modify era bloccato da FBL_CHIUSURA_AUTOMATICA. Ora sono DUE campi distinti del pannello,
+letti qui allo stesso modo: generale.chiusuraAutomatica (chiusura anticipata) e
+generale.breakEvenTrailing (spostamento degli stop), entrambi accesi di default.
 """
 import json
 import os
@@ -50,17 +56,26 @@ def leggi_impostazioni_bot(bridge: str = BRIDGE, timeout: int = 6) -> dict | Non
 
 
 def env_da_impostazioni_py(dati: dict | None, base: dict) -> dict:
-    """generale.chiusuraAutomatica -> FBL_CHIUSURA_AUTOMATICA. ACCESO di default (richiesto
-    dal proprietario): resta acceso se il pannello non ha mai salvato nulla, o se una chiave
-    salvata prima che esistesse questo interruttore non lo nomina. Si spegne SOLO con
-    chiusuraAutomatica=false esplicito nel pannello."""
+    """generale.chiusuraAutomatica -> FBL_CHIUSURA_AUTOMATICA e
+    generale.breakEvenTrailing -> FBL_STOP_AUTOMATICO. Due interruttori distinti (4 dicembre
+    2026): prima un solo interruttore comandava insieme chiusura anticipata e spostamento
+    degli stop, quindi spegnerne uno fermava entrambe le cure.
+
+    Entrambi ACCESI di default (richiesto dal proprietario): restano accesi se il pannello
+    non ha mai salvato nulla, o se una chiave salvata prima che esistesse il secondo
+    interruttore non lo nomina. Ognuno si spegne SOLO con il proprio false esplicito:
+    chiusuraAutomatica=false non tocca gli stop, breakEvenTrailing=false non tocca la
+    chiusura."""
     env = dict(base)
     env["FBL_CHIUSURA_AUTOMATICA"] = "1"
+    env["FBL_STOP_AUTOMATICO"] = "1"
     if not isinstance(dati, dict):
         return env
     generale = dati.get("generale") or {}
     if generale.get("chiusuraAutomatica") is False:
         env["FBL_CHIUSURA_AUTOMATICA"] = "0"
+    if generale.get("breakEvenTrailing") is False:
+        env["FBL_STOP_AUTOMATICO"] = "0"
     return env
 
 

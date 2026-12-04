@@ -577,6 +577,31 @@ serve un'azione o decisione del proprietario.
     il prezzo 3742.42 non deve scivolare sul bordo dei prezzi. Banco in `laboratorio/app/` che
     misuri la posizione dell'etichetta prima e dopo pan/zoom e il suo nascondersi fuori area.
 
+65. **APERTO (4 dicembre 2026, notte)** — **DXY / indice dollaro come contesto per le aperture,
+    senza dare per scontata la correlazione.** Richiesta del proprietario: per XAU/USD (e in
+    generale per oro, petrolio, cambi e flussi) verificare anche il dollaro, perché l'oro è
+    prezzato in USD; il DXY misura la forza del dollaro contro sei valute con **l'euro al 57,6%**,
+    quindi una mossa BCE può muoverlo anche senza notizie USA; serve a leggere sentiment, tassi e
+    a filtrare i movimenti delle coppie. **Limiti espliciti dati dal proprietario**: le correlazioni
+    **non sono fisse** (ci sono fasi in cui dollaro e azionario salgono insieme e il legame inverso
+    si indebolisce). Misurato sul conto demo: `USDX` e `UUP` **non sono visibili** (nessun tick)
+    ma hanno **200 candele H1 di storia reale**; sui conti Upcomers/FTMO il DXY è presente.
+    Correlazione misurata XAUUSD/USDX sugli ultimi 49 ritorni H1 comuni: **+0,156**, quindi
+    NON la classica relazione inversa: conferma che il segno va letto dai dati. Progetto: modulo
+    che calcola la correlazione mobile per asset/sessione, la usa come **conferma** solo quando il
+    dato è disponibile e il segno è statisticamente stabile, e fa fail-closed (nessuna conferma,
+    nessun blocco) quando il simbolo non c'è come su MetaQuotes-Demo.
+    **CORREZIONE misurata il 4 dicembre (non cancellare la riga sopra, che resta come storia):
+    `USDX` su MetaQuotes-Demo NON è l'indice dollaro ma "SGI Enhanced Core ETF" (prezzo ~25). Il
+    +0,156 era un artefatto: passi fra timestamp comuni distanti anche ore. Con passi H1 contigui
+    i proxy veri danno UUP −0,2925 (n=46) e USDU −0,3890 (n=46); `USDX` dà +0,0556 (n=38), ma
+    tutti hanno l'ultima candela ferma da ~301 minuti. Il modulo `dxy_conferma.py` scarta il falso
+    amico leggendo descrizione/percorso, ripiega sul paniere pesato dei majors (EURUSD 57,6%,
+    USDJPY 13,6%, GBPUSD 11,9%, USDCHF 9,1%, AUDUSD 6,2%, USDCAD 4,2% — pesi dichiarati come
+    assunzione e rinormalizzati), pretende ≥4 gambe e copertura ≥80%, e richiede campione ≥30 e
+    |rho| ≥ 0,10 con lo stesso segno nelle due metà. Restituisce favorevole/sfavorevole/neutro/
+    non disponibile con `blocca=False` sempre: è una conferma, mai un gate. Banco 17/17 verdi.**
+
 ## CAPITOLO 14 — Ciclo automatico intelligente (richieste del 3 dicembre 2026, notte)
 
 60. **APERTO** — **Sessioni, orari, notizie e chiuse a tempo.** Verificare e curare: (a) quali
@@ -595,6 +620,23 @@ serve un'azione o decisione del proprietario.
     un interruttore con soglia fissa. Misurato oggi: `finestraMinuti=1` nel pannello (default di
     riserva 15) e `SOGLIA_PROGRESSO_SESSIONE=0.6` come costante nel codice — vogli parametri e
     soglie apprese, non numeri scelti due volte.
+
+61-bis. **APERTO (4 dicembre 2026, notte, con esempio del proprietario)** — **Zona NO-PRINT /
+    zero-print: misurarla,	testarla e imparare come posizionarsi.** Concetto spiegato dal
+    proprietario con un grafico: la fascia grigia è una zona dove non si sono scambiati contratti;
+    il mercato è tornato lì, ha preso i contratti mancanti e ha continuato con un rimbalzo. Questa
+    è esattamente la «fill the imbalance / vacuum» del footprint. Nel codice il calcolo ESISTE ma
+    non è mai stato misurato: `footprintFindZeroPrintRowsForCandle` (app.html:59526), un rigo è
+    buco se un lato ha zero contratti (ricostruendo tutta la scaletta nello stesso passo);
+    `footprintBuildZeroPrintZones` (app.html:59560), la zona nasce nella candela del buco e si
+    allarga finché una candela la mitiga; parametri `#footprintImbalanceMinRows` (default 1) e
+    `#footprintImbalanceMaxRects` (default 8), opacità 30%; archivio per minuto in IndexedDB
+    `fpArc:<asset>:<giorno>` per 60 giorni (`footprintArchivioAggiungi` app.html:57202).
+    **Misura da fare (prima di qualsiasi regola)**: per ogni zona, se è stata riempita sì/no, in
+    quanti minuti/candele, direzione dopo il riempimento, R guadagnato entrando al riempimento con
+    stop oltre il bordo opposto, e il tutto per asset/sessione/timeframe. Poi in **ombra** (nessun
+    ordine) per campione, e solo con aspettativa positiva si accende l'ingresso. Un esempio non è
+    una regola: senza il numero misurato non si insegna nulla al sistema.
 
 61. **APERTO** — **Strumenti di volume dentro le decisioni automatiche.** Richiesta: profilo
     volumetrico con **VAL/VAH/POC in automatico, tracciato internamente e SENZA disegno a

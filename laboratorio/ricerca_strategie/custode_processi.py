@@ -217,6 +217,56 @@ def script_in_esecuzione(script: str) -> int | None:
     return None
 
 
+# ------------------------------------------------------------------ motori "una corsa"
+# AGGIUNTO (4 dicembre 2026): tre motori che servono davvero fanno UNA passata ed escono
+# per costruzione (osserva_trade_live.py, esiti_condivisi.py, apertura_live_coda.py: nessuno
+# dei tre ha un ciclo interno). Finora il custode non sapeva niente di loro: nessuno li
+# avviava, quindi osserva_trade_live era fermo da 19 ore e ESITI_TRADE_CONDIVISI da 3
+# giorni, in silenzio. Avviarli con avvia() (processo staccato che deve restare vivo) non
+# serve a niente: il processo nasce, fa la sua passata, muore, e il giro dopo il custode lo
+# dichiara "processo morto" e lo rifa' nascere ogni minuto, per sempre. Con
+# "una_corsa": true la voce viene ESEGUITA dal custode al suo intervallo dichiarato e
+# l'esito finisce nel suo log — cosi' si vede che gira. Le voci senza quel campo (gli otto
+# processi di prima) seguono esattamente la strada di sempre.
+CAMPO_UNA_CORSA = "una_corsa"
+
+
+def log_predefinito(script: str):
+    """Log di un motore "una corsa": stesso nome dello script, suffisso _loop.log."""
+    return RISULTATI / (os.path.basename(script)[:-3] + "_loop.log")
+
+
+def esegui_una_corsa(voce: dict) -> str:
+    """Esegue UNA corsa di uno script che non resta in vita e scrive il suo log.
+
+    Restituisce la riga di esito. NON solleva mai: un motore che non parte (file rimosso,
+    eccezione) deve fermare la sua corsa, non il giro del custode.
+    """
+    script = voce.get("script") or ""
+    radice = QUI.parent.parent
+    log = (radice / voce["log"]) if voce.get("log") else log_predefinito(script)
+    timeout = int(voce.get("timeout_sec") or 240)
+    try:
+        p = subprocess.run([sys.executable, str(radice / script)], cwd=str(radice),
+                           env=os.environ.copy(), capture_output=True, text=True,
+                           timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        righe = [r for r in (p.stdout or "").splitlines() if r.strip()]
+        esito = " | ".join(righe[-6:]) or (p.stderr or "")[-300:]
+        if p.returncode != 0 and "codice" not in esito:
+            esito = f"codice {p.returncode}: {esito}"
+    except Exception as exc:
+        esito = f"ERRORE {type(exc).__name__}: {exc}"
+    riga = f"{ora_iso()} {voce.get('nome') or script}: {esito}"
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(riga + "\n")
+    except OSError as exc:
+        scrivi_log(f"LOG UNA CORSA non scritto ({log}): {type(exc).__name__}: {exc}")
+    return esito
+
+
 def avvia(script: str) -> int | None:
     """Avvia un processo Python staccato (sopravvive alla chiusura del custode)."""
     radice = QUI.parent.parent
@@ -405,6 +455,29 @@ def un_giro(config: dict, stato: dict) -> dict:
     for voce in config.get("processi", []):
         nome, script = voce.get("nome"), voce.get("script")
         if not nome or not script:
+            continue
+        if voce.get(CAMPO_UNA_CORSA):
+            # Motore "una corsa": niente pid da tenere in vita, si esegue all'intervallo
+            # dichiarato e si scrive il suo log (vedi esegui_una_corsa).
+            voce_stato = stato.get("processi", {}).setdefault(
+                nome, {"pid": None, "script": script, "avviato_il": None,
+                       "ultima_corsa": 0.0})
+            intervallo = int(voce.get("intervallo_sec") or 900)
+            ultima = float(voce_stato.get("ultima_corsa") or 0.0)
+            adesso = time.time()
+            if adesso - ultima >= intervallo:
+                esito = esegui_una_corsa(voce)
+                voce_stato["ultima_corsa"] = adesso
+                voce_stato["avviato_il"] = ora_iso()
+                azione = "corsa_eseguita"
+                scrivi_log(f"CORSA {nome}: {esito}")
+            else:
+                azione = "attesa_intervallo"
+            rapporto["processi"].append({"nome": nome, "pid": None, "azione": azione,
+                                         "dato_fresco": True,
+                                         "intervallo_sec": intervallo,
+                                         "prossima_corsa_tra_sec": max(
+                                             0, round(intervallo - (adesso - ultima)))})
             continue
         voce_stato = stato.get("processi", {}).setdefault(
             nome, {"pid": None, "script": script, "avviato_il": None})

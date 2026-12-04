@@ -72,6 +72,99 @@ MIN_PIP = 25
 MIN_RR = 1.2
 MAX_OPPORTUNITA = 500
 
+# ------------------------------------------------------------------ confidenza
+# CURA del 4 dicembre 2026 — difetto misurato: la confidenza saturava a 95/100
+# sul 100% delle 1 580 decisioni di oggi (regola 12 di risultati/
+# REGOLE_APPRESE_LIVE.md, lezione scritta dal sistema il 29/11: «confidenza non
+# discriminante — 95/100 su tutte le opportunita'»; riletto oggi su
+# OPPORTUNITA_LIVE.json: 13 voci su 13 con punteggio 95 ed etichetta "alta").
+#
+# CAUSA MISURATA, non intuita: `stato_finale` faceva
+# `max(5, min(95, 50 + 8*len(ok) - 12*len(falliti) - 3*len(attenzione)))` con una
+# checklist che scriveva A MANO cinque "ok" (passo_04, passo_06, passo_08,
+# tf_H1, modalita_live) e due "attenzione" fisse (passo_07, passo_14): con 13
+# "ok" e 5 "attenzione" il valore grezzo era 139, quindi era il tetto
+# `min(95, …)` a decidere il numero, non i dati.
+#
+# CURE, tutte dichiarate:
+#   a) ogni controllo e' MISURATO sui dati della finestra, oppure dichiarato
+#      `non_verificabile`: nessun "ok" scritto a mano;
+#   b) saturazione a 95 tolta: il tetto della formula e' 100 e i pesi per
+#      categoria sono spiegati in CATEGORIA_CONTROLLI;
+#   c) componente storica per formazione letta da ML_POST_TRADE.json, con
+#      campione minimo dichiarato: sotto quel campione la componente vale 0 e
+#      viene detto in `base_calcolo`;
+#   d) `base_calcolo` dice su quanti controlli misurati il punteggio e' stato
+#      calcolato (oggi non si sa).
+# Le soglie di apertura NON si toccano (MIN_PIP, MIN_RR, stato): le decide
+# l'esecutore. Qui si misura la confidenza.
+
+# --- pesi per categoria (cura b) -------------------------------------------
+# STRUTTURA (2,0): i controlli che decidono se i numeri dell'opportunita'
+#   esistono davvero nei dati (livelli causali, coerenza direzione/RR, stop).
+#   Uno sbagliato rende la proposta illeggibile: pesa il doppio.
+# RISCHIO (2,0): RR, costi e sizing, cioe' quanto si perde e quanto si guadagna
+#   (regole 2 e 3 di REGOLE_APPRESE_LIVE.md: 137 segnali con RR < 1,5 su 390 e
+#   26 segnali RR=2 che scendono sotto 1 dopo i costi). Pesa il doppio.
+# DATI (1,0): integrita' della sorgente, del record scritto e della finestra
+#   osservata. Servono, ma da soli non distinguono una proposta dall'altra.
+# CONTESTO (1,0): sessione e fascia oraria dichiarata dalla checklist.
+CATEGORIA_CONTROLLI = {
+    "passo_04": "struttura", "passo_05": "struttura",
+    "passo_06": "struttura", "passo_08": "struttura",
+    "passo_07": "rischio", "passo_09": "rischio", "passo_10": "rischio",
+    "passo_01": "dati", "passo_02": "dati", "passo_13": "dati",
+    "passo_14": "dati", "tf_M1": "dati", "tf_M5": "dati",
+    "tf_M30": "dati", "tf_H1": "dati", "modalita_live": "dati",
+    "passo_03": "contesto", "tf_M15": "contesto",
+}
+PESI_CATEGORIA = {"struttura": 2.0, "rischio": 2.0, "dati": 1.0, "contesto": 1.0}
+# I quattro controlli che QUESTO monitor non puo' verificare (richiedono il
+# conto, una posizione aperta o il Journal dell'app): peso dichiarato, esclusi
+# dal conteggio ma non dal denominatore (vedi stato_finale).
+PESI_NON_VERIFICABILE = 1.0
+CONTROLLI_NON_VERIFICABILI = ("passo_11", "passo_12", "passo_15", "modalita_replay")
+PESO_TOTALE_DICHIARATO = (
+    sum(PESI_CATEGORIA[c] for c in CATEGORIA_CONTROLLI.values())
+    + PESI_NON_VERIFICABILE * len(CONTROLLI_NON_VERIFICABILI)
+)
+# Quanto vale un controllo misurato: superato 1, da confermare 0,25 (non e' un
+# controllo superato), fallito 0.
+VALORE_ESITO = {"ok": 1.0, "attenzione": 0.25, "fallito": 0.0}
+# Punti tolti OLTRE al peso che un controllo fallito non conta: un fallimento
+# misurato non puo' convivere con una confidenza alta.
+PENALE_FALLITO = 15
+SOGLIA_ALTA = 75
+SOGLIA_MEDIA = 50
+ESITI_NON_CONTATI = ("non_verificabile", "non_applicabile")
+
+# --- valori misurati dai dati (cura a) -------------------------------------
+SESSIONI_DICHIARATE = (           # fascia della checklist (passo 3)
+    "Londra (08-17 UTC)", "Londra/New York (overlap 13-17 UTC)", "New York (13-22 UTC)",
+)
+FINESTRA_REGIME_BARRE = 100       # barre M1 di confronto per il rapporto ATR
+VOL_BANDA = (0.5, 2.5)            # ATR14 ora / ATR14 di 100 barre prima
+MAX_STOP_ATR = 6.0                # stop non piu' largo di 6 ATR14
+COSTO_PIP = 1.0                   # pip di slippage/spread per lato (modello)
+COSTO_COMMISSIONE_EUR = 1.50      # euro per lotto per lato (modello)
+RR_MIN_DOPO_COSTI = 1.0           # sotto: attenzione
+RR_ATTENZIONE_DOPO_COSTI = 0.5    # sotto: fallito (i costi mangiano il rischio)
+MAX_LOTTI = 5.0                   # fuori scala: attenzione (regola 6)
+CAMPI_RECORD_OBBLIGATORI = (
+    "timestamp_utc", "barra_utc", "asset", "timeframe", "sessione",
+    "nome_formazione", "direzione", "in_formazione", "entry", "sl", "tp",
+    "rr", "lotti_ipotetici",
+)
+
+# --- componente storica per formazione (cura c) ----------------------------
+# Peso misurato sui dati di ML_POST_TRADE.json: campione minimo dichiarato.
+# Misurato oggi (4 dicembre 2026) su quel file: 65 posizioni chiuse e NESSUNA
+# attribuzione di formazione ("dato non disponibile"), quindi il campione per
+# ogni formazione e' 0 e la componente vale 0 — e viene detto.
+CAMPIONE_MINIMO_STORICO = 20
+PESO_COMPONENTE_STORICA = 0.2
+P_ML_POST_TRADE = os.path.join(RISULTATI, "ML_POST_TRADE.json")
+
 # ------------------------------------------------- collegamento analista ICT
 # Richiesta del proprietario (2 dicembre 2026): l'analisi ICT multi-timeframe
 # (analista_ict.py) deve contribuire a OPPORTUNITA_LIVE.json con le STESSE
@@ -296,13 +389,41 @@ def aggrega(bars: list[dict], minuti: int) -> list[dict]:
 
 
 def atr(serie: list[dict], periodo: int = 14) -> float | None:
-    if len(serie) < periodo + 1:
+    return atr_fino_a(serie, periodo, len(serie) - 1 if serie else None)
+
+
+def atr_fino_a(serie: list[dict], periodo: int = 14, indice_fine=None) -> float | None:
+    """ATR medio delle ultime ``periodo`` barre, calcolato fino a ``indice_fine``
+    (incluso): la stessa formula di ``atr``, ma con una fine dichiarata, cosi'
+    si puo' confrontare la volatilita' di oggi con quella di 100 barre prima
+    senza guardare il futuro."""
+    if indice_fine is None:
+        indice_fine = len(serie) - 1
+    if indice_fine < periodo or indice_fine >= len(serie) or indice_fine < 0:
         return None
     valori = []
-    for a, b in zip(serie[-periodo - 1:-1], serie[-periodo:]):
+    for i in range(indice_fine - periodo + 1, indice_fine + 1):
+        a, b = serie[i - 1], serie[i]
         valori.append(max(b["h"] - b["l"], abs(b["h"] - a["c"]), abs(b["l"] - a["c"])))
     media = sum(valori) / len(valori)
     return media if media > 0 else None
+
+
+def _ts_da_iso(valore) -> float | None:
+    """``barra_utc`` ISO-8601 -> secondi Unix UTC. None se non si legge."""
+    if not isinstance(valore, str) or not valore.strip():
+        return None
+    testo = valore.strip()
+    try:
+        quando = dt.datetime.strptime(testo, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        try:
+            quando = dt.datetime.fromisoformat(testo.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if quando.tzinfo is None:
+        quando = quando.replace(tzinfo=dt.timezone.utc)
+    return quando.timestamp()
 
 
 # --------------------------------------------------- moduli ICT gia' studiati
@@ -540,43 +661,206 @@ def rileva(serie: list[dict], tf: str, simbolo: str, moduli: dict,
 
 def checklist(opp: dict, simbolo: str, tf: str, esito_fetch: dict,
               serie_per_tf: dict, offset, atr14_val: float) -> dict:
-    """22 controlli della CHECKLIST-INGRESSO.md, con esito e nota."""
+    """22 controlli della CHECKLIST-INGRESSO.md, ognuno MISURATO sui dati della
+    finestra oppure dichiarato ``non_verificabile``.
+
+    CURA del 4 dicembre 2026: prima cinque controlli erano scritti a mano
+    ("ok": passo_04, passo_06, passo_08, tf_H1, modalita_live) e due erano
+    "attenzione" a prescindere (passo_07, passo_14) — il punteggio non poteva
+    scendere. Ora ogni controllo calcola un numero dai dati e lo scrive nella
+    nota; cio' che richiede il conto o una posizione aperta resta
+    ``non_verificabile`` e non entra nel punteggio.
+    """
     ck: dict[str, dict] = {}
 
     def metti(chiave: str, esito: str, nota: str) -> None:
         ck[chiave] = {"esito": esito, "nota": nota}
 
-    offset_ok = isinstance(offset, (int, float)) and -43200 <= offset <= 50400
     barre_m1 = esito_fetch["bars"]
+    offset_ok = (isinstance(offset, (int, float)) and not isinstance(offset, bool)
+                 and -43200 <= offset <= 50400)
     treni = all(a["t"] < b["t"] for a, b in zip(barre_m1, barre_m1[1:]))
-    A = atr14_val
+    duplicati = len(barre_m1) - len({b["t"] for b in barre_m1})
+    A = atr14_val if isinstance(atr14_val, (int, float)) else 0.0
+    A = A or 0.0
+
+    pip = float(opp.get("pip_size") or pip_di(simbolo, None))
+    valore_unita = float(opp.get("valore_unita_euro")
+                         or VALORE_UNITA_EURO.get(simbolo, 100.0))
+    direzione = opp.get("direzione")
+    entry = float(opp.get("entry") or 0.0)
+    sl = float(opp.get("sl") or 0.0)
+    tp = float(opp.get("tp") or 0.0)
+    lotti = float(opp.get("lotti_ipotetici") or 0.0)
+    rr = float(opp.get("rr") or 0.0)
+    dist_stop = abs(entry - sl)
+    dist_target = abs(tp - entry)
+    lati_coerenti = ((direzione == 1 and sl < entry < tp)
+                     or (direzione == -1 and tp < entry < sl))
+
+    serie_tf = serie_per_tf.get(tf) or []
+    ts_barra = _ts_da_iso(opp.get("barra_utc"))
+    precedenti = ([b for b in serie_tf if b["t"] < ts_barra] if ts_barra is not None
+                  else serie_tf[:-1])
+    m1 = serie_per_tf.get("M1") or barre_m1
 
     metti("passo_01", "ok" if offset_ok else "fallito",
           f"GET /history, utc_offset_seconds_applied={offset!r}; timestamp UTC crescenti={treni}; "
           "nessuna candela inventata nei buchi")
-    metti("passo_02", "attenzione" if opp["in_formazione"] else "ok",
-          "barra in formazione (live): prezzo provvisorio" if opp["in_formazione"]
-          else "barra chiusa")
-    metti("passo_03", "ok" if "UTC" in opp["sessione"] else "attenzione",
-          f"sessione {opp['sessione']}; DST non ricalcolato a mano, orario UTC esplicito del ponte")
-    metti("passo_04", "ok", "livello costruito su barre precedenti la barra di segnale; nessun look-ahead")
-    metti("passo_05", "ok" if A > 0 else "attenzione", f"ATR14={A:.6g} su M1")
-    metti("passo_06", "ok", f"trigger unico {opp['nome_formazione']}, direzione {opp['direzione']:+d}")
-    metti("passo_07", "attenzione",
-          "costi 1 pip + 1,50 EUR/lotto dichiarati nel modello; nessun fill reale, nessun ordine inviato")
-    metti("passo_08", "ok", f"stop {opp['sl']:.6g} dal lato corretto per direzione {opp['direzione']:+d}")
-    rr = opp["rr"]
+    durata_barra = TIMEFRAME.get(tf, 1) * 60
+    if opp.get("in_formazione"):
+        nota_barra = (f"barra in formazione (live): prezzo provvisorio; barra "
+                      f"{iso(ts_barra) if ts_barra is not None else 'non leggibile'}, "
+                      f"chiusura prevista {iso(ts_barra + durata_barra) if ts_barra is not None else 'n/d'}")
+    else:
+        nota_barra = (f"barra chiusa {iso(ts_barra) if ts_barra is not None else 'non leggibile'} "
+                      f"(chiusura attesa {iso(ts_barra + durata_barra) if ts_barra is not None else 'n/d'})")
+    metti("passo_02", "attenzione" if opp.get("in_formazione") else "ok", nota_barra)
+    # Sessione misurata: fascia dichiarata dalla checklist e coerenza fra
+    # l'orario UTC e l'orario del ponte (l'offset sposta Londra e Tokyo).
+    sessione = str(opp.get("sessione") or "")
+    in_fascia = sessione in SESSIONI_DICHIARATE
+    shift = ""
+    if ts_barra is not None and offset_ok:
+        altra = sessione_utc(ts_barra + offset)
+        if altra != sessione:
+            shift = f"; con l'offset del ponte (+{offset}s) la stessa barra cade in {altra}"
+    metti("passo_03", "ok" if in_fascia and not shift else "attenzione",
+          f"sessione {sessione} {'dentro' if in_fascia else 'fuori'} la fascia dichiarata "
+          f"Londra 08-17 / New York 13-22 UTC{shift}")
+    # Livelli causali: ogni livello della formazione deve esistere nelle barre
+    # PRIMA della barra di segnale (nessun look-ahead, passo 4 della checklist).
+    livelli = [float(v) for v in (opp.get("livelli") or {}).values()
+               if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    if livelli and precedenti:
+        lo = min(b["l"] for b in precedenti)
+        hi = max(b["h"] for b in precedenti)
+        tol = pip
+        fuori = sum(1 for x in livelli if x < lo - tol or x > hi + tol)
+        if fuori == 0:
+            metti("passo_04", "ok",
+                  f"{len(livelli)} livelli dentro il range [{lo:.6g}, {hi:.6g}] delle "
+                  f"{len(precedenti)} barre prima della barra di segnale: nessun look-ahead")
+        elif fuori == len(livelli):
+            metti("passo_04", "fallito",
+                  f"tutti i {len(livelli)} livelli fuori dal range [{lo:.6g}, {hi:.6g}] "
+                  "delle barre precedenti: look-ahead, il livello non esiste nei dati")
+        else:
+            metti("passo_04", "attenzione",
+                  f"{fuori} di {len(livelli)} livelli fuori dal range [{lo:.6g}, {hi:.6g}] "
+                  "delle barre precedenti: da confermare")
+    else:
+        metti("passo_04", "non_verificabile",
+              "nessuna barra precedente o nessun livello su cui verificare la causalita'")
+    # Regime di volatilita': ATR14 di ora contro ATR14 di 100 barre prima.
+    atr_ora = atr_fino_a(m1, 14)
+    atr_prima = atr_fino_a(m1, 14, max(0, len(m1) - 1 - FINESTRA_REGIME_BARRE))
+    if atr_ora is None or not atr_prima:
+        metti("passo_05", "non_verificabile",
+              f"finestra M1 di {len(m1)} barre: rapporto di volatilita' non calcolabile")
+    else:
+        rapporto = atr_ora / atr_prima
+        dentro = VOL_BANDA[0] <= rapporto <= VOL_BANDA[1]
+        metti("passo_05", "ok" if dentro else "attenzione",
+              f"ATR14 {atr_ora:.6g} contro {atr_prima:.6g} di {FINESTRA_REGIME_BARRE} barre prima: "
+              f"rapporto {rapporto:.2f} {'dentro' if dentro else 'fuori'} la fascia "
+              f"{VOL_BANDA[0]}-{VOL_BANDA[1]}")
+    # Trigger: direzione coerente coi prezzi e RR ricalcolato dai livelli.
+    if not lati_coerenti:
+        metti("passo_06", "fallito",
+              f"direzione {direzione:+d} incoerente con entry {entry:.6g} / stop {sl:.6g} / "
+              f"target {tp:.6g}")
+    elif dist_stop <= 0:
+        metti("passo_06", "fallito", "distanza ingresso-stop nulla: RR non ricalcolabile")
+    else:
+        rr_ricalc = dist_target / dist_stop
+        if abs(rr_ricalc - rr) <= 0.01:
+            metti("passo_06", "ok",
+                  f"trigger {opp.get('nome_formazione')}, direzione {direzione:+d}, "
+                  f"RR ricalcolato dai livelli {rr_ricalc:.2f} = dichiarato {rr:.2f}")
+        else:
+            metti("passo_06", "attenzione",
+                  f"RR ricalcolato dai livelli {rr_ricalc:.2f} diverso dal dichiarato {rr:.2f}")
+    # Costi dichiarati applicati al segnale: quanto RR resta dopo 1 pip di
+    # slippage/spread e 1,50 EUR per lotto (regola 3 di REGOLE_APPRESE_LIVE).
+    rischio_eur = lotti * dist_stop * valore_unita
+    if lotti <= 0 or rischio_eur <= 0:
+        metti("passo_07", "non_verificabile",
+              "rischio in euro non calcolabile (lotti o distanza nulli): costi non misurabili")
+    else:
+        costo_eur = lotti * (COSTO_PIP * pip * valore_unita + COSTO_COMMISSIONE_EUR)
+        costo_r = costo_eur / rischio_eur
+        rr_dopo = rr - costo_r
+        if rr_dopo < RR_ATTENZIONE_DOPO_COSTI:
+            esito_costi = "fallito"
+        elif rr_dopo < RR_MIN_DOPO_COSTI:
+            esito_costi = "attenzione"
+        else:
+            esito_costi = "ok"
+        metti("passo_07", esito_costi,
+              f"costi {COSTO_PIP:g} pip + {COSTO_COMMISSIONE_EUR:.2f} EUR/lotto = "
+              f"{costo_eur:.2f} EUR ({costo_r:.3f}R): RR dopo costi {rr_dopo:.2f}")
+    # Stop: lato corretto, distanza minima in pip e non piu' largo di 6 ATR14.
+    if not lati_coerenti:
+        metti("passo_08", "fallito", f"stop {sl:.6g} non dal lato corretto per direzione {direzione:+d}")
+    elif dist_stop < MIN_PIP * pip:
+        metti("passo_08", "fallito",
+              f"stop a {dist_stop / pip:.1f} pip dall'entrata, minimo dichiarato {MIN_PIP} pip")
+    elif A > 0 and dist_stop > MAX_STOP_ATR * A:
+        metti("passo_08", "attenzione",
+              f"stop a {dist_stop:.6g} = {dist_stop / A:.1f} ATR14, oltre il massimo "
+              f"dichiarato di {MAX_STOP_ATR:g} ATR14")
+    else:
+        metti("passo_08", "ok",
+              f"stop {sl:.6g} dal lato corretto, {dist_stop / pip:.1f} pip"
+              + (f" = {dist_stop / A:.1f} ATR14" if A > 0 else "") +
+              f" (minimo {MIN_PIP} pip)")
     metti("passo_09", "ok" if rr >= 1.5 else ("attenzione" if rr >= 1.0 else "fallito"),
-          f"RR={rr:.2f}; target {opp['tp']:.6g}")
-    metti("passo_10", "ok" if opp["lotti_ipotetici"] > 0 else "fallito",
-          f"rischio ipotetico {RISCHIO_EURO_IPOTETICO:.0f} EUR; lotti {opp['lotti_ipotetici']:.4f}; "
-          f"{VALORE_UNITA_EURO[simbolo]:.0f} EUR per 1,00 di prezzo")
+          f"RR={rr:.2f} su distanza stop {dist_stop:.6g} e target {dist_target:.6g}")
+    lotti_attesi = (RISCHIO_EURO_IPOTETICO / (dist_stop * valore_unita)
+                    if dist_stop > 0 and valore_unita > 0 else None)
+    if lotti <= 0:
+        metti("passo_10", "fallito",
+              f"rischio ipotetico {RISCHIO_EURO_IPOTETICO:.0f} EUR ma lotti {lotti:.4f}")
+    elif lotti_attesi and abs(lotti - lotti_attesi) > 0.05 * lotti_attesi:
+        metti("passo_10", "attenzione",
+              f"lotti {lotti:.4f} diversi da quelli ricalcolati dal rischio "
+              f"({lotti_attesi:.4f})")
+    elif lotti > MAX_LOTTI:
+        metti("passo_10", "attenzione",
+              f"lotti {lotti:.4f} fuori scala (massimo dichiarato {MAX_LOTTI:g})")
+    else:
+        metti("passo_10", "ok",
+              f"rischio {RISCHIO_EURO_IPOTETICO:.0f} EUR = lotti {lotti:.4f} x stop "
+              f"{dist_stop:.6g} x {valore_unita:.0f} EUR per 1,00 di prezzo")
     metti("passo_11", "non_verificabile", "nessun accesso al conto: posizioni ed esposizione non leggibili")
     metti("passo_12", "non_verificabile", "equity e limiti 5%/10% non leggibili in sola lettura")
-    metti("passo_13", "ok" if offset_ok and treni else "fallito",
-          "nessuna condizione di stop rilevata sui dati del ponte; conto non consultato")
-    metti("passo_14", "attenzione",
-          "registrato solo in OPPORTUNITA_LIVE.json / SIGNALI_SALE_LIVE.json; Journal app non accessibile")
+    problemi = []
+    if not offset_ok:
+        problemi.append(f"offset {offset!r} fuori range")
+    if not treni:
+        problemi.append("timestamp non crescenti")
+    if duplicati:
+        problemi.append(f"{duplicati} timestamp duplicati")
+    if A <= 0:
+        problemi.append("ATR14 nullo")
+    if problemi:
+        metti("passo_13", "fallito" if (not offset_ok or not treni) else "attenzione",
+              "condizioni di stop rilevate sui dati del ponte: " + ", ".join(problemi)
+              + "; conto non consultato")
+    else:
+        metti("passo_13", "ok",
+              f"nessuna condizione di stop rilevata su {len(barre_m1)} candele: offset "
+              f"{offset!r}, timestamp crescenti, nessun duplicato, ATR14={A:.6g}")
+    mancanti = [c for c in CAMPI_RECORD_OBBLIGATORI
+                if opp.get(c) is None or (isinstance(opp.get(c), str) and not opp.get(c).strip())]
+    if mancanti:
+        metti("passo_14", "fallito",
+              f"voce incompleta, campi mancanti o vuoti: {', '.join(mancanti)}")
+    else:
+        metti("passo_14", "ok",
+              f"voce completa: {len(CAMPI_RECORD_OBBLIGATORI)} campi obbligatori presenti; "
+              "scritta in OPPORTUNITA_LIVE.json e SIGNALI_SALE_LIVE.json")
     metti("passo_15", "non_verificabile", "nessuna posizione reale: BE, trailing e quote non applicabili")
 
     # Cinque timeframe: controlli misurabili sulla finestra scaricata.
@@ -584,21 +868,203 @@ def checklist(opp: dict, simbolo: str, tf: str, esito_fetch: dict,
           f"{len(barre_m1)} candele M1 nella finestra")
     n5 = len(serie_per_tf.get("M5", []))
     metti("tf_M5", "ok" if n5 >= 10 else "attenzione", f"{n5} barre M5 aggregate")
-    metti("tf_M15", "ok" if "Londra" in opp["sessione"] or "New York" in opp["sessione"] else "attenzione",
-          f"sessione {opp['sessione']}; chiavi prev_day non disponibili sulla finestra di 5 ore")
+    metti("tf_M15", "ok" if in_fascia else "attenzione",
+          f"sessione {sessione}; fascia dichiarata Londra 08-17 / New York 13-22 UTC")
     n30 = len(serie_per_tf.get("M30", []))
     metti("tf_M30", "ok" if n30 >= 4 else "attenzione",
           f"{n30} barre M30; profilo TPO del giorno precedente approssimato sulla finestra disponibile")
-    metti("tf_H1", "ok", "aggregazione a 60 minuti veri, non M1 rietichettato")
+    # H1 misurata: 60 minuti veri, non M1 rietichettate (errore gia' pagato).
+    h1 = serie_per_tf.get("H1") or []
+    if not h1:
+        metti("tf_H1", "non_verificabile", "nessuna barra H1 aggregata nella finestra")
+    elif all(b["t"] % 3600 == 0 for b in h1) and len(h1) <= max(1, len(barre_m1) // 50):
+        metti("tf_H1", "ok",
+              f"{len(h1)} barre H1, tutte multipli di 3600 secondi e "
+              f"{sum(b.get('n_m1', 0) for b in h1)} M1 aggregate: 60 minuti veri")
+    else:
+        metti("tf_H1", "fallito",
+              f"{len(h1)} barre H1 su {len(barre_m1)} candele M1: aggregazione a 60 minuti "
+              "non verificata (errore noto delle H1 rietichettate)")
     metti("modalita_replay", "non_applicabile", "il monitor osserva solo la barra in formazione")
-    metti("modalita_live", "ok", "segnali su barra in formazione aggiornata a ogni M1; nessun ordine inviato")
+    ultima = serie_tf[-1] if serie_tf else None
+    if ultima is None:
+        metti("modalita_live", "non_verificabile", "nessuna barra su cui verificare il prezzo d'ingresso")
+    elif abs(float(ultima["c"]) - entry) <= max(pip * 0.5, 1e-9):
+        metti("modalita_live", "ok",
+              f"entrata {entry:.6g} = chiusura {float(ultima['c']):.6g} della barra in "
+              "formazione, aggiornata a ogni M1; nessun ordine inviato")
+    else:
+        metti("modalita_live", "attenzione",
+              f"entrata {entry:.6g} diversa dalla chiusura {float(ultima['c']):.6g} della barra: "
+              "la convenzione live (prezzo corrente) non e' rispettata")
     return ck
 
 
-def stato_finale(ck: dict, rr: float) -> tuple[str, str, dict]:
+# ------------------------------------------- discriminazione storica (cura c)
+#
+# Peso misurato sui dati di risultati/ML_POST_TRADE.json: per ogni formazione
+# quanti trade CHIUSI le sono attribuiti, e con quale esito. Non e' un
+# giudizio: e' un conteggio. Due dichiarazioni, una per riga:
+#   - solo i trade CHIUSI con `strategia.nome_formazione` leggibile entrano nel
+#     campione (oggi, misurato, i 65 chiusi dicono "dato non disponibile", quindi
+#     il campione e' 0);
+#   - sotto CAMPIONE_MINIMO_STORICO la componente vale 0 e viene detto.
+# Lettura in sola lettura, con cache per non rileggere il file a ogni voce.
+
+NON_ATTRIBUITO = ("dato non disponibile", "non disponibile", "n/d", "nd", "n.a.", "")
+# Le stesse diciture, con gli spazi e i trattini normalizzati: «dato non
+# disponibile» non deve poter diventare una formazione chiamata
+# «dato_non_disponibile» con 65 trade chiusi (misurato oggi su ML_POST_TRADE.json).
+_NON_ATTRIBUITO_NORMALIZZATI = frozenset(
+    v.replace(" ", "_").replace("-", "_") for v in NON_ATTRIBUITO)
+
+
+def formazione_normalizzata(nome) -> str | None:
+    """Nome di formazione normalizzato, o None se non attribuita (mai un nome
+    inventato: «dato non disponibile» resta non attribuito)."""
+    if not isinstance(nome, str):
+        return None
+    pulito = nome.strip().lower()
+    if not pulito or pulito in NON_ATTRIBUITO:
+        return None
+    normale = pulito.replace(" ", "_").replace("-", "_")
+    if normale in _NON_ATTRIBUITO_NORMALIZZATI:
+        return None
+    return normale
+
+
+_CACHE_STORICO: dict = {}
+
+
+def leggi_storico_formazioni(percorso: str | None = None) -> dict:
+    """Trade chiusi di ML_POST_TRADE.json raggruppati per formazione normalizzata.
+
+    Ritorna ``{formazione: {"chiusi", "vinti", "persi", "somma_r", "con_r"}}``.
+    File mancante o illeggibile -> dizionario vuoto (nessuna eccezione: la
+    confidenza si calcola lo stesso, senza componente storica).
+    """
+    percorso = percorso or P_ML_POST_TRADE
+    try:
+        info = os.stat(percorso)
+    except OSError:
+        return {}
+    firma = (percorso, info.st_mtime_ns, info.st_size)
+    if _CACHE_STORICO.get("firma") == firma:
+        return _CACHE_STORICO["dati"]
+
+    dati: dict[str, dict] = {}
+    try:
+        with open(percorso, "r", encoding="utf-8") as f:
+            grezzo = json.load(f)
+    except (OSError, ValueError):
+        grezzo = None
+    if isinstance(grezzo, dict) and isinstance(grezzo.get("posizioni"), list):
+        for posizione in grezzo["posizioni"]:
+            if not isinstance(posizione, dict):
+                continue
+            strategia = posizione.get("strategia")
+            strategia = strategia if isinstance(strategia, dict) else {}
+            formazione = formazione_normalizzata(strategia.get("nome_formazione"))
+            if formazione is None:
+                continue          # attribuzione mancante: non si inventa
+            esito = posizione.get("esito_reale")
+            esito = esito if isinstance(esito, dict) else {}
+            chiusa = (posizione.get("stato") == "CHIUSA" or esito.get("stato") == "CHIUSA")
+            if not chiusa:
+                continue          # una posizione aperta non insegna niente
+            voce = dati.setdefault(formazione, {"chiusi": 0, "vinti": 0, "persi": 0,
+                                                "somma_r": 0.0, "con_r": 0})
+            voce["chiusi"] += 1
+            try:
+                pnl = float(esito["pnl_netto_eur"]) if esito.get("pnl_netto_eur") is not None else None
+            except (TypeError, ValueError, KeyError):
+                pnl = None
+            if pnl is not None:
+                if pnl > 0:
+                    voce["vinti"] += 1
+                elif pnl < 0:
+                    voce["persi"] += 1
+            try:
+                r = float(esito["r_realizzato"]) if esito.get("r_realizzato") is not None else None
+            except (TypeError, ValueError, KeyError):
+                r = None
+            if r is not None:
+                voce["somma_r"] += r
+                voce["con_r"] += 1
+    _CACHE_STORICO.clear()
+    _CACHE_STORICO.update({"firma": firma, "dati": dati})
+    return dati
+
+
+def discriminazione_storica(formazione, percorso: str | None = None) -> dict:
+    """Componente storica della confidenza, MISURATA e dichiarata.
+
+    Se il campione di trade chiusi attribuiti alla formazione e' sotto il
+    minimo dichiarato, la componente NON entra nel punteggio (vale 0) e il
+    perche' sta in ``nota``: meglio una componente assente e detta, che un
+    numero inventato su tre trade.
+    """
+    esito = {
+        "formazione": formazione, "disponibile": False, "punteggio": 0,
+        "campione": 0, "campione_minimo": CAMPIONE_MINIMO_STORICO,
+        "peso": PESO_COMPONENTE_STORICA, "metodo": None,
+        "nota": "formazione non indicata o non attribuita: componente storica assente",
+    }
+    nome = formazione_normalizzata(formazione)
+    if nome is None:
+        return esito
+    blocco = leggi_storico_formazioni(percorso).get(nome)
+    campione = blocco["chiusi"] if blocco else 0
+    esito["campione"] = campione
+    if blocco is None or campione < CAMPIONE_MINIMO_STORICO:
+        esito["nota"] = (f"{campione} trade chiusi attribuiti a «{nome}» in "
+                         f"{percorso or P_ML_POST_TRADE}: sotto il campione minimo "
+                         f"dichiarato ({CAMPIONE_MINIMO_STORICO}), la componente "
+                         "storica vale 0 e non entra nel punteggio")
+        return esito
+    if blocco["con_r"] >= campione / 2:
+        r_medio = blocco["somma_r"] / blocco["con_r"]
+        punteggio = 100.0 * min(1.0, max(0.0, (r_medio + 1.0) / 2.0))
+        metodo = (f"R medio realizzato {r_medio:.2f} su {blocco['con_r']} trade "
+                  "con R leggibile (scala: -1R = 0, +1R = 100)")
+    else:
+        punteggio = 100.0 * blocco["vinti"] / campione
+        metodo = f"trade chiusi in profitto {blocco['vinti']} su {campione}"
+    esito.update({"disponibile": True, "punteggio": int(round(punteggio)),
+                  "metodo": metodo,
+                  "nota": f"{campione} trade chiusi: {metodo}"})
+    return esito
+
+
+def peso_controllo(chiave: str) -> float:
+    """Peso dichiarato di un controllo della checklist (cure a e b)."""
+    categoria = CATEGORIA_CONTROLLI.get(chiave)
+    if categoria is None:
+        return PESI_NON_VERIFICABILE if chiave in CONTROLLI_NON_VERIFICABILI else 1.0
+    return PESI_CATEGORIA[categoria]
+
+
+def stato_finale(ck: dict, rr: float, formazione: str | None = None) -> tuple[str, str, dict]:
+    """Stato della voce e confidenza CALCOLATA, non saturata.
+
+    CURE del 4 dicembre 2026 (difetto misurato: 95/100 su tutte le voci):
+      a) contano solo i controlli MISURATI (ok/attenzione/fallito): i
+         ``non_verificabile``/``non_applicabile`` non danno punti;
+      b) niente ``min(95, …)``: il punteggio e'
+         ``100 * somma(peso x valore) / peso totale dichiarato``, con tetto 100,
+         meno PENALE_FALLITO punti per ogni controllo misurato fallito;
+      c) se la formazione ha abbastanza trade chiusi in ML_POST_TRADE.json, la
+         componente storica entra con PESO_COMPONENTE_STORICA (dichiarato); se
+         il campione non basta, la componente vale 0 e viene detto;
+      d) ``base_calcolo`` dice su quanti controlli misurati il punteggio e'
+         stato calcolato, quanti erano esclusi e com'è andata la componente
+         storica (oggi non si sapeva).
+    """
     falls = [k for k, v in ck.items() if v["esito"] == "fallito"]
     atten = [k for k, v in ck.items() if v["esito"] == "attenzione"]
     ok = [k for k, v in ck.items() if v["esito"] == "ok"]
+    esclusi = sorted(k for k, v in ck.items() if v["esito"] in ESITI_NON_CONTATI)
+    misurati = ok + atten + falls
     if falls:
         stato = "scartata"
         motivo = "controlli non superati: " + ", ".join(falls)
@@ -609,10 +1075,44 @@ def stato_finale(ck: dict, rr: float) -> tuple[str, str, dict]:
         stato = "osservata"
         motivo = ("RR sotto soglia 1,5" if rr < 1.5
                   else "presenti controlli da confermare: " + ", ".join(atten))
-    punteggio = max(5, min(95, 50 + 8 * len(ok) - 12 * len(falls) - 3 * len(atten)))
-    etichetta = "alta" if punteggio >= 75 else ("media" if punteggio >= 50 else "bassa")
-    return stato, motivo, {"punteggio": punteggio, "etichetta": etichetta,
-                           "ok": len(ok), "attenzione": len(atten), "falliti": len(falls)}
+    # Punteggio sui soli controlli misurati, con tetto 100 (niente min(95,...)).
+    punti = sum(peso_controllo(k) * VALORE_ESITO[ck[k]["esito"]] for k in misurati)
+    peso_misurato = sum(peso_controllo(k) for k in misurati)
+    base = int(round(100.0 * punti / PESO_TOTALE_DICHIARATO)) if PESO_TOTALE_DICHIARATO else 0
+    punteggio = base - PENALE_FALLITO * len(falls)
+    componente = discriminazione_storica(formazione)
+    nota_base = (f"{len(misurati)} controlli misurati su {len(ck)} dichiarati, "
+                 f"peso misurato {peso_misurato:.0f} su "
+                 f"{PESO_TOTALE_DICHIARATO:.0f} punti-peso: "
+                 f"{punti:.2f} punti su {PESO_TOTALE_DICHIARATO:.0f}")
+    if falls:
+        nota_base += (f"; -{PENALE_FALLITO * len(falls)} punti per "
+                      f"{len(falls)} controlli falliti")
+    if componente["disponibile"]:
+        punteggio = int(round((1.0 - PESO_COMPONENTE_STORICA) * punteggio
+                              + PESO_COMPONENTE_STORICA * componente["punteggio"]))
+        nota_base += (f"; componente storica al "
+                      f"{PESO_COMPONENTE_STORICA:.0%} del punteggio "
+                      f"({componente['campione']} trade chiusi)")
+    else:
+        nota_base += "; componente storica assente: " + str(componente["nota"])
+    punteggio = int(max(0, min(100, punteggio)))
+    etichetta = "alta" if punteggio >= SOGLIA_ALTA else (
+        "media" if punteggio >= SOGLIA_MEDIA else "bassa")
+    return stato, motivo, {
+        "punteggio": punteggio,
+        "etichetta": etichetta,
+        "ok": len(ok), "attenzione": len(atten), "falliti": len(falls),
+        "base_calcolo": {
+            "controlli_misurati": len(misurati),
+            "controlli_esclusi": len(esclusi),
+            "esclusi": esclusi,
+            "peso_misurato": round(peso_misurato, 2),
+            "peso_totale_dichiarato": PESO_TOTALE_DICHIARATO,
+            "nota": nota_base,
+            "componente_storica": componente,
+        },
+    }
 
 
 # ---------------------------------------------------------------- formattazione
@@ -662,7 +1162,10 @@ def genera_md(opportunita: list[dict], stats: dict) -> str:
             f"· **Lotti ipotetici:** {opp['lotti_ipotetici']:.4f}",
             f"- **Stato:** {opp['stato']} — {opp['motivo']}",
             f"- **Confidenza:** {opp['confidenza']['etichetta']} "
-            f"({opp['confidenza']['punteggio']}/100)",
+            f"({opp['confidenza']['punteggio']}/100) — "
+            # Le voci scritte prima della cura del 4 dicembre 2026 non hanno
+            # ``base_calcolo``: si dichiara, invece di far morire il ciclo.
+            f"{(opp['confidenza'].get('base_calcolo') or {}).get('nota') or 'base di calcolo non dichiarata (voce precedente alla cura del 4 dicembre 2026)'}",
             f"- **Provenienza dati:** {json.dumps(opp['provenienza'], ensure_ascii=False)}",
             "",
             "**Testo da mostrare accanto al grafico**", "",
@@ -918,7 +1421,10 @@ def main() -> int:
                             }
                             ck = checklist(opp, simbolo, tf, esito, serie_per_tf,
                                            esito["offset"], atr14_val)
-                            stato, motivo, conf = stato_finale(ck, rr)
+                            # La formazione entra nella confidenza solo per la
+                            # componente storica (cura c); le soglie di
+                            # apertura restano quelle dell'esecutore.
+                            stato, motivo, conf = stato_finale(ck, rr, f["nome"])
                             opp["checklist"] = ck
                             opp["stato"] = stato
                             opp["motivo"] = motivo

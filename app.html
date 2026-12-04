@@ -4556,7 +4556,33 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         LINE_TYPES/checkAlarmLines() nello script. -->
    <button id="toolAlarmLine" class="toolBtn" title="Linea Alarm: clicca sul grafico per posizionarla. Quando il prezzo la attraversa parte il suono scelto nella scheda 🔔 Alarm delle Impostazioni del grafico (doppio click su una linea Alarm già disegnata per disattivarla/riattivarla senza cancellarla).">🔔 Linea Alarm</button>
    <button id="toolRect" class="toolBtn" title="Disegna un rettangolo">▭ Rettangolo</button>
-   <button id="toolFib" class="toolBtn" title="Ritracciamento di Fibonacci: clic sul punto di partenza, poi clic sul punto di arrivo (doppio clic su un ritracciamento già disegnato per modificarne le impostazioni)">🔢 Ritracciamento Fib</button>
+   <!-- STRUMENTO FIBONACCI CON DUE MODALITA' (richiesto dal proprietario il 3 dicembre 2026,
+         con una figura di TradingView): oltre al ritracciamento standard (due click A→B) c'e'
+         l'ESTENSIONE, tre click A, B, C come in TradingView. Livelli 0 (A), 0.236, 0.382, 0.5,
+         0.618, 0.786, 1 (B) piu' le estensioni 1.618 e 2.618 proiettate da B nella direzione
+         A→B. La scelta sta in un MENU' A TENDINA con lo STESSO aspetto e lo STESSO comportamento
+         di quello delle linee (#linesMenu qui sopra): un clic sul pulsante apre il menu', una
+         voce sceglie la modalita' e attiva lo strumento. -->
+    <span id="fibToolWrap" style="position:relative;display:inline-flex;align-items:center;gap:2px">
+      <button id="toolFib" class="toolBtn" title="Fibonacci: scegli la modalità dal menu (Ritracciamento o Estensione) e clicca sul grafico per disegnarlo. Doppio clic su un disegno già fatto per modificarne le impostazioni">
+        <span id="toolFibLabel">Ritracciamento</span> ⌄
+      </button>
+      <div id="fibModeMenu" class="drawTemplateMenu vpMenu" style="display:none">
+        <div class="vpMenuHeader">FIBONACCI</div>
+        <button class="drawTemplateMenuItem vpMenuItem" data-mode="fib" title="Ritracciamento di Fibonacci: due click, dal punto di partenza al punto di arrivo">
+          <svg class="vpIcon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 H20"/><path d="M3 12 H20"/><path d="M3 15.5 H20"/><circle cx="5" cy="15.5" r="1.3"/><path d="M6.3 15.5 L17.5 8.7"/><circle cx="18.5" cy="8.5" r="1.3"/></svg>
+          <span class="vpLabel">Ritracciamento</span><span class="vpStar">★</span>
+        </button>
+        <button class="drawTemplateMenuItem vpMenuItem" data-mode="fibext" title="Estensione di Fibonacci: tre click A, B, C. I livelli 0..1 sul tratto A→B, le estensioni 1.618 e 2.618 proiettate da B nella direzione A→B">
+          <svg class="vpIcon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7 H20"/><path d="M3 10.5 H20"/><path d="M3 14 H20"/><path d="M3 17.5 H20"/><circle cx="5" cy="14" r="1.3"/><path d="M6.3 14 L17.5 7.3"/><circle cx="18.5" cy="7" r="1.3"/></svg>
+          <span class="vpLabel">Estensione</span><span class="vpStar">★</span>
+        </button>
+      </div>
+    </span>
+    <!-- TESTO LIBERO SINGOLO (richiesto dal proprietario il 3 dicembre 2026): un testo a grafico
+         e nient'altro - nessuna linea, nessuna freccia. Il testo è un disegno come gli altri:
+         si salva tra i "Modelli" (menu' "Modello ⌄") e si riapplica. -->
+    <button id="toolText" class="toolBtn" title="Testo libero: clicca sul grafico, scrivi e premi Invio. Solo testo, nessuna linea (doppio clic sul testo per modificarlo)">📝 Testo libero</button>
    <span id="volProfileToolWrap" style="position:relative;display:inline-flex;align-items:center;gap:2px">
      <button id="toolVolProfile" class="toolBtn" title="Profilo volumetrico: scegli la modalità (VWAP ancorato / Profilo volume ad intervallo fisso / Profilo volume ancorato) e clicca sul grafico per posizionarlo">
        <svg id="toolVolProfileIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
@@ -9422,7 +9448,7 @@ function collectLightSessionState(){
    savedAt:Date.now(),
    fields:Object.fromEntries(SESSION_CONFIG_FIELD_IDS.map(id=>[id,$(id)?$(id).value:undefined])),
    currentTF,idx,viewEnd,masterTime,followLatest, // lo zoom NON entra nel pacchetto: vedi fblZoomDispositivoSalva
-   gridSpacingIdx,drawDashedDefault,drawDottedDefault,anchorSnap,straightLockToggle,positionsVisible,tpSlZoneFillVisible,volProfileMode,linesMode,drawingLayerVisible,
+   gridSpacingIdx,drawDashedDefault,drawDottedDefault,anchorSnap,straightLockToggle,positionsVisible,tpSlZoneFillVisible,volProfileMode,linesMode,fibMode,drawingLayerVisible,
    footprintEnabled,footprintRowPips,footprintImbalanceEnabled,footprintArEnabled,footprintAutoRow,footprintShowCandle,footprintShowBars,footprintShowPoc,
    positions:stripMt5TrackedForSave(positions),active:activeIsReal?null:active,
    pendingOrders:stripMt5TrackedForSave(pendingOrders),
@@ -11461,6 +11487,9 @@ function applyLightSessionState(state){
  drawingLayerVisible=Object.assign({fib:true,vp:true,vwap:true},state.drawingLayerVisible||{});
  volProfileMode=(state.volProfileMode==='vwap'||state.volProfileMode==='vpanchor')?state.volProfileMode:'vpfixed';
  linesMode=LINE_TYPES.includes(state.linesMode)?state.linesMode:'trendline';
+ // Come per le linee, anche la scelta fra Ritracciamento ed Estensione di Fibonacci si
+ // ricorda da una sessione all'altra (3 dicembre 2026).
+ fibMode=(state.fibMode==='fibext')?'fibext':'fib';
  // Doppia sicurezza (oltre a non scriverle più — vedi stripMt5TrackedForSave/
  // collectLightSessionState): un salvataggio scritto PRIMA di questa modifica potrebbe
  // ancora contenere posizioni/ordini REALI (mt5Ticket) — li scartiamo anche qui in lettura,
@@ -11841,6 +11870,11 @@ let volProfileMode='vpfixed';
 // tipologie di linea è stata scelta per ultima, così l'icona sul pulsante del toolbar la
 // riflette e il prossimo click sul grafico crea automaticamente quel tipo di disegno.
 let linesMode='trendline';
+// Modalita' dello strumento Fibonacci (3 dicembre 2026, richiesta del proprietario con una
+// figura di TradingView): 'fib' = ritracciamento standard (due click, come e' sempre stato),
+// 'fibext' = ESTENSIONE, tre click A, B, C. Il pulsante #toolFib e' UNO per tutte e due: il
+// menu' a tendina #fibModeMenu sceglie quale, esattamente come #linesMenu per le linee.
+let fibMode='fib';
 // --- Cronologia annulla/ripeti (Ctrl+Z / Ctrl+Y) per i disegni ---
 // Ogni voce è un'istantanea COMPLETA (deep clone) dell'array `drawings` PRIMA che una modifica
 // venga applicata. Nessun limite al numero di passi indietro/avanti, come richiesto: gli array
@@ -11960,9 +11994,19 @@ function anchorForDrawingScreen(type,dx1,dy1,dx2,dy2,pad,w,h){
  let ax,ay;
  if(type==='rectangle'){ ax=(dx1+dx2)/2; ay=Math.min(dy1,dy2); }
  else{ ax=(dx1+dx2)/2; ay=(dy1+dy2)/2; }
- ax=Math.max(pad.l+6,Math.min(w-pad.r-6,ax));
- ay=Math.max(pad.t+18,Math.min(h-pad.b-6,ay));
+ // NESSUN LIMITATORE DI POSIZIONE (cura del 4 dicembre 2026). Prima qui c'erano due
+ // Math.max/Math.min che ributtavano il punto dentro l'area del grafico: quando il disegno
+ // usciva dall'area (pan o zoom), l'etichetta restava APPICCICATA AL BORDO — proprio il
+ // «testo che scorre sul bordo del grafico» segnalato dal proprietario. Ora la posizione è
+ // quella vera del disegno, e a deciderne la visibilità è disegnoTestoVisibile(): se il
+// disegno è fuori, il testo sparisce con lui.
  return {x:ax,y:ay};
+}
+// Il disegno è (almeno in parte) dentro l'area visibile del grafico? Serve a nascondere testo,
+// suggerimento ed editor quando il disegno esce, invece di riportarli sul margine.
+function disegnoTestoVisibile(dx1,dy1,dx2,dy2,pad,w,h){
+ const sx1=Math.min(dx1,dx2),sx2=Math.max(dx1,dx2),sy1=Math.min(dy1,dy2),sy2=Math.max(dy1,dy2);
+ return sx2>=pad.l-2 && sx1<=w-pad.r+2 && sy2>=pad.t-2 && sy1<=h-pad.b+2;
 }
 // Stessa cosa ma partendo direttamente da un disegno, ricalcolando la geometria corrente:
 // usata dal suggerimento/editor DOM (che non ha già dx1..dy2 sottomano come invece li ha draw()).
@@ -11971,6 +12015,8 @@ function drawingTextAnchor(d){
  const dx1=g.xFromTime(d.p1.time), dy1=g.y(d.p1.price);
  const dx2=g.xFromTime(d.p2.time), dy2=g.y(d.p2.price);
  if(![dx1,dy1,dx2,dy2].every(Number.isFinite))return null;
+ // Fuori dall'area visibile il testo NON si riporta sul bordo: sparisce col disegno.
+ if(!disegnoTestoVisibile(dx1,dy1,dx2,dy2,g.pad,g.rect.width,g.rect.height))return null;
  return anchorForDrawingScreen(d.type,dx1,dy1,dx2,dy2,g.pad,g.rect.width,g.rect.height);
 }
 function ensureDrawTextHintEl(){
@@ -12152,7 +12198,15 @@ function drawingTypeLabel(type){
  // tendenza" (il fallback qui sotto).
  if(type==='alarmline')return '🔔 '+(LINE_LABELS.alarmline||'Linea Alarm');
  if(LINE_TYPES.includes(type))return '📏 '+(LINE_LABELS[type]||'Linea');
- return '📏 Linea di tendenza';
+ return fblTipoNuovoLabel(type)||'📏 Linea di tendenza';
+}
+// I due strumenti nuovi (3 dicembre 2026) nell'elenco dei tipi mostrato dai menu' dei modelli
+// e dal pannello "Livelli": senza queste righe un testo libero cadrebbe nel ripiego
+// "Linea di tendenza" e un modello di testo sembrerebbe una linea.
+function fblTipoNuovoLabel(type){
+ if(type==='fibext')return '📈 Estensione Fib';
+ if(type==='text')return '📝 Testo libero';
+ return null;
 }
 // Applica i valori di un modello (o dei predefiniti dell\'app) ai controlli della toolbar:
 // così il PROSSIMO disegno creato (tramite styleFromUI, già esistente) userà automaticamente
@@ -12192,8 +12246,10 @@ function drawingTemplateFromDrawing(d){
  // Fibonacci: livelli e opzioni sono TUTTA la configurazione dello strumento. Copia profonda,
  // perché levels è un array di oggetti: senza, modello e disegno punterrebbero agli stessi oggetti
  // e modificare l'uno cambierebbe anche l'altro.
- if(d.type==='fib'){
-   t.levels=JSON.parse(JSON.stringify(d.levels||newFibLevels()));
+ //anche l'estensione porta i suoi livelli e le sue opzioni: stessa famiglia, stessi campi.
+ if(d.type==='fib'||d.type==='fibext'){
+   const base=d.type==='fibext'&&!d.levels?newFibExtLevels():newFibLevels();
+   t.levels=JSON.parse(JSON.stringify(d.levels||base));
    t.opts=Object.assign({},d.opts||newFibOpts());
  }
  // Profili volumetrici e VWAP: le loro opzioni SONO il modello (vedi VP_CAMPI_MODELLO).
@@ -12381,7 +12437,8 @@ function applyDrawingTemplate(name){
    d.text=t.text||'';
    // Fibonacci: il modello deve poter ridare ANCHE i livelli e le opzioni, non solo lo stile,
    // altrimenti applicarlo a un ritracciamento ne azzera la configurazione.
-   if(d.type==='fib'){
+   // Anche l'estensione: stessa famiglia di campi (livelli e opzioni).
+   if(d.type==='fib'||d.type==='fibext'){
      if(Array.isArray(t.levels))d.levels=JSON.parse(JSON.stringify(t.levels));
      if(t.opts)d.opts=Object.assign({},t.opts);
    }
@@ -12392,9 +12449,10 @@ function applyDrawingTemplate(name){
    applyTemplateStyleToUI(t);
    // Un modello Fibonacci applicato senza disegno selezionato diventa la configurazione dei
    // PROSSIMI ritracciamenti: è il senso di un modello Fibonacci.
-   if(t.type==='fib'){
+   if(t.type==='fib'||t.type==='fibext'){
      if(Array.isArray(t.levels))fibDefaultLevels=JSON.parse(JSON.stringify(t.levels));
      if(t.opts)fibDefaultOpts=Object.assign({},t.opts);
+     if(t.type==='fibext'&&Array.isArray(t.levels))fibExtDefaultLevels=JSON.parse(JSON.stringify(t.levels));
    }
    pendingDrawingTemplateText=t.text||'';
    $('status').textContent=`Modello "${name}" impostato come predefinito per il prossimo disegno che creerai.`;
@@ -12524,6 +12582,36 @@ let fibDefaultLevels=JSON.parse(JSON.stringify(FIB_LEVELS_DEFAULT));
 let fibDefaultOpts={...FIB_OPTS_DEFAULT};
 function newFibLevels(){ return JSON.parse(JSON.stringify(fibDefaultLevels)); }
 function newFibOpts(){ return {...fibDefaultOpts}; }
+// --- ESTENSIONE DI FIBONACCI (richiesta del proprietario, 3 dicembre 2026, con figura di
+// TradingView): tre punti A, B, C. I livelli 0..1 stanno sul TRATTO A→B (0 = A, 1 = B), le
+// ESTENSIONI (1.618, 2.618) sono proiettate da B nella direzione A→B. Formula dichiarata dal
+// proprietario e verificata sul suo esempio (A=4.564117, B=4.347140):
+//     livello 0..1   : A + (B − A) × rapporto          (0 → A, 1 → B)
+//     estensione     : B + (B − A) × rapporto          (oltre B, nella direzione A→B)
+// Il terzo punto C non entra nel calcolo dei prezzi: fissa la fine del disegno, cioe' fin dove
+// si allungano le linee dei livelli (come il terzo click della figura di TradingView). ---
+const FIBEXT_LEVELS_DEFAULT=[
+  {value:0,enabled:true,color:'#787b86'},
+  {value:0.236,enabled:true,color:'#f23645'},
+  {value:0.382,enabled:true,color:'#ff9800'},
+  {value:0.5,enabled:true,color:'#4caf50'},
+  {value:0.618,enabled:true,color:'#00bcd4'},
+  {value:0.786,enabled:true,color:'#9c27b0'},
+  {value:1,enabled:true,color:'#787b86'},
+  {value:1.618,enabled:true,color:'#4caf50'},
+  {value:2.618,enabled:true,color:'#787b86'}
+];
+let fibExtDefaultLevels=JSON.parse(JSON.stringify(FIBEXT_LEVELS_DEFAULT));
+function newFibExtLevels(){ return JSON.parse(JSON.stringify(fibExtDefaultLevels)); }
+// Prezzo di un livello dell'estensione: UNICA funzione, usata dal disegno sul canvas
+// (draw()), dal hit-test (hitTestDrawings) e dal banco di prova, cosi' i tre non possono
+// divergere (stessa lezione dei profili volumetrici, commentata in hitTestDrawings).
+function prezzoLivelloFibExt(d,rapporto){
+  const A=d.p1&&d.p1.price, B=d.p2&&d.p2.price;
+  if(!Number.isFinite(A)||!Number.isFinite(B))return null;
+  // 0..1 sul tratto A→B; oltre 1 la proiezione parte da B nella direzione A→B.
+  return rapporto<=1 ? A+(B-A)*rapporto : B+(B-A)*rapporto;
+}
 // --- Modelli Fibonacci salvati (localStorage), come i modelli di disegno ma con la propria chiave ---
 // IL TERZO CASSETTO: I MODELLI DEI PROFILI E DEL VWAP (18 novembre 2026).
 //
@@ -12666,7 +12754,11 @@ function vpApplicaPredefiniti(d){
 // A quale cassetto appartiene uno strumento. Una funzione sola: prima ogni strada decideva da
 // se', ed e' cosi' che un Fibonacci finiva fra i disegni.
 function fblClasseModello(tipo){
- if(tipo==='fib')return 'fib';
+ // Anche l'ESTENSIONE di Fibonacci sta nel cassetto dei Fibonacci: i suoi livelli e le sue
+ // opzioni sono la stessa famiglia di campi, e il suo modello va ritrovato nello stesso
+ // menu' ("Modello Fib ⌄"). Il testo libero resta un disegno generico: sta nel menu'
+ // "Modello ⌄" della barra degli strumenti.
+ if(tipo==='fib'||tipo==='fibext')return 'fib';
  if(tipo==='vpfixed'||tipo==='vpanchor'||tipo==='vwap')return 'vp';
  return 'disegno';
 }
@@ -12708,7 +12800,7 @@ function saveFibTemplates(templates){
 // Un modello spostato riceve anche il «type» che gli mancava, se no non si applica.
 function fblFamigliaModello(t){
  if(!t||typeof t!=='object')return null;
- if(t.type==='fib')return 'fib';
+ if(t.type==='fib'||t.type==='fibext')return 'fib';
  if(t.type==='vpfixed'||t.type==='vpanchor'||t.type==='vwap')return 'vp';
  if(Array.isArray(t.levels)||(t.opts&&typeof t.opts==='object'))return 'fib';
  if(VP_CAMPI_MODELLO.some(c=>t[c]!==undefined))return 'vp';
@@ -12853,10 +12945,16 @@ function applyFibTemplateToForm(t){
 // valori predefiniti che verranno usati dal prossimo ritracciamento che disegnerai.
 function openFibSettingsModal(target){
  fibModalTarget=target||null;
- applyFibTemplateToForm({levels:target?(target.levels||newFibLevels()):newFibLevels(),opts:target?(target.opts||newFibOpts()):newFibOpts()});
+ // I livelli di partenza sono quelli dello STRUMENTO aperto: ritracciamento o estensione.
+ const estensione=target&&target.type==='fibext';
+ const livelli=target?(target.levels||(estensione?newFibExtLevels():newFibLevels())):(estensione?newFibExtLevels():newFibLevels());
+ applyFibTemplateToForm({levels:livelli,opts:target?(target.opts||newFibOpts()):newFibOpts()});
  moveModalToFloatingIfActive($('fibModalOverlay'));
  if($('fibModalOverlay'))$('fibModalOverlay').style.display='flex';
- $('status').textContent=target?'Modifica le impostazioni di questo ritracciamento di Fibonacci.':'Modifica i valori predefiniti per i prossimi ritracciamenti di Fibonacci che disegnerai.';
+ // Il titolo dice quale dei due strumenti si sta configurando, cosi' non ci si confonde.
+ const titolo=document.querySelector('#fibModalOverlay .fbModalHeader h3');
+ if(titolo)titolo.textContent=estensione?'⚙️ Impostazioni Estensione di Fibonacci':'⚙️ Impostazioni Ritracciamento di Fibonacci';
+ $('status').textContent=target?(estensione?'Modifica le impostazioni di questa estensione di Fibonacci.':'Modifica le impostazioni di questo ritracciamento di Fibonacci.'):(estensione?'Modifica i valori predefiniti per le prossime estensioni di Fibonacci che disegnerai.':'Modifica i valori predefiniti per i prossimi ritracciamenti di Fibonacci che disegnerai.');
 }
 function closeFibSettingsModal(){
  if($('fibModalOverlay'))$('fibModalOverlay').style.display='none';
@@ -12873,8 +12971,10 @@ function applyFibSettingsFromModal(){
    draw(); scheduleSave();
    $('status').textContent='Impostazioni Fibonacci applicate al disegno selezionato.';
  }else{
-   fibDefaultLevels=levels;
-   fibDefaultOpts=opts;
+   // Modale aperto SENZA un disegno sotto: i valori diventano i predefiniti del prossimo
+   // disegno. Quale dei due Fibonacci lo dice la modalita' scelta nel menu' a tendina.
+   if(fibMode==='fibext'){ fibExtDefaultLevels=levels; fibDefaultOpts=opts; }
+   else { fibDefaultLevels=levels; fibDefaultOpts=opts; }
    $('status').textContent='Impostazioni Fibonacci predefinite aggiornate per i prossimi disegni.';
  }
  closeFibSettingsModal();
@@ -13534,7 +13634,23 @@ function popupContenitore(d){
  try{ const fs=d.fullscreenElement; if(fs&&fs!==d.body&&fs!==d.documentElement)return fs; }catch(e){}
  return d.body;
 }
+// DOVE DEVE COMPARIRE UN POPUP CREATO AL VOLO (appConfirm e simili).
+//
+// BUG RISOLTO (3 dicembre 2026, MISURATO dal proprietario): ordine manuale dalla barra rapida
+// DENTRO al grafico, col grafico staccato nella finestra separata. La conferma veniva chiesta,
+// ma finiva nel documento della PAGINA PRINCIPALE, mentre l'utente guarda (e clicca) nella
+// finestra separata: il popup c'era, per lui non c'era. Misurato: `popupHostDoc()` rispondeva
+// "finestra separata" (regola giusta) e `popupTargetDoc()` rispondeva "pagina principale".
+//
+// La causa era `document.hasFocus()`: con due finestre aperte la principale puo' risultare
+// "con il focus" anche quando l'ultimo tocco vero e' stato nell'altra (ed e' una domanda debole:
+// non dice DOVE si e' cliccato, dice solo quale finestra e' in primo piano in questo istante).
+// La regola gia' scritta e documentata piu' sotto (popupHostDoc, basata su lastInteractionDoc
+// alimentata da trackPopupInteractions) risponde alla domanda giusta: il popup compare nel
+// documento del PULSANTE che lo ha aperto. Da qui in avanti le due domande hanno UNA sola
+// risposta: questa funzione rimanda a popupHostDoc(), mai piu' a hasFocus().
 function popupTargetDoc(){
+ try{ if(typeof popupHostDoc==='function')return popupHostDoc(); }catch(e){}
  let fdoc=null;
  try{ fdoc=(floatingChartActive()&&floatingDoc)?floatingDoc:null; }catch(e){ fdoc=null; }
  if(!fdoc)return document;
@@ -14677,7 +14793,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.178';
+const FBL_VERSIONE='2.2.179';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -15378,7 +15494,7 @@ function hexToRgba(hex,alpha){
  return `rgba(${r},${g},${b},${alpha})`;
 }
 function defaultColorFor(type){
- return type==='extendedline'?'#c77dff':type==='fib'?'#8b96a5':(type==='vwap'||type==='vpfixed'||type==='vpanchor')?'#3ea6ff':type==='alarmline'?'#ff5c5c':'#e8c34a';
+ return type==='extendedline'?'#c77dff':type==='fib'||type==='fibext'?'#8b96a5':(type==='vwap'||type==='vpfixed'||type==='vpanchor')?'#3ea6ff':type==='alarmline'?'#ff5c5c':'#e8c34a';
 }
 function styleFromUI(type){
  // Parte 2 della correzione dell'opacita' "appiccicata": se la toolbar al momento mostra lo
@@ -15872,12 +15988,14 @@ function closeVolProfileMenu(){ if($('volProfileMenu'))$('volProfileMenu').style
 // stato aggiornato per riconoscerla comunque esplicitamente (drawingTypeLabel, setDrawTool, e il
 // ramo di creazione del disegno al click sul grafico) — NON è stata rimossa nessuna funzionalità,
 // solo la sua presenza nel menu a tendina.
-const LINE_TYPES=['trendline','ray','infoline','extendedline','trendangle','horizontal','horizontalray','vertical','crossline'];
-// Le 5 tipologie "a due punti" (p1 E p2 entrambi significativi): unica differenza pratica con
-// le altre 4 (p1 unico polo, un solo clic) è che qui ha senso la "Linea dritta"/CTRL (forza il
+const LINE_TYPES=['trendline','ray','infoline','extendedline','trendangle','horizontal','horizontalray','vertical','crossline','arrow'];
+// Le tipologie "a due punti" (p1 E p2 entrambi significativi): unica differenza pratica con
+// le altre (p1 unico polo, un solo clic) è che qui ha senso la "Linea dritta"/CTRL (forza il
 // secondo punto in orizzontale o verticale rispetto al primo), esattamente come già succedeva
-// solo per trendline/extendedline prima di questa modifica.
-const TWO_CLICK_LINE_TYPES=['trendline','ray','infoline','extendedline','trendangle'];
+// solo per trendline/extendedline prima di questa modifica. La FRECCIA (richiesta dal
+// proprietario: «voglio anche frecce fra i disegni strumenti») è a due punti come la linea di
+// tendenza: il primo è la coda, il secondo è la punta.
+const TWO_CLICK_LINE_TYPES=['trendline','ray','infoline','extendedline','trendangle','arrow'];
 
 // DISEGNI CHE PASSANO DA UNA FINESTRA A TUTTE LE ALTRE (10 novembre 2026).
 //
@@ -15892,7 +16010,11 @@ const TWO_CLICK_LINE_TYPES=['trendline','ray','infoline','extendedline','trendan
 // horizontalray, vertical, crossline) e FIBONACCI. Restano locali a ogni finestra, come il
 // 4 novembre, il profilo volumetrico (vpfixed/vpanchor), la VWAP e le linee Allarme: sono
 // strumenti legati all'analisi di quella singola finestra, non segni che si mettono sul grafico.
-const DISEGNI_CONDIVISI=['rectangle'].concat(LINE_TYPES).concat(['fib']);
+//anche l'ESTENSIONE di Fibonacci viaggia fra le finestre: il proprietario chiese che «se
+ //metto un rettangolo o una linea o un ritracciamento Fibonacci su una finestra, mi si deve
+ //spalmare anche nelle altre finestre», e questo e' lo strumento gemello del ritracciamento.
+ //Il TESTO LIBERO resta locale: è un'annotazione di quel grafico, non un segno condiviso.
+const DISEGNI_CONDIVISI=['rectangle'].concat(LINE_TYPES).concat(['fib','fibext']);
 function fblDisegnoCondiviso(d){ return !!d && DISEGNI_CONDIVISI.indexOf(String(d.type))>=0; }
 
 // UN PREZZO O C'E' O NON C'E'. `Number(undefined)` fa 0, e 0 non e' null: un trade o una posizione
@@ -15912,9 +16034,11 @@ const LINE_ICON_SVG={
  horizontalray:'<circle cx="5" cy="14" r="1.6"/><path d="M6.6 14 H20"/>',
  vertical:'<path d="M12 3 V9.3"/><circle cx="12" cy="11" r="1.6"/><path d="M12 12.6 V21"/>',
  crossline:'<path d="M4 12 H9.3"/><path d="M14.6 12 H20"/><path d="M12 4 V9.3"/><path d="M12 14.6 V20"/><circle cx="12" cy="12" r="1.7"/>',
+ // La freccia, con la sua testa su p2 (stessa geometria del disegno).
+ arrow:'<path d="M5.5 18.5 L14.5 9.5"/><circle cx="5" cy="19" r="1.5"/><path d="M11.6 8.4 L15.6 8.8 L14.6 12.6 Z"/>',
  alarmline:'<path d="M3 15 H8.5"/><path d="M15.5 15 H21"/><path d="M12 3.2 a4.6 4.6 0 0 1 4.6 4.6 c0 4.4 1.7 5.3 1.7 6.2 H5.7 c0-.9 1.7-1.8 1.7-6.2 A4.6 4.6 0 0 1 12 3.2 Z"/><path d="M9.8 18.5 a2.3 2.3 0 0 0 4.4 0"/>'
 };
-const LINE_LABELS={trendline:'Trendline',ray:'Raggio',infoline:'Infolinea',extendedline:'Linea estesa',trendangle:'Angolo trend',horizontal:'Linea orizzontale',horizontalray:'Raggio orizzontale',vertical:'Linea verticale',crossline:'Linea trasversale',alarmline:'Linea Alarm'};
+const LINE_LABELS={trendline:'Trendline',ray:'Raggio',infoline:'Infolinea',extendedline:'Linea estesa',trendangle:'Angolo trend',horizontal:'Linea orizzontale',horizontalray:'Raggio orizzontale',vertical:'Linea verticale',crossline:'Linea trasversale',arrow:'Freccia',alarmline:'Linea Alarm'};
 function updateLinesButtonUI(){
  const iconWrap=$('toolLinesIcon'), labelEl=$('toolLinesLabel');
  if(iconWrap)iconWrap.innerHTML=LINE_ICON_SVG[linesMode]||LINE_ICON_SVG.trendline;
@@ -15926,6 +16050,24 @@ function updateLinesButtonUI(){
 }
 function openLinesMenu(){ closeOtherToolbarDropdowns('linesMenu'); updateLinesButtonUI(); if($('linesMenu'))$('linesMenu').style.display='block'; }
 function closeLinesMenu(){ if($('linesMenu'))$('linesMenu').style.display='none'; }
+// STESSO schema del menu' delle linee, per i due Fibonacci (ritracciamento / estensione):
+// il pulsante #toolFib apre #fibModeMenu, la voce scelta diventa la modalita' attiva e il
+// pulsante la mostra (etichetta + stella sulla voce corrispondente).
+const FIB_MODE_LABELS={fib:'Ritracciamento',fibext:'Estensione'};
+function updateFibToolUI(){
+  const labelEl=$('toolFibLabel');
+  if(labelEl)labelEl.textContent=FIB_MODE_LABELS[fibMode]||FIB_MODE_LABELS.fib;
+  document.querySelectorAll('#fibModeMenu .vpMenuItem').forEach(btn=>{
+    const star=btn.querySelector('.vpStar');
+    if(star)star.style.visibility=(btn.dataset.mode===fibMode)?'visible':'hidden';
+  });
+}
+function openFibModeMenu(){ closeOtherToolbarDropdowns('fibModeMenu'); updateFibToolUI(); if($('fibModeMenu'))$('fibModeMenu').style.display='block'; }
+function closeFibModeMenu(){ if($('fibModeMenu'))$('fibModeMenu').style.display='none'; }
+function setFibMode(mode){
+  fibMode=(mode==='fibext')?'fibext':'fib';
+  updateFibToolUI();
+}
 // RICHIESTO ESPLICITAMENTE: mai più di un menu a tendina della barra degli strumenti aperto
 // insieme — "Linee", "Profilo volumetrico" e "Modello" si escludono a vicenda (aprendone uno,
 // un altro eventualmente già aperto si chiude in automatico). Ogni open*Menu() dei tre qui sopra/
@@ -15933,7 +16075,8 @@ function closeLinesMenu(){ if($('linesMenu'))$('linesMenu').style.display='none'
 // "function" (hoisted), l'ordine di definizione nel file non conta.
 function closeOtherToolbarDropdowns(exceptId){
  if(exceptId!=='linesMenu')closeLinesMenu();
- if(exceptId!=='volProfileMenu')closeVolProfileMenu();
+ if(exceptId!=='fibModeMenu')closeFibModeMenu();
+  if(exceptId!=='volProfileMenu')closeVolProfileMenu();
  if(exceptId!=='drawTemplateMenu')closeDrawTemplateMenu();
  if(exceptId!=='fibTemplateMenu')closeFibTemplateMenu();
 }
@@ -28185,16 +28328,24 @@ function fblAnalistaCalcola(serie,indice,opzioni){
   if(prec.length>=5){
     const maxh=Math.max.apply(null,prec.map(function(x){return x.h;}));
     const minl=Math.min.apply(null,prec.map(function(x){return x.l;}));
+    // PUNTO A e PUNTO B, VERI (richiesto dal proprietario: «le linee, rettangoli, ritracciamenti
+    // fibonacci e tutti i disegni devono avere un punto A e un punto B di fine e NON coprire
+    // tutto il grafico»). Il livello non nasce dal nulla: A e' la candela che ha FISSATO
+    // l'estremo, B e' la candela che lo ha ROTTO. La struttura cosi' e' un segmento limitato
+    // nel tempo, non una linea orizzontale da bordo a bordo del grafico.
+    const barraMassimo=prec.reduce(function(a,b){ return b.h>a.h?b:a; },prec[0]);
+    const barraMinimo=prec.reduce(function(a,b){ return b.l<a.l?b:a; },prec[0]);
+    const tLivello=(ultima.c>maxh)?barraMassimo.t:barraMinimo.t;
     if(ultima.c>maxh)
-      aggiungi('bos','BOS rialzista',maxh,maxh,ultima.t,ultima.t,82,
+      aggiungi('bos','BOS rialzista',maxh,maxh,tLivello,ultima.t,82,
         'chiusura '+fmtPrice(ultima.c)+' sopra il massimo '+fmtPrice(maxh)+' delle '+prec.length+' candele precedenti');
     else if(ultima.c<minl)
-      aggiungi('bos','BOS ribassista',minl,minl,ultima.t,ultima.t,82,
+      aggiungi('bos','BOS ribassista',minl,minl,tLivello,ultima.t,82,
         'chiusura '+fmtPrice(ultima.c)+' sotto il minimo '+fmtPrice(minl)+' delle '+prec.length+' candele precedenti');
     // Invalidazione: stessa misura del controllo posizioni H24 (soglia 0,1 pip non nota qui).
     if(ultima.c<minl||ultima.c>maxh)
       aggiungi('invalidazione','Struttura rotta',(ultima.c<minl?minl:maxh),(ultima.c<minl?minl:maxh),
-        ultima.t,ultima.t,70,
+        tLivello,ultima.t,70,
         'rottura dell intervallo delle '+prec.length+' candele precedenti: controllare le posizioni aperte');
   }
   // CHoCH: ultimi due BOS della finestra di direzione opposta.
@@ -28210,7 +28361,9 @@ function fblAnalistaCalcola(serie,indice,opzioni){
   if(bos.length>=2){
     const a=bos[bos.length-2],b=bos[bos.length-1];
     if(a.dir!==b.dir)
-      aggiungi('choch','CHoCH '+(b.dir===1?'rialzista':'ribassista'),b.prezzo,b.prezzo,b.t,b.t,76,
+      // A = primo BOS, B = secondo BOS: il cambio di carattere è il SEGMENTO fra i due, non una
+      // riga sola su tutta la larghezza del grafico.
+      aggiungi('choch','CHoCH '+(b.dir===1?'rialzista':'ribassista'),b.prezzo,b.prezzo,a.t,b.t,76,
         'BOS '+fmtPrice(a.prezzo)+' seguito da BOS opposto '+fmtPrice(b.prezzo)+': cambio di carattere dichiarato');
   }
   // Order block: ultima candela di colore opposto prima dell ultimo BOS. La direzione
@@ -28226,7 +28379,10 @@ function fblAnalistaCalcola(serie,indice,opzioni){
     for(let k=chiuse.length-1;k>=Math.max(0,chiuse.length-8);k--){
       const c=chiuse[k];
       if((dirBos===1&&c.c<c.o)||(dirBos===-1&&c.c>c.o)){
-        aggiungi('ob','Order block '+(dirBos===1?'di domanda':'di offerta'),c.l,c.h,c.t,c.t,70,
+        // A = la candela dell order block, B = la candela della rottura: la zona ha un inizio e
+        // una fine nel tempo, come un rettangolo disegnato a mano (non una riga infinita).
+        const tFine=Math.max(c.t+1,ultima.t);
+        aggiungi('ob','Order block '+(dirBos===1?'di domanda':'di offerta'),c.l,c.h,c.t,tFine,70,
           'ultima candela '+(c.c<c.o?'ribassista':'rialzista')+' prima del BOS '+fmtPrice(prezzoBos)+': zona '+fmtPrice(c.l)+' - '+fmtPrice(c.h));
         break;
       }
@@ -28277,7 +28433,9 @@ function fblAnalistaCalcola(serie,indice,opzioni){
     const bosOggetti=oggetti.filter(function(x){return x.famiglia==='bos';});
     for(const b of bosOggetti){
       const dir=b.etichetta.includes('rialzista')?'rialzista':'ribassista';
-      aggiungi('zone','Rottura struttura '+dir,b.prezzoA,b.prezzoA,b.tA,b.tA,80,
+      // A = la candela che ha fissato il livello, B = l ultima candela chiusa: la zona di
+      // rottura ha un inizio e una fine, non è una riga che attraversa tutto il grafico.
+      aggiungi('zone','Rottura struttura '+dir,b.prezzoA,b.prezzoA,b.tA,chiuse[chiuse.length-1].t,80,
         'BOS '+dir+': rottura confermata del livello '+fmtPrice(b.prezzoA));
     }
     // Punti di rimbalzo potenziali (Order Block)
@@ -28288,6 +28446,34 @@ function fblAnalistaCalcola(serie,indice,opzioni){
     }
   }
   return {oggetti:oggetti,sufficienti:true,motivo:'analisi calcolata su '+chiuse.length+' candele complete'};
+}
+// Istante leggibile di un punto chiave (UTC, senza secondi): la stessa forma ovunque, così il
+// dettaglio di un analisi dice DOVE e QUANDO, non solo a che prezzo.
+function fblIstanteTesto(t){
+  if(!Number.isFinite(t))return 'istante non disponibile';
+  const d=new Date(t);
+  const p=n=>String(n).padStart(2,'0');
+  return p(d.getUTCDate())+'/'+p(d.getUTCMonth()+1)+'/'+d.getUTCFullYear()+' '
+    +p(d.getUTCHours())+':'+p(d.getUTCMinutes())+' UTC';
+}
+// Passo medio fra due candele della serie a grafico (millisecondi). Serve a dare un estremo B
+// anche agli oggetti che arrivano con un istante solo (fonte Python dal ponte, tA===tB): un
+// minuto fisso non si sarebbe visto su un H4, e un H4 su un M1 avrebbe coperto mezz'ora di
+// vuoto. Preso dai tempi REALI delle ultime candele, non dal timeframe dichiarato.
+function fblPassoBarraMs(serie){
+  if(!Array.isArray(serie))return 60000;
+  const t=[];
+  for(let i=serie.length-1;i>=0&&t.length<24;i--){
+    const v=fblAnalistaTempo(serie[i]);
+    if(v!=null)t.push(v);
+  }
+  if(t.length<3)return 60000;
+  t.sort(function(a,b){return a-b;});
+  const diff=[];
+  for(let i=1;i<t.length;i++)if(t[i]>t[i-1])diff.push(t[i]-t[i-1]);
+  if(!diff.length)return 60000;
+  diff.sort(function(a,b){return a-b;});
+  return diff[Math.floor(diff.length/2)]||60000;
 }
 function fblAnalistaDisegna(ctx,g,serie,indice){
   let analisi;
@@ -28317,19 +28503,10 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
   };
   ctx.save();
   ctx.font=scaledFont('10px Arial'); ctx.textAlign='left'; ctx.textBaseline='alphabetic';
-  // Per evitare sovrapposizione testi: tracciamo le Y gia' usate per etichette e motivi
-  const yUsateEtichette=[], yUsateMotivi=[];
-  const MIN_DIST_Y=16; // pixel minimi tra testi sovrapposti
-  function ySenzaSovrapposizione(yBase, arrayUsate, versoAlto){
-    let y=yBase;
-    for(const yUsata of arrayUsate){
-      if(Math.abs(y - yUsata) < MIN_DIST_Y){
-        y = versoAlto ? yUsata - MIN_DIST_Y : yUsata + MIN_DIST_Y;
-      }
-    }
-    arrayUsate.push(y);
-    return y;
-  }
+  // Passo medio fra due candele della serie a grafico: serve a dare un estremo B anche agli
+  // oggetti che arrivano con un istante solo (fonte Python dal ponte, tA===tB). Calcolato UNA
+  // volta per giro, non un 60000 fisso: su un H4 un minuto non si vedeva.
+  const passoBarra=fblPassoBarraMs(serie);
   for(const o of analisi.oggetti){
     if(o.famiglia!=='invalidazione'&&!attive[o.famiglia])continue;
     // Fuoco attivo: a grafico va SOLO l'analisi selezionata nel pannello (le altre restano
@@ -28338,16 +28515,22 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
     const col=colore(o.famiglia);
     const y1=g.y(o.prezzoA),y2=g.y(o.prezzoB);
     if(!Number.isFinite(y1)||!Number.isFinite(y2))continue;
-    let x1=g.pad.l,x2=g.w-g.pad.r;
-    if(o.famiglia==='fvg'||o.famiglia==='ob'||o.famiglia==='zone'||o.famiglia==='tunnel'){
-      if(typeof g.xDaTempo==='function'&&o.tA!=null&&o.tB!=null){
-        const fine=(o.tB===o.tA)?o.tA+60000:o.tB;
-        const a=g.xDaTempo(new Date(o.tA)),b=g.xDaTempo(new Date(fine));
-        if(Number.isFinite(a)&&Number.isFinite(b)){
-          x1=Math.max(g.pad.l,Math.min(a,b)); x2=Math.min(g.w-g.pad.r,Math.max(a,b));
-        }
-      }
+    // PUNTO A e PUNTO B, per OGNI famiglia. Prima l'estensione orizzontale era «da bordo a
+    // bordo» (x1=g.pad.l, x2=g.w-g.pad.r) e solo fvg/ob/zone/tunnel avevano i propri estremi:
+    // BOS, CHoCH e invalidazione uscivano quindi come LINEE ORIZZONTALI che attraversavano
+    // tutto il grafico. Ora gli estremi si ricavano SEMPRE dai tempi A e B della struttura.
+    let x1=null,x2=null;
+    if(typeof g.xDaTempo==='function'&&o.tA!=null&&o.tB!=null){
+      const fine=(o.tB>o.tA)?o.tB:(o.tA+passoBarra);
+      const a=g.xDaTempo(new Date(o.tA)),b=g.xDaTempo(new Date(fine));
+      if(Number.isFinite(a)&&Number.isFinite(b)){ x1=Math.min(a,b); x2=Math.max(a,b); }
     }
+    if(x1==null||x2==null)continue; // senza estremi nel tempo non si disegna niente
+    // Il segmento resta dentro l'area di disegno: se ne è completamente FUORI il disegno non
+    // compare (e con lui il suo testo), invece di essere riportato sul bordo.
+    const sx1=Math.max(g.pad.l,x1), sx2=Math.min(g.w-g.pad.r,x2);
+    if(sx2-sx1<1)continue;
+    x1=sx1; x2=sx2;
     const top=Math.max(g.pad.t,Math.min(y1,y2));
     const bottom=Math.min(g.h-g.pad.b,Math.max(y1,y2));
     if(bottom<g.pad.t||top>g.h-g.pad.b)continue;
@@ -28363,16 +28546,23 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
       ctx.globalAlpha=1; ctx.strokeRect(x1,top,Math.max(2,x2-x1),Math.max(2,bottom-top));
     }
     ctx.setLineDash([]);
-    // Etichetta sopra la zona (spostata in alto se c'e' sovrapposizione)
-    const yEtichetta=ySenzaSovrapposizione(Math.max(g.pad.t+11,top-4), yUsateEtichette, true);
-    // Motivo sotto la zona (spostato in basso se c'e' sovrapposizione)
-    const yMotivo=ySenzaSovrapposizione(Math.min(g.h-g.pad.b-4,bottom+13), yUsateMotivi, false);
-    ctx.fillStyle=col; ctx.fillText(etichetta,Math.min(x1+5,g.w-g.pad.r-190),yEtichetta);
-    ctx.fillStyle=g.lineColor; ctx.fillText(testo,Math.min(x1+5,g.w-g.pad.r-190),yMotivo);
+    // TESTO ESATTAMENTE SOPRA LA SUA ZONA (richiesto: «i testi delle analisi sono ammucchiati
+    // in verticale sullo stesso asset»). Prima una funzione anti-sovrapposizione spostava ogni
+    // etichetta di 16 px via via, e con partenze tutte dallo stesso bordo i testi finivano in
+    // colonna. Ora ogni struttura porta la sua etichetta sul proprio segmento, e il motivo
+    // subito sotto; l'unico limite è restare dentro l'area di disegno.
+    const yEtichetta=Math.max(g.pad.t+11,top-4);
+    const yMotivo=Math.min(g.h-g.pad.b-4,bottom+13);
+    const xTesto=Math.max(g.pad.l+5,Math.min(x1+5,g.w-g.pad.r-190));
+    ctx.fillStyle=col; ctx.fillText(etichetta,xTesto,yEtichetta);
+    ctx.fillStyle=g.lineColor; ctx.fillText(testo,xTesto,yMotivo);
     ctx.restore();
     fblOppGraficoRender.push({tipo:'analista',famiglia:o.famiglia,etichetta:o.etichetta,
+      id:fblDisegniFocoId(o),
       prezzoA:o.prezzoA,prezzoB:o.prezzoB,motivo:o.motivo,confidenza:o.confidenza,
-      x1:Math.round(x1),x2:Math.round(x2),daA:o.tA,aB:o.tB});
+      x1:Math.round(x1),x2:Math.round(x2),daA:o.tA,aB:o.tB,
+      yZona:Math.round(top),yEtichetta:Math.round(yEtichetta),yMotivo:Math.round(yMotivo),
+      xTesto:Math.round(xTesto)});
   }
   if(!analisi.sufficienti){
     ctx.fillStyle=g.lineColor;
@@ -28534,11 +28724,15 @@ function fblOppGraficoDisegna(ctx,g){
   try{
     const dettagli=[];
     if(fblAnalistaUltimo&&fblAnalistaUltimo.oggetti)fblAnalistaUltimo.oggetti.forEach(function(x){
+      // PUNTI CHIAVE PRECISI: prezzo E istante di A e di B. Dire solo il prezzo non basta a
+      // ritrovare la struttura sul grafico (e a vedere che è un segmento, non una riga).
+      const ilQuando=x=>Number.isFinite(x)?fblIstanteTesto(x):'istante non disponibile';
       dettagli.push({titolo:'Analista · '+x.etichetta,sorgenteId:fblDisegniFocoId(x),righe:[
         'Strategia: '+x.famiglia+' — '+x.etichetta,
         'Perché disegnato: '+x.motivo,
         'Confidenza: '+x.confidenza+'/100 (dichiarata dalla regola, non statistica)',
-        'Punto A: '+fmtPrice(x.prezzoA)+' → Punto B: '+fmtPrice(x.prezzoB),
+        'Punto A: '+fmtPrice(x.prezzoA)+' — '+ilQuando(x.tA),
+        'Punto B: '+fmtPrice(x.prezzoB)+' — '+ilQuando(x.tB),
         'Stato: disegnato e in monitoraggio',
         'Prossimo passo: apre SOLO se il prezzo conferma il livello su conto demo'
       ]});
@@ -30513,12 +30707,29 @@ function draw(){
      const baseWidth=Math.max(1,d.lineWidth||2);
      const dashPattern=d.dotted?[Math.max(1,baseWidth),Math.max(3,baseWidth*2)]:(d.dashed?[Math.max(4,baseWidth*3),Math.max(3,baseWidth*2)]:[]);
      const strokeAlpha=d.opacity!=null?d.opacity:1;
-     if(d.type==='trendline'){
+     if(d.type==='trendline'||d.type==='arrow'){
        ctx.strokeStyle=isSelected?'#3ea6ff':dCol;
        ctx.globalAlpha=strokeAlpha;
        ctx.lineWidth=isSelected?baseWidth+0.5:baseWidth;
        ctx.setLineDash(isPending?[6,4]:dashPattern);
        ctx.beginPath();ctx.moveTo(dx1,dy1);ctx.lineTo(dx2,dy2);ctx.stroke();
+       // FRECCIA (richiesta: «voglio anche frecce fra i disegni strumenti»): la stessa linea di
+       // tendenza, con la testa della freccia su p2. Un segmento con un inizio e una fine, non
+       // una riga che attraversa il grafico: la punta dice DOVE indica.
+       if(d.type==='arrow'){
+         ctx.setLineDash([]);
+         const testa=Math.max(7,Math.min(14,baseWidth*4));
+         const ang=Math.atan2(dy2-dy1,dx2-dx1);
+         const lato=0.42;
+         ctx.beginPath();
+         ctx.moveTo(dx2,dy2);
+         ctx.lineTo(dx2-testa*Math.cos(ang-lato),dy2-testa*Math.sin(ang-lato));
+         ctx.lineTo(dx2-testa*Math.cos(ang+lato),dy2-testa*Math.sin(ang+lato));
+         ctx.closePath();
+         ctx.globalAlpha=strokeAlpha;
+         ctx.fillStyle=isSelected?'#3ea6ff':dCol;
+         ctx.fill();
+       }
        ctx.setLineDash([]);ctx.globalAlpha=1;
        if(isPending)[[dx1,dy1],[dx2,dy2]].forEach(([hx,hy])=>handleAt(hx,hy));
        if(isSelected&&!d.locked){handleAt(dx1,dy1);handleAt(dx2,dy2);}
@@ -30698,6 +30909,72 @@ function draw(){
        });
        if(isPending)[[dx1,dy1],[dx2,dy2]].forEach(([hx,hy])=>handleAt(hx,hy));
        if(isSelected&&!d.locked){handleAt(dx1,dy1);handleAt(dx2,dy2);}
+     }else if(d.type==='fibext'){
+       // ESTENSIONE DI FIBONACCI (richiesta del proprietario, 3 dicembre 2026): tre punti
+       // A (p1), B (p2), C (p3). I livelli 0..1 stanno sul tratto A→B (0 = A, 1 = B); le
+       // estensioni (1.618, 2.618) sono proiettate da B nella direzione A→B — formula UNICA
+       // in prezzoLivelloFibExt(), la stessa usata dall'hit-test. C fissa fin dove si
+       // allungano le linee dei livelli. Ogni livello porta SEMPRE la sua etichetta con
+       // rapporto e prezzo, come chiesto.
+       const opts=d.opts||FIB_OPTS_DEFAULT;
+       const levels=d.levels||FIBEXT_LEVELS_DEFAULT;
+       const dx3=shapesGeo.xFromTime(d.p3&&d.p3.time);
+       if([dx3].every(Number.isFinite)){
+         const xA=dx1, xB=dx2, xC=dx3;
+         const xMinBase=Math.min(xA,xB), xMaxBase=Math.max(xA,xB);
+         // Le linee partono dal primo punto del tratto A→B e arrivano al terzo click (C):
+         // e' il senso del terzo punto. "Estendi a sinistra/destra" le porta ai bordi.
+         const segLeft=opts.extendLeft?pad.l:Math.min(xMinBase,xC);
+         const segRight=opts.extendRight?(w-pad.r):Math.max(xMaxBase,xC);
+         if(opts.trendline){
+           ctx.save();
+           ctx.globalAlpha=strokeAlpha;
+           ctx.strokeStyle=isSelected?'#3ea6ff':(opts.trendlineColor||'#8b96a5');
+           ctx.lineWidth=1;
+           ctx.setLineDash([5,4]);
+           ctx.beginPath();ctx.moveTo(dx1,dy1);ctx.lineTo(dx2,dy2);ctx.stroke();
+           ctx.setLineDash([]);
+           ctx.restore();
+         }
+         levels.forEach(lv=>{
+           if(!lv.enabled)return;
+           const price=prezzoLivelloFibExt(d,lv.value);
+           if(!Number.isFinite(price))return;
+           const ly=shapesGeo.y(price);
+           const lvCol=lv.color||dCol;
+           if(opts.levelsLine){
+             ctx.save();
+             ctx.globalAlpha=strokeAlpha;
+             ctx.strokeStyle=isSelected?'#3ea6ff':lvCol;
+             ctx.lineWidth=isSelected?baseWidth+0.3:baseWidth;
+             ctx.setLineDash(isPending?[6,4]:dashPattern);
+             ctx.beginPath();ctx.moveTo(segLeft,ly);ctx.lineTo(segRight,ly);ctx.stroke();
+             ctx.setLineDash([]);
+             ctx.restore();
+           }
+           // Etichetta SEMPRE visibile: rapporto + prezzo (come le etichette dei livelli).
+           if(opts.labelsPrice||opts.labelsPct){
+             const pctTxt=(lv.value*100).toFixed(1).replace(/\.0$/,'')+'%';
+             const priceTxt=fmtPrice(price);
+             const labelTxt=opts.labelsPct&&opts.labelsPrice?pctTxt+'  ('+priceTxt+')':opts.labelsPct?pctTxt:priceTxt;
+             ctx.save();
+             ctx.font=scaledFont('11px Arial');
+             ctx.fillStyle=lvCol;
+             ctx.globalAlpha=1;
+             ctx.textAlign='left';ctx.textBaseline='middle';
+             ctx.fillText(labelTxt,segRight+4,ly);
+             ctx.restore();
+           }
+         });
+         // I tre punti A, B, C: durante la composizione e, da selezionato, le maniglie.
+         if(isPending)[[dx1,dy1],[dx2,dy2],[dx3,shapesGeo.y(d.p3&&d.p3.price)]].forEach(([hx,hy])=>handleAt(hx,hy));
+         if(isSelected&&!d.locked){handleAt(dx1,dy1);handleAt(dx2,dy2);handleAt(dx3,shapesGeo.y(d.p3&&d.p3.price));}
+       }
+     }else if(d.type==='text'){
+       // TESTO LIBERO: niente linea, niente freccia, nessun riempimento. Il testo stesso è
+       // disegnato piu' sotto (blocco "Testo associato al disegno", comune a tutti i
+       // disegni). Qui solo la maniglia per spostarlo, quando è selezionato e non bloccato.
+       if(isSelected&&!d.locked)handleAt(dx1,dy1);
      }else if(d.type==='vwap'){
        // VWAP ancorato: una sola linea che parte dal punto di ancoraggio (cerchietto pieno,
        // stesso linguaggio dell'icona) e mostra la media del prezzo tipico pesata sul volume,
@@ -31095,8 +31372,11 @@ function draw(){
      // SEMPRE visibile (non solo al passaggio del mouse), disegnato direttamente sul grafico
      // appena sopra il punto di ancoraggio del disegno, esattamente come un'etichetta TradingView.
      if(d.text){
-       const anchor=anchorForDrawingScreen(d.type,dx1,dy1,dx2,dy2,pad,w,h);
-       if(anchor){
+       // Il testo segue il disegno (stessa funzione usata dal suggerimento e dall'editor, così
+       // canvas eDOM non si sfasano mai) e sparisce quando il disegno esce dall'area: niente
+       // più etichette appoggiate al bordo che scivolano via da sole.
+       if(disegnoTestoVisibile(dx1,dy1,dx2,dy2,pad,w,h)){
+         const anchor=anchorForDrawingScreen(d.type,dx1,dy1,dx2,dy2,pad,w,h);
          ctx.font=scaledFont(DRAW_TEXT_FONT_BASE);
          ctx.textAlign='center';ctx.textBaseline='bottom';
          ctx.fillStyle=isSelected?'#3ea6ff':lineColor;
@@ -32587,7 +32867,7 @@ function hitTestDrawings(clientX,clientY,vpBodySelect){
    // coerente col fatto che draw() smette di disegnarlo (vedi isDrawingLayerVisible più sopra).
    if(!isDrawingLayerVisible(d))continue;
    const x1=g.xFromTime(d.p1.time),y1=g.y(d.p1.price),x2=g.xFromTime(d.p2.time),y2=g.y(d.p2.price);
-   if(d.type==='trendline'){
+   if(d.type==='trendline'||d.type==='arrow'){
      if(Math.hypot(relX-x1,relY-y1)<=tol)return{drawing:d,handle:{type:'point',key:'p1'}};
      if(Math.hypot(relX-x2,relY-y2)<=tol)return{drawing:d,handle:{type:'point',key:'p2'}};
      if(!bodyFallback&&distToSegment(relX,relY,x1,y1,x2,y2)<=tol)bodyFallback={drawing:d,handle:{type:'body'}};
@@ -32670,6 +32950,40 @@ function hitTestDrawings(clientX,clientY,vpBodySelect){
        }
      }
      if(!bodyFallback&&opts.trendline && distToSegment(relX,relY,x1,y1,x2,y2)<=tol)bodyFallback={drawing:d,handle:{type:'body'}};
+   }else if(d.type==='fibext'){
+     // ESTENSIONE DI FIBONACCI: tre punti (A, B, C) piu' le linee dei livelli. Stessa identica
+     // geometria di draw(): le linee vanno dal primo punto del tratto A->B fino al terzo click
+     // C, e i prezzi sono quelli di prezzoLivelloFibExt() — se i due punti divergono, la
+     // maniglia visibile a schermo e il punto testato dal click finiscono a pixel di distanza
+     // (stessa lezione dei profili volumetrici, commentata piu sotto).
+     if(Math.hypot(relX-x1,relY-y1)<=tol)return{drawing:d,handle:{type:'point',key:'p1'}};
+     if(Math.hypot(relX-x2,relY-y2)<=tol)return{drawing:d,handle:{type:'point',key:'p2'}};
+     if(d.p3&&Number.isFinite(d.p3.time)){
+       const x3=g.xFromTime(d.p3.time),y3=g.y(d.p3.price);
+       if(Math.hypot(relX-x3,relY-y3)<=tol)return{drawing:d,handle:{type:'point',key:'p3'}};
+     }
+     const opts=d.opts||FIB_OPTS_DEFAULT;
+     if(!bodyFallback&&opts.levelsLine&&Number.isFinite(d.p3&&d.p3.time)){
+       const xMinBase=Math.min(x1,x2), xMaxBase=Math.max(x1,x2);
+       const xC=g.xFromTime(d.p3.time);
+       const segLeft=opts.extendLeft?g.pad.l:Math.min(xMinBase,xC);
+       const segRight=opts.extendRight?(g.rect.width-g.pad.r):Math.max(xMaxBase,xC);
+       const levels=d.levels||FIBEXT_LEVELS_DEFAULT;
+       for(const lv of levels){
+         if(!lv.enabled)continue;
+         const price=prezzoLivelloFibExt(d,lv.value);
+         if(!Number.isFinite(price))continue;
+         const ly=g.y(price);
+         if(distToSegment(relX,relY,segLeft,ly,segRight,ly)<=tol){bodyFallback={drawing:d,handle:{type:'body'}};break;}
+       }
+     }
+     if(!bodyFallback&&opts.trendline && distToSegment(relX,relY,x1,y1,x2,y2)<=tol)bodyFallback={drawing:d,handle:{type:'body'}};
+   }else if(d.type==='text'){
+     // TESTO LIBERO: si afferra per il suo punto di ancoraggio (dove si e' cliccato), cosi' si
+     // puo' spostare. Resta selezionabile anche aprendo l'editor (doppio clic).
+     if(Math.hypot(relX-x1,relY-y1)<=tol+3)return{drawing:d,handle:{type:'point',key:'p1'}};
+     const anc=anchorForDrawingScreen(d.type,x1,y1,x2,y2,g.pad,g.rect.width,g.rect.height);
+     if(!bodyFallback&&Math.abs(relX-anc.x)<=90&&Math.abs(relY-(anc.y-6))<=16)bodyFallback={drawing:d,handle:{type:'select'}};
    }else if(d.type==='vwap'){
      // Il trascinamento è consentito SOLO afferrando l'ancora (il cerchietto pieno, sempre
      // visibile): cliccare in un punto qualunque della linea VWAP la SELEZIONA soltanto (mostra
@@ -32773,10 +33087,13 @@ function setDrawTool(tool){
  anteprimaDisegno=null;
  drawTool=tool;
  pendingDrawing=null;placingStep=0;
- ['toolCursor','toolLines','toolRect','toolFib','toolVolProfile','toolAlarmLine'].forEach(id=>$(id)?.classList.remove('active'));
+ ['toolCursor','toolLines','toolRect','toolFib','toolVolProfile','toolAlarmLine','toolText'].forEach(id=>$(id)?.classList.remove('active'));
  if(LINE_TYPES.includes(tool))$('toolLines')?.classList.add('active');
  else if(tool==='rectangle')$('toolRect').classList.add('active');
- else if(tool==='fib')$('toolFib')?.classList.add('active');
+ // Entrambe le modalita' del Fibonacci (ritracciamento ed estensione) evidenziano lo STESSO
+  // pulsante: e' un solo pulsante con un menu' a tendina, come per le linee.
+  else if(tool==='fib'||tool==='fibext')$('toolFib')?.classList.add('active');
+  else if(tool==='text')$('toolText')?.classList.add('active');
  else if(tool==='vwap'||tool==='vpfixed'||tool==='vpanchor')$('toolVolProfile')?.classList.add('active');
  // 'alarmline' non è più in LINE_TYPES (ora un pulsante a sé, #toolAlarmLine): ramo dedicato,
  // altrimenti finirebbe nel fallback 'cursore' qui sotto invece di evidenziare il suo pulsante.
@@ -32788,7 +33105,8 @@ function setDrawTool(tool){
  // candela precisa) — mostrato subito all'utente col pulsante "🧲 Ancoraggio" che passa a ON,
  // invece di lasciarlo scoprire solo a posteriori che i punti non si agganciavano. Non tocca gli
  // altri strumenti (rettangolo, linee, linea Alarm): restano com'era l'ancoraggio prima.
- if(tool==='fib'||tool==='vwap'||tool==='vpfixed'||tool==='vpanchor')setAnchorSnap(true);
+ // Anche l'ESTENSIONE di Fibonacci si aggancia da sola: usa gli stessi punti del ritracciamento.
+  if(tool==='fib'||tool==='fibext'||tool==='vwap'||tool==='vpfixed'||tool==='vpanchor')setAnchorSnap(true);
  $('chart').parentElement.classList.toggle('drawMode',tool!=='cursor'||!!placingTradeLevel);
  updateDrawStyleVisibility();
  draw();
@@ -32797,13 +33115,15 @@ function setDrawTool(tool){
 let drawStyleModalTarget=null, drawStyleModalOrig=null;
 function drawingStyleSnapshot(d){ return {color:d.color,lineWidth:d.lineWidth,opacity:d.opacity,dashed:d.dashed,dotted:d.dotted,fillColor:d.fillColor,fillOpacity:d.fillOpacity}; }
 function applyDrawingStyleSnapshot(d,sn){ Object.keys(sn).forEach(k=>{ if(sn[k]===undefined)delete d[k]; else d[k]=sn[k]; }); }
-const DRAW_TYPE_LABELS={trendline:'Linea di tendenza',ray:'Semiretta',extended:'Linea estesa',horizontal:'Linea orizzontale',horizontalray:'Semiretta orizzontale',vertical:'Linea verticale',crossline:'Linea a croce',rectangle:'Rettangolo',alarmline:'Linea Alarm'};
+const DRAW_TYPE_LABELS={trendline:'Linea di tendenza',ray:'Semiretta',extended:'Linea estesa',horizontal:'Linea orizzontale',horizontalray:'Semiretta orizzontale',vertical:'Linea verticale',crossline:'Linea a croce',rectangle:'Rettangolo',arrow:'Freccia',alarmline:'Linea Alarm'};
 // Apre le impostazioni giuste per il tipo di disegno: Fibonacci e profili volume/VWAP hanno già
 // le loro finestre dedicate, tutti gli altri usano #drawStyleModalOverlay.
 function openDrawingSettings(d){
  if(!d)return;
  if(d.type==='alarmline')return apriOpzioniAllarme(d);
- if(d.type==='fib')return openFibSettingsModal(d);
+ // L'ESTENSIONE di Fibonacci usa lo STESSO pannello del ritracciamento (stessi campi:
+  // rapporto, colore, visibilita'), come richiesto dal proprietario.
+  if(d.type==='fib'||d.type==='fibext')return openFibSettingsModal(d);
  if(d.type==='vwap'||d.type==='vpfixed'||d.type==='vpanchor')return openVpSettingsModal(d);
  openDrawStyleModal(d);
 }
@@ -33058,7 +33378,7 @@ function buildOffsetCopy(d){
    const shifted={time:g.timeFromX(x),price:g.price(y)};
    return wasOnScreen?clampPointToPlot(g,shifted):shifted;
  };
- return {type:d.type,p1:shift(d.p1),p2:shift(d.p2),color:d.color,lineWidth:d.lineWidth,dashed:d.dashed,opacity:d.opacity,fillColor:d.fillColor,fillOpacity:d.fillOpacity,text:d.text||'',levels:d.levels?JSON.parse(JSON.stringify(d.levels)):undefined,opts:d.opts?{...d.opts}:undefined,id:Date.now()+Math.random()};
+ return {type:d.type,p1:shift(d.p1),p2:shift(d.p2),...(d.p3?{p3:shift(d.p3)}:{}),color:d.color,lineWidth:d.lineWidth,dashed:d.dashed,opacity:d.opacity,fillColor:d.fillColor,fillOpacity:d.fillOpacity,text:d.text||'',levels:d.levels?JSON.parse(JSON.stringify(d.levels)):undefined,opts:d.opts?{...d.opts}:undefined,id:Date.now()+Math.random()};
 }
 // Pulsante "Duplica selezionato": copia e incolla in un solo gesto, comodo soprattutto su
 // tablet/telefono dove non esistono le scorciatoie da tastiera Ctrl+C/Ctrl+V.
@@ -33077,7 +33397,7 @@ function duplicateDrawing(){
 // Ctrl+C: memorizza il disegno selezionato negli appunti (senza crearne subito una copia).
 function copySelectedDrawing(){
  if(!selectedDrawing)return;
- clipboardDrawing={type:selectedDrawing.type,p1:{...selectedDrawing.p1},p2:{...selectedDrawing.p2},color:selectedDrawing.color,lineWidth:selectedDrawing.lineWidth,dashed:selectedDrawing.dashed,opacity:selectedDrawing.opacity,fillColor:selectedDrawing.fillColor,fillOpacity:selectedDrawing.fillOpacity,text:selectedDrawing.text||'',levels:selectedDrawing.levels?JSON.parse(JSON.stringify(selectedDrawing.levels)):undefined,opts:selectedDrawing.opts?{...selectedDrawing.opts}:undefined};
+ clipboardDrawing={type:selectedDrawing.type,p1:{...selectedDrawing.p1},p2:{...selectedDrawing.p2},...(selectedDrawing.p3?{p3:{...selectedDrawing.p3}}:{}),color:selectedDrawing.color,lineWidth:selectedDrawing.lineWidth,dashed:selectedDrawing.dashed,opacity:selectedDrawing.opacity,fillColor:selectedDrawing.fillColor,fillOpacity:selectedDrawing.fillOpacity,text:selectedDrawing.text||'',levels:selectedDrawing.levels?JSON.parse(JSON.stringify(selectedDrawing.levels)):undefined,opts:selectedDrawing.opts?{...selectedDrawing.opts}:undefined};
  $('status').textContent='Disegno copiato. Premi Ctrl+V per incollarlo.';
 }
 // Ctrl+X: come Ctrl+C ma rimuove subito l'originale dal grafico ("taglia") — richiesto insieme
@@ -33102,7 +33422,7 @@ function pasteClipboardDrawing(){
  drawings.push(copy);
  selectedDrawing=copy;
  syncDrawStyleUI(copy);
- clipboardDrawing={type:copy.type,p1:{...copy.p1},p2:{...copy.p2},color:copy.color,lineWidth:copy.lineWidth,dashed:copy.dashed,opacity:copy.opacity,fillColor:copy.fillColor,fillOpacity:copy.fillOpacity,text:copy.text||'',levels:copy.levels?JSON.parse(JSON.stringify(copy.levels)):undefined,opts:copy.opts?{...copy.opts}:undefined};
+ clipboardDrawing={type:copy.type,p1:{...copy.p1},p2:{...copy.p2},...(copy.p3?{p3:{...copy.p3}}:{}),color:copy.color,lineWidth:copy.lineWidth,dashed:copy.dashed,opacity:copy.opacity,fillColor:copy.fillColor,fillOpacity:copy.fillOpacity,text:copy.text||'',levels:copy.levels?JSON.parse(JSON.stringify(copy.levels)):undefined,opts:copy.opts?{...copy.opts}:undefined};
  draw();
  $('status').textContent='Disegno incollato.';
  scheduleSave();
@@ -41086,8 +41406,11 @@ chartEl.addEventListener('pointerdown',e=>{
      // 'alarmline' non è più in LINE_TYPES (vedi commento sulla sua dichiarazione): controllo
      // esplicito qui, altrimenti un click con lo strumento Linea Alarm attivo creerebbe per
      // sbaglio un RETTANGOLO (il fallback finale qui sotto) invece di una linea Alarm.
-     const type=(LINE_TYPES.includes(drawTool)||drawTool==='alarmline')?drawTool:drawTool==='fib'?'fib':drawTool==='vwap'?'vwap':drawTool==='vpfixed'?'vpfixed':drawTool==='vpanchor'?'vpanchor':'rectangle';
-     pendingDrawing={type,p1:{time:point.time,price:point.price},p2:{time:point.time,price:point.price},locked:false,hidden:false,...styleFromUI(type),...(type==='fib'?{levels:newFibLevels(),opts:newFibOpts()}:{}),...((type==='vpfixed'||type==='vpanchor')?{upColor:currentCandleColors().up,downColor:currentCandleColors().down,buckets:200,barSizePct:500,extendRight:false,bgEnabled:true,bgColor:'#ffffff',bgOpacity:5,lvnEnabled:true,lvnColor:'#00e676',lvnOpacity:25,lvnThresholdPct:15,lvnEdgePct:8,pocEnabled:true,pocColor:'#ff9800',pocWidth:1,pocExtend:false,vahEnabled:true,vahColor:'#3ea6ff',vahWidth:1,valEnabled:true,valColor:'#3ea6ff',valWidth:1,vaExtend:false,
+     // 'fibext' = estensione di Fibonacci (tre click), 'text' = testo libero (un click)
+      // hanno il loro tipo come gli altri strumenti: senza questo ramo finirebbero nel ripiego
+      // 'rectangle' qui sotto.
+      const type=(LINE_TYPES.includes(drawTool)||drawTool==='alarmline')?drawTool:drawTool==='fib'?'fib':drawTool==='fibext'?'fibext':drawTool==='text'?'text':drawTool==='vwap'?'vwap':drawTool==='vpfixed'?'vpfixed':drawTool==='vpanchor'?'vpanchor':'rectangle';
+     pendingDrawing={type,p1:{time:point.time,price:point.price},p2:{time:point.time,price:point.price},locked:false,hidden:false,...styleFromUI(type),...(type==='fib'?{levels:newFibLevels(),opts:newFibOpts()}:{}),...(type==='fibext'?{levels:newFibExtLevels(),opts:newFibOpts()}:{}),...(type==='text'?{text:''}:{}),...((type==='vpfixed'||type==='vpanchor')?{upColor:currentCandleColors().up,downColor:currentCandleColors().down,buckets:200,barSizePct:500,extendRight:false,bgEnabled:true,bgColor:'#ffffff',bgOpacity:5,lvnEnabled:true,lvnColor:'#00e676',lvnOpacity:25,lvnThresholdPct:15,lvnEdgePct:8,pocEnabled:true,pocColor:'#ff9800',pocWidth:1,pocExtend:false,vahEnabled:true,vahColor:'#3ea6ff',vahWidth:1,valEnabled:true,valColor:'#3ea6ff',valWidth:1,vaExtend:false,
  // 10 NOVEMBRE 2026: la scelta della tendina «al cambio di time frame tieni fermo» DEVE
  // finire dentro il disegno appena nato. Senza, _vpTfKeepTime() ricade sul predefinito
  // «il tempo» (riga ~12979) e le 300 barre da un minuto diventano 60 a 5m, 20 a 15m, 5 a
@@ -41100,16 +41423,33 @@ chartEl.addEventListener('pointerdown',e=>{
      // Linee Alarm nascoste dall'interruttore in Impostazioni → Alarm: se se ne disegna una nuova,
      // si rimostrano (altrimenti sparirebbe appena creata, sembrando un errore).
      if(type==='alarmline'&&!alarmLinesVisiblePref()){ try{ localStorage.setItem(ALARM_LINES_VISIBLE_KEY,'1'); }catch(e){} if($('alarmLinesVisibleToggle'))$('alarmLinesVisibleToggle').checked=true; }
-     if(type==='vwap'||type==='vpanchor'||type==='horizontal'||type==='horizontalray'||type==='vertical'||type==='crossline'||type==='alarmline'){
+     if(type==='vwap'||type==='vpanchor'||type==='horizontal'||type==='horizontalray'||type==='vertical'||type==='crossline'||type==='alarmline'||type==='text'){
        // VWAP ancorato e Profilo volume ancorato hanno una sola "ancora" (un solo polo, come
        // nella loro icona): niente secondo punto da fissare, un solo clic basta e il
        // disegno si crea subito, estendendosi da solo fino alla candela attuale.
+       // Il TESTO LIBERO sta in questo stesso ramo per lo stesso motivo: UN solo click, UN
+       // solo punto, e subito dopo si apre l'editor per scrivere (vedi sotto).
+       const appenaNato=pendingDrawing;
+       // Il testo scelto da un modello ("Modello ⌄" applicato senza disegni selezionati)
+       // deve finire nel disegno appena nato, esattamente come gia' avviene nel ramo a due
+       // click piu' sotto: senza questa riga il modello del testo si perderebbe.
+       if(pendingDrawingTemplateText!=null){ appenaNato.text=pendingDrawingTemplateText; pendingDrawingTemplateText=null; }
        pendingDrawing.id=Date.now()+Math.random();
        pushHistory();
-       drawings.push(pendingDrawing);
-       selectedDrawing=pendingDrawing;
+       drawings.push(appenaNato);
+       selectedDrawing=appenaNato;
        pendingDrawing=null;placingStep=0;
        setDrawTool('cursor');
+       if(type==='text'){
+         // Il testo si scrive subito: un editor minuscolo sul punto appena cliccato, Invio
+         // conferma, Esc annulla. E' lo STESSO editor del "+ Aggiungi testo" degli altri
+         // disegni, non uno nuovo.
+         $('status').textContent='Scrivi il testo e premi Invio.';
+         scheduleSave();
+         draw();
+         openDrawTextEditor(appenaNato);
+         return;
+       }
        $('status').textContent='Disegno aggiunto.';
        scheduleSave();
        draw();
@@ -41131,6 +41471,25 @@ chartEl.addEventListener('pointerdown',e=>{
    }else{
      let p2={time:point.time,price:point.price};
      if(TWO_CLICK_LINE_TYPES.includes(pendingDrawing.type))p2=applyStraightLock(pendingDrawing.p1,p2);
+     // Al TERZO click dell'estensione, B e' gia' fissato: il punto nuovo e' solo C, non
+     // deve sovrascrivere il secondo punto.
+     if(pendingDrawing.type==='fibext'&&placingStep===2)p2={time:pendingDrawing.p2.time,price:pendingDrawing.p2.price};
+     // ESTENSIONE DI FIBONACCI: servono TRE click (A, B, C). Il secondo click fissa B e
+     // NON crea ancora niente: si passa al passo 2, in attesa del terzo. Il punto C fissa
+     // solo fin dove si allungano le linee dei livelli (i prezzi sono quelli di A e B).
+     if(pendingDrawing.type==='fibext'&&placingStep===1){
+       pendingDrawing.p2=p2;
+       pendingDrawing.p3={time:point.time,price:point.price};
+       placingStep=2;
+       if(e.pointerType==='touch'){
+         touchDrawDrag=false;
+         setChartTouchAction(false);
+         chartEl.releasePointerCapture?.(e.pointerId);
+       }
+       $('status').textContent='Clicca il terzo punto (C): fissa fin dove si allungano le linee dei livelli (Esc per annullare).';
+       draw();
+       return;
+     }
      pendingDrawing.p2=p2;
      // 10 NOVEMBRE 2026: il numero di barre dell'istogramma e' lo spazio fra i DUE punti
      // appena messi, e va scritto ORA. Durante l'anteprima (dopo il primo clic) i due
@@ -41143,6 +41502,8 @@ chartEl.addEventListener('pointerdown',e=>{
        if(Number.isFinite(ia)&&Number.isFinite(ib)&&Math.abs(ib-ia)+1>1)
          pendingDrawing.candleCount=Math.abs(ib-ia)+1;
      }
+     // Terzo click dell'estensione di Fibonacci: fissa C (la fine delle linee dei livelli).
+     if(pendingDrawing.type==='fibext')pendingDrawing.p3={time:point.time,price:point.price};
      pendingDrawing.id=Date.now()+Math.random();
      if(pendingDrawingTemplateText!=null){ pendingDrawing.text=pendingDrawingTemplateText; pendingDrawingTemplateText=null; }
      pushHistory();
@@ -41544,6 +41905,13 @@ chartEl.addEventListener('pointermove',e=>{
      }
      if(touchDrawDrag)e.preventDefault();
    }
+   // ESTENSIONE DI FIBONACCI, terzo punto in composizione: l'anteprima segue il mouse/penna,
+   // cosi' si vede fin dove si allungheranno le linee dei livelli prima di cliccare.
+   if(placingStep===2&&pendingDrawing&&pendingDrawing.type==='fibext'){
+     const point=screenToChartPoint(e.clientX,e.clientY,anchorSnap,true);
+     if(point){ pendingDrawing.p3={time:point.time,price:point.price}; draw(); }
+     if(touchDrawDrag)e.preventDefault();
+   }
    return;
  }
  if(shapeDrag){
@@ -41841,6 +42209,21 @@ chartEl.addEventListener('contextmenu',e=>{ if(fblMirinoTocco||(e.pointerType===
 chartEl.addEventListener('pointerup',e=>{
  if(priceAxisDrag){priceAxisDrag=null;chartEl.releasePointerCapture?.(e.pointerId);if(e.pointerType==='touch')setChartTouchAction(false);return;}
  if(touchDrawDrag&&drawTool!=='cursor'&&placingStep===1&&pendingDrawing){
+   // ESTENSIONE DI FIBONACCI col dito: il primo tocco fissa A e "trascina" l'anteprima di B;
+   // staccando il dito si fissa B e si passa al TERZO punto (come i tre click col mouse),
+   // invece di creare il disegno subito.
+   if(pendingDrawing.type==='fibext'){
+     const pB=screenToChartPoint(e.clientX,e.clientY,anchorSnap,true);
+     if(pB)pendingDrawing.p2={time:pB.time,price:pB.price};
+     pendingDrawing.p3={time:pendingDrawing.p2.time,price:pendingDrawing.p2.price};
+     placingStep=2;
+     touchDrawDrag=false;
+     setChartTouchAction(false);
+     chartEl.releasePointerCapture?.(e.pointerId);
+     $('status').textContent='Ora tocca il terzo punto (C): fissa fin dove si allungano le linee dei livelli.';
+     draw();
+     return;
+   }
    // Rilascio del dito dopo il trascinamento del secondo punto: il disegno viene creato
    // DEFINITIVAMENTE qui, esattamente nel punto dove si stacca il dito dallo schermo (mai
    // sopra le scale, grazie al clamp di screenToChartPoint). Da qui in poi resta un disegno
@@ -43835,7 +44218,9 @@ $('notionDisconnectBtn')?.addEventListener('click',async()=>{
 // ===================== MODALE "LIVELLI" (RICHIESTO ESPLICITAMENTE: non più una riga per TIPO,
 // ma una riga per ogni SINGOLO disegno — se ci sono due Fibonacci compaiono due righe distinte,
 // ciascuna con ⚙️ impostazioni / 👁️ nascondi-mostra / 🗑️ elimina, senza toccare gli altri) =====
-const CHART_LAYERS_TYPES=['fib','vpfixed','vpanchor','vwap','alarmline','rectangle',...LINE_TYPES];
+//anche l'estensione di Fibonacci e il testo libero compaiono nel pannello "Livelli" (con
+ //nascondi/mostra, impostazioni ed elimina): sono disegni come gli altri.
+const CHART_LAYERS_TYPES=['fib','fibext','text','vpfixed','vpanchor','vwap','alarmline','rectangle',...LINE_TYPES];
 function chartLayerRowLabel(type){
  return {fib:'📐 Fibonacci',vpfixed:'📊 Profilo volumetrico (intervallo fisso)',vpanchor:'📊 Profilo volumetrico (ancorato)',vwap:'〰️ VWAP',alarmline:'🔔 Linea Alarm',trendline:'📏 Linea di tendenza',ray:'📏 Semiretta',extendedline:'📏 Linea estesa',extended:'📏 Linea estesa',horizontal:'➖ Linea orizzontale',horizontalray:'➖ Semiretta orizzontale',vertical:'│ Linea verticale',crossline:'✚ Linea a croce',rectangle:'▭ Rettangolo'}[type]||(typeof drawingTypeLabel==='function'?drawingTypeLabel(type):('✏️ '+type));
 }
@@ -51603,7 +51988,31 @@ $('toolCursor').addEventListener('click',()=>setDrawTool('cursor'));
 // con le 9 tipologie): il suo collegamento vive più sopra, insieme a quello del Profilo
 // volumetrico che segue lo stesso identico schema.
 $('toolRect').addEventListener('click',()=>setDrawTool(drawTool==='rectangle'?'cursor':'rectangle'));
-$('toolFib')?.addEventListener('click',()=>setDrawTool(drawTool==='fib'?'cursor':'fib'));
+// FIBONACCI CON DUE MODALITA' (richiesta del proprietario, 3 dicembre 2026): il pulsante
+// #toolFib apre il menu' a tendina #fibModeMenu, ESATTAMENTE come #toolLines apre #linesMenu
+// (stessa apertura, stessa chiusura al clic fuori, stessa esclusione reciproca). Le voci
+// scelgono la modalita' e attivano lo strumento.
+$('toolFib')?.addEventListener('click',ev=>{
+  ev.stopPropagation();
+  const menu=$('fibModeMenu'); if(!menu)return;
+  if(menu.style.display==='block')closeFibModeMenu(); else openFibModeMenu();
+});
+$('fibModeMenu')?.addEventListener('click',ev=>ev.stopPropagation());
+document.querySelectorAll('#fibModeMenu .vpMenuItem').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    setFibMode(btn.dataset.mode);
+    updateFibToolUI();
+    closeFibModeMenu();
+    setDrawTool(fibMode);
+    $('status').textContent=fibMode==='fibext'
+      ?'Estensione di Fibonacci: tre click — A (inizio), B (fine del tratto 0..1) e C (fin dove si allungano le linee dei livelli). Le estensioni 1.618 e 2.618 sono proiettate da B nella direzione A→B.'
+      :'Ritracciamento di Fibonacci: clicca il primo punto, poi il secondo (doppio clic su un ritracciamento già disegnato per modificarne le impostazioni).';
+    scheduleSave();
+  });
+});
+updateFibToolUI();
+// TESTO LIBERO SINGOLO (richiesta del proprietario, 3 dicembre 2026): UN click, UN testo.
+$('toolText')?.addEventListener('click',()=>setDrawTool(drawTool==='text'?'cursor':'text'));
 // Doppio click su un ritracciamento Fibonacci o su un profilo volumetrico esistente: apre le
 // sue impostazioni, come TradingView (rimosso il pulsante ingranaggio dedicato in toolbar per il
 // Fibonacci: non serviva, questa scorciatoia basta anche per lui).
@@ -51663,7 +52072,7 @@ function handleChartDblClick(e){
  // puntatore NON c'è il tratto preciso di un disegno (maniglia, linea, bordo di rettangolo).
  if(hitTestZoneBoxAt(e.clientX,e.clientY)&&(!hit||hit._rank>1))return;
  if(!hit)return;
- if(hit.drawing.type==='fib'){ e.preventDefault(); openFibSettingsModal(hit.drawing); }
+ if(hit.drawing.type==='fib'||hit.drawing.type==='fibext'){ e.preventDefault(); openFibSettingsModal(hit.drawing); }
  else if(hit.drawing.type==='vwap'||hit.drawing.type==='vpfixed'||hit.drawing.type==='vpanchor'){ e.preventDefault(); openVpSettingsModal(hit.drawing); }
  // NUOVO: doppio click su una linea Alarm la disattiva/riattiva (🔕/🔔) senza cancellarla —
  // niente popup di impostazioni dedicato, per coerenza con le altre linee (colore/spessore si
@@ -51672,6 +52081,9 @@ function handleChartDblClick(e){
  // succede dopo lo squillo, suono, notifica del browser, colore, spessore). Prima il doppio clic
  // la accendeva/spegneva e basta: ora quello e' la prima casella della finestra.
  else if(hit.drawing.type==='alarmline'){ e.preventDefault(); apriOpzioniAllarme(hit.drawing); }
+ // TESTO LIBERO: il doppio clic riapre l'editor di testo, non le impostazioni di stile —
+ // e' il gesto naturale per correggere una nota gia' scritta.
+ else if(hit.drawing.type==='text'){ e.preventDefault(); openDrawTextEditor(hit.drawing); }
  else { e.preventDefault(); openDrawStyleModal(hit.drawing); }
 }
 chartEl.addEventListener('dblclick',handleChartDblClick);
@@ -51897,7 +52309,7 @@ document.querySelectorAll('#linesMenu .vpMenuItem').forEach(btn=>{
  });
 });
 updateLinesButtonUI();
-document.addEventListener('click',()=>{ closeDrawTemplateMenu(); closeFibTemplateMenu(); closeMt5Menu(); closeVolProfileMenu(); closeLinesMenu(); });
+document.addEventListener('click',()=>{ closeDrawTemplateMenu(); closeFibTemplateMenu(); closeMt5Menu(); closeVolProfileMenu(); closeLinesMenu(); closeFibModeMenu(); });
 $('gridDensityBtn')?.addEventListener('click',()=>{
  gridSpacingIdx=(gridSpacingIdx+1)%GRID_SPACING_LEVELS.length;
  updateGridDensityBtn();

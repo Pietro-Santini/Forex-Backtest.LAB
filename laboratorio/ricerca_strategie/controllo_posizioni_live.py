@@ -28,10 +28,40 @@ Uso:
   pytest laboratorio/ricerca_strategie/controllo_posizioni_test.py -q
 
 Variabili d'ambiente (default dichiarati):
-  FBL_CHIUSURA_AUTOMATICA   "1" abilita la chiusura; qualsiasi altro valore = solo proposte
+  FBL_CHIUSURA_AUTOMATICA   "1" abilita la CHIUSURA; qualsiasi altro valore = solo proposte
+  FBL_STOP_AUTOMATICO       "1" abilita gli spostamenti di stop (break-even, trailing,
+                             allineamento di gruppo); qualsiasi altro valore = solo proposte
   FBL_MAX_CHIUSURE_AUTO     20  tetto di chiusure automatiche al giorno
   FBL_FINESTRA_CANDELE      20  candele M1 complete usate per la struttura
   FBL_LOGIN_DEMO / FBL_SERVER_DEMO  valori demo attesi (misurati il 30/11/2026)
+
+DUE INTERRUTTORI, NON UNO (4 dicembre 2026): prima del 4 dicembre un solo interruttore
+(FBL_CHIUSURA_AUTOMATICA) comandava INSIEME la chiusura anticipata e lo spostamento degli
+stop: spento uno, restavano entrambe le cure vere calcolate e mai eseguite. Ora sono due
+campi distinti, letti dal pannello da controllo_posizioni_loop.py come gia' faceva
+FBL_CHIUSURA_AUTOMATICA: generale.chiusuraAutomatica governa la chiusura,
+generale.breakEvenTrailing governa break-even/trailing/allineamento stop. Entrambi ACCESI
+di default nel pannello (se il pannello non ha mai salvato nulla, o lo ha salvato prima che
+esistesse il secondo interruttore). Dal modulo, per una prova a mano senza variabili, il
+default resta spento: nessuna scrittura possibile senza che qualcuno l'abbia chiesta.
+
+GIORNALE DEGLI ESITI, UN FILE PER GIORNO (4 dicembre 2026): salva() accumula in
+risultati/controllo_posizioni_eventi_YYYY-MM-DD.json TUTTE le azioni del giorno - tentate,
+accettate e rifiutate - con il motivo intero e l'esito HTTP della chiamata (codice e testo),
+mai troncati. Misurato il 3 dicembre 2026: controllo_posizioni_eventi.json era `[]` alle
+23:35 dopo 9.075 giri dello stesso giorno, perche' salva() lo riscriveva con i SOLI eventi
+nuovi del giro (spesso zero): le decisioni RIFIUTATE dal ponte risultavano invisibili (nel
+log del loop, che tiene solo le ultime 6 righe di stdout per giro, restano 19 righe
+"rifiutato" del 3 dicembre: 14 struttura rotta, 4 break-even, 1 cambio sessione - il totale
+vero era piu' alto, ed e' proprio questo il punto). controllo_posizioni_eventi.json resta
+com'era (gli eventi dell'ultimo giro) per non cambiare il contratto di chi lo legge; la
+verita' completa della giornata sta nel file del giorno.
+
+GIRI SENZA STRUTTURA (4 dicembre 2026): corsa() conta nel rapporto i giri in cui il feed
+storico non ha risposto (struttura non valutabile: "dato non disponibile"), cosi'
+l'autonomia mancata per mancanza dati si vede invece di sparire - 27 giri su 9.075 il
+3 dicembre 2026, con 169 errori di connessione al feed nello stesso giorno. Senza dati non
+si agisce (fail-safe), ma il numero deve essere scritto, non dedotto.
 
 NOTA SULLA REGOLA §12 (R48, 2 dicembre 2026): §12 vieta aperture multiple non
 dichiarate come scaletta TP per la coppia (strategia, asset, direzione). Questo
@@ -109,8 +139,14 @@ URL_MODIFY = BRIDGE + "/order/modify"
 STATO = RISULTATI / "controllo_posizioni_stato.json"
 EVENTI_JSON = RISULTATI / "controllo_posizioni_eventi.json"
 EVENTI_MD = RISULTATI / "controllo_posizioni_eventi.md"
+# CURA del 4 dicembre 2026: un file eventi PER GIORNO, in accumulo (append), cosi' il
+# giornale della giornata sopravvive ai giri che non producono eventi nuovi.
+EVENTI_GIORNO_PREFISSO = "controllo_posizioni_eventi_"
 
 ABILITATO = os.environ.get("FBL_CHIUSURA_AUTOMATICA", "0") == "1"
+# Secondo interruttore (4 dicembre 2026): comanda SOLO gli spostamenti di stop
+# (break-even, trailing, allineamento di gruppo), non la chiusura.
+STOP_ABILITATO = os.environ.get("FBL_STOP_AUTOMATICO", "0") == "1"
 MAX_CHIUSURE = int(os.environ.get("FBL_MAX_CHIUSURE_AUTO", "20"))
 FINESTRA = int(os.environ.get("FBL_FINESTRA_CANDELE", "20"))
 TIMEOUT = 10
@@ -643,11 +679,16 @@ def post_close_batch(fetch_post, tickets: list, abilitato: bool, motivo: str = "
 
 
 def post_modify(fetch_post, ticket, sl: float, abilitato: bool):
-    """Sposta lo stop loss di UNA posizione (allineamento di gruppo). Demo e interruttore
-    gia' verificati dal chiamante, come per post_close(). Non tocca mai il take profit:
+    """Sposta lo stop loss di UNA posizione (allineamento di gruppo, break-even, trailing).
+
+    CURA del 4 dicembre 2026: questo e' l'UNICO punto di scrittura degli spostamenti di
+    stop e ha il SUO interruttore, FBL_STOP_AUTOMATICO (default spento senza variabili,
+    acceso dal pannello): prima passava di qui ANCHE il controllo della chiusura
+    (FBL_CHIUSURA_AUTOMATICA) e spegnevo uno restavano fermate tutte e due le cure. Il
+    chiamante passa STOP_ABILITATO, non ABILITATO. Non tocca mai il take profit:
     /order/modify lascia il TP esistente quando il campo non e' inviato."""
     if not abilitato:
-        raise RuntimeError("POST bloccata: interruttore FBL_CHIUSURA_AUTOMATICA non attivo")
+        raise RuntimeError("POST bloccata: interruttore FBL_STOP_AUTOMATICO non attivo")
     return fetch_post(URL_MODIFY, {"ticket": int(ticket), "sl": float(sl)})
 
 
@@ -672,24 +713,68 @@ def post_reale(url: str, corpo: dict):
 
 def carica_stato() -> dict:
     if not STATO.exists():
-        return {"schema": SCHEMA_STATO, "eventi": [], "chiusure": {}}
+        return {"schema": SCHEMA_STATO, "eventi": [], "chiusure": {},
+                "giri_senza_struttura": {}}
     try:
         dati = json.loads(STATO.read_text(encoding="utf-8"))
         if not isinstance(dati, dict) or dati.get("schema") != SCHEMA_STATO:
             raise ValueError("schema stato sconosciuto")
         dati.setdefault("eventi", [])
         dati.setdefault("chiusure", {})
+        dati.setdefault("giri_senza_struttura", {})
+        if not isinstance(dati["giri_senza_struttura"], dict):
+            dati["giri_senza_struttura"] = {}
         return dati
     except (OSError, ValueError, TypeError):
-        return {"schema": SCHEMA_STATO, "eventi": [], "chiusure": {}}
+        return {"schema": SCHEMA_STATO, "eventi": [], "chiusure": {},
+                "giri_senza_struttura": {}}
 
 
-def salva(stato: dict, eventi: list[dict]) -> None:
+def percorso_eventi_giorno(giorno: str) -> Path:
+    """File eventi del giorno: ``controllo_posizioni_eventi_YYYY-MM-DD.json``.
+
+    Il percorso si calcola al momento della chiamata (non alla definizione del modulo)
+    cosi' una prova puo' spostare RISULTATI e non scrivere mai nel raccoglimento vero.
+    """
+    return RISULTATI / f"{EVENTI_GIORNO_PREFISSO}{giorno}.json"
+
+
+def carica_eventi_giorno(giorno: str) -> list[dict]:
+    """Tutti gli eventi gia' scritti per ``giorno``. Lista vuota se il file non c'e' o
+    non e' leggibile: mai un'eccezione, mai un evento inventato."""
+    percorso = percorso_eventi_giorno(giorno)
+    if not percorso.exists():
+        return []
+    try:
+        dati = json.loads(percorso.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(dati, list):
+        return []
+    return [e for e in dati if isinstance(e, dict)]
+
+
+def salva(stato: dict, eventi: list[dict], giorno: str | None = None) -> None:
+    """Scrive stato, eventi dell'ultimo giro (come prima) e il file del GIORNO in accumulo.
+
+    CURA del 4 dicembre 2026: ``eventi`` qui dentro sono SOLO gli eventi nuovi del giro
+    (spesso zero). Scriverli e basta faceva perdere le decisioni rifiutate del 3 dicembre
+    2026 (controllo_posizioni_eventi.json a `[]` alle 23:35 dopo 9.075 giri), perche' ogni
+    giro riscriveva il file da vuoto. Ora il file del giorno si LEGGE prima e si RI-riscrive
+    con i nuovi in coda: motivo intero piu' esito HTTP, senza troncamenti, cosi' un rifiuto
+    del ponte resta leggibile per sempre.
+    """
     RISULTATI.mkdir(parents=True, exist_ok=True)
     STATO.write_text(json.dumps(stato, ensure_ascii=False, indent=2), encoding="utf-8")
     EVENTI_JSON.write_text(json.dumps(eventi, ensure_ascii=False, indent=2), encoding="utf-8")
+    if giorno is None:
+        giorno = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    accumulo = carica_eventi_giorno(giorno) + list(eventi)
+    percorso_eventi_giorno(giorno).write_text(
+        json.dumps(accumulo, ensure_ascii=False, indent=2), encoding="utf-8")
     righe = [
-        "# Controllo posizioni H24 - chiusura automatica solo demo e solo in profitto",
+        f"# Controllo posizioni H24 - giornata {giorno} (chiusura automatica solo demo "
+        "e solo in profitto)",
         "",
         "Regola 14: conto demo verificato, P/L netto > 0, struttura invalidata, "
         "interruttore acceso, tetto giornaliero. In perdita solo proposta.",
@@ -697,7 +782,7 @@ def salva(stato: dict, eventi: list[dict]) -> None:
         "| UTC | Ticket | Asset | Lato | Strategia | Azione | P/L EUR | Motivo | Esito |",
         "|---|---|---|---|---|---|---:|---|---|",
     ]
-    for e in eventi:
+    for e in accumulo:
         righe.append("| {at} | {ticket} | {asset} | {lato} | {strategia} | {azione} | {pl} | {motivo} | {esito} |".format(
             at=e.get("at", NON_DISP), ticket=e.get("ticket", NON_DISP),
             asset=e.get("asset", NON_DISP), lato=e.get("lato", NON_DISP),
@@ -719,8 +804,13 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
     oggi = adesso.strftime("%Y-%m-%d")
     rapporto = {
         "schema": SCHEMA_EVENTO, "at": adesso.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "demo": False, "abilitato": ABILITATO, "posizioni_viste": 0,
-        "nuovi_eventi": 0, "chiusure_inviate": 0, "errori": [], "eventi": [],
+        "giorno": oggi,
+        "demo": False, "abilitato": ABILITATO, "stop_abilitato": STOP_ABILITATO,
+        "posizioni_viste": 0, "nuovi_eventi": 0, "chiusure_inviate": 0,
+        # CURA del 4 dicembre 2026: i giri senza struttura valutabile (feed storico che non
+        # risponde) si contano e si pubblicano, invece di sparire nel silenzio.
+        "posizioni_senza_struttura": 0, "giri_senza_struttura": 0,
+        "giri_senza_struttura_oggi": 0, "errori": [], "eventi": [],
     }
     stato = carica_stato()
     chiavi = set(stato.get("eventi", []))
@@ -731,7 +821,7 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
     except Exception as exc:
         rapporto["errori"].append(f"GET iniziale: {type(exc).__name__}: {exc}")
         if scrivi:
-            salva(stato, eventi)
+            salva(stato, eventi, oggi)
         return rapporto
 
     ok_demo, motivi = demo_ok(health, account)
@@ -751,7 +841,7 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         rapporto["nuovi_eventi"] = len(eventi)
         if scrivi:
             stato["eventi"] = sorted(chiavi)
-            salva(stato, eventi)
+            salva(stato, eventi, oggi)
         return rapporto
 
     login = str(account.get("login") or "")
@@ -759,7 +849,7 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
     if errore or posizioni is None:
         rapporto["errori"].append(f"/positions: {errore}")
         if scrivi:
-            salva(stato, eventi)
+            salva(stato, eventi, oggi)
         return rapporto
     rapporto["posizioni_viste"] = len(posizioni)
 
@@ -781,6 +871,10 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
     vicino_sessione, motivo_sessione = vicino_cambio_sessione(
         ora_ts, sessioni_bot or None, int(finestra_sessione_min))
 
+    # CURA del 4 dicembre 2026: quante posizioni di questo giro NON hanno una struttura
+    # valutabile (feed storico muto, candele complete < il minimo, lato sconosciuto,
+    # errore sul /history). Senza dati non si agisce - e ora lo si conta.
+    senza_struttura = 0
     # PASSO 1: una decisione per ciascuna posizione, SENZA scrivere ancora niente. Il tetto
     # giornaliero si consuma sulla DECISIONE (come prima), non sull'esito reale: cosi' non si
     # promettono piu' chiusure di quelle che il tetto permette, anche se l'esecuzione a
@@ -806,9 +900,21 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                            chiudi_prima_sessione=chiudi_prima_sessione)
         if decisione["azione"] == "da_chiudere":
             cap_residuo -= 1
+        if struttura.get("invalidata") is None:
+            senza_struttura += 1
         decisioni.append({"ticket": ticket, "asset": asset, "pl": pl, "pos": pos,
                           "struttura": struttura, "decisione": decisione,
                           "pip": pip.get(asset)})
+
+    # CURA del 4 dicembre 2026: il giro viene contato come "senza struttura" se anche una
+    # sola posizione aperta non e' stata valutabile. Fail-safe (non si agisce) e visibilita'
+    # (il numero si vede) sono due esigenze diverse, tutte e due richieste dal proprietario.
+    rapporto["posizioni_senza_struttura"] = senza_struttura
+    rapporto["giri_senza_struttura"] = 1 if senza_struttura else 0
+    contatore_giorno = dict(stato.get("giri_senza_struttura") or {})
+    contatore_giorno[oggi] = int(contatore_giorno.get(oggi, 0) or 0) + rapporto["giri_senza_struttura"]
+    stato["giri_senza_struttura"] = contatore_giorno
+    rapporto["giri_senza_struttura_oggi"] = contatore_giorno[oggi]
 
     # PASSO 2: ESECUZIONE A BLOCCO (RICHIESTO dal proprietario, 1 dicembre 2026 notte): piu'
     # posizioni dello STESSO asset da chiudere in questo giro -> UNA sola chiamata
@@ -878,12 +984,12 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
             chiave = chiave_evento(ticket, nuovo_sl, "sl_allineato")
             if chiave in chiavi:
                 continue
-            if not ABILITATO:
+            if not STOP_ABILITATO:
                 azione, esito = "proposta", (f"{azione_sl['motivo']}; non inviato perche' "
-                                             "FBL_CHIUSURA_AUTOMATICA non e' 1")
+                                             "FBL_STOP_AUTOMATICO non e' 1")
             else:
                 try:
-                    risposta = post_modify(fetch_post, ticket, nuovo_sl, ABILITATO)
+                    risposta = post_modify(fetch_post, ticket, nuovo_sl, STOP_ABILITATO)
                     code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP
                     if str(code) == "200":
                         azione, esito = "sl_allineato", f"HTTP {code}: SL spostato a {nuovo_sl:.5g}"
@@ -922,12 +1028,12 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         chiave = chiave_evento(ticket, nuovo_sl, nome_azione)
         if chiave in chiavi:
             continue
-        if not ABILITATO:
+        if not STOP_ABILITATO:
             azione, esito = "proposta", (f"{azione_be_tr['motivo']}; non inviato perche' "
-                                         "FBL_CHIUSURA_AUTOMATICA non e' 1")
+                                         "FBL_STOP_AUTOMATICO non e' 1")
         else:
             try:
-                risposta = post_modify(fetch_post, ticket, nuovo_sl, ABILITATO)
+                risposta = post_modify(fetch_post, ticket, nuovo_sl, STOP_ABILITATO)
                 code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP
                 if str(code) == "200":
                     azione, esito = nome_azione, f"HTTP {code}: SL spostato a {nuovo_sl:.5g}"
@@ -981,8 +1087,23 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
     if scrivi:
         stato["eventi"] = sorted(chiavi)
         stato["chiusure"][oggi] = chiuse_oggi
-        salva(stato, eventi)
+        salva(stato, eventi, oggi)
     return rapporto
+
+
+def riga_evento(e: dict) -> str:
+    """La riga stampata a video per un evento.
+
+    CURA del 4 dicembre 2026: motivo INTERO, mai troncato. Prima era ``motivo[:150]``, e
+    misurato il 3 dicembre 2026 questo e' uno dei due punti in cui una decisione rifiutata
+    diventava illeggibile: il motivo diceva "break-even: 1.09R percorsi..." e poi tacito,
+    senza dire quale stop fosse stato rifiutato e perche'. Il log del loop tiene solo le
+    ultime 6 righe di stdout: quello che la stampa tagliava era perso per sempre.
+    """
+    pl = e.get("pl_netto_eur")
+    return (f"  {e.get('azione', '?'):11s} {e.get('asset', '?'):8s} "
+            f"ticket={e.get('ticket', '?')} "
+            f"PL={('-' if pl is None else format(pl, '.2f'))} :: {e.get('motivo', '')}")
 
 
 def main() -> int:
@@ -994,8 +1115,7 @@ def main() -> int:
     r = corsa()
     print(json.dumps({k: v for k, v in r.items() if k != "eventi"}, ensure_ascii=False, indent=2))
     for e in r["eventi"]:
-        print(f"  {e['azione']:11s} {e['asset']:8s} ticket={e['ticket']} "
-              f"PL={e['pl_netto_eur']:.2f} :: {e['motivo'][:150]}")
+        print(riga_evento(e))
     return 0 if not r["errori"] else 2
 
 
@@ -1007,7 +1127,18 @@ def selftest() -> int:
     assert v["invalidata"] is None or isinstance(v["invalidata"], bool)
     assert decidi(10.0, {"invalidata": True, "motivo": "rotta"}, False, True, 5)["azione"] == "rifiutato"
     assert decidi(-1.0, {"invalidata": True, "motivo": "rotta"}, True, True, 5)["azione"] == "proposta"
-    print("selftest: 3/3 verifiche rapide ok")
+    # Due interruttori distinti (4 dicembre 2026): spento quello degli stop, la scrittura
+    # /order/modify e' bloccata da post_modify, non da un controllo della chiusura.
+    try:
+        post_modify(lambda url, corpo: {"http": 200}, 1, 100.0, False)
+        raise AssertionError("post_modify ha scritto con l'interruttore stop spento")
+    except RuntimeError as exc:
+        assert "FBL_STOP_AUTOMATICO" in str(exc)
+    # Il motivo stampato non e' piu' troncato a 150 caratteri.
+    lungo = "x" * 400
+    assert lungo in riga_evento({"azione": "rifiutato", "asset": "XAUUSD", "ticket": 1,
+                                "pl_netto_eur": 1.0, "motivo": lungo})
+    print("selftest: 6/6 verifiche rapide ok")
     return 0
 
 

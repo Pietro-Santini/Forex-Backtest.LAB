@@ -32,7 +32,40 @@
     {"nome": "sentinella_sistema",
      "script": "laboratorio/ricerca_strategie/sentinella_sistema.py",
      "dato": "laboratorio/ricerca_strategie/risultati/SENTINELLA_SISTEMA.json",
-     "freschezza_max_sec": 300}
+     "freschezza_max_sec": 300},
+
+    {"nome": "motore_apprendimento",
+     "script": "laboratorio/ricerca_strategie/motore_apprendimento_loop.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/motore_apprendimento_loop.log",
+     "freschezza_max_sec": 1800,
+     "_nota": "AGGIUNTO 4 dicembre 2026: il motore di apprendimento (motore_apprendimento.py, sola lettura di ML_POST_TRADE/REGISTRO/OPPORTUNITA) scrive risultati/PARAMETRI_STRATEGIA.json, l'unico file che l'esecutore legge per correggere i parametri - ma nessun ciclo lo chiamava: l'unica esecuzione era il suo selftest dentro collauda.sh, che non scrive niente. Il loop (motore_apprendimento_loop.py) gira ogni 900 s, la soglia di freschezza e' 1800 s (il doppio del suo intervallo: il file non deve essere toccato, solo letto). Nessun ordine, nessuna rete."},
+
+    {"nome": "osserva_trade_live",
+     "script": "laboratorio/ricerca_strategie/osserva_trade_live.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/osserva_trade_stato.json",
+     "una_corsa": true,
+     "intervallo_sec": 60,
+     "timeout_sec": 120,
+     "log": "laboratorio/ricerca_strategie/risultati/osserva_trade_live_loop.log",
+     "_nota": "AGGIUNTO 4 dicembre 2026: 'questo script e' pensato per essere richiamato ogni minuto da un'automazione separata' (sua intestazione) che non era mai stata creata. Misurato: osservatore fermo da 19 ore, ultimo evento scritto prima delle 06:00 del 3 dicembre. Fa UNA passata ed esce: il custode lo esegue al suo intervallo (una_corsa) invece di riavviarlo come un processo morto. Solo GET su :8000, conto DEMO fail-closed, nessun ordine."},
+
+    {"nome": "esiti_condivisi",
+     "script": "laboratorio/ricerca_strategie/esiti_condivisi.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/ESITI_TRADE_CONDIVISI.json",
+     "una_corsa": true,
+     "intervallo_sec": 900,
+     "timeout_sec": 120,
+     "log": "laboratorio/ricerca_strategie/risultati/esiti_condivisi_loop.log",
+     "_nota": "AGGIUNTO 4 dicembre 2026: genera risultati/ESITI_TRADE_CONDIVISI.md/.json, il file unico degli esiti condivisibile con gli altri agenti. Misurato: output fermo dal 30 novembre (nessun loop lo chiamava) - quindi il motore di apprendimento leggeva un elenco di esiti vecchio di 3 giorni. Solo lettura dei sorgenti, nessuna rete."},
+
+    {"nome": "apertura_live_coda",
+     "script": "laboratorio/ricerca_strategie/apertura_live_coda.py",
+     "dato": "laboratorio/ricerca_strategie/risultati/apertura_live_trade.json",
+     "una_corsa": true,
+     "intervallo_sec": 300,
+     "timeout_sec": 300,
+     "log": "laboratorio/ricerca_strategie/risultati/apertura_live_coda_loop.log",
+     "_nota": "AGGIUNTO 4 dicembre 2026: mai avviato prima. REGOLA NON NEGOZIABILE dello script: default DRY-RUN, nessuna POST finche' FBL_VAL_LIVE non e' '1' esplicito - il custode lancia gli script senza variabili d'ambiente aggiuntive, quindi resta in DRY-RUN e scrive solo i file apertura_live_*. Fa UNA passata ed esce (valuta i segnali M15 della coda e aggiorna gli esiti). Solo GET su :8000 e :8001."}
   ],
   "servizi": [
     {"nome": "feed", "url": "http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=1",

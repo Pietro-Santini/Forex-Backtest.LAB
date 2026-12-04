@@ -49,11 +49,28 @@ def candele(rottura: bool, lato: str = "buy") -> list[dict]:
     return out
 
 
-def prepara(monkeypatch, tmp_path, pos=None, m1=None, abilitato=False, post=None):
+def _interruttore_stop(monkeypatch, acceso: bool):
+    """Accende/spegne il secondo interruttore (FBL_STOP_AUTOMATICO, 4 dicembre 2026).
+
+    Guardia di compatibilita': prima di quella data il modulo ne aveva UNO solo
+    (FBL_CHIUSURA_AUTOMATICA comandava anche gli spostamenti di stop), quindi l'attributo
+    non esisteva. Le prove devono cadere sul COMPORTAMENTO (lo stop spostato lo stesso),
+    non su un attributo mancante.
+    """
+    if hasattr(cpl, "STOP_ABILITATO"):
+        monkeypatch.setattr(cpl, "STOP_ABILITATO", acceso)
+
+
+def prepara(monkeypatch, tmp_path, pos=None, m1=None, abilitato=False, post=None,
+            stop_abilitato=False):
     monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
     monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
     monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    # Il file eventi del giorno si calcola da RISULTATI al momento della scrittura: senza
+    # questo spostamento una prova scriverebbe nel raccoglimento vero.
+    monkeypatch.setattr(cpl, "RISULTATI", tmp_path)
     monkeypatch.setattr(cpl, "ABILITATO", abilitato)
+    _interruttore_stop(monkeypatch, stop_abilitato)
     monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
     monkeypatch.setattr(cpl, "FINESTRA", 20)
 
@@ -413,7 +430,11 @@ def test_corsa_raggruppa_piu_posizioni_dello_stesso_asset_in_una_chiamata(monkey
     monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
     monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
     monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "RISULTATI", tmp_path)
     monkeypatch.setattr(cpl, "ABILITATO", True)
+    # Due interruttori distinti (4 dicembre 2026): questi banchi vogliono TUTTO acceso, quindi
+    # anche quello degli spostamenti di stop, che prima era implicitamente lo stesso.
+    _interruttore_stop(monkeypatch, True)
     monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
     monkeypatch.setattr(cpl, "FINESTRA", 20)
 
@@ -462,7 +483,11 @@ def test_corsa_un_ticket_rifiutato_nel_blocco_non_tocca_gli_altri(monkeypatch, t
     monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
     monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
     monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "RISULTATI", tmp_path)
     monkeypatch.setattr(cpl, "ABILITATO", True)
+    # Due interruttori distinti (4 dicembre 2026): questi banchi vogliono TUTTO acceso, quindi
+    # anche quello degli spostamenti di stop, che prima era implicitamente lo stesso.
+    _interruttore_stop(monkeypatch, True)
     monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
     monkeypatch.setattr(cpl, "FINESTRA", 20)
 
@@ -563,7 +588,11 @@ def test_corsa_allinea_gli_stop_del_gruppo_in_profitto(monkeypatch, tmp_path):
     monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
     monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
     monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "RISULTATI", tmp_path)
     monkeypatch.setattr(cpl, "ABILITATO", True)
+    # Due interruttori distinti (4 dicembre 2026): questi banchi vogliono TUTTO acceso, quindi
+    # anche quello degli spostamenti di stop, che prima era implicitamente lo stesso.
+    _interruttore_stop(monkeypatch, True)
     monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
     monkeypatch.setattr(cpl, "FINESTRA", 20)
 
@@ -673,7 +702,11 @@ def test_corsa_allinea_stop_porta_anche_lui_la_strategia(monkeypatch, tmp_path):
     monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
     monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
     monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "RISULTATI", tmp_path)
     monkeypatch.setattr(cpl, "ABILITATO", True)
+    # Due interruttori distinti (4 dicembre 2026): questi banchi vogliono TUTTO acceso, quindi
+    # anche quello degli spostamenti di stop, che prima era implicitamente lo stesso.
+    _interruttore_stop(monkeypatch, True)
     monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
     monkeypatch.setattr(cpl, "FINESTRA", 20)
     monkeypatch.setattr(cpl, "REGISTRO_TRADE_LIVE", tmp_path / "REGISTRO_TRADE_LIVE.json")
@@ -710,7 +743,11 @@ def test_corsa_non_allinea_due_volte_lo_stesso_spostamento(monkeypatch, tmp_path
     monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
     monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
     monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "RISULTATI", tmp_path)
     monkeypatch.setattr(cpl, "ABILITATO", True)
+    # Due interruttori distinti (4 dicembre 2026): questi banchi vogliono TUTTO acceso, quindi
+    # anche quello degli spostamenti di stop, che prima era implicitamente lo stesso.
+    _interruttore_stop(monkeypatch, True)
     monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
     monkeypatch.setattr(cpl, "FINESTRA", 20)
 
@@ -747,3 +784,65 @@ def test_corsa_non_allinea_due_volte_lo_stesso_spostamento(monkeypatch, tmp_path
     assert len(chiamate) == 2, "il secondo giro non deve rimandare lo stesso spostamento"
     assert not any(e["azione"] == "sl_allineato" for e in secondo["eventi"])
     assert not any(e["azione"] == "break_even" for e in secondo["eventi"])
+
+# ===================== GIRI SENZA STRUTTURA VALUTABILE =====================
+# MISURATO (3 dicembre 2026, dati del proprietario): con il feed storico che non rispondeva
+# (169 errori di connessione nello stesso giorno, 27 giri con "dato non disponibile") il
+# controllo non agiva - giusto, fail-safe - ma il GIRO non veniva contato da nessuna parte:
+# l'autonomia mancata per mancanza dati era invisibile. Cura: rapporto["giri_senza_struttura"],
+# contato per giorno nello stato e pubblicato nel rapporto.
+
+def test_corsa_feed_storico_vuoto_conta_il_giro_senza_struttura(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True,
+                                    m1={"candele": [], "utc_offset_seconds_applied": 7200})
+    r = cpl.corsa(fetch, post, ORA)
+    # Senza candele complete non si agisce: zero chiamate, nemmeno con la chiusura accesa.
+    assert chiamate == []
+    assert all(e["azione"] != "da_chiudere" for e in r["eventi"])
+    # ...ma il giro si vede: conta e resta scritto nel rapporto.
+    assert r["posizioni_senza_struttura"] == 1, r
+    assert r["giri_senza_struttura"] == 1, r
+    assert "dato non disponibile" in " ".join(e["motivo"] for e in r["eventi"])
+
+
+def test_corsa_con_struttura_valutabile_non_conta_nessun_giro_senza(monkeypatch, tmp_path):
+    """Il contatore non si riempie a vuoto: con la struttura misurata il rapporto resta a 0,
+    altrimenti il numero non distinguerebbe un guasto dal lavoro normale."""
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=False)
+    r = cpl.corsa(fetch, post, ORA)
+    assert r["giri_senza_struttura"] == 0
+    assert r["posizioni_senza_struttura"] == 0
+
+
+def test_corsa_i_giri_senza_struttura_si_accumulano_nello_stato_del_giorno(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True,
+                                    m1={"candele": [], "utc_offset_seconds_applied": 7200})
+    for n, secondo in enumerate((60, 120, 180)):
+        r = cpl.corsa(fetch, post, ORA + secondo)
+        assert r["giri_senza_struttura"] == 1
+    assert r["giri_senza_struttura_oggi"] == 3, r
+    stato = json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))
+    assert stato["giri_senza_struttura"]["2027-01-15"] == 3
+
+
+def test_post_modify_rifiutata_senza_interruttore_stop():
+    """Il punto di scrittura degli stop ha il SUO interruttore (FBL_STOP_AUTOMATICO), non
+    quello della chiusura: spento, la POST /order/modify e' bloccata qui dentro, come giÃ 
+    faceva post_close per la chiusura."""
+    with pytest.raises(RuntimeError) as errore:
+        cpl.post_modify(lambda url, corpo: {"http": 200}, 7, 1910.01, False)
+    assert "FBL_STOP_AUTOMATICO" in str(errore.value)
+
+
+def test_riga_evento_stampa_il_motivo_intero_non_troncato():
+    """MISURATO (3 dicembre 2026): main() stampava ``motivo[:150]``. Il log del loop tiene solo
+    le ultime 6 righe di stdout: quello che la stampa tagliava era perso per sempre. La
+    decisione rifiutata doveva restare leggibile anche a video."""
+    motivo = ("break-even: 1.09R percorsi a favore (soglia 1.0R di rischio, non una "
+              "percentuale fissa del target), struttura confermata valida verso il target - "
+              "stop portato a pareggio (1910.01)")
+    assert len(motivo) > 150
+    riga = cpl.riga_evento({"azione": "rifiutato", "asset": "EURUSD", "ticket": 152993104566,
+                            "pl_netto_eur": 43.15, "motivo": motivo})
+    assert motivo in riga, riga
+    assert "43.15" in riga and "152993104566" in riga

@@ -5,6 +5,14 @@ copre parametri_strategia() (sola lettura di risultati/PARAMETRI_STRATEGIA.json,
 fail-safe su file assente/malformato), l'altro copre il suo effetto dentro valuta()
 (strategia disattivata, RR minimo e distanza minima effettivi sostituiti SOLO se il
 file contiene quella chiave).
+
+AGGIONTO (4 dicembre 2026): il terzo gruppo misura il DIFETTO misurato prima — le chiavi
+dei due lati non si incontravano. Il motore raggruppava per
+posizioni[].strategia.nome_formazione (oggi 'dato non disponibile' per tutte le 65 chiuse),
+l'esecutore cerca il nome vero della formazione: una chiave NON_ATTRIBUITA non incontra
+mai un'opportunita' reale. Qui si misura che la funzione chiave_strategia() del motore,
+con lo STESSO ordine di campi dell'esecutore, dia per ogni opportunita' reale lo stesso
+nome che l'esecutore cerca — e che una chiave senza riscontro non generi parametri.
 """
 from __future__ import annotations
 
@@ -20,6 +28,7 @@ if str(QUI) not in sys.path:
     sys.path.insert(0, str(QUI))
 
 mod = importlib.import_module("esecutore_demo_live")
+motore = importlib.import_module("motore_apprendimento")
 
 BARRA = "2026-11-30T01:45:00Z"
 
@@ -161,3 +170,131 @@ def test_sessione_qualificata_usata_quando_presente(monkeypatch, tmp_path):
     riga = valuta_segnale(opp(sessione="London (07-16 UTC)"))
     assert riga["esito"] == "SCARTATO"
     assert "2.5" in riga["motivo"]
+
+
+# ------------------------------------------- chiavi che si incontrano (motore <-> esecutore)
+
+
+def _opportunita_reali() -> list[dict]:
+    percorso = QUI / "risultati" / "OPPORTUNITA_LIVE.json"
+    if not percorso.exists():
+        pytest.skip("opportunita reali non presenti in questa copia del repository")
+    grezzo = json.loads(percorso.read_text(encoding="utf-8"))
+    lista = grezzo if isinstance(grezzo, list) else (grezzo.get("opportunita") or [])
+    return [o for o in lista if isinstance(o, dict)]
+
+
+def test_chiave_strategia_del_motore_e_quella_dell_esecutore_si_incontrano():
+    """MISURATO: prima della cura il motore raggruppava per
+    posizioni[].strategia.nome_formazione (oggi 'dato non disponibile' per tutte le 65
+    chiuse) mentre l'esecutore cerca il nome vero della formazione: le chiavi non si
+    incontravano MAI. Ora esiste UNA SOLA funzione, con lo stesso ordine di campi
+    (regola, nome_regola, strategia, nome_formazione): per ogni opportunita' reale il
+    nome deciso dal motore deve essere identico a quello cercato dall'esecutore."""
+    opportunita = _opportunita_reali()
+    assert opportunita, "nessuna opportunita' reale da misurare"
+    diversi = [(motore.chiave_strategia(o), mod.nome_strategia(o))
+               for o in opportunita
+               if motore.chiave_strategia(o) != mod.nome_strategia(o)]
+    assert diversi == [], (
+        "la chiave del motore e quella cercata dall'esecutore devono coincidere: " + str(diversi))
+
+
+def test_la_chiave_generata_dal_motore_e_quella_che_leggerebbe_l_esecutore(tmp_path):
+    """Il nome deciso dal motore, messo nella chiave che il motore genera, deve essere
+    trovato dall'esecutore con il nome che lui legge dalla STESSA opportunita': la chiave
+    generata e la chiave cercata sono la stessa stringa."""
+    opportunita = _opportunita_reali()
+    campione = opportunita[0]
+    nome = motore.chiave_strategia(campione)
+    asset = str(campione.get("asset") or "")
+    # il formato della chiave e' lo stesso su entrambi i lati
+    assert motore.chiave(nome, asset) == f"{nome}::{asset}"
+    percorso = tmp_path / "parametri.json"
+    percorso.write_text(json.dumps({"parametri": {
+        motore.chiave(nome, asset): {"attiva": False, "motivo": "campione sfavorevole"},
+    }}), encoding="utf-8")
+    voce = mod.parametri_strategia(mod.nome_strategia(campione), asset, percorso=str(percorso))
+    assert voce.get("attiva") is False, (
+        "la chiave generata dal motore deve essere trovata dall'esecutore, non essere "
+        "lettera morta")
+
+
+def test_ordine_dei_campi_della_chiave_condivisa():
+    """Stesso ordine dichiarato dell'esecutore (campo_strategia): regola, nome_regola,
+    strategia, nome_formazione. Se l'ordine cambiasse, una opportunita' che dichiara due
+    campi verrebbe letta in modo diverso dai due lati."""
+    candidata = opp(nome_formazione="choch_mss", regola="regola_del_proprietario",
+                    nome_regola="", strategia="")
+    assert motore.chiave_strategia(candidata) == "regola_del_proprietario"
+    assert mod.nome_strategia(candidata) == "regola_del_proprietario"
+    assert motore.chiave_strategia(opp(nome_regola="seconda", nome_formazione="choch_mss")) \
+        == "seconda"
+    assert motore.chiave_strategia(opp(strategia="terza", nome_formazione="choch_mss")) \
+        == "terza"
+
+
+def test_dato_non_disponibile_non_e_una_strategia():
+    """Un nome mancante o 'dato non disponibile' non deve mai diventare una chiave con
+    cui spegnere una strategia vera."""
+    assert motore.chiave_strategia(opp(nome_formazione="dato non disponibile")) \
+        == motore.NON_ATTRIBUITA
+    assert motore.chiave_strategia(opp(nome_formazione="")) == motore.NON_ATTRIBUITA
+
+
+def test_chiave_non_attribuita_non_genera_parametri_neanche_sopra_soglia():
+    """TETTO DI PRUDENZA: 26 posizioni chiuse tutte a stop loss, nessuna strategia
+    attribuita — prima della cura questo gruppo generava un parametro
+    "NON_ATTRIBUITA::XAUUSD" con attiva:false."""
+    def pos(n):
+        return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"T{n}",
+                "strategia": {"nome_formazione": "dato non disponibile"},
+                "esito_reale": {"esito_dichiarato": "LOSS", "motivo_broker": "SL",
+                                "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+                                      registro={}, opportunita=[{"nome_formazione": "choch_mss"}])
+    assert report["parametri_generati"] == {}, (
+        "una chiave NON_ATTRIBUITA non deve generare nessun parametro: " + str(report["parametri_generati"]))
+    motivi = [v["motivo"] for v in report["parametri_non_generati"]]
+    assert motivi and all("NON_ATTRIBUITA" in m for m in motivi), motivi
+    assert any(v["parametro_generato"] is False
+               for v in report["chiavi_non_corrispondenti"])
+
+
+def test_collegamento_per_ticket_genera_la_chiave_giusta():
+    """Appena l'esecutore scrivera' il ticket (oggi nullo per colpa del canale ordini),
+    la posizione chiusa viene attribuita al segnale del registro per ticket esatto, e la
+    chiave generata e' quella che l'esecutore cerca."""
+    def pos(n):
+        return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"T{n}",
+                "strategia": {"nome_formazione": "dato non disponibile"},
+                "esito_reale": {"esito_dichiarato": "LOSS", "motivo_broker": "SL",
+                                "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
+    registro = {"tentativi": [{"ticket": f"T{n}", "asset": "XAUUSD", "direzione_testo": "SELL",
+                               "barra_utc": "2026-12-03T10:00:00Z",
+                               "nome_formazione": "choch_mss"} for n in range(26)]}
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+                                      registro=registro)
+    gruppi = {(g["strategia"], g["asset"]) for g in report["gruppi"]}
+    assert ("choch_mss", "XAUUSD") in gruppi, gruppi
+    assert report["parametri_generati"], "con la strategia attribuita e il campione sopra soglia il parametro deve nascere"
+    assert motore.chiave("choch_mss", "XAUUSD") in report["parametri_generati"]
+    assert report["n_posizioni_collegate_al_segnale"] == 26
+
+
+def test_senza_ticket_nel_registro_non_si_attribuisce_niente():
+    """Oggi tutti i 7442 tentativi del registro hanno ticket nullo: il collegamento non
+    puo' attribuire niente, e il motore deve dirlo invece di inventare."""
+    def pos(n):
+        return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": 153000000000 + n,
+                "strategia": {"nome_formazione": "dato non disponibile"},
+                "esito_reale": {"esito_dichiarato": "LOSS", "motivo_broker": "SL",
+                                "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
+    registro = {"tentativi": [{"ticket": None, "asset": "XAUUSD", "direzione_testo": "SELL",
+                               "barra_utc": "2026-12-03T10:00:00Z",
+                               "nome_formazione": "choch_mss"} for _ in range(40)]}
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+                                      registro=registro)
+    assert report["n_posizioni_collegate_al_segnale"] == 0
+    assert report["registro"]["senza_ticket"] == 40
+    assert report["parametri_generati"] == {}

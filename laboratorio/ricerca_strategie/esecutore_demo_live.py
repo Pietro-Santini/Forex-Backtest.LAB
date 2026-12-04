@@ -13,7 +13,8 @@ Cosa legge:
 
 Cosa scrive (solo dentro risultati/):
   - REGISTRO_TRADE_LIVE.json / .md / .csv  (un rigo per ogni tentativo);
-  - DRY_RUN_REPORT.md                      (riepilogo della corsa).
+  - DRY_RUN_REPORT.md                      (riepilogo della corsa);
+  - RIFIUTI_PONTE.json / .md               (conteggio dei rifiuti del ponte);
 
 Uso:
     python laboratorio/ricerca_strategie/esecutore_demo_live.py
@@ -38,6 +39,31 @@ Parametri configurabili via variabili d'ambiente (default dichiarati qui):
                                            (nome_formazione/regola, asset); multiple SOLO
                                            con scaletta TP dichiarata (tps / scaletta /
                                            tp1,tp2,...) con almeno due target
+  FBL_SOGLIA_CONFIDENZA      80            confidenza minima (0-100) per inviare un
+                                           ordine. Default MOTIVATO: misurato il 3 dicembre
+                                           2026, la confidenza del monitor satura a 95/100
+                                           sul 100% delle decisioni (7447 righe su 7447),
+                                           quindi una soglia a 80 lascia passare tutto
+                                           quello che oggi viene deciso e respinge solo
+                                           un segnale con confidenza dichiarata piu' bassa;
+                                           sopra 95 blocchebbe invece TUTTO il traffico.
+                                           Legge anche il pannello /impostazioni-bot
+                                           (generale.sogliaConfidenza): in produzione il
+                                           loop mette il valore del pannello nell'ambiente,
+                                           quindi l'ordine di precedenza e' ambiente ->
+                                           pannello -> default.
+
+Gli esiti nel registro rispondono a domande DIVERSE (misurato 3 dicembre 2026: 1588 righe
+del giorno, 1570 SCARTATO + 18 NON INVIATO + 0 INVIATO, mentre il ponte aveva davvero
+eseguito 30 aperture FBL-Demo):
+  - DRY-RUN          filtri superati, modalita' DRY-RUN: nessuna POST, nessun ordine;
+  - PRONTO_INVIO     il motore ha deciso si' e la POST sta per partire (o e' partita):
+                     l'esito del ponte non e' ancora noto;
+  - INVIATO          ordine ESEGUITO, con ticket e deal presi dalla risposta del ponte;
+  - RIFIUTATO_PONTE  pronto, ma il ponte ha detto no (HTTPError/URLError/timeout):
+                     il codice HTTP sta nel rigo, non e' uno scarto interno;
+  - SCARTATO         rifiutato dai filtri interni (dati, livelli, RR, soglie, blocchi);
+  - NON INVIATO      deciso no da una regola del proprietario (tetto per asset, §12, ...).
 
 Il prezzo vivo e' letto con UNA GET /history per asset (timeframe M1, 3 candele),
 riutilizzata per tutte le opportunita' dello stesso asset nella stessa corsa.
@@ -70,6 +96,12 @@ P_REG_JSON = os.path.join(RISULTATI, "REGISTRO_TRADE_LIVE.json")
 P_REG_MD = os.path.join(RISULTATI, "REGISTRO_TRADE_LIVE.md")
 P_REG_CSV = os.path.join(RISULTATI, "REGISTRO_TRADE_LIVE.csv")
 P_REPORT = os.path.join(RISULTATI, "DRY_RUN_REPORT.md")
+P_RIFIUTI_JSON = os.path.join(RISULTATI, "RIFIUTI_PONTE.json")
+P_RIFIUTI_MD = os.path.join(RISULTATI, "RIFIUTI_PONTE.md")
+P_ESITI_POST = os.path.join(RISULTATI, "ESITI_POST.jsonl")
+# Tetto del giornale delle POST: oltre questa taglia si tengono solo le ultime voci.
+GIORNALE_MASSIMO_BYTE = 8 * 1024 * 1024
+GIORNALE_MASSIME_VOCI = 2000
 
 # La console di Windows e' spesso cp1252: i messaggi in italiano con frecce o
 # accenti non devono mai far cadere il programma prima di scrivere i registri.
@@ -110,6 +142,75 @@ DECISIONE_PROPRIETARIO = "Riprezzale e inviale (decisione del proprietario)"
 # esplicito "0" la disattiva, e anche in quel caso restano attivi dedup e
 # verifica dei dati. FBL_RIPREZZA non viene riattivato: blocca i segnali nuovi.
 UNA_POSIZIONE_PER_STRATEGIA = os.environ.get("FBL_UNA_POSIZIONE_PER_STRATEGIA", "1") != "0"
+
+# Soglia di confidenza. Default 80/100, motivato nella docstring del modulo: la confidenza
+# del monitor satura a 95/100 sul 100% delle decisioni (misurato 3 dicembre 2026: 7447 righe
+# su 7447 con punteggio 95), quindi 80 lascia passare il traffico di oggi e respinge solo un
+# segnale con confidenza dichiarata piu' bassa; una soglia sopra 95 blocchebbe tutto.
+# Un valore non numerico o fuori da 0-100 non deve far cadere il programma: si torna al
+# default e la scelta resta dichiarata nel registro.
+SOGLIA_CONFIDENZA_DEFAULT = 80.0
+
+
+def _numero_ambiente(nome: str, default: float) -> float:
+    """Legge una variabile d'ambiente come numero. Valore assente o illeggibile -> default."""
+    testo = (os.environ.get(nome) or "").strip()
+    if not testo:
+        return default
+    try:
+        return float(testo.replace(",", "."))
+    except ValueError:
+        return default
+
+
+SOGLIA_CONFIDENZA = _numero_ambiente("FBL_SOGLIA_CONFIDENZA", SOGLIA_CONFIDENZA_DEFAULT)
+if not (0.0 <= SOGLIA_CONFIDENZA <= 100.0):
+    SOGLIA_CONFIDENZA = SOGLIA_CONFIDENZA_DEFAULT
+
+# PAUSA DOPO LO STOP — regola anti-impulsività (4 dicembre 2026).
+# Misurato dal proprietario: le posizioni si aprivano troppo in fretta, andavano a stop e
+# venivano subito riaperte nello STESSO verso, «uno dei principali errori quando si è
+# convinti di una direzione». Lui ha precisato che non serve una pausa fissa ma una
+# CALIBRAZIONE che capisca come agire meglio. Per questo il numero qui sotto è un DEFAULT DI
+# PRUDENZA dichiarato, non una verità: la calibrazione deve arrivare da
+# `motore_apprendimento.py`, che misura per asset e verso dopo quanti minuti un nuovo
+# ingresso nella stessa direzione torna a funzionare (e quanti no). Quando quel dato esiste
+# nel file dei parametri, è LUI a comandare; finché non esiste vale questo default, e la sua
+# origine resta scritta nel rigo del registro (campo `pausa_dopo_stop_origine`).
+PAUSA_DOPO_STOP_MINUTI_DEFAULT = 30.0
+PAUSA_DOPO_STOP_MINUTI = _numero_ambiente("FBL_PAUSA_DOPO_STOP_MINUTI",
+                                          PAUSA_DOPO_STOP_MINUTI_DEFAULT)
+if PAUSA_DOPO_STOP_MINUTI < 0:
+    PAUSA_DOPO_STOP_MINUTI = PAUSA_DOPO_STOP_MINUTI_DEFAULT
+
+
+def pausa_dopo_stop_efficace(nome: str | None, asset: str, sessione=None) -> tuple[float, str]:
+    """Pausa anti-impulsività in minuti e la sua origine. Precedenza: parametri misurati dal
+    motore di apprendimento (chiave `pausa_dopo_stop_minuti`) -> ambiente -> default dichiarato.
+    Fail-safe: dato mancante o fuori scala -> default, senza inventare numeri."""
+    misurata = None
+    try:
+        voce = parametri_strategia(nome, asset, sessione) or {}
+        valore = voce.get("pausa_dopo_stop_minuti")
+        if isinstance(valore, (int, float)) and 0 <= float(valore) <= 24 * 60:
+            misurata = float(valore)
+    except Exception:
+        misurata = None
+    if misurata is not None:
+        return misurata, "misurata dal motore di apprendimento"
+    ambiente = _numero_ambiente("FBL_PAUSA_DOPO_STOP_MINUTI", -1.0)
+    if 0 <= ambiente <= 24 * 60:
+        return ambiente, "ambiente (FBL_PAUSA_DOPO_STOP_MINUTI)"
+    return PAUSA_DOPO_STOP_MINUTI_DEFAULT, "default di prudenza (in attesa della misura)"
+
+# Campi del pannello /impostazioni-bot che possono portare la soglia di confidenza,
+# nell'ordine in cui vengono letti. app.html non li scrive ancora (IPOTESI dichiarata:
+# il nome definitivo lo decide chi aggiunge il campo al pannello); se il pannello non
+# li contiene, la soglia resta quella dell'ambiente o il default: nessuna regressione.
+CAMPI_SOGLIA_PANNELLO = (
+    "sogliaConfidenza", "confidenzaMinima", "soglia_confidenza", "confidenza_minima",
+    "confidenzaMin", "sogliaConf",
+)
 # Campi dichiarati dal segnale per una scaletta di take profit. L'ordine e' la
 # priorita' con cui vengono letti e dichiarati nel registro.
 CAMPI_SCALETTA_TP = ("tps", "scaletta", "scaletta_tp_targets")
@@ -155,6 +256,9 @@ CSV_CAMPI = [
     # campi della regola §12 (una posizione per strategia/asset, salvo scaletta TP)
     "strategia", "campo_strategia_usato", "id_segnale", "famiglia_segnale",
     "campo_scaletta_tp_usato", "scaletta_tp_targets", "posizioni_aperte_strategia",
+    # campi della soglia di confidenza e dell'esito del ponte (3 dicembre 2026)
+    "soglia_confidenza", "motore_apprendimento",
+    "esito_ponte", "tipo_errore_ponte", "codice_http_ponte", "ticket_recuperato",
 ]
 
 # ------------------------------------------------------------------ utilita'
@@ -660,6 +764,282 @@ def parametri_strategia(strategia: str | None, asset: str, sessione: str | None 
     return voce if isinstance(voce, dict) else {}
 
 
+def motore_apprendimento_stato(strategia: str | None, asset: str,
+                               sessione: str | None = None,
+                               percorso: str | None = None) -> dict | None:
+    """Stato del motore di apprendimento per QUESTA decisione, da scrivere nel registro.
+
+    RIPORTATO dal proprietario (3 dicembre 2026): "oggi il file dei parametri non esiste
+    e non si vede". Finche' il file non c'e' questa funzione ritorna None e nel rigo non
+    compare nulla (comportamento identico a prima). Quando motore_apprendimento.py ha
+    scritto risultati/PARAMETRI_STRATEGIA.json, ogni riga del registro dichiara la chiave
+    cercata e la voce trovata (o la sua assenza): si vede chi ha deciso cosa.
+
+    La chiave con sessione e' piu' specifica e vince: quando essa corrisponde, e' quella
+    che viene dichiarata, altrimenti si dichiara la chiave senza sessione.
+    """
+    if percorso is None:
+        percorso = P_PARAMETRI_STRATEGIA
+    try:
+        with open(percorso, "r", encoding="utf-8") as f:
+            dati = json.load(f)
+    except (OSError, ValueError):
+        return None
+    parametri = dati.get("parametri") if isinstance(dati, dict) else None
+    if not isinstance(parametri, dict):
+        return None
+    if not strategia or not asset:
+        return {"chiave_cercata": None, "voce_trovata": None,
+                "nota": "strategia o asset non dichiarati: nessuna chiave cercabile"}
+    if sessione:
+        chiave = f"{strategia}::{asset}::{sessione}"
+        voce = parametri.get(chiave)
+        if isinstance(voce, dict):
+            return {"chiave_cercata": chiave, "voce_trovata": voce, "nota": "chiave con sessione"}
+    chiave = f"{strategia}::{asset}"
+    voce = parametri.get(chiave)
+    return {"chiave_cercata": chiave,
+            "voce_trovata": voce if isinstance(voce, dict) else None,
+            "nota": "nessuna voce per questa strategia/asset" if not isinstance(voce, dict) else ""}
+
+
+def codice_http_da_errore(errore: str | None) -> str | None:
+    """Estrae il codice HTTP dal messaggio di urllib ('HTTP Error 502: Bad Gateway' -> 502)."""
+    if not errore:
+        return None
+    m = re.search(r"HTTP Error (\d{3})", str(errore))
+    return m.group(1) if m else None
+
+
+def tipo_errore_ponte(risposta, errore: str | None) -> str:
+    """Classifica il rifiuto del ponte: quale tipo di errore, non solo il testo."""
+    if errore:
+        nome = str(errore).split(":", 1)[0].strip() or "errore"
+        if codice_http_da_errore(errore):
+            return f"HTTP {codice_http_da_errore(errore)} ({nome})"
+        return nome
+    if not isinstance(risposta, dict):
+        return "risposta non valida (non un oggetto JSON)"
+    if not risposta.get("ticket"):
+        return "risposta senza ticket"
+    return "sconosciuto"
+
+
+def motivo_rifiuto_ponte(risposta, errore: str | None) -> str:
+    """Motivo in parole del rifiuto: dice che il motore era PRONTO e il ponte ha detto no."""
+    codice = codice_http_da_errore(errore)
+    testa = "PRONTO_INVIO ma il ponte ha rifiutato la POST /order/market"
+    if codice:
+        return f"{testa}: HTTP {codice} ({errore})"
+    return f"{testa}: {errore or str(risposta)[:200]}"
+
+
+def posizione_da_commento(posizioni: list, commento: str, asset: str,
+                          direzione: int) -> dict | None:
+    """Cerca in GET /positions la posizione aperta con il NOSTRO commento ordine.
+
+    E' la prova indipendente che l'ordine e' stato eseguito davvero: il ponte scrive il
+    commento che gli abbiamo mandato (FBL-Demo-xxxx), quindi una posizione con quel
+    commento esiste solo se la POST ha avuto effetto, anche quando la risposta HTTP e'
+    andata perduta (502, timeout, connessione caduta).
+    """
+    if not commento:
+        return None
+    lato = "BUY" if direzione == 1 else "SELL"
+    for p in posizioni or []:
+        if not isinstance(p, dict):
+            continue
+        if str(p.get("symbol") or "") != asset:
+            continue
+        if str(p.get("comment") or "").strip() != commento:
+            continue
+        lato_aperto = str(p.get("side") or "").strip().upper()
+        if lato_aperto and lato_aperto != lato:
+            continue
+        return p
+    return None
+
+
+def ticket_da_posizioni(asset: str, direzione: int, commento: str) -> dict | None:
+    """GET /positions fresca per recuperare il ticket di un ordine gia' eseguito."""
+    posizioni, errore = get_json(f"{BRIDGE}/positions")
+    if errore or not isinstance(posizioni, list):
+        return None
+    pos = posizione_da_commento(posizioni, commento, asset, direzione)
+    if not pos:
+        return None
+    return {
+        "ticket": pos.get("ticket") or pos.get("positionId"),
+        "prezzo_eseguito": pos.get("price_open") or pos.get("price"),
+        "volume_eseguito": pos.get("volume"),
+    }
+
+
+def giornale_post(riga: dict, evento: str) -> None:
+    """Scrive SUBITO l'esito della POST in risultati/ESITI_POST.jsonl.
+
+    MISURATO (3 dicembre 2026): 30 aperture FBL-Demo eseguite dal ponte e 0 righe INVIATO
+    nel registro. Una delle cause e' che il rigo esisteva solo in memoria: se il processo
+    moriva prima di riscrivere REGISTRO_TRADE_LIVE.json (il loop ammazza il figlio dopo
+    300 s), la prova dell'esecuzione spariva e il giro dopo la STESSA opportunita' veniva
+    riprocessata e riscritta con l'ultima valutazione ("tetto posizioni raggiunto").
+    Una riga di giornale costa pochi byte e NON si perde: il giro dopo ripara il registro.
+    """
+    voce = {
+        "timestamp_utc": ora_utc(),
+        "evento": evento,
+        "id_opportunita": riga.get("id_opportunita"),
+        "asset": riga.get("asset"),
+        "direzione_testo": riga.get("direzione_testo"),
+        "esito": riga.get("esito"),
+        "ticket": riga.get("ticket"),
+        "deal": riga.get("deal"),
+        "tipo_errore_ponte": riga.get("tipo_errore_ponte"),
+        "codice_http_ponte": riga.get("codice_http_ponte"),
+        "ordine_commento": riga.get("ordine_commento"),
+        "lotti": riga.get("lotti"),
+        "motivo": str(riga.get("motivo") or "")[:300],
+        "riga": riga,
+    }
+    try:
+        os.makedirs(os.path.dirname(P_ESITI_POST), exist_ok=True)
+        with open(P_ESITI_POST, "a", encoding="utf-8") as f:
+            f.write(json.dumps(voce, ensure_ascii=False, separators=(",", ":")) + "\n")
+        # Rotazione per taglia: un giornale che non si sfoltisce diventa un peso inutile.
+        # Misurato sul Registro (anche lui sfuggito di mano): si taglia quando supera
+        # GIORNALE_MASSIMO_BYTE, tenendo le ultime GIORNALE_MASSIME_VOCI voci. Il taglio
+        # costa una lettura solo quando serve, non a ogni POST.
+        try:
+            if os.path.getsize(P_ESITI_POST) > GIORNALE_MASSIMO_BYTE:
+                recenti = leggi_giornale_post(GIORNALE_MASSIME_VOCI)
+                scrivi_atomico(
+                    P_ESITI_POST,
+                    "".join(json.dumps(v, ensure_ascii=False, separators=(",", ":")) + "\n"
+                            for v in recenti),
+                )
+        except OSError:
+            pass
+    except OSError:
+        pass
+
+
+def leggi_giornale_post(massime: int = 3000) -> list[dict]:
+    """Ultime ``massime`` voci del giornale delle POST (le piu' vecchie non servono piu')."""
+    try:
+        with open(P_ESITI_POST, "r", encoding="utf-8") as f:
+            righe = f.readlines()[-massime:]
+    except OSError:
+        return []
+    voci = []
+    for riga in righe:
+        riga = riga.strip()
+        if not riga:
+            continue
+        try:
+            voce = json.loads(riga)
+        except ValueError:
+            continue
+        if isinstance(voce, dict):
+            voci.append(voce)
+    return voci
+
+
+def ripara_registro_da_giornale(reg: dict) -> int:
+    """Ripara il registro con le POST che il giornale dimostra eseguite.
+
+    Due cure in una, misurate sul difetto del 3 dicembre 2026:
+      1. un rigo che dice RIFIUTATO_PONTE (o SCARTATO per "POST rifiutata") mentre il
+         giornale dice INVIATO con ticket -> torna INVIATO con il ticket, perche' la
+         risposta era stata perduta, non l'ordine;
+      2. un rigo che nel registro NON c'e' affatto (processo morto fra POST e salvataggio)
+         viene riscritto dal giornale, con il suo esito vero.
+
+    Non tocca mai un rigo che ha gia' un ticket: la verita' gia' scritta non si riscrive.
+    """
+    tentativi = reg.get("tentativi")
+    if not isinstance(tentativi, list):
+        return 0
+    per_id: dict[str, dict] = {}
+    for riga in tentativi:
+        if isinstance(riga, dict) and riga.get("id_opportunita"):
+            per_id[str(riga["id_opportunita"])] = riga
+    riparate = 0
+    nuove = []
+    for voce in leggi_giornale_post():
+        if voce.get("esito") != "INVIATO" or not voce.get("ticket"):
+            continue
+        idem = str(voce.get("id_opportunita") or "")
+        if not idem:
+            continue
+        riga = per_id.get(idem)
+        if riga is None:
+            corpo = voce.get("riga")
+            if isinstance(corpo, dict) and str(corpo.get("id_opportunita") or "") == idem:
+                corpo = dict(corpo)
+                corpo["riga_recuperata_da_giornale"] = True
+                nuove.append(corpo)
+                per_id[idem] = corpo
+                riparate += 1
+            continue
+        if riga.get("ticket"):
+            continue
+        riga["esito"] = "INVIATO"
+        riga["ticket"] = voce.get("ticket")
+        riga["deal"] = voce.get("deal") or riga.get("deal")
+        riga["invio_tentato"] = True
+        riga["esito_ponte"] = "eseguita"
+        riga["riga_recuperata_da_giornale"] = True
+        riga["motivo"] = (str(riga.get("motivo") or "") +
+                          f" — riparato dal giornale ESITI_POST.jsonl: POST eseguita, "
+                          f"ticket {voce.get('ticket')}").strip(" —")
+        riparate += 1
+    if nuove:
+        tentativi.extend(nuove)
+    return riparate
+
+
+def risolvi_pronto_invio(reg: dict) -> int:
+    """Risolve le righe lasciate a PRONTO_INVIO: la POST era partita e l'esito non e'
+    mai stato scritto (processo morto, o giornale perduto).
+
+    La prova e' la stessa usata subito dopo la POST: GET /positions, cercando la
+    posizione col commento che abbiamo mandato (FBL-Demo-xxxx). Se c'e', l'ordine e'
+    stato ESEGUITO e il rigo torna INVIATO col ticket. Se non c'e', il rigo resta
+    PRONTO_INVIO: e' la risposta onesta "non si sa", non una bugia.
+    """
+    tentativi = reg.get("tentativi") if isinstance(reg, dict) else None
+    if not isinstance(tentativi, list):
+        return 0
+    risolte = 0
+    for riga in tentativi:
+        if not isinstance(riga, dict) or riga.get("esito") != "PRONTO_INVIO":
+            continue
+        if not riga.get("invio_tentato") or riga.get("ticket"):
+            continue
+        idem = str(riga.get("id_opportunita") or "")
+        commento = riga.get("ordine_commento") or (f"FBL-Demo-{idem[:8]}" if idem else "")
+        if not commento:
+            continue
+        direzione = 1 if riga.get("direzione_testo") == "LONG" else -1
+        try:
+            trovato = ticket_da_posizioni(str(riga.get("asset") or ""), direzione, commento)
+        except Exception:
+            trovato = None
+        if not trovato or not trovato.get("ticket"):
+            continue
+        riga["esito"] = "INVIATO"
+        riga["ticket"] = trovato["ticket"]
+        riga["ticket_recuperato"] = True
+        riga["prezzo_eseguito"] = trovato.get("prezzo_eseguito")
+        riga["volume_eseguito"] = trovato.get("volume_eseguito")
+        riga["esito_ponte"] = "eseguita"
+        riga["motivo"] = (str(riga.get("motivo") or "") +
+                          f" — PRONTO_INVIO risolto al giro dopo: ticket {trovato['ticket']} "
+                          f"visto in GET /positions col commento {commento}").strip(" —")
+        risolte += 1
+    return risolte
+
+
 def verifica_conto() -> dict:
     """Verifica in sola lettura che il conto sia DEMO. Fail-closed."""
     esito = {
@@ -757,6 +1137,82 @@ def direzione_opposta_aperta(asset: str, direzione: int, posizioni: list) -> str
         if d is not None and d == -direzione:
             return "BUY" if d == 1 else "SELL"
     return None
+
+
+def posizione_opposta_aperta(asset: str, direzione: int, posizioni: list) -> dict | None:
+    """Posizione aperta nel verso OPPOSTO su questo asset, coi dati che servono a VALUTARE
+    se chiuderla prima di aprire nel nuovo verso (precisazione del proprietario, 4 dicembre
+    2026: aprire in senso contrario NON e' vietato, ma la chiusura della posizione precedente
+    va valutata). Ritorna {ticket, side, volume, profit, prezzo} oppure None."""
+    for p in posizioni or []:
+        if not isinstance(p, dict) or str(p.get("symbol") or "") != asset:
+            continue
+        d = direzione_posizione_aperta(p)
+        if d is not None and d == -direzione:
+            return {
+                "ticket": p.get("ticket"),
+                "side": "BUY" if d == 1 else "SELL",
+                "volume": p.get("volume"),
+                "profit": p.get("profit"),
+                "prezzo": p.get("price_open"),
+            }
+    return None
+
+
+def stop_reattivo(asset: str, direzione: int, reg: dict | None,
+                  pausa_minuti: float | None = None) -> dict | None:
+    """Stop loss recente sullo STESSO asset e nello STESSO verso (misurato dal proprietare
+    il 4 dicembre: le posizioni andavano a stop e venivano subito riaperte nello stesso verso).
+    Legge il nostro registro: un rigo con esito_finale/stop_toccato che dice STOP, su questo
+    asset e questo verso, dentro la pausa dichiarata. Ritorna {ticket, ora} oppure None.
+    Fail-safe: dato mancante o illeggibile -> None (nessuna invenzione, nessun blocco)."""
+    pausa = PAUSA_DOPO_STOP_MINUTI if pausa_minuti is None else float(pausa_minuti)
+    if pausa <= 0:
+        return None
+    righe = [t for t in (reg or {}).get("tentativi", []) if isinstance(t, dict)]
+    migliori: dict[str, dict] = {}
+    for r in righe:
+        if str(r.get("asset") or "") != asset:
+            continue
+        d = r.get("direzione_testo")
+        if d not in ("LONG", "SHORT"):
+            continue
+        if ("LONG" if direzione == 1 else "SHORT") != d:
+            continue
+        fermato = (r.get("stop_toccato") is True
+                   or "STOP" in str(r.get("esito_finale") or "").upper()
+                   or "STOP" in str(r.get("motivo_esito") or "").upper())
+        if not fermato:
+            continue
+        ts = str(r.get("timestamp_rilevamento_utc") or r.get("esito_aggiornato_utc") or "")
+        ticket = r.get("ticket")
+        if not ts or ticket is None:
+            continue
+        if ts > str(migliori.get(ts, {}).get("timestamp_rilevamento_utc") or ""):
+            migliori[ts] = r
+    if not migliori:
+        return None
+    ultimo_ts = max(migliori)
+    riga = migliori[ultimo_ts]
+    try:
+        minuti = _minuti_da_iso(ultimo_ts)
+    except Exception:
+        return None
+    if minuti is None or minuti > PAUSA_DOPO_STOP_MINUTI:
+        return None
+    return {"ticket": riga.get("ticket"), "ora": ultimo_ts}
+
+
+def _minuti_da_iso(iso: str) -> float | None:
+    """Minuti passati da un timestamp ISO (con o senza Z/appendix fuso). None se illeggibile."""
+    try:
+        txt = str(iso).replace("Z", "+00:00")
+        istante = dt.datetime.fromisoformat(txt)
+        if istante.tzinfo is None:
+            istante = istante.replace(tzinfo=dt.timezone.utc)
+        return (dt.datetime.now(dt.timezone.utc) - istante).total_seconds() / 60.0
+    except Exception:
+        return None
 
 
 def motivo_tetto_asset(asset: str, aperte: int) -> str:
@@ -889,6 +1345,12 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         "strategia": None, "campo_strategia_usato": None, "id_segnale": None,
         "famiglia_segnale": None, "campo_scaletta_tp_usato": None,
         "scaletta_tp_targets": [], "posizioni_aperte_strategia": None,
+        # soglia di confidenza usata per QUESTO rigo ed esito del ponte, distinti
+        # l'uno dall'altro: "il motore ha deciso si'" non e' "il ponte ha eseguito".
+        "soglia_confidenza": SOGLIA_CONFIDENZA,
+        "motore_apprendimento": None,
+        "esito_ponte": None, "tipo_errore_ponte": None,
+        "codice_http_ponte": None, "ticket_recuperato": False,
     }
 
     def scarta(motivo: str) -> dict:
@@ -907,23 +1369,49 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     if (opp.get("stato") or "") == "scartata":
         return scarta(f"gia' scartata dal monitor: {opp.get('motivo') or 'motivo non dichiarato'}")
 
+    # 1a) STATO DEL MOTORE DI APPRENDIMENTO, scritto in OGNI rigo (non solo in quelli
+    #     che superano i filtri): prima "il file dei parametri non esiste e non si vede".
+    #     Fail-safe: file assente o illeggibile -> campo None, comportamento identico.
+    riga["motore_apprendimento"] = motore_apprendimento_stato(
+        nome_strategia(opp), asset, opp.get("sessione")
+    )
+
     # 1b) REGOLA DEL PROPRIETARIO: tetto di 5 posizioni APERTE PER ASSET.
     #     Va prima del freno globale, cosi' e' sempre il tetto per asset a decidere.
     aperte = posizioni_per_asset.get(asset, 0)
     if aperte >= MAX_POSIZIONI_PER_ASSET:
         return non_invia(motivo_tetto_asset(asset, aperte))
 
-    # 1b2) REGOLA DEL PROPRIETARIO (1 dicembre 2026): mai una posizione contro l'altra sullo
-    #      stesso asset. MISURATO dal vivo: BUY e SELL aperti insieme su XAUUSD nello stesso
-    #      momento. Se esiste gia' una posizione aperta nella direzione OPPOSTA sullo stesso
-    #      asset, non si apre: prima deve chiudersi quella (da sola, o dal controllo
-    #      invalidazione), altrimenti sono due strategie in conflitto sullo stesso simbolo.
-    opposta = direzione_opposta_aperta(asset, direzione, posizioni)
+    # 1b2) DIREZIONE OPPOSTA SULLO STESSO ASSET: NON E' VIETATA (precisazione del proprietario
+    #      del 4 dicembre 2026, dopo aver misurato che il blocco fatto fino a oggi gli ha fatto
+    #      perdere un segnale H1 corretto). La decisione spetta all'analista: se la struttura
+    #      regge e il segnale e' validato, l'ordine si apre. Quel che si deve fare PRIMA di
+    #      aprire in senso contrario e' VALUTARE la chiusura delle posizioni gia' aperte nel
+    #      verso precedente: qui si registra quale posizione opposta c'e' e in che stato, cosi'
+    #      la valutazione e' misurabile (e il controllo posizioni/analisi la puo' usare per
+    #      decidere la chiusura, con le sue regole). Nessun blocco: il segnale viene giudicato
+    #      dai filtri normali.
+    opposta = posizione_opposta_aperta(asset, direzione, posizioni)
     if opposta:
-        richiesta = "BUY" if direzione == 1 else "SELL"
+        riga["posizione_opposta_aperta"] = opposta
+
+    # 1b3) PAUSA DOPO LO STOP — regola anti-impulsività (4 dicembre 2026). Misurato dal
+    #      proprietario: le posizioni si aprivano troppo in fretta, andavano a stop e venivano
+    #      subito riaperte nello STESSO verso, «uno dei principali errori quando si è convinti
+    #      di una direzione». Non è una pausa fissa: il numero viene dalla calibrazione
+    #      (parametri misurati -> ambiente -> default di prudenza), e la sua origine resta
+    #      scritta nel rigo. Se sugli stessi asset e verso una posizione è stata fermata in
+    #      STOP dentro quella finestra, non si riapre, e il motivo dice quale ticket e quando.
+    pausa, origine_pausa = pausa_dopo_stop_efficace(nome_strategia(opp), asset,
+                                                    opp.get("sessione"))
+    riga["pausa_dopo_stop_origine"] = origine_pausa
+    stop_recente = stop_reattivo(asset, direzione, reg, pausa)
+    if stop_recente:
         return non_invia(
-            f"NON INVIATO — gia' aperta {opposta} su {asset}: vietato aprire {richiesta} "
-            "nella direzione opposta sullo stesso asset (regola del proprietario, 1/12/2026)"
+            f"NON INVIATO — stop loss su {asset} "
+            f"{'LONG' if direzione == 1 else 'SHORT'} alle {stop_recente['ora']} "
+            f"(ticket {stop_recente['ticket']}): pausa anti-impulsività di {pausa:g} minuti "
+            f"prima di ritentare lo stesso verso sullo stesso asset ({origine_pausa})"
         )
 
     # 1c) REGOLA §12: una sola posizione aperta per (strategia, asset).
@@ -940,6 +1428,8 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     #     motore_apprendimento.py): se un campione sufficiente ha mostrato che questa
     #     strategia/asset perde in modo sistematico, non si apre piu'. Fail-safe: nessuna
     #     voce -> {} -> nessun effetto, comportamento identico a prima di oggi.
+    #     (Lo STATO del motore, con la chiave cercata e la voce trovata, e' gia' nel rigo
+    #     dalla verifica 1a: compare in ogni rigo, non solo in quelli che passano.)
     appreso = parametri_strategia(nome_strategia(opp), asset, opp.get("sessione"))
     if appreso.get("attiva") is False:
         return non_invia("NON INVIATO — strategia disattivata dal motore di apprendimento: "
@@ -967,6 +1457,24 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     rr = abs(tp - entry) / distanza_segnale
     if rr < rr_min_effettivo:
         return scarta(f"RR {rr:.2f} sotto la soglia {rr_min_effettivo}")
+
+    # 2b) SOGLIA DI CONFIDENZA (FBL_SOGLIA_CONFIDENZA, default 80/100).
+    #     Misurato il 3 dicembre 2026: la confidenza del monitor satura a 95/100 sul 100%
+    #     delle decisioni, quindi il punteggio da solo non distingue niente. La soglia
+    #     rende il punteggio un filtro VERO: un segnale con confidenza dichiarata piu'
+    #     bassa della soglia non parte, con il motivo scritto come gli altri scarti.
+    #     Confidenza non dichiarata (None) -> nessuno scarto per questo filtro: il rigo
+    #     resta senza punteggio (non inventato) e lo si vede nel registro.
+    punteggio_confidenza = riga["confidenza_punteggio"]
+    if punteggio_confidenza is not None:
+        try:
+            punteggio_numero = float(punteggio_confidenza)
+        except (TypeError, ValueError):
+            punteggio_numero = None
+        if punteggio_numero is not None and punteggio_numero < SOGLIA_CONFIDENZA:
+            return scarta(
+                f"confidenza {punteggio_confidenza:g}/100 sotto la soglia {SOGLIA_CONFIDENZA:g}"
+            )
 
     # 3) Prezzo vivo (mai inventato).
     vivo = prezzi.get(asset)
@@ -1023,12 +1531,19 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     if MAX_ORDINI_GIORNO > 0 and inviati_oggi >= MAX_ORDINI_GIORNO:
         return scarta(f"tetto giornaliero di {MAX_ORDINI_GIORNO} ordini raggiunto ({inviati_oggi} inviati oggi)")
 
-    riga["esito"] = "DRY-RUN" if MODALITA == "DRY-RUN" else "INVIATO"
+    # Esito DISTINTO da INVIATO: qui il motore ha deciso si' e la POST sta per partire
+    # (o e' partita e l'esito non e' ancora noto). INVIATO significa "eseguita, con
+    # ticket", e lo scrive riga_finale() dopo la risposta del ponte.
+    riga["esito"] = "DRY-RUN" if MODALITA == "DRY-RUN" else "PRONTO_INVIO"
     riga["motivo"] = (
         f"filtri superati: RR {rr:.2f}, distanza stop {distanza_segnale / pip:.1f} pip, "
+        f"confidenza {punteggio_confidenza if punteggio_confidenza is not None else 'non dichiarata'}"
+        f"/100 (soglia {SOGLIA_CONFIDENZA:g}), "
         f"scarto {riga['scarto_percentuale']:.2f}%, lotti {lotti:.4f} per {riga['rischio_euro']:.2f} EUR "
         f"({RISCHIO_FRAZIONE * 100:.2f}% dell'equity)"
     )
+    if MODALITA == "LIVE":
+        riga["motivo"] += " — PRONTO_INVIO: POST /order/market in partenza"
     return riga
 
 
@@ -1052,10 +1567,17 @@ def aggiorna_esiti(reg: dict) -> int:
         except (ValueError, TypeError):
             pass
 
-    posizioni, err_p = get_json(f"{BRIDGE}/positions")
+    # DIFETTO APERTO DALLA CURA DEL 3 DICEMBRE 2026, MISURATO dal test
+    # test_esiti_recupera_pl_e_durata_dei_ticket: questa riga assegnava DUE valori a
+    # get_json(), che ne restituisce TRE (corpo, header, errore). Non era mai esploso
+    # perche' nessun rigo aveva un ticket (il difetto "0 INVIATO" lo impediva): appena
+    # il registro ha ricominciato a portare i ticket, questa funzione sarebbe caduta
+    # con "too many values to unpack" e l'esito dei trade non sarebbe piu' stato
+    # aggiornato. Ora i valori sono tre, come nella get_json() di tutto il modulo.
+    posizioni, _, err_p = get_json(f"{BRIDGE}/positions")
     if err_p or not isinstance(posizioni, list):
         posizioni = []
-    storico, err_s = get_json(f"{BRIDGE}/history_deals?" + urllib.parse.urlencode(
+    storico, _, err_s = get_json(f"{BRIDGE}/history_deals?" + urllib.parse.urlencode(
         {"from_ts": from_ts, "to_ts": to_ts}
     ))
     if err_s or not isinstance(storico, list):
@@ -1371,6 +1893,21 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
     if MAX_ORDINI_GIORNO > 0 and inviati_oggi >= MAX_ORDINI_GIORNO:
         blocchi.append(f"tetto giornaliero {MAX_ORDINI_GIORNO} ordini raggiunto ({inviati_oggi})")
 
+    # 7b) SOGLIA DI CONFIDENZA, anche sulla riprezzatura: stessa soglia di valuta(),
+    #     stessa forma di scarto, per non rimandare con un tick diverso quello che
+    #     valuta() avrebbe gia' rifiutato.
+    punteggio_confidenza = riga.get("confidenza_punteggio")
+    out["soglia_confidenza"] = SOGLIA_CONFIDENZA
+    if punteggio_confidenza is not None:
+        try:
+            punteggio_numero = float(punteggio_confidenza)
+        except (TypeError, ValueError):
+            punteggio_numero = None
+        if punteggio_numero is not None and punteggio_numero < SOGLIA_CONFIDENZA:
+            blocchi.append(
+                f"confidenza {punteggio_confidenza:g}/100 sotto la soglia {SOGLIA_CONFIDENZA:g}"
+            )
+
     if blocchi:
         out["esito"] = "NON INVIATO"
         out["motivo"] = "; ".join(blocchi)
@@ -1404,24 +1941,45 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
         "comment": commento,
         "senzaConferma": True,
     }
+    out["esito"] = "PRONTO_INVIO"
+    out["motivo"] = "PRONTO_INVIO: tutti i freni superati, POST /order/market in partenza"
     risposta, errore = post_json(f"{BRIDGE}/order/market", corpo)
     out["invio_tentato"] = True
     out["ordine_commento"] = commento
     out["corpo_inviato"] = corpo
-    if errore or not isinstance(risposta, dict) or not risposta.get("ticket"):
-        out["esito"] = "NON INVIATO"
-        out["motivo"] = f"POST /order/market rifiutata dal ponte: {errore or str(risposta)[:200]}"
+    out["esito_ponte"] = "eseguita" if not errore else "rifiutata"
+    if not errore and isinstance(risposta, dict) and risposta.get("ticket"):
+        out["esito"] = "INVIATO"
+        out["ticket"] = risposta.get("ticket")
+        out["prezzo_eseguito"] = risposta.get("price")
+        out["volume_eseguito"] = risposta.get("volume")
+        out["deal"] = risposta.get("deal")
+        out["motivo"] = (
+            f"ordine inviato sul conto DEMO verificato, ticket {out['ticket']}; "
+            f"{DECISIONE_PROPRIETARIO}; RR dopo costi {out.get('rr_dopo_costi')}, "
+            f"rischio {out.get('rischio_euro_effettivo')} EUR"
+        )
+        giornale_post(out, "post_eseguita")
         return out
-    out["esito"] = "INVIATO"
-    out["ticket"] = risposta.get("ticket")
-    out["prezzo_eseguito"] = risposta.get("price")
-    out["volume_eseguito"] = risposta.get("volume")
-    out["deal"] = risposta.get("deal")
-    out["motivo"] = (
-        f"ordine inviato sul conto DEMO verificato, ticket {out['ticket']}; "
-        f"{DECISIONE_PROPRIETARIO}; RR dopo costi {out.get('rr_dopo_costi')}, "
-        f"rischio {out.get('rischio_euro_effettivo')} EUR"
-    )
+    out["esito"] = "RIFIUTATO_PONTE"
+    out["tipo_errore_ponte"] = tipo_errore_ponte(risposta, errore)
+    out["codice_http_ponte"] = codice_http_da_errore(errore)
+    out["motivo"] = motivo_rifiuto_ponte(risposta, errore) + " — " + DECISIONE_PROPRIETARIO
+    recuperato = ticket_da_posizioni(asset, direzione, commento)
+    if recuperato and recuperato.get("ticket"):
+        out["esito"] = "INVIATO"
+        out["ticket"] = recuperato["ticket"]
+        out["ticket_recuperato"] = True
+        out["prezzo_eseguito"] = recuperato.get("prezzo_eseguito")
+        out["volume_eseguito"] = recuperato.get("volume_eseguito")
+        out["motivo"] += (
+            f" — ordine ESEGUITO nonostante la risposta "
+            f"{'HTTP ' + str(out['codice_http_ponte']) if out['codice_http_ponte'] else 'perduta'}: "
+            f"ticket {out['ticket']} visto in GET /positions col commento {commento}"
+        )
+        giornale_post(out, "post_eseguita_recuperata_da_positions")
+        return out
+    giornale_post(out, "post_rifiutata_dal_ponte")
     return out
 
 
@@ -1452,6 +2010,185 @@ def esegui_riprezzature(reg: dict, conto: dict, posizioni: list, slot: int, invi
     return aggiornate, inviati
 
 
+# ---------------------------------------------------- rifiuti del ponte (conteggio)
+#
+# RIPORTATO dal proprietario (3 dicembre 2026): "non esiste un conteggio dei rifiuti del
+# ponte per giorno/asset/tipo di errore". I rifiuti erano sepolti dentro i motivi dei
+# SCARTATO: oggi il registro ne conteneva 831 righe con invio_tentato=True (521 con HTTP
+# 502 e 310 con HTTP 400) e nemmeno una tabella li contava. Da qui in poi il conteggio
+# sta in risultati/RIFIUTI_PONTE.md (e .json), aggiornato a OGNI corsa.
+
+
+def conteggio_rifiuti_ponte(righe: list[dict]) -> dict:
+    """Conteggio dei rifiuti del ponte per giorno / ora / asset / tipo di errore HTTP.
+
+    Calcolato dalle righe del registro (fonte unica, gia' scritta), quindi e'
+    idempotente: rilanciare la stessa corsa non gonfia i numeri, e un rifiuto
+    scritto da una corsa precedente resta contato.
+    """
+    per_giorno: dict[str, dict] = {}
+    per_asset: collections.Counter = collections.Counter()
+    per_tipo: collections.Counter = collections.Counter()
+    totale = 0
+    for r in righe:
+        if not isinstance(r, dict) or r.get("esito") != "RIFIUTATO_PONTE":
+            continue
+        totale += 1
+        giorno = str(r.get("timestamp_rilevamento_utc") or "")[:10] or "giorno sconosciuto"
+        ora = str(r.get("timestamp_rilevamento_utc") or "")[11:13] or "??"
+        asset = str(r.get("asset") or "asset sconosciuto")
+        tipo = str(r.get("tipo_errore_ponte") or "non classificato")
+        codice = str(r.get("codice_http_ponte") or "senza codice")
+        etichetta = f"{tipo} [{codice}]"
+        giorno_d = per_giorno.setdefault(
+            giorno, {"totale": 0, "per_ora": {}, "per_asset": {}, "per_tipo": {}})
+        giorno_d["totale"] += 1
+        giorno_d["per_ora"].setdefault(ora, {"totale": 0, "per_asset": {}, "per_tipo": {}})
+        giorno_d["per_ora"][ora]["totale"] += 1
+        giorno_d["per_ora"][ora]["per_asset"][asset] = giorno_d["per_ora"][ora]["per_asset"].get(asset, 0) + 1
+        giorno_d["per_ora"][ora]["per_tipo"][etichetta] = giorno_d["per_ora"][ora]["per_tipo"].get(etichetta, 0) + 1
+        giorno_d["per_asset"][asset] = giorno_d["per_asset"].get(asset, 0) + 1
+        giorno_d["per_tipo"][etichetta] = giorno_d["per_tipo"].get(etichetta, 0) + 1
+        per_asset[asset] += 1
+        per_tipo[etichetta] += 1
+    return {
+        "aggiornato_utc": ora_utc(),
+        "sorgente": "REGISTRO_TRADE_LIVE.json, righe con esito RIFIUTATO_PONTE",
+        "totale_rifiuti": totale,
+        "per_giorno": dict(sorted(per_giorno.items(), reverse=True)),
+        "per_asset": dict(per_asset.most_common()),
+        "per_tipo_errore": dict(per_tipo.most_common()),
+        "nota": ("RIFIUTATO_PONTE = il motore aveva superato tutti i filtri (PRONTO_INVIO) "
+                 "e il ponte ha risposto no. Non sono scarti interni: non finiscono sotto "
+                 "SCARTATO. Il codice HTTP e' nel rigo del registro."),
+    }
+
+
+def md_rifiuti_ponte(conteggio: dict) -> str:
+    """Tabella leggibile dei rifiuti del ponte, per giorno / ora / asset / errore."""
+    righe = [
+        "# Rifiuti del ponte — esecutore ordini DEMO", "",
+        f"Ultimo aggiornamento: **{conteggio['aggiornato_utc']}** · "
+        f"totale rifiuti registrati: **{conteggio['totale_rifiuti']}**.", "",
+        "Cosa conta: le righe del registro con esito **RIFIUTATO_PONTE**, cioe' le "
+        "opportunita' che avevano superato TUTTI i filtri interni (PRONTO_INVIO) e che "
+        "il ponte ha rifiutato. Gli scarti interni (dati, livelli, RR, soglie) NON "
+        "finiscono qui: restano SCARTATO nel registro.", "",
+        "| Giorno | Ora (UTC) | Asset | Tipo di errore e codice HTTP | Quante |",
+        "|---|---|---|---|---:|",
+    ]
+    for giorno, dati in conteggio["per_giorno"].items():
+        for ora, dettaglio in sorted(dati["per_ora"].items()):
+            for asset, quante in sorted(dettaglio["per_asset"].items()):
+                tipi = ", ".join(f"{t} ({n})" for t, n in sorted(dettaglio["per_tipo"].items()))
+                righe.append(f"| {giorno} | {ora} | {asset} | {tipi} | {quante} |")
+    if conteggio["totale_rifiuti"] == 0:
+        righe.append("| — | — | — | nessun rifiuto registrato | 0 |")
+    righe += ["", "## Riepilogo per asset", "", "| Asset | Rifiuti |", "|---|---:|"]
+    for asset, n in conteggio["per_asset"].items():
+        righe.append(f"| {asset} | {n} |")
+    righe += ["", "## Riepilogo per tipo di errore", "", "| Tipo di errore (codice HTTP) | Quanti |", "|---|---:|"]
+    for tipo, n in conteggio["per_tipo_errore"].items():
+        righe.append(f"| {str(tipo).replace('|', '/')} | {n} |")
+    righe += ["", "---", "",
+              "**Nota.** Il file e' riscritto a ogni corsa dell'esecutore, con i numeri "
+              "ricalcolati da tutto il registro: un rifiuto di ieri resta contato, e "
+              "rilanciare la stessa corsa non lo conta due volte.", ""]
+    return "\n".join(righe)
+
+
+def aggiorna_rifiuti_ponte(reg: dict, percorso_json: str | None = None,
+                           percorso_md: str | None = None) -> dict:
+    """Riscrive risultati/RIFIUTI_PONTE.json e .md con il conteggio aggiornato.
+
+    I percorsi si possono passare: di default sono quelli del modulo, cosi' in
+    produzione restano dentro ``risultati/``. ``main()`` li deriva dalla cartella del
+    registro, perche' i file di una corsa stiano tutti insieme (e una prova che manda
+    il registro in una cartella temporanea non scriva nel repository).
+    """
+    percorso_json = percorso_json or P_RIFIUTI_JSON
+    percorso_md = percorso_md or P_RIFIUTI_MD
+    righe = reg.get("tentativi") if isinstance(reg, dict) else []
+    conteggio = conteggio_rifiuti_ponte(righe if isinstance(righe, list) else [])
+    scrivi_json(percorso_json, conteggio)
+    scrivi_atomico(percorso_md, md_rifiuti_ponte(conteggio))
+    return conteggio
+
+
+# ------------------------------------------------- pannello /impostazioni-bot (lettura)
+
+
+def leggi_impostazioni_bot(bridge: str | None = None,
+                           timeout: float | None = None) -> dict | None:
+    """GET /impostazioni-bot in SOLA LETTURA. None se il ponte non risponde o non ha
+    nulla salvato: in quel caso la soglia resta quella dell'ambiente o il default,
+    con nessuna regressione per chi non ha mai aperto il pannello."""
+    bridge = bridge or BRIDGE
+    timeout = TIMEOUT_GET if timeout is None else timeout
+    try:
+        with urllib.request.urlopen(bridge + "/impostazioni-bot", timeout=timeout) as r:
+            corpo = json.loads(r.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return None
+    if not isinstance(corpo, dict) or not corpo.get("ok") or not isinstance(corpo.get("dati"), dict):
+        return None
+    return corpo["dati"]
+
+
+def soglia_confidenza_da_pannello(dati: dict | None) -> float | None:
+    """Soglia di confidenza salvata nel pannello, se c'e' e ha senso (0-100).
+
+    IPOTESI DICHIARATA: app.html oggi NON scrive ancora un campo di confidenza, quindi
+    in produzione questa funzione torna None e la soglia resta quella dell'ambiente o il
+    default. Il nome definitivo del campo lo decide chi lo aggiunge al pannello; qui si
+    accettano i nomi gia' usati nel progetto (stile camelCase di rrMinimo / tettoAsset)
+    e le varianti, senza mai inventare un valore fuori scala.
+    """
+    if not isinstance(dati, dict):
+        return None
+    generale = dati.get("generale") if isinstance(dati.get("generale"), dict) else {}
+    sezioni = [(generale, "generale"), (dati, "radice")]
+    for sezione, nome in sezioni:
+        for campo in CAMPI_SOGLIA_PANNELLO:
+            valore = sezione.get(campo)
+            if isinstance(valore, bool) or not isinstance(valore, (int, float, str)):
+                continue
+            try:
+                numero = float(str(valore).replace(",", "."))
+            except ValueError:
+                continue
+            if 0.0 <= numero <= 100.0:
+                return numero
+    return None
+
+
+def applica_soglia_confidenza(soglia_ambiente: float | None = None) -> tuple[float, str]:
+    """Soglia effettiva e sua origine. Precedenza: ambiente -> pannello -> default.
+
+    L'ambiente vince perche' in produzione il loop (esecutore_demo_loop.py) mette il
+    valore del pannello nell'ambiente: le due strade portano allo stesso numero, e una
+    variabile messa a mano dall'operatore resta quella che comanda.
+    """
+    global SOGLIA_CONFIDENZA
+    ambiente = _numero_ambiente("FBL_SOGLIA_CONFIDENZA", -1.0)
+    if 0.0 <= ambiente <= 100.0:
+        SOGLIA_CONFIDENZA = ambiente
+        return SOGLIA_CONFIDENZA, "ambiente (FBL_SOGLIA_CONFIDENZA)"
+    if soglia_ambiente is not None and 0.0 <= float(soglia_ambiente) <= 100.0:
+        SOGLIA_CONFIDENZA = float(soglia_ambiente)
+        return SOGLIA_CONFIDENZA, "ambiente (FBL_SOGLIA_CONFIDENZA)"
+    try:
+        dati_pannello = leggi_impostazioni_bot()
+    except Exception:  # il ponte puo' essere spento o rispondere strano: non deve
+        dati_pannello = None  # mai impedire all'esecutore di partire
+    pannello = soglia_confidenza_da_pannello(dati_pannello)
+    if pannello is not None:
+        SOGLIA_CONFIDENZA = pannello
+        return SOGLIA_CONFIDENZA, "pannello /impostazioni-bot"
+    SOGLIA_CONFIDENZA = _numero_ambiente("FBL_SOGLIA_CONFIDENZA", SOGLIA_CONFIDENZA_DEFAULT)
+    return SOGLIA_CONFIDENZA, "default del modulo"
+
+
 # ------------------------------------------------------------------- scritture
 
 
@@ -1461,11 +2198,12 @@ def statistiche(righe: list[dict], lette: int, duplicate: int, gia: int,
     contatori: collections.Counter = collections.Counter(r.get("esito") for r in righe)
     motivi: collections.Counter = collections.Counter()
     for r in righe:
-        if r.get("esito") in ("SCARTATO", "NON INVIATO"):
+        if r.get("esito") in ("SCARTATO", "NON INVIATO", "RIFIUTATO_PONTE"):
             motivo = str(r.get("motivo") or "")
             chiave = motivo.split(":")[0][:80]
             motivi[chiave] += 1
-    attivi = [r for r in righe if r.get("esito") in ("DRY-RUN", "INVIATO")]
+    attivi = [r for r in righe
+              if r.get("esito") in ("DRY-RUN", "INVIATO", "PRONTO_INVIO")]
     lotti = [r["lotti"] for r in attivi if r.get("lotti")]
     rischi = []
     for r in attivi:
@@ -1487,6 +2225,16 @@ def statistiche(righe: list[dict], lette: int, duplicate: int, gia: int,
         "dry_run": contatori.get("DRY-RUN", 0),
         "inviate": contatori.get("INVIATO", 0),
         "non_inviate": contatori.get("NON INVIATO", 0),
+        "pronto_invio": contatori.get("PRONTO_INVIO", 0),
+        "rifiutate_ponte": contatori.get("RIFIUTATO_PONTE", 0),
+        "soglia_confidenza": SOGLIA_CONFIDENZA,
+        "rifiuti_ponte_per_tipo": dict(collections.Counter(
+            str(r.get("tipo_errore_ponte")) for r in righe
+            if r.get("esito") == "RIFIUTATO_PONTE"
+        ).most_common()),
+        "righe_da_giornale": sum(1 for r in righe if r.get("riga_recuperata_da_giornale")),
+        "motore_apprendimento_attivo": sum(
+            1 for r in righe if isinstance(r.get("motore_apprendimento"), dict)),
         "rifiutate_tetto_asset": sum(
             1 for r in righe
             if f"tetto {MAX_POSIZIONI_PER_ASSET} posizioni per asset raggiunto" in str(r.get("motivo") or "")
@@ -1505,7 +2253,8 @@ def statistiche(righe: list[dict], lette: int, duplicate: int, gia: int,
         ),
         "posizioni_per_asset": conteggi_asset or {},
         "riprezzate": sum(1 for r in righe if r.get("stato_originale") == "DRY-RUN"
-                          and r.get("esito") in ("INVIATO", "NON INVIATO")),
+                          and r.get("esito") in ("INVIATO", "NON INVIATO",
+                                                 "PRONTO_INVIO", "RIFIUTATO_PONTE")),
         "sizing_medio_lotti": round(sum(lotti) / len(lotti), 6) if lotti else 0.0,
         "rischio_totale_euro": round(sum(rischi), 4),
         "rischio_totale_percentuale_equity": round(sum(rischi) / equity * 100, 4) if equity else None,
@@ -1538,7 +2287,11 @@ def genera_md(reg: dict, conto: dict, validazioni: dict,
         f"| RR minimo | {RR_MIN} |",
         f"| Distanza minima stop | {DISTANZA_MIN_PIP} pip |",
         f"| Scarto massimo segnale-vivo | {SCARTO_MAX_PERCENT:.2f}% |",
+        f"| **Soglia di confidenza** | **{SOGLIA_CONFIDENZA:g}/100** "
+        f"(FBL_SOGLIA_CONFIDENZA, default {SOGLIA_CONFIDENZA_DEFAULT:g}: la confidenza del "
+        "monitor satura a 95/100, quindi la soglia e' cio' che rende il punteggio un filtro) |",
         f"| Variabile invio | FBL_ORDINI_DEMO=1 → {'LIVE' if MODALITA == 'LIVE' else 'non impostata → DRY-RUN'} |",
+        f"| Soglia letta da | {(reg.get('parametri') or {}).get('soglia_confidenza_origine', 'non dichiarata')} |",
         "",
         "## Conto verificato", "",
     ]
@@ -1557,6 +2310,15 @@ def genera_md(reg: dict, conto: dict, validazioni: dict,
         righe += ["", "### Motivi di scarto", "", "| Motivo | Quante |", "|---|---:|"]
         for k, v in s["scarti_per_motivo"].items():
             righe.append(f"| {str(k).replace('|', '/')} | {v} |")
+    if s.get("rifiutate_ponte"):
+        righe += [
+            "", "## Rifiuti del ponte (dettaglio in RIFIUTI_PONTE.md)", "",
+            f"Ordini che avevano superato tutti i filtri (PRONTO_INVIO) e che il ponte ha "
+            f"rifiutato: **{s['rifiutate_ponte']}**. Non sono scarti interni.", "",
+            "| Tipo di errore (codice HTTP) | Quanti |", "|---|---:|",
+        ]
+        for tipo, n in (s.get("rifiuti_ponte_per_tipo") or {}).items():
+            righe.append(f"| {str(tipo).replace('|', '/')} | {n} |")
     righe += [
         "", "## Posizioni aperte per asset (GET /positions)", "",
         f"Totale posizioni demo aperte: **{s['posizioni_aperte_prima']}**. "
@@ -1577,9 +2339,14 @@ def genera_md(reg: dict, conto: dict, validazioni: dict,
             f"{prova['caso_A_XAUUSD']['motivo']} — superata: {prova['caso_A_XAUUSD']['superata']}",
             f"- Caso B (EURUSD con 5 XAUUSD aperte): {prova['caso_B_EURUSD']['esito']} — "
             f"{prova['caso_B_EURUSD']['motivo']} — superata: {prova['caso_B_EURUSD']['superata']}",
+            f"- Caso C (confidenza 60/100, soglia {prova.get('soglia_confidenza')}): "
+            f"{prova.get('caso_C_confidenza', {}).get('esito')} — "
+            f"{prova.get('caso_C_confidenza', {}).get('motivo')} — "
+            f"superata: {prova.get('caso_C_confidenza', {}).get('superata')}",
         ]
     riprezzate = [t for t in reg["tentativi"] if t.get("stato_originale") == "DRY-RUN"
-                  and t.get("esito") in ("INVIATO", "NON INVIATO")]
+                  and t.get("esito") in ("INVIATO", "NON INVIATO", "PRONTO_INVIO",
+                                         "RIFIUTATO_PONTE")]
     if riprezzate:
         righe += [
             "", "## Riprezzatura (FBL_RIPREZZA=1)", "",
@@ -1623,7 +2390,8 @@ def genera_md(reg: dict, conto: dict, validazioni: dict,
     righe += [
         "", "## Dettaglio dei tentativi accettati", "",
     ]
-    accettati = [t for t in reg["tentativi"] if t.get("esito") in ("DRY-RUN", "INVIATO")]
+    accettati = [t for t in reg["tentativi"]
+                 if t.get("esito") in ("DRY-RUN", "INVIATO", "PRONTO_INVIO")]
     if not accettati:
         righe.append("_Nessun tentativo accettato in questa corsa._")
     for t in accettati:
@@ -1637,8 +2405,22 @@ def genera_md(reg: dict, conto: dict, validazioni: dict,
             f"{json.dumps(t.get('livelli'), ensure_ascii=False)}",
             f"- **Entry / SL / TP segnale:** {t.get('prezzo_segnale')} / {t.get('stop_segnale')} / "
             f"{t.get('target_segnale')} · **RR:** {t.get('rr_segnale')}",
-            f"- **Confidenza:** {t.get('confidenza_etichetta')} ({t.get('confidenza_punteggio')}/100)",
+            f"- **Confidenza:** {t.get('confidenza_etichetta')} ({t.get('confidenza_punteggio')}/100) "
+            f"(soglia {t.get('soglia_confidenza')})",
             f"- **Motivazione:** {t.get('motivazione')}",
+            f"- **Esito del ponte:** {t.get('esito_ponte') or 'nessun invio (DRY-RUN o scarto)'}"
+            + (f" · {t.get('tipo_errore_ponte')}" if t.get("tipo_errore_ponte") else "")
+            + (f" · HTTP {t.get('codice_http_ponte')}" if t.get("codice_http_ponte") else "")
+            + (" · ticket recuperato da GET /positions" if t.get("ticket_recuperato") else "")
+            + (
+                f" · deal {t.get('deal')}, volume eseguito {t.get('volume_eseguito')}"
+                if t.get("deal") else ""
+            ),
+            f"- **Motore di apprendimento:** "
+            + (json.dumps(t.get("motore_apprendimento"), ensure_ascii=False)
+               if isinstance(t.get("motore_apprendimento"), dict)
+               else "nessun parametro appreso per questa strategia/asset "
+                    "(risultati/PARAMETRI_STRATEGIA.json assente o senza questa chiave)"),
             f"- **Prezzo vivo:** {t.get('prezzo_vivo')} alle {t.get('prezzo_vivo_timestamp_utc')} "
             f"(GET M1: {t.get('prezzo_vivo_fonte')})",
             f"- **Scarto:** {t.get('scarto_assoluto')} assoluto · {t.get('scarto_percentuale'):.3f}% · "
@@ -1709,8 +2491,13 @@ def genera_report(reg: dict, conto: dict, validazioni: dict, duplicate: int,
         f"| Candidate che passano tutti i filtri prima del tetto posizioni | {s['candidate_strutturali']} |",
         f"| Candidate eseguibili (con prezzo vivo e sizing) | {s['candidate_eseguibili']} |",
         f"| Esito DRY-RUN | {s['dry_run']} |",
-        f"| Esito INVIATO | {s['inviate']} |",
+        f"| Esito PRONTO_INVIO (decisa dal motore, POST in partenza) | {s['pronto_invio']} |",
+        f"| Esito INVIATO (eseguita, con ticket) | {s['inviate']} |",
+        f"| Esito RIFIUTATO_PONTE (pronta, il ponte ha detto no) | {s['rifiutate_ponte']} |",
         f"| Esito NON INVIATO | {s['non_inviate']} |",
+        f"| Soglia di confidenza applicata | {s['soglia_confidenza']:g}/100 |",
+        f"| Righe riparate dal giornale ESITI_POST.jsonl | {s['righe_da_giornale']} |",
+        f"| Righe con motore di apprendimento attivo | {s['motore_apprendimento_attivo']} |",
         f"| Candidate riprezzate | {s['riprezzate']} |",
         f"| Scartate | {s['scartate']} |",
         f"| Posizioni demo aperte prima della corsa | {s['posizioni_aperte_prima']} |",
@@ -1780,10 +2567,13 @@ def genera_report(reg: dict, conto: dict, validazioni: dict, duplicate: int,
             f"Con 5 posizioni XAUUSD finte: candidata XAUUSD → {prova['caso_A_XAUUSD']['esito']} "
             f"({prova['caso_A_XAUUSD']['motivo']}); candidata EURUSD → {prova['caso_B_EURUSD']['esito']} "
             f"(supera gli altri filtri: lotti {prova['caso_B_EURUSD'].get('lotti')}, "
-            f"RR {prova['caso_B_EURUSD'].get('rr')}).",
+            f"RR {prova['caso_B_EURUSD'].get('rr')}); stessa candidata con confidenza 60/100 → "
+            f"{prova.get('caso_C_confidenza', {}).get('esito')} "
+            f"({prova.get('caso_C_confidenza', {}).get('motivo')}).",
         ]
     riprezzate = [t for t in reg["tentativi"] if t.get("stato_originale") == "DRY-RUN"
-                  and t.get("esito") in ("INVIATO", "NON INVIATO")]
+                  and t.get("esito") in ("INVIATO", "NON INVIATO", "PRONTO_INVIO",
+                                         "RIFIUTATO_PONTE")]
     if riprezzate:
         righe += [
             "", "## Riprezzatura richiesta dal proprietario", "",
@@ -1836,6 +2626,8 @@ def prova_interna_tetto_asset() -> dict:
     Caso A: 5 posizioni XAUUSD finte + candidata XAUUSD  -> DEVE essere rifiutata.
     Caso B: 5 posizioni XAUUSD finte + candidata EURUSD  -> DEVE passare gli altri filtri
             (il tetto di XAUUSD non deve toccare un asset diverso).
+    Caso C: la candidata del caso B ma con confidenza 60/100 -> DEVE essere scartata
+             dalla soglia di confidenza, con il motivo previsto.
     """
     adesso = ora_utc()
     base = {
@@ -1855,12 +2647,23 @@ def prova_interna_tetto_asset() -> dict:
         "XAUUSD": {"prezzo": 3690.0, "timestamp_utc": adesso, "fonte": "prova interna"},
         "EURUSD": {"prezzo": 1.1000, "timestamp_utc": adesso, "fonte": "prova interna"},
     }
-    conteggi = {"XAUUSD": 5}
+    # La prova deve essere valida con QUALUNQUE tetto impostato dal pannello (oggi 10, il
+    # default del modulo e' 5): si costruiscono tante posizioni finte quante il tetto corrente,
+    # altrimenti in LIVE la prova diceva FALLITA per colpa sua, non per colpa del motore.
+    tetto = int(MAX_POSIZIONI_PER_ASSET)
+    conteggi = {"XAUUSD": tetto}
     r_xau = valuta(xau, prezzi, {}, 10, 0, 10000.0, conteggi)
     r_eur = valuta(eur, prezzi, {}, 10, 0, 10000.0, conteggi)
-    atteso = motivo_tetto_asset("XAUUSD", 5)
+    # Caso C: la STESSA opportunita' del caso B, con la confidenza scesa a 60/100.
+    # Il caso B passa (soglia 80): la differenza sta solo nella confidenza.
+    r_conf = valuta({**eur, "confidenza": {"punteggio": 60, "etichetta": "media"}},
+                    prezzi, {}, 10, 0, 10000.0, conteggi)
+    atteso = motivo_tetto_asset("XAUUSD", tetto)
     ok_xau = r_xau["esito"] == "NON INVIATO" and atteso in r_xau["motivo"]
-    ok_eur = r_eur["esito"] in ("DRY-RUN", "INVIATO") and "tetto" not in str(r_eur["motivo"]).lower()
+    ok_eur = (r_eur["esito"] in ("DRY-RUN", "INVIATO", "PRONTO_INVIO")
+              and "tetto" not in str(r_eur["motivo"]).lower())
+    atteso_conf = f"confidenza 60/100 sotto la soglia {SOGLIA_CONFIDENZA:g}"
+    ok_conf = r_conf["esito"] == "SCARTATO" and atteso_conf in r_conf["motivo"]
     return {
         "eseguita_utc": adesso, "posizioni_finte": conteggi,
         "caso_A_XAUUSD": {
@@ -1873,7 +2676,12 @@ def prova_interna_tetto_asset() -> dict:
             "lotti": r_eur.get("lotti"), "rr": r_eur.get("rr_segnale"),
             "superata": ok_eur,
         },
-        "esito_complessivo": "OK" if (ok_xau and ok_eur) else "FALLITA",
+        "caso_C_confidenza": {
+            "esito": r_conf["esito"], "motivo": r_conf["motivo"],
+            "confidenza": 60, "soglia": SOGLIA_CONFIDENZA, "superata": ok_conf,
+        },
+        "soglia_confidenza": SOGLIA_CONFIDENZA,
+        "esito_complessivo": "OK" if (ok_xau and ok_eur and ok_conf) else "FALLITA",
     }
 
 
@@ -1882,10 +2690,15 @@ def prova_interna_tetto_asset() -> dict:
 
 def main() -> int:
     print(f"Esecutore ordini DEMO — modalita' {MODALITA} — {ora_utc()}")
+    # Soglia di confidenza: ambiente (variabile) e pannello /impostazioni-bot (GET, sola
+    # lettura). Precedenza ambiente -> pannello -> default; l'origine resta nel registro.
+    soglia, origine_soglia = applica_soglia_confidenza()
+    print(f"  Soglia di confidenza: {soglia:g}/100 (letta da: {origine_soglia})")
     prova_interna = prova_interna_tetto_asset()
-    print(f"  Prova interna tetto per asset: {prova_interna['esito_complessivo']} "
-          f"(A XAUUSD: {prova_interna['caso_A_XAUUSD']['esito']}, "
-          f"B EURUSD: {prova_interna['caso_B_EURUSD']['esito']})")
+    print(f"  Prova interna: {prova_interna['esito_complessivo']} "
+          f"(A tetto asset: {prova_interna['caso_A_XAUUSD']['esito']}, "
+          f"B altro asset: {prova_interna['caso_B_EURUSD']['esito']}, "
+          f"C confidenza sotto soglia: {prova_interna['caso_C_confidenza']['esito']})")
     conto = verifica_conto()
     if conto["ok"]:
         print(f"  Conto verificato: DEMO — login {conto['controlli']['login']} @ "
@@ -1899,6 +2712,18 @@ def main() -> int:
     validazioni = legge_validazioni()
     opportunistiche, duplicate, err_opp = carica_opportunita()
     reg = carica_registro()
+    # Cura del difetto "0 INVIATO": ogni POST lascia subito una riga nel giornale
+    # (risultati/ESITI_POST.jsonl). Qui il registro si riparato da quel giornale, prima
+    # di decidere quali opportunita' riprocessare.
+    riparate = ripara_registro_da_giornale(reg)
+    if riparate:
+        print(f"  Registro riparato dal giornale ESITI_POST.jsonl: {riparate} righe con "
+              "POST eseguita (pronta/in sospeso -> INVIATO con ticket, o rigo perso "
+              "perche' il processo era morto prima di salvare).")
+    risolte = risolvi_pronto_invio(reg)
+    if risolte:
+        print(f"  PRONTO_INVIO risolti da GET /positions: {risolte} ordini che erano "
+              "partiti senza che l'esito fosse stato scritto.")
     gia = indice_gia_processati(reg)
     segnali_gia_visti = indici_segnale_gia_processati(reg)
     print(f"  Opportunita' lette: {len(opportunistiche)} (duplicati rimossi: {duplicate}, "
@@ -1968,9 +2793,9 @@ def main() -> int:
             righe.append(riga_finale(riga))
             if riga.get("id_segnale"):
                 segnali_gia_visti.add(riga["id_segnale"])
-            if riga["esito"] in ("DRY-RUN", "INVIATO"):
+            if riga["esito"] in ("DRY-RUN", "PRONTO_INVIO", "INVIATO"):
                 slot -= 1
-                if riga["esito"] == "INVIATO":
+                if riga["esito"] in ("INVIATO", "PRONTO_INVIO"):
                     inviati_oggi += 1
 
     reg["tentativi"] = righe
@@ -1985,7 +2810,8 @@ def main() -> int:
         "attiva": RIPREZZA,
         "decisione_proprietario": DECISIONE_PROPRIETARIO,
         "candidate_processate": sum(1 for t in righe if t.get("stato_originale") == "DRY-RUN"
-                                    and t.get("esito") in ("INVIATO", "NON INVIATO")),
+                                    and t.get("esito") in ("INVIATO", "NON INVIATO",
+                                                           "PRONTO_INVIO", "RIFIUTATO_PONTE")),
         "ordini_inviati": inviati_riprezzo,
         "scadenza_minuti": SCADENZA_MINUTI,
         "distanza_min_pip": DISTANZA_RIPREZZO_PIP,
@@ -2003,6 +2829,8 @@ def main() -> int:
         "variabile_invio": "FBL_ORDINI_DEMO=1" if MODALITA == "LIVE" else "non impostata",
         "variabile_riprezzo": "FBL_RIPREZZA=1" if RIPREZZA else "non impostata",
         "base_rischio_riprezzo": "saldo demo balance da /account (:8000)",
+        "soglia_confidenza": SOGLIA_CONFIDENZA,
+        "soglia_confidenza_origine": origine_soglia,
     }
     reg["statistiche"] = statistiche(
         righe, len(opportunistiche), duplicate, len(gia),
@@ -2012,15 +2840,30 @@ def main() -> int:
     scrivi_atomico(P_REG_MD, genera_md(reg, conto, validazioni, conteggi_asset))
     scrivi_atomico(P_REG_CSV, genera_csv(reg))
     scrivi_atomico(P_REPORT, genera_report(reg, conto, validazioni, duplicate, conteggi_asset))
+    # I file dei rifiuti stanno nella STESSA cartella del registro: in produzione
+    # risultati/, in una prova la cartella temporanea scelta dalla prova.
+    cartella_risultati = os.path.dirname(P_REG_JSON) or RISULTATI
+    rifiuti = aggiorna_rifiuti_ponte(
+        reg,
+        os.path.join(cartella_risultati, os.path.basename(P_RIFIUTI_JSON)),
+        os.path.join(cartella_risultati, os.path.basename(P_RIFIUTI_MD)),
+    )
 
     s = reg["statistiche"]
     print(f"  Candidate eseguibili: {s['candidate_eseguibili']} · "
           f"rischio totale: {s['rischio_totale_euro']:.2f} EUR · "
           f"sizing medio: {s['sizing_medio_lotti']:.6f} lotti")
-    print(f"  Esiti: DRY-RUN {s['dry_run']} · INVIATO {s['inviate']} · SCARTATO {s['scartate']}")
+    print(f"  Esiti: DRY-RUN {s['dry_run']} · PRONTO_INVIO {s['pronto_invio']} · "
+          f"INVIATO {s['inviate']} · RIFIUTATO_PONTE {s['rifiutate_ponte']} · "
+          f"SCARTATO {s['scartate']} · NON INVIATO {s['non_inviate']}")
+    print(f"  Soglia di confidenza: {s['soglia_confidenza']:g}/100 ({origine_soglia})")
+    if rifiuti["totale_rifiuti"]:
+        print(f"  Rifiuti del ponte: {rifiuti['totale_rifiuti']} in totale "
+              f"({', '.join(f'{k}={v}' for k, v in s['rifiuti_ponte_per_tipo'].items())}) "
+              f"— scritti in {os.path.basename(P_RIFIUTI_MD)}")
     print(f"  POST fatte in questa corsa: {POST_CHIAMATE}"
           + (" (nessun ordine inviato)" if POST_CHIAMATE == 0 else ""))
-    print(f"  File scritti: {', '.join(os.path.basename(p) for p in (P_REG_JSON, P_REG_MD, P_REG_CSV, P_REPORT))}")
+    print(f"  File scritti: {', '.join(os.path.basename(p) for p in (P_REG_JSON, P_REG_MD, P_REG_CSV, P_REPORT, P_RIFIUTI_JSON, P_RIFIUTI_MD))}")
     return 0 if conto["ok"] else 2
 
 
@@ -2037,8 +2880,17 @@ def valuta_bloccata(opp: dict, conto: dict) -> dict:
 
 
 def riga_finale(riga: dict) -> dict:
-    """Aggiunge la nota DRY-RUN oppure, solo in modalita' LIVE, invia l'ordine."""
-    if riga.get("esito") not in ("DRY-RUN", "INVIATO"):
+    """Aggiunge la nota DRY-RUN oppure, solo in modalita' LIVE, invia l'ordine.
+
+    Gli esiti rispondono a domande DIVERSE (difetto misurato il 3 dicembre 2026: 30
+    aperture eseguite dal ponte e 0 righe INVIATO nel registro):
+      - DRY-RUN / SCARTATO / NON INVIATO -> invariati;
+      - PRONTO_INVIO -> il motore ha deciso si' e la POST sta per partire;
+      - INVIATO -> il ponte ha ESEGUITO l'ordine: ticket e deal dalla sua risposta;
+      - RIFIUTATO_PONTE -> pronto, ma il ponte ha detto no (HTTPError/URLError/timeout):
+        NON e' uno scarto interno, e il codice HTTP sta nel rigo.
+    """
+    if riga.get("esito") not in ("DRY-RUN", "PRONTO_INVIO"):
         return riga
     direzione = 1 if riga["direzione_testo"] == "LONG" else -1
     lotti = riga["lotti"]
@@ -2065,18 +2917,47 @@ def riga_finale(riga: dict) -> dict:
     risposta, errore = post_json(f"{BRIDGE}/order/market", corpo)
     riga["invio_tentato"] = True
     riga["ordine_commento"] = commento
-    if errore or not isinstance(risposta, dict) or not risposta.get("ticket"):
-        riga["esito"] = "SCARTATO"
-        riga["motivo"] = f"POST /order/market rifiutata: {errore or str(risposta)[:160]}"
+    riga["esito_ponte"] = "eseguita" if not errore else "rifiutata"
+    if not errore and isinstance(risposta, dict) and risposta.get("ticket"):
+        riga["ticket"] = risposta["ticket"]
+        riga["prezzo_eseguito"] = risposta.get("price")
+        riga["volume_eseguito"] = risposta.get("volume")
+        riga["deal"] = risposta.get("deal")
+        riga["esito"] = "INVIATO"
+        riga["motivo"] += (
+            f" — INVIATO sul conto demo verificato, ticket {riga['ticket']} "
+            "collegato all'opportunita' via id e commento ordine"
+        )
+        giornale_post(riga, "post_eseguita")
         return riga
-    riga["ticket"] = risposta["ticket"]
-    riga["prezzo_eseguito"] = risposta.get("price")
-    riga["volume_eseguito"] = risposta.get("volume")
-    riga["deal"] = risposta.get("deal")
-    riga["motivo"] += (
-        f" — INVIATO sul conto demo verificato, ticket {riga['ticket']} "
-        "collegato all'opportunita' via id e commento ordine"
-    )
+
+    # Il ponte ha detto no. NON e' uno SCARTATO: il motore era pronto e la POST e'
+    # partita. Il codice HTTP e il tipo di errore restano nel rigo e finiscono nel
+    # conteggio di risultati/RIFIUTI_PONTE.md.
+    riga["esito"] = "RIFIUTATO_PONTE"
+    riga["tipo_errore_ponte"] = tipo_errore_ponte(risposta, errore)
+    riga["codice_http_ponte"] = codice_http_da_errore(errore)
+    riga["motivo"] = riga["motivo"] + " — " + motivo_rifiuto_ponte(risposta, errore)
+
+    # Prova indipendente dell'esecuzione: una risposta perduta (502, timeout,
+    # connessione caduta) NON dimostra che l'ordine non sia stato eseguito. Il ponte
+    # scrive il commento che gli abbiamo mandato, quindi se in GET /positions esiste
+    # una posizione con quel commento l'ordine e' stato ESEGUITO, e il rigo lo dice.
+    recuperato = ticket_da_posizioni(riga["asset"], direzione, commento)
+    if recuperato and recuperato.get("ticket"):
+        riga["esito"] = "INVIATO"
+        riga["ticket"] = recuperato["ticket"]
+        riga["ticket_recuperato"] = True
+        riga["prezzo_eseguito"] = recuperato.get("prezzo_eseguito")
+        riga["volume_eseguito"] = recuperato.get("volume_eseguito")
+        riga["motivo"] += (
+            f" — ordine ESEGUITO nonostante la risposta "
+            f"{'HTTP ' + str(riga['codice_http_ponte']) if riga['codice_http_ponte'] else 'perduta'}: "
+            f"ticket {riga['ticket']} visto in GET /positions col commento {commento}"
+        )
+        giornale_post(riga, "post_eseguita_recuperata_da_positions")
+        return riga
+    giornale_post(riga, "post_rifiutata_dal_ponte")
     return riga
 
 

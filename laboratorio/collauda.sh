@@ -96,6 +96,16 @@ if [ "$VELOCE" -eq 0 ]; then
   passo analista_ict_loop "$PY" -m pytest -q laboratorio/ricerca_strategie/analista_ict_loop_test.py
   passo motore_apprendimento_selftest "$PY" laboratorio/ricerca_strategie/motore_apprendimento.py --selftest
   passo motore_apprendimento_esecutore "$PY" -m pytest -q laboratorio/ricerca_strategie/motore_apprendimento_test.py
+  # Aggiunti il 4 dicembre 2026: le cure della notte (anti-doppione §12, registro esiti,
+  # controllo posizioni, confidenza, ciclo di apprendimento) avevano i loro banchi ma il
+  # collaudo non li eseguiva: una cura verde in locale e invisibile su GitHub non e' verde.
+  passo monitor_live_opportunita "$PY" -m pytest -q laboratorio/ricerca_strategie/monitor_live_opportunita_test.py
+  passo ponte_analista_opportunita "$PY" -m pytest -q laboratorio/ricerca_strategie/ponte_analista_opportunita_test.py
+  passo una_posizione_per_strategia "$PY" -m pytest -q laboratorio/ricerca_strategie/una_posizione_test.py
+  passo controllo_posizioni "$PY" -m pytest -q laboratorio/ricerca_strategie/controllo_posizioni_test.py laboratorio/ricerca_strategie/controllo_posizioni_chiusura_automatica_test.py laboratorio/ricerca_strategie/break_even_trailing_test.py
+  passo esecutore_demo_live "$PY" -m pytest -q laboratorio/ricerca_strategie/esecutore_demo_test.py
+  passo motorello_appreso_cambia_decisione "$PY" -m pytest -q laboratorio/ricerca_strategie/motorello_appreso_cambia_decisione_test.py
+  passo dxy_conferma "$PY" -m pytest -q laboratorio/ricerca_strategie/dxy_conferma_test.py
 else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"

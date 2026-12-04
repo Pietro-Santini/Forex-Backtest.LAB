@@ -336,3 +336,282 @@ def test_archivia_scadute_senza_niente_da_archiviare_non_crea_file(tmp_path):
     mon.archivia_scadute([], dt.datetime.now(dt.timezone.utc), percorso=str(percorso),
                           leggimi=str(tmp_path / "LEGGIMI.md"))
     assert not percorso.exists()
+
+
+# ===================================================================
+# Confidenza discriminante — cura del 4 dicembre 2026
+#
+# DIFETTO MISURATO (regola 12 di risultati/REGOLE_APPRESE_LIVE.md, lezione
+# scritta dal sistema il 29/11): «confidenza non discriminante — 95/100 su
+# tutte le opportunita'». Riletto oggi su risultati/OPPORTUNITA_LIVE.json:
+# 13 voci su 13 con punteggio 95 ed etichetta "alta", e la stessa costante
+# sulle 1 580 decisioni del registro.
+#
+# CAUSA (misurata, non intuita): `stato_finale` faceva
+# `max(5, min(95, 50 + 8*len(ok) - 12*len(falliti) - 3*len(attenzione)))`
+# e la checklist scriveva A MANO cinque "ok" (passo_04, passo_06, passo_08,
+# tf_H1, modalita_live) e due "attenzione" (passo_07, passo_14): con 13 ok e
+# 5 attenzione il valore grezzo era 139, quindi era il tetto min(95, ...) a
+# decidere il numero e non i dati.
+#
+# Qui si misura il COMPORTAMENTO del punteggio, su dati sintetici in memoria:
+#   1. due checklist diverse devono dare punteggi diversi;
+#   2. un controllo non verificabile non deve alzare il punteggio;
+#   3. due opportunita' identiche mantengono lo stesso punteggio (stabilita);
+#   4. nessuna saturazione a 95: il tetto della formula e' 100;
+#   5. il campo base_calcolo dice su quanti controlli misurati e' calcolato.
+# ===================================================================
+
+T0_LIVE = 1_800_000_000  # 2027-01-15T08:00:00Z, sessione Londra (08-17 UTC)
+
+
+def _barre_live(n: int = 300, livello: float = 2000.0, ampiezza: float = 1.0):
+    """Candele M1 sintetiche, l'ultima in formazione, come le manda il ponte."""
+    barre = []
+    for i in range(n):
+        barre.append({"t": T0_LIVE + i * 60, "o": livello, "h": livello + ampiezza,
+                      "l": livello - ampiezza, "c": livello, "in_formazione": False})
+    barre[-1]["in_formazione"] = True
+    return barre
+
+
+def _serie_da_barre(barre):
+    serie = {"M1": list(barre)}
+    for tf in mon.TF_DA_LEGGERE:
+        serie[tf] = mon.aggrega(barre, mon.TIMEFRAME[tf])
+    return serie
+
+
+def _opportunita_live(**variazioni):
+    """Voce nel formato che scrive il monitor (asset XAUUSD, M5)."""
+    barre = _barre_live()
+    opp = {
+        "asset": "XAUUSD", "simbolo": "XAUUSD", "timeframe": "M5",
+        "nome_formazione": "equal_lows", "direzione": 1,
+        "in_formazione": True,
+        "sessione": mon.sessione_utc(barre[-1]["t"]),
+        "livelli": {"equal_low": 1999.0, "uguale_a": 1999.0},
+        "entry": 2000.0, "sl": 1995.0, "tp": 2010.0, "rr": 2.0,
+        "lotti_ipotetici": 0.05,
+        "pip_size": mon.PIP_SIZE["XAUUSD"],
+        "valore_unita_euro": mon.VALORE_UNITA_EURO["XAUUSD"],
+        "timestamp_utc": mon.iso(barre[-1]["t"]),
+        "barra_utc": mon.iso(barre[-1]["t"]),
+    }
+    for chiave, valore in variazioni.items():
+        if valore is ASSENTE:
+            opp.pop(chiave, None)
+        else:
+            opp[chiave] = valore
+    return opp
+
+
+def _checklist_live(opp=None, barre: int = 300, offset=7200, atr14=2.0):
+    if opp is None:
+        opp = _opportunita_live()
+    bars = _barre_live(barre)
+    esito_fetch = {
+        "ok": True, "simbolo": "XAUUSD", "url": "prova", "errore": None,
+        "offset": offset, "digits": 2, "bars": bars,
+        "ricevute": len(bars), "scartate": 0, "modo": "prova",
+    }
+    return mon.checklist(opp, opp["asset"], opp["timeframe"], esito_fetch,
+                         _serie_da_barre(bars), offset, atr14)
+
+
+def _punteggio(ck, rr=2.0, formazione=None):
+    if formazione is None:
+        return mon.stato_finale(ck, rr)[2]["punteggio"]
+    return mon.stato_finale(ck, rr, formazione)[2]["punteggio"]
+
+
+@pytest.fixture
+def _senza_storico(tmp_path, monkeypatch):
+    """Nessun file storico: la componente per formazione e' assente (come oggi
+    su ML_POST_TRADE.json, dove i 65 trade chiusi non hanno attribuzione)."""
+    try:
+        monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(tmp_path / "ML_ASSENTE.json"))
+    except AttributeError:
+        pass  # prima della cura l'attributo non esiste: il test deve cadere lo stesso
+
+
+def test_due_checklist_diverse_danno_punteggi_diversi(_senza_storico):
+    # Primo caso: livello confermato dai dati precedenti la barra di segnale.
+    ck_buona = _checklist_live()
+    # Secondo caso: lo STESSO segnale ma con un livello che non esiste in
+    # nessuna barra precedente (look-ahead sospetto): passo_04 fallisce.
+    ck_lookahead = _checklist_live(_opportunita_live(livelli={"equal_low": 2100.0}))
+    buona, lookahead = _punteggio(ck_buona), _punteggio(ck_lookahead)
+    assert buona != lookahead, (buona, lookahead)
+    assert buona > lookahead, (buona, lookahead)
+    assert ck_buona["passo_04"]["esito"] == "ok", ck_buona["passo_04"]
+    assert ck_lookahead["passo_04"]["esito"] == "fallito", ck_lookahead["passo_04"]
+
+
+def test_controllo_non_verificabile_non_alza_il_punteggio(_senza_storico):
+    ck = _checklist_live()
+    con_ok = dict(ck)
+    # Stessa checklist, ma un controllo misurato e superato viene dichiarato
+    # non verificabile: non deve valere di piu'.
+    senza = dict(ck)
+    senza["passo_08"] = {"esito": "non_verificabile",
+                        "nota": "conto non consultato: stop non verificabile"}
+    senza["passo_13"] = {"esito": "non_verificabile",
+                        "nota": "conto non consultato: interruttore non verificabile"}
+    assert _punteggio(con_ok) > _punteggio(senza), (_punteggio(con_ok), _punteggio(senza))
+    # E i controlli non verificabili non finiscono nei contatori della voce.
+    conf_senza = mon.stato_finale(senza, 2.0, "equal_lows")[2]
+    conf_ok = mon.stato_finale(con_ok, 2.0, "equal_lows")[2]
+    assert conf_senza["ok"] + 2 == conf_ok["ok"]
+    assert conf_senza["attenzione"] == conf_ok["attenzione"]
+    assert conf_senza["falliti"] == conf_ok["falliti"]
+
+
+def test_due_opportunita_identiche_hanno_lo_stesso_punteggio(_senza_storico):
+    prima = _checklist_live(_opportunita_live())
+    seconda = _checklist_live(_opportunita_live())
+    assert prima == seconda
+    assert _punteggio(prima) == _punteggio(seconda)
+    # Stabilita' anche ripetendo lo stesso calcolo piu' volte.
+    assert len({_punteggio(prima) for _ in range(5)}) == 1
+
+
+def test_nessuna_saturazione_a_95_il_tetto_della_formula_e_100(_senza_storico):
+    # Tutti i 22 controlli superati: il tetto e' 100, non 95 (oggi min(95,...)).
+    ck_tutto_ok = {chiave: {"esito": "ok", "nota": "verificato"} for chiave in mon.NOMI_CHECKLIST}
+    conf = mon.stato_finale(ck_tutto_ok, 2.0, "equal_lows")[2]
+    assert conf["punteggio"] == 100, conf
+    assert conf["etichetta"] == "alta", conf
+    # La checklist misurata sui dati sintetici non e' piu' inchiodata a 95: 18
+    # controlli misurati su 22, 4 non verificabili (conto e posizioni), e il
+    # punteggio descrive esattamente quel rapporto.
+    conf_live = mon.stato_finale(_checklist_live(), 2.0, "equal_lows")[2]
+    assert conf_live["punteggio"] > mon.SOGLIA_ALTA, conf_live
+    assert conf_live["punteggio"] != 95, conf_live
+    assert conf_live["base_calcolo"]["controlli_esclusi"] == 4, conf_live
+    assert conf_live["base_calcolo"]["peso_misurato"] < mon.PESO_TOTALE_DICHIARATO, conf_live
+
+
+def test_il_punteggio_resta_dentro_la_scala_0_100(_senza_storico):
+    ck = _checklist_live(_opportunita_live(livelli={"equal_low": 2100.0, "x": -500.0}))
+    conf = mon.stato_finale(ck, 0.0, "equal_lows")[2]
+    assert 0 <= conf["punteggio"] <= 100, conf
+    # Nessun controllo misurato fallito (zero): sotto zero non si va.
+    ck_zero = {k: {"esito": "fallito", "nota": "no"} for k in mon.NOMI_CHECKLIST}
+    conf_zero = mon.stato_finale(ck_zero, 0.0, "equal_lows")[2]
+    assert conf_zero["punteggio"] == 0, conf_zero
+
+
+def test_base_calcolo_dice_su_quanti_controlli_misurati_e_calcolato(_senza_storico):
+    ck = _checklist_live()
+    conf = mon.stato_finale(ck, 2.0, "equal_lows")[2]
+    assert set(conf) >= {"punteggio", "etichetta", "ok", "attenzione", "falliti", "base_calcolo"}
+    base = conf["base_calcolo"]
+    assert base["controlli_misurati"] + base["controlli_esclusi"] == len(mon.NOMI_CHECKLIST)
+    assert base["controlli_misurati"] == len(ck) - base["controlli_esclusi"]
+    assert base["controlli_esclusi"] >= 4, base
+    # I contatori della voce restano quelli di sempre.
+    assert conf["ok"] + conf["attenzione"] + conf["falliti"] == base["controlli_misurati"]
+
+
+def test_nessun_ok_scritto_a_mano_ogni_controllo_misurato_porta_un_numero(_senza_storico):
+    """Un controllo misurato deve dichiarare il numero che l'ha deciso: una
+    nota senza cifra e' un giudizio scritto a mano, non una misura."""
+    ck = _checklist_live()
+    misurati = {k: v for k, v in ck.items()
+                if v["esito"] in ("ok", "attenzione", "fallito")}
+    assert len(misurati) >= 18, ck
+    for chiave, voce in misurati.items():
+        assert any(c.isdigit() for c in voce["nota"]), (chiave, voce)
+
+
+def test_i_controlli_che_richiedono_il_conto_restano_esclusi(_senza_storico):
+    ck = _checklist_live()
+    esclusi = {k for k, v in ck.items() if v["esito"] in ("non_verificabile", "non_applicabile")}
+    assert {"passo_11", "passo_12", "passo_15", "modalita_replay"} <= esclusi, esclusi
+    for chiave in esclusi:
+        assert ck[chiave]["nota"], chiave
+
+
+def test_finestra_povera_di_dati_abbassa_il_punteggio(_senza_storico):
+    """Stessa opportunita', ma la finestra scaricata ha solo 8 candele M1: i
+    controlli sulle barre non sono piu' verificabili, e quelli misurabili
+    peggiorano (tf_M1, tf_M5, regime di volatilita')."""
+    ck_ricca = _checklist_live(barre=300)
+    ck_povera = _checklist_live(barre=8)
+    assert _punteggio(ck_ricca) > _punteggio(ck_povera)
+    assert ck_povera["tf_M1"]["esito"] == "attenzione", ck_povera["tf_M1"]
+    assert ck_povera["tf_M5"]["esito"] == "attenzione", ck_povera["tf_M5"]
+
+
+def test_componente_storica_assente_sotto_il_campione_minimo(_senza_storico, tmp_path, monkeypatch):
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    # 5 trade chiusi attribuiti alla formazione: sotto il minimo dichiarato.
+    dato = {"posizioni": [{
+        "stato": "CHIUSA", "strategia": {"nome_formazione": "equal_lows"},
+        "esito_reale": {"stato": "CHIUSA", "pnl_netto_eur": 10.0, "r_realizzato": 1.0},
+    } for _ in range(5)]}
+    percorso.write_text(json.dumps(dato), encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+    conf = mon.stato_finale(_checklist_live(), 2.0, "equal_lows")[2]
+    componente = conf["base_calcolo"]["componente_storica"]
+    assert componente["disponibile"] is False, componente
+    assert componente["punteggio"] == 0, componente
+    assert componente["campione"] == 5, componente
+    assert componente["campione_minimo"] >= 5, componente
+    # ...e senza la componente storica il punteggio resta quello della checklist.
+    assert conf["punteggio"] == _punteggio(_checklist_live())
+
+
+def test_componente_storica_discrimina_per_formazione(_senza_storico, tmp_path, monkeypatch):
+    n = mon.CAMPIONE_MINIMO_STORICO
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    buone = [{"stato": "CHIUSA", "strategia": {"nome_formazione": "equal_lows"},
+              "esito_reale": {"stato": "CHIUSA", "pnl_netto_eur": 40.0,
+                              "r_realizzato": 1.0}} for _ in range(n)]
+    cattive = [{"stato": "CHIUSA", "strategia": {"nome_formazione": "order_block"},
+                "esito_reale": {"stato": "CHIUSA", "pnl_netto_eur": -40.0,
+                                "r_realizzato": -1.0}} for _ in range(n)]
+    # Una posizione ancora aperta non insegna niente: non entra nel campione.
+    aperta = {"stato": "APERTA", "strategia": {"nome_formazione": "equal_lows"},
+              "esito_reale": {"stato": "APERTA"}}
+    percorso.write_text(json.dumps({"posizioni": buone + cattive + [aperta]}),
+                        encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+    ck = _checklist_live()
+    conf_buona = mon.stato_finale(ck, 2.0, "equal_lows")[2]
+    conf_cattiva = mon.stato_finale(ck, 2.0, "order_block")[2]
+    componente = conf_buona["base_calcolo"]["componente_storica"]
+    assert componente["disponibile"] is True, componente
+    assert componente["campione"] == n, componente
+    assert conf_buona["punteggio"] > conf_cattiva["punteggio"], (conf_buona, conf_cattiva)
+
+
+def test_file_storico_mancante_o_invalido_non_alza_la_confidenza(tmp_path, monkeypatch):
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(tmp_path / "NON_C'E.json"))
+    conf = mon.stato_finale(_checklist_live(), 2.0, "equal_lows")[2]
+    assert conf["punteggio"] == _punteggio(_checklist_live())
+    brutto = tmp_path / "brutto.json"
+    brutto.write_text("{ non json", encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(brutto))
+    conf2 = mon.stato_finale(_checklist_live(), 2.0, "equal_lows")[2]
+    assert conf2["punteggio"] == conf["punteggio"]
+
+
+def test_formazione_non_attribuita_non_inventa_una_componente(tmp_path, monkeypatch):
+    """Misurato oggi su ML_POST_TRADE.json: i 65 trade chiusi dicono tutti
+    «dato non disponibile» come formazione. Non devono diventare una
+    formazione chiamata «dato_non_disponibile» con 65 campioni."""
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    posizioni = [{"stato": "CHIUSA", "strategia": {"nome_formazione": "dato non disponibile"},
+                  "esito_reale": {"stato": "CHIUSA", "pnl_netto_eur": 5.0,
+                                  "r_realizzato": 0.5}} for _ in range(65)]
+    percorso.write_text(json.dumps({"posizioni": posizioni}), encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+    for nome in ("dato non disponibile", "dato_non_disponibile", "", None, "  DATO NON DISPONIBILE "):
+        conf = mon.stato_finale(_checklist_live(), 2.0, nome)[2]
+        componente = conf["base_calcolo"]["componente_storica"]
+        assert componente["disponibile"] is False, (nome, componente)
+        assert componente["campione"] == 0, (nome, componente)
+    # E il punteggio resta quello della sola checklist.
+    assert conf["punteggio"] == _punteggio(_checklist_live())
