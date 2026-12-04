@@ -1,5 +1,32 @@
 # DIARIO
 
+## 4 DICEMBRE 2026 (06:00 UTC) — 2.2.180 pubblicata, soglia di confidenza ricalibrata sui dati
+
+Pubblicata la **2.2.180** (commit `9037118`, collaudo completo verde "Falliti: 0", GitHub
+verificato). Contiene: chiusura su struttura invalidata anche in perdita (precisazione del
+proprietario: «chiudi in generale se la struttura è rotta e si sta invalidando», con motivo
+numerico e fail-safe senza misura); finestra «N minuti **prima**» del cambio sessione come
+segnale, non gate; posizione opposta sullo stesso asset valutata (chiusa insieme se rotta,
+mantenuta se regge, dichiarato nel POST e nel giornale); filtro notizie high; DXY come
+modificatore di confidenza mai blocco; magazzino candelle su disco; installer che ferma e
+riavvia da solo tutti i processi.
+
+**Soglia di confidenza ricalibrata a 70** (commit `a1d8db9`), dopo aver misurato che il
+default di ieri (80) respingeva in blocco i segnali veri: 60 righe «confidenza 78/100 sotto la
+soglia 80», 16 a 73, piu' 49+16+14 su US30/US500 in una sola giornata. Aggiunta la misura
+permanente `statistiche.scartati_per_confidenza`, che oggi dichiara 526 respinti a 95, 171 a
+78, 85 a 73 e 10 a 68: la soglia si può ricalibrare sui numeri, non sull'impressione.
+
+**Stato misurato delle aperture automatiche (4 dicembre):** 44 aperture registrate dal ponte,
+ognuna con commento diverso (nessun doppione); nel registro 572 tentativi, 38 `INVIATO` con
+ticket, 15 duplicati rimossi dall'anti-doppione. Apre su XAUUSD (35), XAGUSD (2), USDJPY (1),
+più le 10 GBPUSD che hanno esaurito il tetto per asset.
+
+**Guasto transitorio misurato e ripristinato:** alle 04:19 UTC il ponte è morto (porta chiusa),
+il custode ha applicato la regola «porta chiusa = processo morto, riavvio dopo 2 controlli» e
+alle 04:20:24 la corsa era di nuovo riuscita: il custode ha fatto il suo lavoro senza
+intervento manuale.
+
 ## 4 DICEMBRE 2026 (02:20 UTC) — 2.2.179 installata: la gestione stop sull'argento FUNZIONA
 
 Installata la 2.2.179 sul PC del proprietario (ha autorizzato lui l'installazione dopo la pubblicazione, commit `2d5d77f`). Stavolta ho fermato **19 processi** (5 eseguibili + custode + 10 Python) prima di installare, poi ho riavviato da zero il servizio e il custode, che ha riportato su i processi. Verifica: versione 2.2.179, tre servizi 200 (`mt5_connesso:true` su MetaQuotes-Demo, worker `ok:true`), custode PID 11400 con i loop vivi.
