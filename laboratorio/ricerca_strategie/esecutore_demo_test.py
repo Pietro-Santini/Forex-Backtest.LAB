@@ -659,6 +659,44 @@ def test_esito_finale_chiuso_con_pl_e_motivo(monkeypatch):
     assert "target raggiunto" in chiusa["motivo_esito"]
 
 
+def test_riga_aperta_viene_ricontrollata_fino_alla_chiusura(monkeypatch):
+    """Regressione 4 dic 2026: una riga già marcata APERTO veniva esclusa per sempre,
+    quindi il motivo della chiusura (stop/target) non arrivava mai nel registro."""
+    # Primo giro: posizione ancora aperta.
+    stato = {"fase": "aperta"}
+
+    def finto_get(url):
+        if "/positions" in url:
+            if stato["fase"] == "aperta":
+                return [{"ticket": 4242, "profit": -3.0, "time": 1700000000}], {}, None
+            return [], {}, None
+        if "/history_deals" in url:
+            if stato["fase"] == "chiusa":
+                return [{"positionId": "4242", "profit": -50.0, "swap": 0.0, "commission": 0.0,
+                        "timeOpen": 1700000000, "timeClose": 1700007200,
+                        "priceClose": stato["priceClose"], "reason": "SL"}], {}, None
+            return [], {}, None
+        return None, {}, "url non prevista"
+
+    monkeypatch.setattr(mod, "get_json", finto_get)
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    riga["esito"] = "INVIATO"
+    riga["ticket"] = 4242
+    reg = {"tentativi": [riga]}
+
+    assert mod.aggiorna_esiti(reg) == 1
+    assert reg["tentativi"][0]["esito_finale"] == "APERTO"
+
+    # Secondo giro: la posizione si è chiusa a stop. La riga APERTO deve essere ricontrollata.
+    stato["fase"] = "chiusa"
+    stato["priceClose"] = reg["tentativi"][0]["stop_segnale"]
+    assert mod.aggiorna_esiti(reg) == 1
+    chiusa = reg["tentativi"][0]
+    assert chiusa["esito_finale"] == "CHIUSO"
+    assert chiusa["stop_toccato"] is True
+    assert "stop colpito" in chiusa["motivo_esito"]
+
+
 # ============================================ filtro notizie High prima della POST
 #
 # DIFETTO MISURATO (4 dicembre 2026): il pannello salva `sessioni.notizieHighBlocca` e

@@ -1586,9 +1586,17 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
 
 
 def aggiorna_esiti(reg: dict) -> int:
-    """Nei giri successivi recupera P/L e durata da /positions e /history_deals."""
+    """Nei giri successivi recupera P/L e durata da /positions e /history_deals.
+
+    CURA DEL 4 DICEMBRE 2026, misurata dal proprietario: «nessuna posizione sta scrivendo il
+    motivo della chiusura a take profit o a stop loss». Misurato nel registro: 48 righe con
+    ticket, 46 congelate su "ancora aperta" anche dopo la chiusura. La causa: una riga
+    aggiornata ad "APERTO" non veniva più ricontrollata (`not t.get("esito_finale")` la
+    escludeva per sempre), quindi la chiusura - e il suo motivo - non arrivavano mai.
+    Ora le righe "APERTO" tornano in lista a ogni giro, finche' non si chiudono davvero."""
     pending = [t for t in reg["tentativi"] if isinstance(t, dict) and t.get("ticket")
-               and t.get("esito") == "INVIATO" and not t.get("esito_finale")]
+               and t.get("esito") == "INVIATO"
+               and (not t.get("esito_finale") or t.get("esito_finale") == "APERTO")]
     if not pending:
         return 0
     ticket_da = [str(t["ticket"]) for t in pending]

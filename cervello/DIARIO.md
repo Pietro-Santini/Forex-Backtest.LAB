@@ -1,5 +1,24 @@
 # DIARIO
 
+## 4 DICEMBRE 2026 - 2.2.181: analista ICT a 12 concetti a blocchi, collaudo locale verde
+
+Preparata la **2.2.181** (collaudo locale completo: Falliti: 0; collaudo GitHub da verificare dopo il push).
+Contiene l'analista ICT ristrutturato a blocchi con i 12 concetti mancanti in
+laboratorio/ricerca_strategie/concetti_ict/ (equal high/low, killzone, dealing range, judas swing, AMD,
+CRT, silver bullet, turtle soup, breaker block, BPR, unicorn, SMT divergence), con registro dinamico in
+nalista_ict.py. Misurato: concetti_ict_test.py **31/31 passed**, nalista_ict.py --selftest **5/5**,
+esecutore_demo_test.py **47/47 passed**. Costo misurato dei concetti: ~0,38 s su ~87 s di ciclo (~0,4%).
+Curati anche due difetti reali emersi nel ciclo (dealing_range/bpr indice coda vs serie completa) e il costo
+di turtle_soup (72,8 ms -> 1,6 ms).
+
+**Punto 9 (motivo chiusura):** ggiorna_esiti ricontrolla le righe APERTO finche' non si chiudono davvero,
+cosi motivo/stop_toccato/target_toccato arrivano nel registro; ml_post_trade.py riporta gia perche_chiusa,
+stop_toccato, 	arget_toccato. Aggiunto test di regressione comportamentale
+	est_riga_aperta_viene_ricontrollata_fino_alla_chiusura.
+
+**Non ancora fatto:** push e verifica collaudo GitHub; poi punto 10 (tolleranza pip per asset, EURUSD/GBPUSD
+muti), 11 magazzino candele innesto, 12 volumi, 13 sessioni/orari, 14 riconciliazione.
+
 ## 4 DICEMBRE 2026 (06:00 UTC) — 2.2.180 pubblicata, soglia di confidenza ricalibrata sui dati
 
 Pubblicata la **2.2.180** (commit `9037118`, collaudo completo verde "Falliti: 0", GitHub

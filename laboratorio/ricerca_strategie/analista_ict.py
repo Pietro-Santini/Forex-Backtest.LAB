@@ -30,6 +30,9 @@ from pathlib import Path
 from statistics import median
 from typing import Any, Optional
 
+from concetti_ict import Contesto          # stato condiviso passato a ogni concetto
+from concetti_ict import registro          # registro unico dei concetti a blocchi
+
 # ─── costanti dichiarate (dalla SPEC) ───────────────────────────────────
 TOLL_PIP = 0.5                 # tolleranza per equal high/low
 FINESTRA_SWING = 2             # candele a sinistra/destra per swing point
@@ -479,9 +482,15 @@ def confluenze(oggetti_per_tf: dict[str, list[dict]], min_tf: int = MIN_TF_CONFL
 
 # ─── analisi completa multi-timeframe ──────────────────────────────────
 
-def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json) -> dict:
+def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json,
+                   cache_serie: Optional[dict] = None) -> dict:
     """Analisi completa multi-timeframe per un asset.
     Ritorna {asset, timeframe, oggetti per tf, confluenze, adattato_ts}.
+
+    `cache_serie` (opzionale) è la memoria delle serie già caricate nello stesso
+    ciclo: serve ai concetti che confrontano due strumenti (SMT divergence) per
+    non richiedere due volte la stessa storia. Se non la passa chi chiama, ogni
+    asset parte da una cache vuota.
     """
     if adesso_ts is None:
         adesso_ts = int(time.time())
@@ -497,7 +506,12 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
     # Aggrega gli altri timeframe da M1
     oggetti_per_tf: dict[str, list[dict]] = {}
     pip = pip_size("XAUUSD")  # semplificato
-    
+    # Serie dello strumento correlato (solo se un concetto che ne ha bisogno e'
+    # acceso, altrimenti non si carica niente): serve alla SMT divergence.
+    correlate = registro.serie_correlate(asset, "M1", fetch, cache_serie, carica_serie)
+    costi_concetti: dict[str, float] = {}
+    errori_concetti: dict[str, str] = {}
+
     for tf in TF_ORDER:
         if tf == "M1":
             candele = m1
@@ -525,38 +539,59 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
         eq_livelli = equal_highs_lows(swings, TOLL_PIP)
         
         # Rilevatori
-        oggetti.extend(liquidity_sweep(candele, [eq for eq in equal_highs_lows(swings, TOLL_PIP) if eq["tipo"]=="high" or eq["tipo"]=="low"], pip))
+        oggetti.extend(liquidity_sweep(candele, eq_livelli, pip))
         # MISURATO: fvg_detector veniva chiamato ed esteso due volte (qui e nelle due righe
         # sotto), duplicando ogni FVG nell'output. Un solo calcolo, riusato per IFVG.
         fvg_l = fvg_detector(candele)
         oggetti.extend(fvg_l)
         oggetti.extend(ifvg_detector(candele, fvg_l))
-        oggetti.extend(order_block_detector(candele, displacement_detector(candele)))
+        displacement_l = displacement_detector(candele)
+        oggetti.extend(order_block_detector(candele, displacement_l))
         bos_l = bos_detector(candele, swings)
         oggetti.extend(bos_l)
         # CHoCH non era mai richiamato: il cambio di carattere (primo BOS in direzione
         # opposta al trend) non veniva mai rilevato.
         oggetti.extend(choch_detector(candele, swings, bos_l))
-        oggetti.extend(displacement_detector(candele))
+        oggetti.extend(displacement_l)
         oggetti.extend(premium_discount_detector(candele))
         oggetti.extend(session_high_low(candele))
         oggetti.extend(prev_day_high_low(candele))
-        
+
+        # ─── concetti ICT a blocchi (registro dinamico in concetti_ict/) ───
+        # Aggiungere un concetto = un file nuovo + una riga nel registro: qui non
+        # cambia niente. Ogni modulo riceve lo STESSO stato (candele + swing +
+        # oggetti gia' calcolati) e restituisce oggetti nello STESSO schema.
+        base: dict[str, list[dict]] = {}
+        for o in oggetti:
+            base.setdefault(o["nome"], []).append(o)
+        stato = Contesto(asset=asset, timeframe=tf, candele=candele, pip=pip_val,
+                         adesso_ts=adesso_ts, swings=swings, toll_uguali=TOLL_PIP,
+                         base=base, correlati=correlate)
+        nuovi, costi, errori = registro.applica(stato)
+        oggetti.extend(nuovi)
+        for nome, ms in costi.items():
+            costi_concetti[nome] = costi_concetti.get(nome, 0.0) + ms
+        errori_concetti.update(errori)
+
         # Assegna timeframe corretto
         for o in oggetti:
             o["timeframe"] = tf
-        
+
         oggetti_per_tf[tf] = oggetti
     
     # Confluenze
     confl = confluenze({tf: oggetti for tf, oggetti in oggetti_per_tf.items()})
-    
+
     return {
         "asset": asset,
         "adesso_ts": adesso_ts,
         "oggetti_per_tf": {tf: len(oggetti) for tf, oggetti in oggetti_per_tf.items()},
         "oggetti": {tf: oggetti for tf, oggetti in oggetti_per_tf.items()},
-        "confluenze": confl
+        "confluenze": confl,
+        # campi aggiunti: quali concetti a blocchi girano, quanto costano, cosa non e' andato
+        "concetti_attivi": registro.nomi_attivi(),
+        "costi_concetti_ms": {k: round(v, 3) for k, v in costi_concetti.items()},
+        "errori_concetti": errori_concetti,
     }
 
 # ─── CLI / main ────────────────────────────────────────────────────────
@@ -637,10 +672,16 @@ def un_ciclo_loop(simboli: list[str] = SIMBOLI_LOOP, fetch=fetch_json) -> dict:
     riassunto: dict[str, Any] = {
         "schema": "analista-ict-riassunto-1", "generato_utc": generato_utc,
         "asset": {}, "errori": {},
+        # quali concetti a blocchi girano in questo ciclo (una riga, pesa poco)
+        "concetti_attivi": registro.nomi_attivi(),
     }
+    # memoria delle serie già caricate: la SMT divergence non richiede due volte
+    # la stessa storia del compagno nello stesso ciclo
+    cache_serie: dict = {}
+    t_inizio = time.perf_counter()
     for asset in simboli:
         try:
-            analisi = analizza_asset(asset, fetch=fetch)
+            analisi = analizza_asset(asset, fetch=fetch, cache_serie=cache_serie)
             risultato["asset"][asset] = analisi
             tot_oggetti_asset = sum(analisi.get("oggetti_per_tf", {}).values())
             scrivi_atomico(percorso_asset_ict(asset),
@@ -650,6 +691,8 @@ def un_ciclo_loop(simboli: list[str] = SIMBOLI_LOOP, fetch=fetch_json) -> dict:
                 "file": f"analisi_ict/{asset}.json",
                 "oggetti_totali": tot_oggetti_asset,
                 "confluenze_totali": len(analisi.get("confluenze") or []),
+                "concetti_attivi": analisi.get("concetti_attivi", []),
+                "costi_concetti_ms": analisi.get("costi_concetti_ms", {}),
                 "generato_utc": generato_utc,
             }
         except Exception as exc:
@@ -659,9 +702,13 @@ def un_ciclo_loop(simboli: list[str] = SIMBOLI_LOOP, fetch=fetch_json) -> dict:
     tot_oggetti = sum(sum(v.get("oggetti_per_tf", {}).values())
                        for v in risultato["asset"].values())
     tot_confluenze = sum(len(v.get("confluenze") or []) for v in risultato["asset"].values())
+    tot_concetti_ms = round(sum(sum(v.get("costi_concetti_ms", {}).values())
+                                for v in risultato["asset"].values()), 3)
+    durata_ms = round((time.perf_counter() - t_inizio) * 1000.0, 3)
     with open(P_ANALISI_LOG, "a", encoding="utf-8") as f:
         f.write(f"{risultato['generato_utc']} asset analizzati: {len(risultato['asset'])} | "
                 f"oggetti ICT totali: {tot_oggetti} | confluenze: {tot_confluenze} | "
+                f"concetti: {durata_ms} ms (di cui {tot_concetti_ms} ms nei concetti a blocchi) | "
                 f"errori: {risultato['errori'] or 'nessuno'}\n")
     return risultato
 
