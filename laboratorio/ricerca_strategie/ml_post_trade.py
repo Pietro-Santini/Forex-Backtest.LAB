@@ -1245,6 +1245,19 @@ def costruisci_record(pos, sorgenti, stats):
     esito, lezione = esito_e_lezione(pos_eff, analisi, stats)
     concetti = concetti_da_formazione(formazione) if formazione != NON_DISP else \
         [NON_DISP + ": strategia non attribuita"]
+    confidenza = NON_DISP
+    if isinstance(dettaglio, dict):
+        confidenza = dettaglio.get("confidenza") or dettaglio.get("confidenza_etichetta") or NON_DISP
+    if confidenza == NON_DISP and isinstance(formazione, dict):
+        confidenza = formazione.get("confidenza") or NON_DISP
+    motivo_chiusura = NON_DISP
+    if isinstance(esito, dict):
+        motivo_chiusura = esito.get("motivo_chiusura") or esito.get("motivo") or esito.get("esito") or NON_DISP
+    elif isinstance(esito, str):
+        motivo_chiusura = esito
+    r_multiple = NON_DISP
+    if isinstance(esito, dict):
+        r_multiple = esito.get("r_multiple", esito.get("R", esito.get("rr_realizzato", NON_DISP)))
     record = {
         "ticket": pos.get("ticket"),
         "asset": pos.get("asset"),
@@ -1254,9 +1267,16 @@ def costruisci_record(pos, sorgenti, stats):
         "sl": pos.get("sl"),
         "tp": pos.get("tp"),
         "pnl_eur": pos.get("pnl_netto_eur"),
+        "r_multiple": r_multiple,
         "stato": pos.get("stato"),
         "apertura_utc": pos.get("apertura_utc"),
         "chiusura_utc": pos.get("chiusura_utc"),
+        "orario_apertura_utc": pos.get("apertura_utc"),
+        "sessione": sessione,
+        "confidenza": confidenza,
+        "candela_apertura": NON_DISP,
+        "motivo_apertura": motivo_apertura(pos_eff, formazione, dettaglio, fonte),
+        "motivo_chiusura": motivo_chiusura,
         "strategia": {"nome_formazione": formazione, "fonte_attribuzione": fonte,
                       "dettaglio": dettaglio, "affidabilita": ("coerente con prezzi" if formazione != NON_DISP
                                                               else NON_DISP)},

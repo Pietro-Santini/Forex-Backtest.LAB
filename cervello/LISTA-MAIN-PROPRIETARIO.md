@@ -49,14 +49,12 @@ sessione/agente).
   chiuse, come sono stati spostati SL/BE/trailing/take profit, motivo apertura/chiusura, candela,
   orario/sessione, confidenza, tecnica/strategia, PNL, R. Deve analizzare sia posizioni aperte sia
   chiuse e calcolare una strategia migliore da applicare.
-- **Stato attuale misurato (4 dicembre 2026, da verificare in dettaglio prima di dichiarare FATTO):**
-  esistono `ml_post_trade.py`/loop (analisi post-trade, scrive ML_POST_TRADE.json), `osserva_trade_live.py`
-  (osserva aperture/chiusure), `esiti_condivisi.py`, `motore_apprendimento.py`, `apprendimento_ict.py`.
-  Ma va misurato se coprono TUTTI i campi richiesti (prezzo candela apertura, orario/sessione,
-  motivo, confidenza, tecnica, spostamenti SL/BE/TP, schema cosa ha funzionato/non funzionato) e se
-  il ciclo è davvero continuo e usato per migliorare le decisioni. Nessun "sembra" senza misura.
+- **Stato: IN CORSO (misura 4 dicembre 2026).** Misurati `ML_POST_TRADE.json` (153 posizioni campione) e `osserva_trade_eventi.json`:
+  - presenti: `strategia` 153/153, `sessione` annidata 153/153, `confidenza` annidata 88/153, `pnl_eur`/RR in osserva (`rr_nominale`/`rr_realizzato`), `sl/tp` snapshot.
+  - mancanti/da rendere espliciti: candela apertura, orario esplicito, motivo_apertura/motivo_chiusura top-level normalizzati, confidenza top-level sempre presente, spostamenti SL/BE/trailing/TP (storico), tecnica, R/r_multiple normalizzato ovunque, schema "funzionato/non funzionato" per ogni trade.
+  - esistono ml_post_trade/osserva_trade/esiti_condivisi/motore_apprendimento/apprendimento_ict; va dimostrato il ciclo continuo e l'uso nelle decisioni.
 - **Obiettivo:** dati precisi per ogni trade -> schema preciso di cosa ha funzionato/non funzionato ->
-  miglioramento parametri/strategia. Il ciclo di apprendimento deve essere dimostrabile.
+  miglioramento parametri/strategia. Ciclo dimostrabile con test.
 
 ### C. Confidenza e qualità (obiettivo progressivo)
 - Ora confidenza minima operativa 70 (ricalibrata sui dati). Obiettivo progressivo del proprietario:
