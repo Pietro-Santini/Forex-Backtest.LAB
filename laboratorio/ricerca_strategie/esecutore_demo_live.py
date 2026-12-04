@@ -100,6 +100,12 @@ import urllib.request
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 RISULTATI = os.path.join(QUI, "risultati")
+if QUI not in sys.path:
+    sys.path.insert(0, QUI)
+try:
+    from sizing_rischio import calcola_lotti_per_rischio
+except Exception:
+    from laboratorio.ricerca_strategie.sizing_rischio import calcola_lotti_per_rischio
 
 P_OPPORTUNITA = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.json")
 P_VALID_MD = os.path.join(RISULTATI, "VALIDAZIONI_LIVE_SALE.md")
@@ -1533,17 +1539,16 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     riga["distanza_esecuzione"] = distanza_esecuzione
     if distanza_esecuzione <= 0:
         return scarta("distanza prezzo vivo-stop non positiva")
-    rischio_euro = equity * RISCHIO_FRAZIONE
-    lotti_grezzi = rischio_euro / (distanza_esecuzione * valore_unita)
-    lotti = math.floor(lotti_grezzi / passo + 1e-9) * passo
-    lotti = round(lotti, 8)
+    sr = calcola_lotti_per_rischio(
+        equity, distanza_esecuzione, valore_unita,
+        frazione_rischio=RISCHIO_FRAZIONE, passo_lotto=passo, lotto_minimo=passo,
+    )
+    lotti = sr["lotti"]
+    rischio_euro = sr["rischio_euro_obiettivo"]
     riga["lotti"] = lotti
-    riga["rischio_euro"] = round(lotti * distanza_esecuzione * valore_unita, 4)
-    if lotti <= 0:
-        return scarta(
-            f"sizing sotto il lotto minimo ({passo}): lotti grezzi {lotti_grezzi:.6f} "
-            f"con rischio {rischio_euro:.2f} EUR"
-        )
+    riga["rischio_euro"] = sr["rischio_euro_effettivo"]
+    if sr["scartato"]:
+        return scarta(sr["motivo"] or "sizing scartato")
 
     # 6) Freni di sicurezza: posizioni aperte e tetto giornaliero.
     if slot <= 0:
@@ -1919,19 +1924,22 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
         if saldo is None or saldo <= 0:
             blocchi.append("saldo demo (:8000 /account balance) non leggibile")
         else:
-            rischio = saldo * RISCHIO_FRAZIONE
-            lotti_grezzi = rischio / (distanza * valore_unita) if distanza > 0 else 0.0
-            lotti = round(math.floor(lotti_grezzi / passo + 1e-9) * passo, 8)
-            costi = costi_riprezzo(pip, valore_unita, lotti)
+            lotti_grezzi = (saldo * RISCHIO_FRAZIONE / (distanza * valore_unita)) if distanza > 0 else 0.0
+            sr = calcola_lotti_per_rischio(
+                saldo, distanza, valore_unita,
+                frazione_rischio=RISCHIO_FRAZIONE, passo_lotto=passo, lotto_minimo=passo,
+            )
+            lotti = sr["lotti"]
+            costi = costi_riprezzo(pip, valore_unita, lotti if lotti is not None else 0.0)
             out.update({
-                "saldo_demo_euro": saldo, "rischio_euro_obiettivo": rischio,
+                "saldo_demo_euro": saldo, "rischio_euro_obiettivo": sr["rischio_euro_obiettivo"],
                 "lotti_grezzi": lotti_grezzi, "lotti": lotti, "passo_lotto": passo,
-                "rischio_euro_effettivo": round(lotti * distanza * valore_unita, 4),
+                "rischio_euro_effettivo": sr["rischio_euro_effettivo"],
                 "costi": costi,
             })
-            if lotti <= 0:
-                blocchi.append(f"lotti sotto il minimo ({passo}): calcolo {lotti_grezzi:.6f}")
-            elif lotti > MAX_LOTTI_RIPREZZO:
+            if sr["scartato"]:
+                blocchi.append(sr["motivo"] or "sizing scartato")
+            elif lotti is not None and lotti > MAX_LOTTI_RIPREZZO:
                 blocchi.append(f"lotti {lotti} oltre il tetto di {MAX_LOTTI_RIPREZZO}")
 
     # 7) freni: abilitazione esplicita, posizioni aperte e tetto giornaliero.

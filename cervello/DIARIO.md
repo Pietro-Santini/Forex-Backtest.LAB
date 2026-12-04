@@ -10204,3 +10204,6 @@ ponte chiede /pronto al worker: se non e' pronto nessun invio e nessun riavvio.
 
 Lezione: misurare con un secondo thread che batte; un tetto in Python non serve a niente se la
 chiamata C tiene il GIL.
+
+## 4 dicembre 2026 — disegni pagine duplicate (richiesta proprietario)
+- Richiesta: i disegni (linee, rettangoli, Fibonacci, ecc.) creati nelle pagine duplicate devono essere salvati e persistere. Chiudendo app/pagine main+duplicate e riaprendo lo stesso asset su main o duplicata, i disegni devono riapparire. Da salvare non solo nel main ma anche in memoria/persistenza per le pagine duplicate. Aggiunto come punto 66 APERTO in `LISTA-MAIN-PROPRIETARIO.md`.

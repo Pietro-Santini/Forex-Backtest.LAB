@@ -39,6 +39,12 @@ import urllib.request
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 RISULTATI = os.path.join(QUI, "risultati")
+if QUI not in sys.path:
+    sys.path.insert(0, QUI)
+try:
+    from sizing_rischio import calcola_lotti_per_rischio
+except Exception:
+    from laboratorio.ricerca_strategie.sizing_rischio import calcola_lotti_per_rischio
 
 P_STATO = os.path.join(RISULTATI, "val_live_stato.json")
 P_SEGNALI = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.json")
@@ -527,19 +533,21 @@ def valuta_segnale(seg: dict, metodo: dict, equity: float | None, cache_prezzi: 
             val["rr_nominale"] = round(reward / distanza, 4)
             val["rr_dopo_costi"] = round((reward - costo_price) / (distanza + costo_price), 4)
             # Nessun filtro RR: pb5 §7 mostra che tutte le varianti a RR puro sono negative.
-            if equity is None or equity <= 0:
-                motivi.append("equity demo non leggibile: sizing non verificabile")
-            else:
-                lotti_grezzi = equity * RISCHIO_FRAZIONE / (distanza * valore)
-                passo = val["passo_lotto"]
-                lotti = round(math.floor(lotti_grezzi / passo + 1e-9) * passo, 8)
-                val.update({
-                    "lotti": lotti, "passo_lotto": passo,
-                    "rischio_euro": round(lotti * distanza * valore, 4),
-                    "rischio_euro_obiettivo": round(equity * RISCHIO_FRAZIONE, 4),
-                })
-                if lotti <= 0:
-                    motivi.append("lotti sotto il passo minimo %s (grezzi %.6f)" % (passo, lotti_grezzi))
+            passo = val["passo_lotto"]
+            sr = calcola_lotti_per_rischio(
+                equity, distanza, valore,
+                frazione_rischio=RISCHIO_FRAZIONE,
+                passo_lotto=passo,
+                lotto_minimo=passo,
+            )
+            val.update({
+                "lotti": sr["lotti"],
+                "passo_lotto": passo,
+                "rischio_euro": sr["rischio_euro_effettivo"],
+                "rischio_euro_obiettivo": sr["rischio_euro_obiettivo"],
+            })
+            if sr["scartato"]:
+                motivi.append(sr["motivo"] or "sizing scartato")
 
     vivo, err_vivo = prezzo_vivo(asset, cache_prezzi)
     if vivo is None:

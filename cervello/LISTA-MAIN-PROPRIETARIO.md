@@ -26,8 +26,9 @@ direzione opposta. Si registrano qui per non perdere il filo (anche passando il 
 sessione/agente).
 
 ### A. Lottaggio / rischio 0,5% SEMPRE rispettato (URGENTE, difetto misurato)
-- **Stato: APERTO.** Misurato il 4 dicembre 2026: alcuni percorsi di apertura fissano 0.01 lotti
+- **Stato: IN CORSO (4 dicembre 2026).** Misurato il 4 dicembre 2026: alcuni percorsi di apertura fissano 0.01 lotti
   invece di calcolare il sizing sul rischio 0,5% dell'equity.
+- **Avanzamento:** creato `sizing_rischio.py` + test 6/6; `analista_live_aperture.py` usa la funzione unica; `apertura_live_coda.py` ed `esecutore_demo_live.py` refactorati alla funzione unica; `segnali_browser_decisore.py` blocca lots mancanti/non validi (niente fallback 0.01 muto). Test mirati verdi: 6 + 47 + 21 + 63 (esecutore/apertura/analista/segnali+sizing). Resta da verificare eventuali altri percorsi e fare collaudo completo + GitHub verde.
 - **Prove (codice):** `laboratorio/ricerca_strategie/segnali_browser_decisore.py:544`
   `"volume": decisione.get("lots") or 0.01` (fallback fisso 0.01 se la decisione non porta lots);
   `laboratorio/ricerca_strategie/analista_live_aperture.py:455` `volume = 0.01` hardcoded.
@@ -631,6 +632,14 @@ sessione/agente).
     sul margine. Nelle immagini: "DOMAIN" e "TARGET" restano attaccati ai rispettivi riquadri, e
     il prezzo 3742.42 non deve scivolare sul bordo dei prezzi. Banco in `laboratorio/app/` che
     misuri la posizione dell'etichetta prima e dopo pan/zoom e il suo nascondersi fuori area.
+
+66. **APERTO (4 dicembre 2026)** — **Disegni sulle pagine duplicate: persistenza e salvataggio.**
+    Richiesta del proprietario: quando si inseriscono disegni (linee, rettangoli, Fibonacci, ecc.)
+    in pagine duplicate, devono essere salvati. Chiudendo l'applicazione e tutte le pagine main/duplicate,
+    riaprendo lo stesso asset sulla pagina main o sulle pagine duplicate, i disegni devono riapparire,
+    non cancellati. Serve salvare non solo nel main ma anche in memoria/persistenza per le pagine
+    duplicate. Verificare flusso: creazione su duplicata → persistenza → riapertura main/duplicata →
+    disegno presente; test comportamentale.
 
 65. **APERTO (4 dicembre 2026, notte)** — **DXY / indice dollaro come contesto per le aperture,
     senza dare per scontata la correlazione.** Richiesta del proprietario: per XAU/USD (e in
