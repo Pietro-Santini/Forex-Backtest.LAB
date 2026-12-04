@@ -67,6 +67,14 @@ def env_da_impostazioni(dati: dict | None, base: dict) -> dict:
         env["FBL_RR_MIN"] = str(generale["rrMinimo"])
     if isinstance(generale.get("rischioPct"), (int, float)) and generale["rischioPct"] > 0:
         env["FBL_RISCHIO_FRAZIONE"] = str(generale["rischioPct"] / 100.0)
+    # conto/challenge: passa la config al motore (JSON compatto). Il motore legge anche
+    # /impostazioni-bot direttamente, ma questo rende esplicito il passaggio.
+    conto = dati.get("conto") if isinstance(dati.get("conto"), dict) else dati.get("challenge")
+    if isinstance(conto, dict):
+        try:
+            env["FBL_CONTO_CONFIG_JSON"] = json.dumps(conto, ensure_ascii=False, separators=(",", ":"))
+        except Exception:
+            pass
     return env
 
 

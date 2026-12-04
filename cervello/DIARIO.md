@@ -10216,3 +10216,11 @@ chiamata C tiene il GIL.
 - **0D FATTO architettura/sim:** `challenge_ftmo_upcomers_sim.py` (seed fisso, 10k sim, regole DD/profit target/daily limit) documentato in LISTA come architettura; applicazione live condizionata a strategie confermate.
 - **CI:** run 47305432627 (2237d22) fallito su `sessioni_mercato_test.py` per `ModuleNotFoundError: motore_comune_backtest` in CI; fixato test con stub dipendenze pesanti. `collauda.sh` esteso con `sizing_rischio_test` e `confidenza_progressiva_test`.
 - **Versione:** bump 2.2.183. Collaudo finale da eseguire; fa fede GitHub.
+
+## 4 dicembre 2026 — Modalità Conto Libero / Prop Firm Challenge (impostazioni bot)
+
+- **Modulo regole:** `regole_challenge.py` + `regole_challenge_test.py` (11 test). Modalità libero/challenge, tipi instant/one_step/two_step, DD giornaliero/max, target per fase, max posizioni, margine max %, rischio per operazione %, stati in_corso/superata/fallita, reset. Puro, nessun I/O.
+- **Stato challenge:** `stato_challenge.py` persiste `risultati/STATO_CHALLENGE.json` (atomico, gitignored).
+- **Backend:** `esecutore_demo_live.py` legge blocco `conto` da `/impostazioni-bot`, valuta/persiste stato, fail-safe in challenge se equity non valutabile, blocca su DD/fallita/superata/limiti, cappa rischio per operazione; `esecutore_demo_loop.py` esporta `FBL_CONTO_CONFIG_JSON`. Test integrazione 8/8; esecutore 47/47.
+- **UI:** `app.html` pannello bot sezione "Modalità conto" (libero/challenge, tipo, DD/target/max posizioni/margine/rischio, preset FTMO 1/2 step generici; Upcomers non precompilato). `fblPropRegoleAttive()` e `updatePropFirmDrawdownDisplay()` parametrizzati; overlay violazione/sbloccata collegati allo stato. Test `bot_modalita_conto.test.mjs` 2/2 + regressione bot 15/15 pass.
+- **Versione:** 2.2.185. Collaudo finale in corso prima del push.

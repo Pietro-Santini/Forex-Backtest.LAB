@@ -63,3 +63,5 @@ laboratorio/**/*_banco.mjs
 # `> null` scritto al posto di `> /dev/null`.
 *.log
 laboratorio/null
+
+laboratorio/ricerca_strategie/risultati/STATO_CHALLENGE.json

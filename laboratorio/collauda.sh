@@ -106,6 +106,7 @@ if [ "$VELOCE" -eq 0 ]; then
   passo sizing_rischio "$PY" -m pytest -q laboratorio/ricerca_strategie/sizing_rischio_test.py
   passo esecutore_demo_live "$PY" -m pytest -q laboratorio/ricerca_strategie/esecutore_demo_test.py
   passo confidenza_progressiva "$PY" -m pytest -q laboratorio/ricerca_strategie/confidenza_progressiva_test.py
+  passo regole_challenge "$PY" -m pytest -q laboratorio/ricerca_strategie/regole_challenge_test.py laboratorio/ricerca_strategie/regole_challenge_integrazione_test.py
   passo motorello_appreso_cambia_decisione "$PY" -m pytest -q laboratorio/ricerca_strategie/motorello_appreso_cambia_decisione_test.py
   passo dxy_conferma "$PY" -m pytest -q laboratorio/ricerca_strategie/dxy_conferma_test.py
   passo magazzino_candele "$PY" -m pytest -q laboratorio/ricerca_strategie/magazzino_candele_test.py

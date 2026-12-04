@@ -107,6 +107,38 @@ try:
 except Exception:
     from laboratorio.ricerca_strategie.sizing_rischio import calcola_lotti_per_rischio
 
+try:
+    from regole_challenge import (
+        config_conto_da_impostazioni,
+        normalizza_config as normalizza_config_conto,
+        puo_aprire_nuova_posizione as puo_aprire_nuova_posizione_challenge,
+        valuta_stato_challenge,
+    )
+except Exception:
+    from laboratorio.ricerca_strategie.regole_challenge import (
+        config_conto_da_impostazioni,
+        normalizza_config as normalizza_config_conto,
+        puo_aprire_nuova_posizione as puo_aprire_nuova_posizione_challenge,
+        valuta_stato_challenge,
+    )
+
+try:
+    from stato_challenge import (
+        aggiorna_stato_challenge,
+        carica_stato_challenge,
+        equity_snapshot_da_conto,
+        salva_stato_challenge,
+        PERCORSO_STATO_CHALLENGE,
+    )
+except Exception:
+    from laboratorio.ricerca_strategie.stato_challenge import (
+        aggiorna_stato_challenge,
+        carica_stato_challenge,
+        equity_snapshot_da_conto,
+        salva_stato_challenge,
+        PERCORSO_STATO_CHALLENGE,
+    )
+
 P_OPPORTUNITA = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.json")
 P_VALID_MD = os.path.join(RISULTATI, "VALIDAZIONI_LIVE_SALE.md")
 P_VALID_JSON = os.path.join(RISULTATI, "VALIDAZIONI_LIVE_SALE.json")
@@ -1325,9 +1357,14 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
            slot: int, inviati_oggi: int, equity: float,
            posizioni_per_asset: dict[str, int] | None = None,
            posizioni: list | None = None, reg: dict | None = None,
-           segnali_gia_visti: set[str] | None = None) -> dict:
+           segnali_gia_visti: set[str] | None = None,
+           config_conto: dict | None = None,
+           stato_challenge_valutato: dict | None = None,
+           conto_snapshot: dict | None = None) -> dict:
     """Costruisce un rigo completo. Ogni scarto ha un motivo in parole."""
     posizioni_per_asset = posizioni_per_asset or {}
+    cfg_conto = normalizza_config_conto(config_conto)
+    rischio_frazione = rischio_frazione_effettiva(cfg_conto)
     adesso = ora_utc()
     entry = numero(opp.get("entry"))
     sl = numero(opp.get("sl"))
@@ -1361,7 +1398,7 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         "distanza_segnale": None, "distanza_esecuzione": None,
         "pip_size": pip, "valore_unita_euro": valore_unita,
         "lotti": None, "passo_lotto": passo,
-        "rischio_euro": None, "rischio_percentuale": RISCHIO_FRAZIONE * 100,
+        "rischio_euro": None, "rischio_percentuale": rischio_frazione * 100,
         "esito": "SCARTATO", "motivo": "",
         "ticket": None, "ordine_commento": None, "invio_tentato": False,
         "esito_finale": None, "pl": None, "durata_secondi": None,
@@ -1381,6 +1418,10 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         # freno notizie High: compilato dal filtro prima della POST. Resta None nei
         # rigi bloccati prima di quel punto (il calendario non era ancora in gioco).
         "news": None,
+        # conto/challenge
+        "conto_modalita": cfg_conto.get("modalita"),
+        "challenge_stato": None,
+        "challenge_motivo": None,
     }
 
     def scarta(motivo: str) -> dict:
@@ -1541,7 +1582,7 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         return scarta("distanza prezzo vivo-stop non positiva")
     sr = calcola_lotti_per_rischio(
         equity, distanza_esecuzione, valore_unita,
-        frazione_rischio=RISCHIO_FRAZIONE, passo_lotto=passo, lotto_minimo=passo,
+        frazione_rischio=rischio_frazione, passo_lotto=passo, lotto_minimo=passo,
     )
     lotti = sr["lotti"]
     rischio_euro = sr["rischio_euro_obiettivo"]
@@ -1559,6 +1600,36 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     # Regola del proprietario (1 dicembre 2026): tetto a 0 = nessun tetto, non esiste.
     if MAX_ORDINI_GIORNO > 0 and inviati_oggi >= MAX_ORDINI_GIORNO:
         return scarta(f"tetto giornaliero di {MAX_ORDINI_GIORNO} ordini raggiunto ({inviati_oggi} inviati oggi)")
+
+    # 6a) CONTO / CHALLENGE: valuta regole prop firm prima di aprire.
+    stato_ch = stato_challenge_valutato if isinstance(stato_challenge_valutato, dict) else None
+    if stato_ch is None and cfg_conto.get("modalita") == "challenge":
+        # nessuno stato passato: fail-safe, non aprire in challenge
+        stato_ch = {
+            "stato": "in_corso",
+            "motivo": "stato challenge non disponibile: apertura bloccata (fail-safe)",
+            "blocco_fail_safe": True,
+        }
+    if isinstance(stato_ch, dict):
+        riga["challenge_stato"] = stato_ch.get("stato")
+        riga["challenge_motivo"] = stato_ch.get("motivo")
+    if cfg_conto.get("modalita") == "challenge":
+        if not isinstance(stato_ch, dict):
+            return non_invia("NON INVIATO - stato challenge non valutabile: apertura bloccata (fail-safe)")
+        if stato_ch.get("blocco_fail_safe"):
+            return non_invia("NON INVIATO - " + str(stato_ch.get("motivo") or "challenge non valutabile (fail-safe)"))
+        # margine usato % (se disponibile dal conto)
+        margine_pct = _margine_usato_pct_da_conto(conto_snapshot)
+        # rischio operazione corrente (percentuale)
+        ok_apertura, motivo_apertura = puo_aprire_nuova_posizione_challenge(
+            cfg_conto,
+            stato_ch,
+            sum(posizioni_per_asset.values()) if posizioni_per_asset else 0,
+            margine_usato_pct=margine_pct,
+            rischio_operazione_pct=rischio_frazione * 100.0,
+        )
+        if not ok_apertura:
+            return non_invia("NON INVIATO - challenge: " + motivo_apertura)
 
     # 6b) NOTIZIE HIGH — freno del pannello (sessioni.notizieHighBlocca / notizieHighMinuti),
     #     mai applicato prima del 4 dicembre 2026. Se un evento High cade dentro la finestra
@@ -1580,7 +1651,7 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         f"confidenza {punteggio_confidenza if punteggio_confidenza is not None else 'non dichiarata'}"
         f"/100 (soglia {SOGLIA_CONFIDENZA:g}), "
         f"scarto {riga['scarto_percentuale']:.2f}%, lotti {lotti:.4f} per {riga['rischio_euro']:.2f} EUR "
-        f"({RISCHIO_FRAZIONE * 100:.2f}% dell'equity)"
+        f"({rischio_frazione * 100:.2f}% dell'equity)"
     )
     if MODALITA == "LIVE":
         riga["motivo"] += " — PRONTO_INVIO: POST /order/market in partenza"
@@ -1778,7 +1849,9 @@ def ultimo_m1(asset: str) -> tuple[dict | None, str | None]:
 
 
 def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
-                  inviati_oggi: int, reg: dict | None = None) -> dict:
+                  inviati_oggi: int, reg: dict | None = None,
+                  config_conto: dict | None = None,
+                  stato_challenge_valutato: dict | None = None) -> dict:
     """Riprezza UNA candidata gia' DRY-RUN. Blocca tutto senza POST se una guardia fallisce."""
     adesso_dt = dt.datetime.now(dt.timezone.utc)
     adesso = adesso_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1791,6 +1864,8 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
     sl_orig = riga.get("stop_segnale")
     tp_orig = riga.get("target_segnale")
 
+    cfg_conto = normalizza_config_conto(config_conto)
+    rischio_frazione = rischio_frazione_effettiva(cfg_conto)
     out = {
         "id_opportunita": riga.get("id_opportunita"),
         "stato_originale": "DRY-RUN",
@@ -1804,6 +1879,9 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
         "sl_originale": sl_orig, "tp_originale": tp_orig,
         "esito": "NON INVIATO", "motivo": "", "ticket": None,
         "invio_tentato": False,
+        "conto_modalita": cfg_conto.get("modalita"),
+        "challenge_stato": None,
+        "challenge_motivo": None,
     }
     blocchi: list[str] = []
 
@@ -1813,12 +1891,34 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
     if aperte >= MAX_POSIZIONI_PER_ASSET:
         blocchi.append(motivo_tetto_asset(asset, aperte))
 
-    # 0b) REGOLA §12: vale anche sulla riprezzatura (nessuna seconda posizione
+    # 0b) REGOLA ??12: vale anche sulla riprezzatura (nessuna seconda posizione
     #     per la stessa strategia/asset salvo scaletta TP dichiarata).
     campi_regola, blocco_regola = prepara_regola_unica(riga, posizioni, reg, None)
     out.update(campi_regola)
     if blocco_regola:
         blocchi.append(blocco_regola)
+
+    # 0b2) CONTO / CHALLENGE: stesso blocco della strada normale.
+    stato_ch = stato_challenge_valutato if isinstance(stato_challenge_valutato, dict) else None
+    if stato_ch is None and cfg_conto.get("modalita") == "challenge":
+        stato_ch = {"stato": "in_corso", "motivo": "stato challenge non disponibile: apertura bloccata (fail-safe)", "blocco_fail_safe": True}
+    if isinstance(stato_ch, dict):
+        out["challenge_stato"] = stato_ch.get("stato")
+        out["challenge_motivo"] = stato_ch.get("motivo")
+    if cfg_conto.get("modalita") == "challenge":
+        if not isinstance(stato_ch, dict):
+            blocchi.append("stato challenge non valutabile: apertura bloccata (fail-safe)")
+        elif stato_ch.get("blocco_fail_safe"):
+            blocchi.append(str(stato_ch.get("motivo") or "challenge non valutabile (fail-safe)"))
+        else:
+            margine_pct = _margine_usato_pct_da_conto(conto)
+            ok_apertura, motivo_apertura = puo_aprire_nuova_posizione_challenge(
+                cfg_conto, stato_ch, sum(conta_posizioni_per_asset(posizioni).values()),
+                margine_usato_pct=margine_pct,
+                rischio_operazione_pct=rischio_frazione * 100.0,
+            )
+            if not ok_apertura:
+                blocchi.append("challenge: " + motivo_apertura)
 
     # 0c) NOTIZIE HIGH — lo stesso freno della strada normale (sessioni.notizieHighMinuti).
     #     Anche la POST di riprezzatura non parte con una notizia High dentro la finestra:
@@ -1924,10 +2024,10 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
         if saldo is None or saldo <= 0:
             blocchi.append("saldo demo (:8000 /account balance) non leggibile")
         else:
-            lotti_grezzi = (saldo * RISCHIO_FRAZIONE / (distanza * valore_unita)) if distanza > 0 else 0.0
+            lotti_grezzi = (saldo * rischio_frazione / (distanza * valore_unita)) if distanza > 0 else 0.0
             sr = calcola_lotti_per_rischio(
                 saldo, distanza, valore_unita,
-                frazione_rischio=RISCHIO_FRAZIONE, passo_lotto=passo, lotto_minimo=passo,
+                frazione_rischio=rischio_frazione, passo_lotto=passo, lotto_minimo=passo,
             )
             lotti = sr["lotti"]
             costi = costi_riprezzo(pip, valore_unita, lotti if lotti is not None else 0.0)
@@ -2042,7 +2142,9 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
     return out
 
 
-def esegui_riprezzature(reg: dict, conto: dict, posizioni: list, slot: int, inviati_oggi: int) -> tuple[list[dict], int]:
+def esegui_riprezzature(reg: dict, conto: dict, posizioni: list, slot: int, inviati_oggi: int,
+                        config_conto: dict | None = None,
+                        stato_challenge_valutato: dict | None = None) -> tuple[list[dict], int]:
     """Riprezza le sole righe DRY-RUN senza ticket. Rispetta gli slot disponibili."""
     candidate = [
         t for t in reg["tentativi"]
@@ -2056,7 +2158,9 @@ def esegui_riprezzature(reg: dict, conto: dict, posizioni: list, slot: int, invi
     slot_locali = slot
     inviati = 0
     for riga in candidate:
-        esito = riprezza_riga(riga, conto, posizioni, slot_locali, inviati_oggi, reg)
+        esito = riprezza_riga(riga, conto, posizioni, slot_locali, inviati_oggi, reg,
+                              config_conto=config_conto,
+                              stato_challenge_valutato=stato_challenge_valutato)
         riga.update(esito)
         aggiornate.append(riga)
         if esito["esito"] == "INVIATO":
@@ -2194,6 +2298,127 @@ def leggi_impostazioni_bot(bridge: str | None = None,
     return corpo["dati"]
 
 
+# ------------------------------------------------- conto / challenge (impostazioni bot)
+
+
+def config_conto_da_dati_bot(dati: dict | None) -> dict:
+    """Estrae la config conto/challenge dalle impostazioni bot. Default: conto libero."""
+    try:
+        cfg = config_conto_da_impostazioni(dati)
+        if cfg.get("modalita") != "libero":
+            return cfg
+        # fallback: env var esplicita (utile quando /impostazioni-bot non raggiungibile)
+        raw = (os.environ.get("FBL_CONTO_CONFIG_JSON") or "").strip()
+        if raw:
+            try:
+                env_cfg = json.loads(raw)
+                if isinstance(env_cfg, dict):
+                    return normalizza_config_conto(env_cfg)
+            except Exception:
+                pass
+        return cfg
+    except Exception:
+        return normalizza_config_conto(None)
+
+
+def _giorno_chiave_utc_now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+
+
+def _margine_usato_pct_da_conto(conto: dict | None) -> float | None:
+    account = conto.get("account") if isinstance(conto, dict) else None
+    if not isinstance(account, dict):
+        return None
+    margin = numero(account.get("margin"))
+    equity = numero(account.get("equity"))
+    if margin is None or equity is None or equity <= 0:
+        return None
+    return (margin / equity) * 100.0
+
+
+def valuta_e_persisti_challenge(
+    config_conto: dict | None,
+    conto: dict | None,
+    *,
+    percorso_stato: str | None = None,
+) -> dict:
+    """Valuta lo stato challenge e lo persiste. Fail-safe: in challenge senza equity,
+    ritorna stato bloccante con motivo chiaro; in libero, comportamento normale."""
+    cfg = normalizza_config_conto(config_conto)
+    path = percorso_stato or PERCORSO_STATO_CHALLENGE
+    snap = equity_snapshot_da_conto(conto)
+    equity_corrente = snap.get("equity")
+    balance_corrente = snap.get("balance")
+    # se equity manca, usa balance; se entrambi mancano resta None
+    eq_corr = equity_corrente if equity_corrente is not None else balance_corrente
+    prec = carica_stato_challenge(path)
+    giorno = _giorno_chiave_utc_now()
+
+    if cfg.get("modalita") != "challenge":
+        stato = valuta_stato_challenge(
+            cfg, eq_corr, eq_corr, eq_corr, eq_corr, giorno, prec
+        )
+        salva_stato_challenge(stato, path)
+        return stato
+
+    # modalita challenge: fail-safe se equity non valutabile
+    if eq_corr is None or eq_corr <= 0:
+        stato = {
+            **prec,
+            "modalita": "challenge",
+            "tipo_challenge": cfg.get("tipo_challenge"),
+            "stato": "in_corso",
+            "motivo": "equity/conto non disponibile: apertura bloccata in modalita challenge (fail-safe)",
+            "giorno_chiave": giorno,
+            "equity_corrente": eq_corr,
+            "blocco_fail_safe": True,
+            "dd_giornaliero_pct": float(numero(prec.get("dd_giornaliero_pct")) or 0.0),
+            "dd_totale_pct": float(numero(prec.get("dd_totale_pct")) or 0.0),
+            "profit_pct": float(numero(prec.get("profit_pct")) or 0.0),
+        }
+        salva_stato_challenge(stato, path)
+        return stato
+
+    eq_iniziale = numero(prec.get("equity_iniziale"))
+    if eq_iniziale is None or eq_iniziale <= 0:
+        # prima inizializzazione: baseline = equity corrente
+        eq_iniziale = eq_corr
+    eq_picco = numero(prec.get("equity_picco"))
+    if eq_picco is None or eq_picco <= 0:
+        eq_picco = eq_corr
+    eq_picco = max(eq_picco, eq_corr)
+    giorno_prec = prec.get("giorno_chiave")
+    eq_start_giorno = numero(prec.get("equity_start_giorno"))
+    if giorno_prec != giorno or eq_start_giorno is None or eq_start_giorno <= 0:
+        eq_start_giorno = eq_corr
+
+    stato = valuta_stato_challenge(
+        cfg,
+        eq_iniziale,
+        eq_corr,
+        eq_picco,
+        eq_start_giorno,
+        giorno,
+        prec,
+    )
+    salva_stato_challenge(stato, path)
+    return stato
+
+
+def rischio_frazione_effettiva(config_conto: dict | None) -> float:
+    """Rischio per operazione effettivo. In challenge usa config challenge come cap/fonte."""
+    cfg = normalizza_config_conto(config_conto)
+    base = RISCHIO_FRAZIONE
+    if cfg.get("modalita") != "challenge":
+        return base
+    rischio_pct = numero(cfg.get("rischio_per_operazione_pct"))
+    if rischio_pct is None or rischio_pct <= 0:
+        return base
+    rischio = rischio_pct / 100.0
+    # mai sopra il rischio configurato
+    return min(base, rischio) if base > 0 else rischio
+
+
 def soglia_confidenza_da_pannello(dati: dict | None) -> float | None:
     """Soglia di confidenza salvata nel pannello, se c'e' e ha senso (0-100).
 
@@ -2221,7 +2446,8 @@ def soglia_confidenza_da_pannello(dati: dict | None) -> float | None:
     return None
 
 
-def applica_soglia_confidenza(soglia_ambiente: float | None = None) -> tuple[float, str]:
+def applica_soglia_confidenza(soglia_ambiente: float | None = None,
+                               dati_pannello: dict | None = None) -> tuple[float, str]:
     """Soglia effettiva e sua origine. Precedenza: ambiente -> pannello -> default.
 
     L'ambiente vince perche' in produzione il loop (esecutore_demo_loop.py) mette il
@@ -2236,10 +2462,11 @@ def applica_soglia_confidenza(soglia_ambiente: float | None = None) -> tuple[flo
     if soglia_ambiente is not None and 0.0 <= float(soglia_ambiente) <= 100.0:
         SOGLIA_CONFIDENZA = float(soglia_ambiente)
         return SOGLIA_CONFIDENZA, "ambiente (FBL_SOGLIA_CONFIDENZA)"
-    try:
-        dati_pannello = leggi_impostazioni_bot()
-    except Exception:  # il ponte puo' essere spento o rispondere strano: non deve
-        dati_pannello = None  # mai impedire all'esecutore di partire
+    if dati_pannello is None:
+        try:
+            dati_pannello = leggi_impostazioni_bot()
+        except Exception:  # il ponte puo' essere spento o rispondere strano: non deve
+            dati_pannello = None  # mai impedire all'esecutore di partire
     pannello = soglia_confidenza_da_pannello(dati_pannello)
     if pannello is not None:
         SOGLIA_CONFIDENZA = pannello
@@ -3007,11 +3234,18 @@ def prova_interna_tetto_asset() -> dict:
 
 
 def main() -> int:
-    print(f"Esecutore ordini DEMO — modalita' {MODALITA} — {ora_utc()}")
+    print(f"Esecutore ordini DEMO - modalita' {MODALITA} - {ora_utc()}")
+    dati_bot = None
+    try:
+        dati_bot = leggi_impostazioni_bot()
+    except Exception:
+        dati_bot = None
+    config_conto = config_conto_da_dati_bot(dati_bot)
     # Soglia di confidenza: ambiente (variabile) e pannello /impostazioni-bot (GET, sola
     # lettura). Precedenza ambiente -> pannello -> default; l'origine resta nel registro.
-    soglia, origine_soglia = applica_soglia_confidenza()
+    soglia, origine_soglia = applica_soglia_confidenza(dati_pannello=dati_bot)
     print(f"  Soglia di confidenza: {soglia:g}/100 (letta da: {origine_soglia})")
+    print(f"  Conto: {config_conto.get('modalita')} ({config_conto.get('tipo_challenge')})")
     prova_interna = prova_interna_tetto_asset()
     print(f"  Prova interna: {prova_interna['esito_complessivo']} "
           f"(A tetto asset: {prova_interna['caso_A_XAUUSD']['esito']}, "
@@ -3078,7 +3312,13 @@ def main() -> int:
             print(f"  GET /history non riuscita per {len(errori_prezzi)} asset: "
                   + ", ".join(sorted(errori_prezzi)))
 
-    equity = numero((conto.get("account") or {}).get("equity")) or 10000.0
+    equity_raw = numero((conto.get("account") or {}).get("equity"))
+    equity = equity_raw if equity_raw is not None else 10000.0
+    stato_challenge_corrente = valuta_e_persisti_challenge(config_conto, conto)
+    if config_conto.get("modalita") == "challenge":
+        print(f"  Challenge: {stato_challenge_corrente.get('stato')} - {stato_challenge_corrente.get('motivo')}")
+        if stato_challenge_corrente.get("blocco_fail_safe"):
+            print("  FAIL-SAFE challenge: equity non valutabile, aperture bloccate.")
     slot_iniziale = slot
     righe = list(reg["tentativi"])
     oggi = ora_utc()[:10]
@@ -3090,7 +3330,7 @@ def main() -> int:
         # candidate DRY-RUN gia' registrate vengono riprezzate e, se ci sono
         # slot, inviate. Nessun ordine beyond lo slot disponibile.
         if conto["ok"]:
-            _, inviati_riprezzo = esegui_riprezzature(reg, conto, posizioni, slot, inviati_oggi)
+            _, inviati_riprezzo = esegui_riprezzature(reg, conto, posizioni, slot, inviati_oggi, config_conto=config_conto, stato_challenge_valutato=stato_challenge_corrente)
         else:
             print("  RIPREZZATURA BLOCCATA: conto non demo verificato.")
     elif not conto["ok"]:
@@ -3107,7 +3347,10 @@ def main() -> int:
             if id_opportunita(opp) in gia:
                 continue
             riga = valuta(opp, prezzi, errori_prezzi, slot, inviati_oggi, equity,
-                          conteggi_asset, posizioni, reg, segnali_gia_visti)
+                          conteggi_asset, posizioni, reg, segnali_gia_visti,
+                          config_conto=config_conto,
+                          stato_challenge_valutato=stato_challenge_corrente,
+                          conto_snapshot=conto)
             righe.append(riga_finale(riga))
             if riga.get("id_segnale"):
                 segnali_gia_visti.add(riga["id_segnale"])

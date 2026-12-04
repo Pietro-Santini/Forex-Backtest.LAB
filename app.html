@@ -2963,7 +2963,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
   <div style="max-width:560px;width:100%;background:#0b0505;border:2px solid #f23645;border-radius:16px;padding:36px 30px;text-align:center;animation:pfPulseBorder 2s ease-in-out infinite">
     <div style="font-size:52px;line-height:1;margin-bottom:14px">ðŸ’€</div>
     <div style="font-size:22px;font-weight:800;color:#ff4d4d;letter-spacing:.5px;margin-bottom:6px;animation:pfPulseText 2s ease-in-out infinite">IL TUO CONTO Ãˆ STATO CHIUSO</div>
-    <div style="font-size:13.5px;color:#e8b4b4;line-height:1.6;margin-bottom:20px">Hai violato le regole di Risk Management della Prop Firm.</div>
+    <div style="font-size:13.5px;color:#e8b4b4;line-height:1.6;margin-bottom:20px">Challenge non superata: hai violato le regole di Risk Management della Prop Firm.</div>
     <div style="background:rgba(242,54,69,.08);border:1px solid rgba(242,54,69,.35);border-radius:10px;padding:14px 16px;margin-bottom:18px;text-align:left">
       <div style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#ff8080;margin-bottom:8px">Regola infranta</div>
       <div id="pfViolationRule" style="font-size:16px;font-weight:700;color:#fff;margin-bottom:14px"></div>
@@ -2995,8 +2995,8 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
     <div style="font-size:22px;font-weight:800;color:#43d986;letter-spacing:.5px;margin-bottom:6px">PROP FIRM SBLOCCATA</div>
     <div id="pfSbloccataContesto" style="font-size:13.5px;color:#b9e8cd;line-height:1.6;margin-bottom:18px"></div>
     <div id="pfSbloccataDettagli" style="font-size:12.5px;color:#cfe9db;display:flex;flex-direction:column;gap:5px;text-align:left;background:rgba(47,191,113,.08);border:1px solid rgba(47,191,113,.35);border-radius:10px;padding:14px 16px;margin-bottom:18px"></div>
-    <button id="pfSbloccataOkBtn" type="button" style="width:100%;padding:13px;border-radius:10px;border:none;background:linear-gradient(135deg,#2fbf71,#128a4b);color:#fff;font-weight:800;font-size:14.5px;letter-spacing:.03em;cursor:pointer">Ho capito â€” il limite del 5% non vale piÃ¹</button>
-    <div style="font-size:10.5px;color:#5a7a66;margin-top:12px">Da adesso il drawdown giornaliero del 5% non si applica piÃ¹ a questa Challenge: l'obiettivo Ã¨ stato raggiunto.</div>
+    <but    <button id="pfSbloccataOkBtn" type="button" style="width:100%;padding:13px;border-radius:10px;border:none;background:linear-gradient(135deg,#2fbf71,#128a4b);color:#fff;font-weight:800;font-size:14.5px;letter-spacing:.03em;cursor:pointer">Ho capito — limite giornaliero non più attivo</button>
+    <div style="font-size:10.5px;color:#5a7a66;margin-top:12px">Da adesso il limite di drawdown giornaliero non si applica più a questa Challenge: l'obiettivo è stato raggiunto.</div>
   </div>
 </div>
 
@@ -3994,6 +3994,24 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:10px;color:#8fd0c0"><input type="checkbox" id="fblBotSegnaliCandidatiChk"> ðŸ Periodo di osservazione: manda ogni segnale (di qualunque indicatore) anche a Python per il confronto â€” il browser continua a inviare come oggi, nessun ordine in piÃ¹</label>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px;color:#ff9b70"><input type="checkbox" id="fblBotDecisorePythonChk"> ðŸ Python decide ed apre: il browser smette di inviare l'ordine vero per i 9 indicatori automatici, lo fa Python dopo la sua verifica (solo conto demo)</label>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px;color:#8fd0c0"><input type="checkbox" id="fblBotChiusuraAutomaticaChk"> ðŸ Gestione automatica delle posizioni aperte: allinea gli stop loss di gruppo e chiude per rottura di struttura (solo in profitto, solo conto demo) â€” ACCESO di default</label>
+            <div class="fbSettingsSectionTitle">Modalità conto</div>
+            <div class="hint" style="margin:-4px 0 10px">Scegli se il bot lavora su conto libero (nessun limite/regola challenge) oppure in modalità Prop firm / Challenge con regole configurabili. Le regole qui sotto si applicano solo in modalità Challenge.</div>
+            <div class="fbOptRow"><label style="flex:none;min-width:150px">Modalità</label><select id="fblBotContoModalita" style="width:210px"><option value="libero">Conto libero</option><option value="challenge">Prop firm / Challenge</option></select></div>
+            <div id="fblBotContoChallengeBox" style="display:none;margin-top:6px;padding:10px;border:1px solid #273647;border-radius:8px;background:#0f1822">
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Tipo challenge</label><select id="fblBotContoTipo" style="width:210px"><option value="instant">Istantaneo</option><option value="one_step">One step</option><option value="two_step">Two step</option></select></div>
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Preset (configurabile)</label><select id="fblBotContoPreset" style="width:210px"><option value="">Personalizzato</option><option value="ftmo_1step">FTMO 1 Step (preset configurabile)</option><option value="ftmo_2step">FTMO 2 Step (preset configurabile)</option><option value="generico">Generico (preset configurabile)</option></select></div>
+              <div class="hint" style="margin:2px 0 8px">I preset sono solo punti di partenza modificabili. Upcomers non è precompilato perché le regole non sono verificate nel repository: usa "Personalizzato" o "Generico" e inserisci i valori della tua challenge.</div>
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Target profit %</label><input id="fblBotContoTarget" type="number" step="0.1" min="0" style="width:90px"></div>
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Max DD giornaliero %</label><input id="fblBotContoDdGiorno" type="number" step="0.1" min="0" style="width:90px"></div>
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Max DD totale %</label><input id="fblBotContoDdTotale" type="number" step="0.1" min="0" style="width:90px"></div>
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Max posizioni aperte</label><input id="fblBotContoMaxPos" type="number" step="1" min="0" style="width:90px" placeholder="vuoto = nessun limite"></div>
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Margine max %</label><input id="fblBotContoMargineMax" type="number" step="0.1" min="0" style="width:90px" placeholder="vuoto = nessun limite"></div>
+              <div class="fbOptRow"><label style="flex:none;min-width:150px">Rischio per operazione %</label><input id="fblBotContoRischioOp" type="number" step="0.01" min="0" style="width:90px"></div>
+              <div id="fblBotContoStatoBox" style="margin-top:10px;padding:8px;border-radius:7px;border:1px solid #273647;background:#101b27;font-size:12px;line-height:1.5">
+                <div><b>Stato challenge:</b> <span id="fblBotContoStatoLabel">In corso</span></div>
+                <div id="fblBotContoStatoDettaglio" class="hint" style="margin-top:4px">La challenge è monitorata con le regole configurate.</div>
+              </div>
+            </div>
             <div class="fbSettingsSectionTitle">Sessioni e orari</div>
             <div id="fblBotSessioniGlobaliNote" class="hint" style="margin:-4px 0 10px">Le sessioni qui sotto sono GLOBALI e valgono per tutti gli indicatori/strategie: non ci sono sessioni per singolo indicatore.</div>
             <div id="fblBotDstNote" class="hint" style="margin:-4px 0 10px">Orari in UTC. DST dichiarato: Europa/Rome = CET (UTC+1) d'inverno, CEST (UTC+2) d'estate; gli orari sotto NON cambiano con l'ora legale.</div>
@@ -7050,6 +7068,7 @@ async function startNewPropFirmChallenge(initialCapital){
     // violazione pregressa).
     propFirmChallengeInitialCapital=initialCapital;
     propFirmViolation=null; propFirmSbloccataShown=false; propFirmDailyBaselineDate=null; propFirmDailyStartBalance=null;
+    try{ const _bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null; if(_bc&&_bc.modalita==='challenge'&&typeof fblBotContoResetStato==='function') fblBotContoResetStato('nuova challenge'); }catch(e){}
     // Richiesto esplicitamente: da questo istante in poi (orologio REALE, non quello simulato
     // dello Storico â€” un ticket MT5 ha sempre un orario di apertura vero) SOLO le posizioni
     // reali MT5 aperte DOPO conteranno per le regole di questa Challenge. Una giÃ  aperta prima
@@ -7581,7 +7600,7 @@ function fblPropFaseImposta(n){
 function fblPropRegoleAttive(){
  const r=FBL_PROP_REGOLE[fblPropPresetAttivo()];
  const i=fblPropFaseAttiva();
- return {
+ let out={
    chiave:fblPropPresetAttivo(), nome:r.nome,
    fasi:r.fasi, fase:i, faseNome:r.fasi[i].nome, obiettivo:r.fasi[i].obiettivo,
    ultimaFase:(i>=r.fasi.length-1),
@@ -7593,6 +7612,36 @@ function fblPropRegoleAttive(){
    tipoConto:fblPropTipoConto(),
    restrizioni:(FBL_PROP_TIPI_CONTO[fblPropTipoConto()]||FBL_PROP_TIPI_CONTO.standard).restrizioni
  };
+ // Adattatore prudente: se il bot ha "modalità conto = challenge", i limiti configurati
+ // nel pannello bot diventano la sorgente delle regole numeriche (senza rompere il flusso
+ // prop firm esistente: preset/fasi/tipoConto di sessione restano usati per il resto).
+ try{
+   const bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null;
+   if(bc && bc.modalita==='challenge'){
+     out.perditaGiorno=Number(bc.max_daily_drawdown_pct)||out.perditaGiorno;
+     out.perditaTotale=Number(bc.max_total_drawdown_pct)||out.perditaTotale;
+     out.obiettivo=Number(bc.target_profit_pct)||out.obiettivo;
+     out.maxPosizioniAperte=(bc.max_posizioni_aperte!=null)?Number(bc.max_posizioni_aperte):null;
+     out.maxMarginePct=(bc.max_margine_pct!=null)?Number(bc.max_margine_pct):null;
+     out.rischioPerOperazionePct=Number(bc.rischio_per_operazione_pct);
+     out.tipoChallenge=bc.tipo_challenge;
+     out.sorgenteRegole='bot';
+     if(Array.isArray(bc.fasi)&&bc.fasi.length){
+       out.fasi=bc.fasi.map((f,i)=>({nome:String(f.nome||('Fase '+(i+1))),obiettivo:Number(f.target_profit_pct!=null?f.target_profit_pct:out.obiettivo)||out.obiettivo}));
+       const fi=Math.max(0,Math.min(out.fasi.length-1,Number(bc.fase_corrente||0)));
+       out.fase=fi; out.faseNome=out.fasi[fi].nome; out.obiettivo=out.fasi[fi].obiettivo; out.ultimaFase=(fi>=out.fasi.length-1);
+     }else if(bc.tipo_challenge==='instant'||bc.tipo_challenge==='one_step'){
+       out.fasi=[{nome:bc.tipo_challenge==='instant'?'Istantanea':'Fase 1',obiettivo:out.obiettivo}];
+       out.fase=0; out.faseNome=out.fasi[0].nome; out.ultimaFase=true;
+     }else if(bc.tipo_challenge==='two_step'){
+       const t2=Math.max(0,Number(out.obiettivo)>0?Math.min(out.obiettivo,5):5);
+       out.fasi=[{nome:'Fase 1',obiettivo:out.obiettivo},{nome:'Fase 2',obiettivo:t2}];
+       const fi=Math.max(0,Math.min(1,Number(bc.fase_corrente||0)));
+       out.fase=fi; out.faseNome=out.fasi[fi].nome; out.obiettivo=out.fasi[fi].obiettivo; out.ultimaFase=(fi>=1);
+     }
+   }
+ }catch(e){}
+ return out;
 }
 try{
   window.FBL_PROP_REGOLE=FBL_PROP_REGOLE;
@@ -7657,6 +7706,7 @@ function checkPropFirmRules(){
     const _obMt5=_regMt5.obiettivo;
     if(profitPct>=_obMt5 && !propFirmSbloccataShown){
       propFirmSbloccataShown=true;
+      try{ const _bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null; if(_bc&&_bc.modalita==='challenge'){ if(typeof fblBotContoImpostaStato==='function') fblBotContoImpostaStato('superata','Challenge superata: obiettivo di profitto raggiunto.'); } }catch(e){}
       const _quandoMt5=new Date().toLocaleString('it-IT');
       try{
        const _fi=fblPropFaseAttiva();
@@ -7727,6 +7777,7 @@ function checkPropFirmRules(){
     $('status').textContent = 'ðŸŽ¯ Obiettivo Prop Firm raggiunto! Il conto Ã¨ sbloccato per il finanziamento.';
     if(!propFirmSbloccataShown){
       propFirmSbloccataShown = true;
+      try{ const _bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null; if(_bc&&_bc.modalita==='challenge'){ if(typeof fblBotContoImpostaStato==='function') fblBotContoImpostaStato('superata','Challenge superata: obiettivo di profitto raggiunto.'); } }catch(e){}
       const _quandoSim=new Date().toLocaleString('it-IT');
       try{
        const _fi=fblPropFaseAttiva();
@@ -7759,11 +7810,13 @@ function updatePropFirmDrawdownDisplay(dailyLossPct,totalLossPct,gainValue,gainS
   const gainPanelIds=['pfGainPanel','pfEffectiveGainPanel','pfNetProfitPanel','pfProfittoEffettivoPanel','pfGuadagnoEffettivoPanel'];
   gainPanelIds.forEach(id=>{ const p=$(id); if(p) p.style.display=isPropFirmMode?'':'none'; });
   if(!isPropFirmMode)return;
+  let limG=5, limT=10;
+  try{ const _r=(typeof fblPropRegoleAttive==='function')?fblPropRegoleAttive():null; if(_r){ limG=Number(_r.perditaGiorno)||limG; limT=Number(_r.perditaTotale)||limT; } }catch(e){}
   const dEl=$('pfDailyDD'), mEl=$('pfMaxDD');
   const dOk=Number.isFinite(dailyLossPct), mOk=Number.isFinite(totalLossPct);
   const dPct=dOk?Math.max(0,dailyLossPct):NaN, mPct=mOk?Math.max(0,totalLossPct):NaN;
-  if(dEl){ dEl.textContent=dOk?dPct.toFixed(2)+'% / 5%':'- / 5%'; dEl.classList.toggle('pf-danger-blink',dOk&&dPct>=4); }
-  if(mEl){ mEl.textContent=mOk?mPct.toFixed(2)+'% / 10%':'- / 10%'; mEl.classList.toggle('pf-danger-blink',mOk&&mPct>=9); }
+  if(dEl){ dEl.textContent=dOk?dPct.toFixed(2)+'% / '+limG+'%':'- / '+limG+'%'; dEl.classList.toggle('pf-danger-blink',dOk&&dPct>=limG*0.8); }
+  if(mEl){ mEl.textContent=mOk?mPct.toFixed(2)+'% / '+limT+'%':'- / '+limT+'%'; mEl.classList.toggle('pf-danger-blink',mOk&&mPct>=limT*0.9); }
   const cur=gainCurrency||'EUR';
   let gText='-';
   try{ if(Number.isFinite(gainValue)) gText=Number(gainValue).toLocaleString('it-IT',{style:'currency',currency:cur}); }catch(e){}
@@ -7788,6 +7841,7 @@ function triggerPropFirmViolation(rule,details){
   // SI SEGNA SUL CONTO, non solo sulla sessione: cosi' resta chiuso anche riaprendo l'app o
   // cambiando modalita', e un altro conto non se lo porta dietro.
   try{ fblPropContoStatoSalva(null,{stato:'chiuso',motivo:rule}); }catch(e){}
+  try{ const _bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null; if(_bc&&_bc.modalita==='challenge'){ if(typeof fblBotContoImpostaStato==='function') fblBotContoImpostaStato('fallita','Challenge non superata: regola '+(rule==='daily'?'drawdown giornaliero':'drawdown totale')+' violata.'); } }catch(e){}
   if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';} // pausa il replay storico
   if(liveModeActive){ disconnectCapitalStream(); stopLiveRefreshTimer(); } // disconnessione Live
   showPropFirmViolationOverlay();
@@ -7801,7 +7855,8 @@ function showPropFirmViolationOverlay(){
   if(!fblFinestraMadre()) return; // 8.4.10: il popup violazione esce solo sulla madre
   const v=propFirmViolation; if(!v)return;
   try{ fblPropAggiornaSceltaConto(); }catch(e){}
-  const ruleLabel=v.rule==='daily'?'Daily Drawdown (5%)':'Maximum Drawdown (10%)';
+  let _limG=5,_limT=10; try{ const _rr=(typeof fblPropRegoleAttive==='function')?fblPropRegoleAttive():null; if(_rr){ _limG=Number(_rr.perditaGiorno)||_limG; _limT=Number(_rr.perditaTotale)||_limT; } }catch(e){}
+  const ruleLabel=v.rule==='daily'?'Daily Drawdown ('+_limG+'%)':'Maximum Drawdown ('+_limT+'%)';
   $('pfViolationRule').textContent=ruleLabel;
   const ts=new Date(v.timestamp);
   const tsLabel=ts.toLocaleDateString('it-IT')+' '+ts.toLocaleTimeString('it-IT',{hour12:false})+'.'+String(v.timestamp%1000).padStart(3,'0');
@@ -7815,13 +7870,13 @@ function showPropFirmViolationOverlay(){
       <div class="pfViolationRow"><span>Saldo di inizio giornata</span><b>${euro(v.dailyStartBalance)}</b></div>
       <div class="pfViolationRow"><span>Equity al momento della violazione</span><b>${euro(v.equityNow)}</b></div>
       <div class="pfViolationRow"><span>Perdita giornaliera</span><b>${euro(v.dailyLoss)} (${v.dailyLossPct.toFixed(4)}%)</b></div>
-      <div class="pfViolationRow"><span>Limite consentito (5%)</span><b>${euro(v.dailyLossLimit)}</b></div>`;
+      <div class="pfViolationRow"><span>Limite consentito (${_limG}%)</span><b>${euro(v.dailyLossLimit)}</b></div>`;
   }else{
     detailsHtml+=`
       <div class="pfViolationRow"><span>Capitale iniziale della Challenge</span><b>${euro(v.initialCapital)}</b></div>
       <div class="pfViolationRow"><span>Equity al momento della violazione</span><b>${euro(v.equityNow)}</b></div>
       <div class="pfViolationRow"><span>Perdita totale</span><b>${euro(v.totalLoss)} (${v.totalLossPct.toFixed(4)}%)</b></div>
-      <div class="pfViolationRow"><span>Limite consentito (10%)</span><b>${euro(v.maxDrawdownLimit)}</b></div>`;
+      <div class="pfViolationRow"><span>Limite consentito (${_limT}%)</span><b>${euro(v.maxDrawdownLimit)}</b></div>`;
   }
   $('pfViolationDetails').innerHTML=detailsHtml;
   const ov=$('propFirmViolationOverlay'); if(ov)ov.style.display='flex';
@@ -7858,6 +7913,7 @@ window.hidePropFirmSbloccata=hidePropFirmSbloccata;
 // combinazione) avviene solo alla conferma, dentro startNewPropFirmChallenge().
 function restartPropFirmChallenge(){
   if(!isPropFirmMode)return;
+  try{ const _bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null; if(_bc&&_bc.modalita==='challenge'&&typeof fblBotContoResetStato==='function') fblBotContoResetStato('restart challenge'); }catch(e){}
   // Violazione del conto MT5 REALE: non si "ricomincia" un conto vero scegliendo un capitale â€”
   // si torna alla scelta: altro account MT5, conto simulato, o uscire dalla Prop Firm.
   if(propFirmViolation&&propFirmViolation.realMt5Login!=null){
@@ -14811,7 +14867,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.184';
+const FBL_VERSIONE='2.2.185';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -43411,6 +43467,10 @@ function fblBotDefault(){
     generale:{rischioPct:0.5,tettoAsset:3,tettoGiornaliero:5,rrMinimo:1.5,
       stopMinimo:0,scartoMax:0.2,chiudiPrimaSessione:false,segnaliCandidatiAttivo:false,
       decisorePython:false,chiusuraAutomatica:true},
+    conto:{modalita:'libero',tipo_challenge:'one_step',
+      target_profit_pct:10,max_daily_drawdown_pct:5,max_total_drawdown_pct:10,
+      max_posizioni_aperte:null,max_margine_pct:null,rischio_per_operazione_pct:0.5,
+      fasi:null,stato:'in_corso',fase_corrente:0},
     sessioni:{sydney:'01:00-08:00',tokyo:'02:00-09:00',londra:'09:00-16:00',newyork:'14:30-00:00',
       dst:'Ora LOCALE Europa/Rome. Conversione UTC dichiarata: inverno (CET) UTC+1, estate (CEST) UTC+2.',finestraMinuti:15,
       notizieHighBlocca:true,notizieHighMinuti:30},
@@ -43457,6 +43517,119 @@ function fblBotRenderIndicatori(d){
   }
   box.innerHTML=righe.join('');
 }
+function fblBotContoDefault(){
+  return {modalita:'libero',tipo_challenge:'one_step',target_profit_pct:10,max_daily_drawdown_pct:5,max_total_drawdown_pct:10,max_posizioni_aperte:null,max_margine_pct:null,rischio_per_operazione_pct:0.5,fasi:null,stato:'in_corso',fase_corrente:0};
+}
+function fblBotContoNormalizza(raw){
+  const base=fblBotContoDefault();
+  const c=(raw&&typeof raw==='object')?Object.assign({},base,raw):Object.assign({},base);
+  c.modalita=(c.modalita==='challenge')?'challenge':'libero';
+  const tipi=['instant','one_step','two_step'];
+  c.tipo_challenge=tipi.includes(String(c.tipo_challenge))?String(c.tipo_challenge):'one_step';
+  const num=(v,def)=>{ const n=Number(v); return Number.isFinite(n)?n:def; };
+  c.target_profit_pct=Math.max(0,num(c.target_profit_pct,10));
+  c.max_daily_drawdown_pct=Math.max(0.01,num(c.max_daily_drawdown_pct,5));
+  c.max_total_drawdown_pct=Math.max(0.01,num(c.max_total_drawdown_pct,10));
+  c.rischio_per_operazione_pct=Math.max(0,num(c.rischio_per_operazione_pct,0.5));
+  const pos=num(c.max_posizioni_aperte,null);
+  c.max_posizioni_aperte=(pos!=null&&Number.isFinite(pos)&&pos>0)?Math.floor(pos):null;
+  const marg=num(c.max_margine_pct,null);
+  c.max_margine_pct=(marg!=null&&Number.isFinite(marg)&&marg>0)?marg:null;
+  c.fasi=Array.isArray(c.fasi)?c.fasi:null;
+  const stati=['in_corso','superata','fallita'];
+  c.stato=stati.includes(String(c.stato))?String(c.stato):'in_corso';
+  c.fase_corrente=Math.max(0,Math.floor(num(c.fase_corrente,0)));
+  return c;
+}
+function fblBotContoDati(){
+  const d=fblBotDati();
+  d.conto=fblBotContoNormalizza(d.conto);
+  return d.conto;
+}
+const FBL_BOT_CONTO_PRESET={
+  ftmo_1step:{tipo_challenge:'one_step',target_profit_pct:10,max_daily_drawdown_pct:5,max_total_drawdown_pct:10,rischio_per_operazione_pct:0.5},
+  ftmo_2step:{tipo_challenge:'two_step',target_profit_pct:10,max_daily_drawdown_pct:5,max_total_drawdown_pct:10,rischio_per_operazione_pct:0.5},
+  generico:{tipo_challenge:'one_step',target_profit_pct:8,max_daily_drawdown_pct:4,max_total_drawdown_pct:8,rischio_per_operazione_pct:0.5}
+};
+function fblBotContoApplicaPreset(nome){
+  const p=FBL_BOT_CONTO_PRESET[nome]; if(!p)return;
+  const c=fblBotContoDati();
+  Object.assign(c,p);
+  fblBotSettingsRender();
+  fblBotAutosave();
+}
+function fblBotContoSyncUI(){
+  const modalita=String(($('fblBotContoModalita')||{}).value||'libero');
+  const box=$('fblBotContoChallengeBox'); if(box)box.style.display=(modalita==='challenge')?'':'none';
+  const statoEl=$('fblBotContoStatoLabel');
+  const detEl=$('fblBotContoStatoDettaglio');
+  const c=fblBotContoDati();
+  if(statoEl||detEl){
+    const stato=(modalita==='challenge')?String(c.stato||'in_corso'):'libero';
+    const label=stato==='superata'?'Superata':(stato==='fallita'?'Non superata':(stato==='libero'?'Conto libero':'In corso'));
+    if(statoEl){ statoEl.textContent=label; statoEl.style.color=stato==='superata'?'#43d986':(stato==='fallita'?'#ff8080':'#9fd0ff'); }
+    if(detEl){
+      if(stato==='libero') detEl.textContent='Nessun limite/regola challenge attivo: conto libero.';
+      else if(stato==='superata') detEl.textContent='Target raggiunto: challenge superata. Il bot può segnalare lo stato come superata.';
+      else if(stato==='fallita') detEl.textContent='Challenge non superata: regola violata o limite raggiunto. Serve reset/cambio account per ripartire pulito.';
+      else detEl.textContent='Challenge in corso con le regole configurate.';
+    }
+  }
+}
+function fblBotContoLeggiDaUI(){
+  const c=fblBotContoDati();
+  c.modalita=String(($('fblBotContoModalita')||{}).value||'libero')==='challenge'?'challenge':'libero';
+  c.tipo_challenge=String(($('fblBotContoTipo')||{}).value||c.tipo_challenge||'one_step');
+  const num=(id,def)=>{ const el=$(id); if(!el) return def; const v=String(el.value??'').trim(); if(v==='') return def; const n=Number(v); return Number.isFinite(n)?n:def; };
+  const numNull=(id)=>{ const el=$(id); if(!el) return null; const v=String(el.value??'').trim(); if(v==='') return null; const n=Number(v); return (Number.isFinite(n)&&n>0)?n:null; };
+  c.target_profit_pct=Math.max(0,num('fblBotContoTarget',c.target_profit_pct));
+  c.max_daily_drawdown_pct=Math.max(0.01,num('fblBotContoDdGiorno',c.max_daily_drawdown_pct));
+  c.max_total_drawdown_pct=Math.max(0.01,num('fblBotContoDdTotale',c.max_total_drawdown_pct));
+  c.max_posizioni_aperte=numNull('fblBotContoMaxPos');
+  if(c.max_posizioni_aperte!=null) c.max_posizioni_aperte=Math.floor(c.max_posizioni_aperte);
+  c.max_margine_pct=numNull('fblBotContoMargineMax');
+  c.rischio_per_operazione_pct=Math.max(0,num('fblBotContoRischioOp',c.rischio_per_operazione_pct));
+  return fblBotContoNormalizza(c);
+}
+function fblBotChallengeRegole(){
+  const c=fblBotContoDati();
+  if(c.modalita!=='challenge') return null;
+  return {
+    modalita:c.modalita, tipo_challenge:c.tipo_challenge,
+    target_profit_pct:c.target_profit_pct,
+    max_daily_drawdown_pct:c.max_daily_drawdown_pct,
+    max_total_drawdown_pct:c.max_total_drawdown_pct,
+    max_posizioni_aperte:c.max_posizioni_aperte,
+    max_margine_pct:c.max_margine_pct,
+    rischio_per_operazione_pct:c.rischio_per_operazione_pct,
+    fasi:Array.isArray(c.fasi)?c.fasi:null,
+    stato:c.stato, fase_corrente:c.fase_corrente
+  };
+}
+function fblBotContoImpostaStato(stato,motivo){
+  const c=fblBotContoDati();
+  const ok=['in_corso','superata','fallita'].includes(stato)?stato:'in_corso';
+  c.stato=ok;
+  c.motivo=motivo||null;
+  c.aggiornato_at=new Date().toISOString();
+  try{ fblBotSettingsRender(); }catch(e){}
+  try{ fblBotAutosave(); }catch(e){}
+  try{
+    if(ok==='superata') $('status').textContent='Challenge superata';
+    else if(ok==='fallita') $('status').textContent='Challenge non superata';
+  }catch(e){}
+  return c;
+}
+function fblBotContoResetStato(motivo){
+  const c=fblBotContoDati();
+  c.stato='in_corso'; c.motivo=motivo||'reset'; c.fase_corrente=0; c.aggiornato_at=new Date().toISOString();
+  try{ fblBotSettingsRender(); }catch(e){}
+  try{ fblBotAutosave(); }catch(e){}
+  return c;
+}
+window.fblBotChallengeRegole=fblBotChallengeRegole;
+window.fblBotContoImpostaStato=fblBotContoImpostaStato;
+window.fblBotContoResetStato=fblBotContoResetStato;
 function fblBotSettingsRender(){
   const d=fblBotDati(), g=d.generale||{}, s=d.sessioni||{}, a=d.analisi||{};
   fblBotImpostaValore('fblBotMasterChk',d.master);
@@ -43473,6 +43646,19 @@ function fblBotSettingsRender(){
   fblBotImpostaValore('fblBotSegnaliCandidatiChk', g.segnaliCandidatiAttivo===true);
   fblBotImpostaValore('fblBotDecisorePythonChk', g.decisorePython===true);
   fblBotImpostaValore('fblBotChiusuraAutomaticaChk', g.chiusuraAutomatica!==false);
+  const c=fblBotContoNormalizza(d.conto);
+  d.conto=c;
+  fblBotImpostaValore('fblBotContoModalita',c.modalita);
+  fblBotImpostaValore('fblBotContoTipo',c.tipo_challenge);
+  fblBotImpostaValore('fblBotContoTarget',c.target_profit_pct);
+  fblBotImpostaValore('fblBotContoDdGiorno',c.max_daily_drawdown_pct);
+  fblBotImpostaValore('fblBotContoDdTotale',c.max_total_drawdown_pct);
+  fblBotImpostaValore('fblBotContoMaxPos',c.max_posizioni_aperte==null?'':c.max_posizioni_aperte);
+  fblBotImpostaValore('fblBotContoMargineMax',c.max_margine_pct==null?'':c.max_margine_pct);
+  fblBotImpostaValore('fblBotContoRischioOp',c.rischio_per_operazione_pct);
+  const presetSel=$('fblBotContoPreset'); if(presetSel && !presetSel.__fblBound){ presetSel.__fblBound=true; presetSel.addEventListener('change',()=>{ if(presetSel.value) fblBotContoApplicaPreset(presetSel.value); }); }
+  const modSel=$('fblBotContoModalita'); if(modSel && !modSel.__fblBound){ modSel.__fblBound=true; modSel.addEventListener('change',()=>{ fblBotContoSyncUI(); }); }
+  fblBotContoSyncUI();
   fblBotImpostaValore('fblBotSessionSydney',s.sydney); fblBotImpostaValore('fblBotSessionTokyo',s.tokyo);
   fblBotImpostaValore('fblBotSessionLondra',s.londra); fblBotImpostaValore('fblBotSessionNy',s.newyork);
   fblBotImpostaValore('fblBotFinestraMin',s.finestraMinuti); fblBotImpostaValore('fblBotNotizieHighChk',s.notizieHighBlocca);
@@ -43554,6 +43740,7 @@ async function fblBotSettingsSalva(){
     v.stopMinimo=fblBotNumero(fblBotLeggiValore('fblBotInd_'+id+'_stop'),v.stopMinimo);
     v.nomeStrategia=String(fblBotLeggiValore('fblBotInd_'+id+'_nome')||v.nomeStrategia||'');
   }
+  d.conto=fblBotContoLeggiDaUI();
   d.analisi={refreshMs:fblBotNumero(fblBotLeggiValore('fblBotRefreshMs'),15000),
     mostraConfronto:fblBotLeggiChk('fblBotMostraConfrontoChk')};
   d.salvato_at=new Date().toISOString();
@@ -69875,6 +70062,7 @@ $('pfViolationRestartBtn')?.addEventListener('click', restartPropFirmChallenge);
 $('pfSceltaPraticaBtn')?.addEventListener('click', ()=>{
   try{ fblPropContoScegli(fblPropContoId(),'pratica'); }catch(e){}
   try{ hidePropFirmViolationOverlay(); }catch(e){}
+  try{ const _bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null; if(_bc&&_bc.modalita==='challenge'&&typeof fblBotContoResetStato==='function') fblBotContoResetStato('cambio account: pratica senza prop firm'); }catch(e){}
   try{ $('status').textContent='Conto tenuto per fare pratica: la prop firm e\' spenta, il resto funziona come sempre.'; }catch(e){}
 });
 $('pfSceltaEliminaBtn')?.addEventListener('click', ()=>{
