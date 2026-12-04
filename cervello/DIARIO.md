@@ -1,5 +1,17 @@
 # DIARIO
 
+## 4 DICEMBRE 2026 (02:20 UTC) — 2.2.179 installata: la gestione stop sull'argento FUNZIONA
+
+Installata la 2.2.179 sul PC del proprietario (ha autorizzato lui l'installazione dopo la pubblicazione, commit `2d5d77f`). Stavolta ho fermato **19 processi** (5 eseguibili + custode + 10 Python) prima di installare, poi ho riavviato da zero il servizio e il custode, che ha riportato su i processi. Verifica: versione 2.2.179, tre servizi 200 (`mt5_connesso:true` su MetaQuotes-Demo, worker `ok:true`), custode PID 11400 con i loop vivi.
+
+**Misurato (non supposto):**
+- **Registro trade**: 32 `INVIATO` **con ticket** nelle ultime 200 righe (prima 0 ticket su 7.000+ righe).
+- **Spostamento stop sull'argento**: **33 ricordi di "SL spostato a 45.848 / 45.744 / 45.696"** fra le 02:18 e le 02:22 UTC; tutte le posizioni XAGUSD hanno ora SL 45.696 e profitto bloccato fra 18 e 26 EUR. Il proprietario l'aveva notato dal grafico e mi ha chiesto di verificarlo: confermato dal file eventi del controllo posizioni.
+- **Auto-apprendimento**: le due posizioni argento nuove hanno finalmente strategia attribuita (`sweep_liquidita`, `rejection_wick`) nei file condivisi, segno che il collegamento ticket↔segnale inizia a funzionare; il motore genera ancora 0 parametri per prudenza (campione non sufficiente).
+- **Conto**: 25 posizioni, P/L **+130,64 EUR** (dalle −358,94 della notte; il recupero è soprattutto mercato, non merito del codice).
+
+**Difetti ancora aperti, affidati a sei agenti in parallelo per la 2.2.180:** (1) chiusura su struttura invalidata anche in perdita, decisione dell'analista (precisazione testuale del proprietario), e segnale "N minuti prima" del cambio sessione; (2) fermata/riavvio automatico dei processi dentro il Setup; (3) filtro notizie high con finestra in minuti (`/news` mai chiamato dal percorso ordini); (4) analista ICT a blocchi, i 12 concetti mancanti e tolleranza in pip per asset (lavoro parcheggiato recuperato); (5) DXY come modificatore di confidenza, mai blocco; (6) magazzino candele su disco.
+
 ## 4 DICEMBRE 2026 (notte) — canale ordini guarito, e il quadro vero del ciclo automatico
 
 **La 2.2.178 è pubblicata e verificata dal vivo** (installata sul PC del proprietario su sua

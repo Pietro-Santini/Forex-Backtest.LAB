@@ -285,24 +285,33 @@ def test_se_spegnere_i_servizi_fallisce_l_aggiornamento_va_avanti_lo_stesso(monk
 
 
 def test_ordine_chiusura_installer():
-    """L'ALTRA META' DELLA CURA, quella che vive in installer.iss: il PADRE si chiude per primo.
+    """L'ALTRA META' DELLA CURA, quella che vive nell'installer: il PADRE si chiude per primo.
 
-    Non si puo' lanciare un vero Setup dentro un collaudo, quindi qui si legge il copione: si
-    controlla che il taskkill di ForexBacktestLAB.exe (che porta con se' il custode) venga PRIMA
-    di quello di Mt5FeedServer.exe, e che l'attesa non sia piu' uno Sleep alla cieca ma un
-    controllo vero che i processi siano andati."""
-    percorso = os.path.join(RADICE, "installer_build", "installer.iss")
-    with open(percorso, "r", encoding="utf-8", errors="replace") as f:
+    Dal 4 dicembre 2026 non è piu' la procedura `UccidiTutti` dentro installer.iss ma lo script
+    `ferma_processi.ps1`, estratto ed eseguito da `PrepareToInstall` - cioè PRIMA che un solo
+    file venga copiato. Qui si legge il copione e si controllano le tre proprieta' che la cura
+    garantiva prima e che devono restare: prima gli eseguibili (il padre, che contiene il
+    custode), poi i Python; nessun taskkill per nome; e un controllo vero che i processi siano
+    andati, non un Sleep alla cieca."""
+    percorso_iss = os.path.join(RADICE, "installer_build", "installer.iss")
+    percorso_ps = os.path.join(RADICE, "installer_build", "ferma_processi.ps1")
+    with open(percorso_iss, "r", encoding="utf-8", errors="replace") as f:
         testo = f.read()
-    corpo = testo[testo.index("procedure UccidiTutti"):]
-    i_padre = corpo.index("ForexBacktestLAB.exe")
-    i_feed = corpo.index("Mt5FeedServer.exe")
+    with open(percorso_ps, "r", encoding="utf-8", errors="replace") as f:
+        script = f.read()
+    assert "FermaProcessiConScript()" in testo, "l'installer deve agganciare la fermata allo script"
+    assert "PrepareToInstall" in testo, (
+        "la fermata deve avvenire PRIMA della copia dei file, non dopo")
+    i_padre = script.index("ForexBacktestLAB.exe")
+    i_feed = script.index("Mt5FeedServer.exe")
     assert i_padre < i_feed, (
         "il ponte (che contiene il custode) va chiuso PRIMA del servizio dati: chiudendolo dopo, "
         "il custode fa in tempo a far rinascere Mt5FeedServer.exe e resta un orfano sulla 8001")
-    assert "ProcessoVivo" in testo, (
+    assert ("Get-Process" in script or "Get-CimInstance" in script
+            or "tasklist" in script), (
         "serve un controllo vero che i processi siano andati: taskkill torna appena ha CHIESTO "
         "la chiusura, non quando e' avvenuta")
+    assert "Stop-Process -Id" in script, "la chiusura deve essere per PID, non per nome"
 
 
 def test_niente_da_installare_non_e_una_installazione_avviata(monkeypatch):

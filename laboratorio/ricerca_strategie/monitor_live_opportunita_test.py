@@ -16,6 +16,7 @@ import datetime as dt
 import json
 import os
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -615,3 +616,158 @@ def test_formazione_non_attribuita_non_inventa_una_componente(tmp_path, monkeypa
         assert componente["campione"] == 0, (nome, componente)
     # E il punteggio resta quello della sola checklist.
     assert conf["punteggio"] == _punteggio(_checklist_live())
+
+
+# ===================================================================
+# DXY come MODIFICATORE della confidenza, mai come blocco (4 dicembre 2026)
+#
+# Richiesta del proprietario: «DXY serve a valutare meglio le aperture; ma le
+# correlazioni non sono fisse». dxy_conferma.py dice favorevole/sfavorevole/
+# neutro/non disponibile con blocca=False sempre, dopo aver misurato segno,
+# valore, campione e stabilita'. Qui si misura che il parere:
+#   1. cambia il punteggio di un numero PICCOLO e dichiarato;
+#   2. non cambia MAI lo stato (osservata/validata) ne' il motivo;
+#   3. non disponibile/campione corto non cambiano niente e lo dicono;
+#   4. non appiattisce due opportunita' diverse;
+#   5. non fa cadere il monitor se il modulo manca o esplode.
+# Nessun test fa rete e nessun test scrive file live.
+# ===================================================================
+
+
+def _verdetto_dxy(esito, *, n=60, segno="positivo", valore=0.30,
+                  diagnostico=None, blocca=False):
+    """Verdetto finto, nella forma restituita da dxy_conferma.valuta_segnale."""
+    return {
+        "esito": esito, "segno": segno, "valore": valore, "n": n,
+        "fonte": {"tipo": "proxy", "simbolo": None, "copertura": 1.0},
+        "diagnostico": list(diagnostico or []),
+        "motivo": "verdetto finto, nessuna rete",
+        "blocca": blocca,
+    }
+
+
+@pytest.fixture
+def _cache_dxy_vuota(monkeypatch):
+    """Ogni prova parte con una cache DXY vuota, senza toccare le altre prove."""
+    monkeypatch.setattr(mon, "_CACHE_DXY", {}, raising=False)
+
+
+def test_dxy_favorevole_alza_il_punteggio_di_quanto_dichiarato(_senza_storico, _cache_dxy_vuota):
+    ck = _checklist_live()
+    base = mon.stato_finale(ck, 2.0, "equal_lows")[2]
+    conf = mon.stato_finale(ck, 2.0, "equal_lows", _opportunita_live(),
+                            _verdetto_dxy("favorevole"))[2]
+    assert 3 <= mon.DXY_PESO_PUNTI <= 5, "il peso deve essere piccolo e dichiarato"
+    assert conf["punteggio"] - base["punteggio"] == mon.DXY_PESO_PUNTI, (base, conf)
+    for campo in ("dxy_esito", "dxy_segno", "dxy_valore", "dxy_n",
+                  "dxy_fonte", "dxy_diagnostico"):
+        assert campo in conf, campo
+    assert conf["dxy_esito"] == "favorevole"
+    assert conf["base_calcolo"]["dxy"]["delta"] == mon.DXY_PESO_PUNTI
+    assert conf["base_calcolo"]["dxy"]["applicato"] is True
+
+
+def test_dxy_sfavorevole_abbassa_il_punteggio_di_quanto_dichiarato(_senza_storico, _cache_dxy_vuota):
+    ck = _checklist_live()
+    base = mon.stato_finale(ck, 2.0, "equal_lows")[2]
+    conf = mon.stato_finale(ck, 2.0, "equal_lows", _opportunita_live(),
+                            _verdetto_dxy("sfavorevole", segno="negativo"))[2]
+    assert base["punteggio"] - conf["punteggio"] == mon.DXY_PESO_PUNTI, (base, conf)
+    assert conf["base_calcolo"]["dxy"]["delta"] == -mon.DXY_PESO_PUNTI
+
+
+def test_dxy_non_disponibile_non_cambia_niente_e_lo_dice(_senza_storico, _cache_dxy_vuota):
+    ck = _checklist_live()
+    base = mon.stato_finale(ck, 2.0, "equal_lows")[2]
+    verdetto = _verdetto_dxy("non disponibile", n=0, segno="indefinito",
+                             valore=None, diagnostico=["dato fermo"])
+    conf = mon.stato_finale(ck, 2.0, "equal_lows", _opportunita_live(), verdetto)[2]
+    assert conf["punteggio"] == base["punteggio"], (base, conf)
+    assert "nessuna modifica" in conf["base_calcolo"]["nota"], conf["base_calcolo"]["nota"]
+    dxy = conf["base_calcolo"]["dxy"]
+    assert dxy["delta"] == 0 and dxy["applicato"] is False, dxy
+    assert dxy["diagnostico"] == ["dato fermo"], dxy
+    # Un esito "non disponibile" non diventa applicabile solo perche' il
+    # campione e' grande: conta il verdetto misurato, non il numero da solo.
+    grande = mon.stato_finale(ck, 2.0, "equal_lows", _opportunita_live(),
+                              _verdetto_dxy("non disponibile", n=60))[2]
+    assert grande["punteggio"] == base["punteggio"]
+
+
+def test_dxy_campione_sotto_30_non_modifica(_senza_storico, _cache_dxy_vuota):
+    ck = _checklist_live()
+    base = mon.stato_finale(ck, 2.0, "equal_lows")[2]["punteggio"]
+    assert mon.DXY_CAMPIONE_MINIMO >= 30
+    for esito in ("favorevole", "sfavorevole"):
+        conf = mon.stato_finale(ck, 2.0, "equal_lows", _opportunita_live(),
+                                _verdetto_dxy(esito, n=29))[2]
+        assert conf["punteggio"] == base, (esito, conf)
+
+
+def test_due_opportunita_diverse_restano_distinguibili_con_dxy(_senza_storico, _cache_dxy_vuota):
+    ck_buona = _checklist_live()
+    ck_lookahead = _checklist_live(_opportunita_live(livelli={"equal_low": 2100.0}))
+    base_buona = mon.stato_finale(ck_buona, 2.0, "equal_lows")[2]["punteggio"]
+    base_look = mon.stato_finale(ck_lookahead, 2.0, "equal_lows")[2]["punteggio"]
+    verdetto = _verdetto_dxy("favorevole")
+    buona = mon.stato_finale(ck_buona, 2.0, "equal_lows", _opportunita_live(), verdetto)[2]
+    lookahead = mon.stato_finale(ck_lookahead, 2.0, "equal_lows",
+                                 _opportunita_live(), verdetto)[2]
+    assert buona["punteggio"] > lookahead["punteggio"], (buona, lookahead)
+    assert buona["punteggio"] - lookahead["punteggio"] == base_buona - base_look
+    assert buona["punteggio"] <= 100 and lookahead["punteggio"] >= 0
+
+
+@pytest.mark.parametrize("rr,stato_atteso", [(1.4, "osservata"), (2.0, "osservata")])
+def test_dxy_sfavorevole_non_blocca_la_voce(_senza_storico, _cache_dxy_vuota,
+                                            rr, stato_atteso):
+    """Il verdicto DXY sfavorevole NON deve cambiare lo stato: lo stato lo decidono i
+    controlli e l'RR, non il dollaro. La fixture ha due "attenzione", quindi il caso
+    RR 2.0 e' "osservata" da sempre: la prova misura proprio che l'aggiunta del DXY
+    non lo sposta ne' in "scartata" ne' in "validata"."""
+    ck = _checklist_live()
+    stato, motivo, base = mon.stato_finale(ck, rr, "equal_lows")
+    # Anche se un giorno il modulo sbagliasse e mettesse blocca=True, il
+    # decisore non deve ricevere un "vietato": lo stato lo decidono i controlli.
+    verdetto = _verdetto_dxy("sfavorevole", segno="negativo", blocca=True)
+    stato2, motivo2, conf = mon.stato_finale(ck, rr, "equal_lows",
+                                             _opportunita_live(), verdetto)
+    assert stato == stato_atteso
+    assert (stato2, motivo2) == (stato, motivo)
+    assert conf["punteggio"] == base["punteggio"] - mon.DXY_PESO_PUNTI
+
+
+def test_modulo_dxy_assente_non_fa_cadere_il_monitor(_senza_storico, _cache_dxy_vuota,
+                                                     monkeypatch):
+    monkeypatch.setitem(sys.modules, "dxy_conferma", None)
+    ck = _checklist_live()
+    verdetto = mon.verdetto_dxy(_opportunita_live())
+    assert verdetto["esito"] == "non disponibile", verdetto
+    assert any("dxy_conferma" in str(m) for m in verdetto["diagnostico"]), verdetto
+    conf = mon.stato_finale(ck, 2.0, "equal_lows", _opportunita_live(), verdetto)[2]
+    assert conf["punteggio"] == mon.stato_finale(ck, 2.0, "equal_lows")[2]["punteggio"]
+
+
+def test_cache_una_calibrazione_per_barra_h1_con_direzione_invertita(monkeypatch):
+    chiamate = []
+
+    def falso_valuta(segnale, **kwargs):
+        chiamate.append(dict(segnale))
+        return _verdetto_dxy("favorevole", n=60)
+
+    monkeypatch.setitem(sys.modules, "dxy_conferma",
+                        types.SimpleNamespace(valuta_segnale=falso_valuta))
+
+    def vietato(*a, **k):
+        raise AssertionError("nessuna rete: il DXY e' una misura locale in sola lettura")
+
+    monkeypatch.setattr(mon.urllib.request, "urlopen", vietato)
+    base = {**_opportunita_live(), "barra_h1": 1_800_000_000}
+    long_ = mon.verdetto_dxy({**base, "direzione": 1})
+    short = mon.verdetto_dxy({**base, "direzione": -1})
+    assert len(chiamate) == 1, chiamate
+    assert long_["esito"] == "favorevole", long_
+    assert short["esito"] == "sfavorevole", short
+    # Un'altra candela H1 chiusa: una sola nuova calibrazione, non una a ogni candidata.
+    mon.verdetto_dxy({**base, "barra_h1": base["barra_h1"] + 3600, "direzione": 1})
+    assert len(chiamate) == 2, chiamate

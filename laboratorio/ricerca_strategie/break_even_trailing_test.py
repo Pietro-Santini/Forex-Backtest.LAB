@@ -22,6 +22,7 @@ from pathlib import Path
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
 import controllo_posizioni_live as cpl  # noqa: E402
+import controllo_posizioni_loop as cpl_loop  # noqa: E402
 
 
 def _buy(price_open=100.0, sl=99.0, price_current=100.0):
@@ -328,3 +329,53 @@ def test_interruttore_stop_acceso_invia_il_break_even_con_il_codice_http(monkeyp
     assert chiamate[0][1] == {"ticket": 4242, "sl": pytest.approx(1910.01)}
     assert [e["azione"] for e in r["eventi"] if e["ticket"] == 4242
             and e["azione"] == "break_even"] == ["break_even"]
+
+
+# ===================== CHIUSURA SU INVALIDAZIONE MISURATA (4 dicembre 2026) =====================
+# PRECISAZIONE TESTUALE DEL PROPRIETARIO (4 dicembre 2026): «è l'analista che decide come
+# interpretare, io ti sto dando spunti su come deve ragionare le chiusure e gli spostamenti,
+# comunque sì chiudi in generale se la struttura è rotta e si sta invalidando».
+# La vecchia regola §14 "mai in perdita" e' superata per il caso INVALIDATO CON MISURA:
+# la perdita e' ammessa, ma il motivo deve portare i numeri e la decisione dell'analista.
+
+def test_chiusura_in_perdita_con_invalidazione_misurata_arriva_al_ponte(monkeypatch, tmp_path):
+    """(b) struttura rotta + P/L negativo: chiude, e il motivo scritto e' numerico."""
+    pos = _pos_rotta(ticket=4245, profit=-6.0)
+    fetch, post, chiamate = _prepara(monkeypatch, tmp_path, [pos], rotta_asset="XAUUSD")
+    r = cpl.corsa(fetch, post, ORA)
+
+    chiuse = [c for c in chiamate if c[0] == cpl.URL_CLOSE_BATCH]
+    assert len(chiuse) == 1 and chiuse[0][1]["tickets"] == [4245], chiamate
+    motivo = chiuse[0][1]["motivo"]
+    for atteso in ("struttura rotta e in invalidazione - decisione analista",
+                   "livello rotto 100", "chiusura ultima candela 99.3",
+                   "0.1 pip", "-6.00 EUR"):
+        assert atteso in motivo, f"manca {atteso!r} nel motivo: {motivo}"
+    assert any(e["ticket"] == 4245 and e["azione"] == "chiuso" for e in r["eventi"])
+
+
+def test_struttura_intatta_non_chiude_nemmeno_con_profitto(monkeypatch, tmp_path):
+    """(c) la regola predefinita resta "solo in profitto": struttura che regge -> osservato,
+    nessun POST di chiusura anche con profitto e interruttore acceso."""
+    pos = _pos_rotta(ticket=4246, profit=8.0)
+    fetch, post, chiamate = _prepara(monkeypatch, tmp_path, [pos], rotta_asset=None)
+    r = cpl.corsa(fetch, post, ORA)
+
+    assert not [c for c in chiamate if c[0] == cpl.URL_CLOSE_BATCH], chiamate
+    assert any(e["ticket"] == 4246 and e["azione"] == "osservato" for e in r["eventi"])
+
+
+# ===================== FBL_STOP_AUTOMATICO IN PRODUZIONE =====================
+# MISURATO il 4 dicembre 2026 con grep su app.html: fblBotDati() salva
+# generale.chiusuraAutomatica (riga ~43521) e sessioni.finestraMinuti (~43527), ma NON salva
+# generale.breakEvenTrailing. Il loop imposta FBL_STOP_AUTOMATICO=1 di default: con il pannello
+# attuale gli spostamenti di stop arrivano davvero al ponte (33 SL sull'argento nella 2.2.179).
+
+def test_stop_automatico_resta_acceso_con_il_pannello_attuale():
+    pannello_attuale = {
+        "generale": {"chiusuraAutomatica": True, "chiudiPrimaSessione": False},
+        "sessioni": {"finestraMinuti": 1},
+    }
+    env = cpl_loop.env_da_impostazioni_py(pannello_attuale, {})
+    assert env["FBL_STOP_AUTOMATICO"] == "1"
+    assert env["FBL_CHIUSURA_AUTOMATICA"] == "1"

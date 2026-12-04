@@ -9,7 +9,11 @@ e' un conto DEMO (``trade_mode == 0`` e ``reale is False``).
 
 Cosa legge:
   - risultati/OPPORTUNITA_LIVE.json (tutte le opportunita' del monitor live);
-  - risultati/VALIDAZIONI_LIVE_SALE.md e, se presente, .json (solo riepilogo).
+  - risultati/VALIDAZIONI_LIVE_SALE.md e, se presente, .json (solo riepilogo);
+  - GET /news del ponte (sola lettura, UNA volta per corsa): il calendario economico.
+    Una notizia di impatto High dentro la finestra prima/dopo l'ora corrente blocca
+    l'apertura con un NON INVIATO numerico. Se /news non risponde o il formato e'
+    inatteso NON si blocca e nel rigo si scrive news.stato = 'non disponibile'.
 
 Cosa scrive (solo dentro risultati/):
   - REGISTRO_TRADE_LIVE.json / .md / .csv  (un rigo per ogni tentativo);
@@ -52,6 +56,14 @@ Parametri configurabili via variabili d'ambiente (default dichiarati qui):
                                            loop mette il valore del pannello nell'ambiente,
                                            quindi l'ordine di precedenza e' ambiente ->
                                            pannello -> default.
+
+  FBL_NOTIZIE_HIGH_MINUTI   5             finestra PRIMA/DOPO una notizia High (minuti).
+                                           Precedenza: ambiente -> pannello
+                                           (sessioni.notizieHighMinuti) -> default
+                                           dichiarato qui. L'origine e' scritta nel rigo.
+  FBL_NOTIZIE_HIGH_BLOCCA   1             "0" disattiva esplicitamente il freno notizie;
+                                           il pannello (sessioni.notizieHighBlocca) puo'
+                                           disattivarlo. Default: freno attivo.
 
 Gli esiti nel registro rispondono a domande DIVERSE (misurato 3 dicembre 2026: 1588 righe
 del giorno, 1570 SCARTATO + 18 NON INVIATO + 0 INVIATO, mentre il ponte aveva davvero
@@ -1351,6 +1363,9 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         "motore_apprendimento": None,
         "esito_ponte": None, "tipo_errore_ponte": None,
         "codice_http_ponte": None, "ticket_recuperato": False,
+        # freno notizie High: compilato dal filtro prima della POST. Resta None nei
+        # rigi bloccati prima di quel punto (il calendario non era ancora in gioco).
+        "news": None,
     }
 
     def scarta(motivo: str) -> dict:
@@ -1530,6 +1545,17 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     # Regola del proprietario (1 dicembre 2026): tetto a 0 = nessun tetto, non esiste.
     if MAX_ORDINI_GIORNO > 0 and inviati_oggi >= MAX_ORDINI_GIORNO:
         return scarta(f"tetto giornaliero di {MAX_ORDINI_GIORNO} ordini raggiunto ({inviati_oggi} inviati oggi)")
+
+    # 6b) NOTIZIE HIGH — freno del pannello (sessioni.notizieHighBlocca / notizieHighMinuti),
+    #     mai applicato prima del 4 dicembre 2026. Se un evento High cade dentro la finestra
+    #     prima/dopo l'ora corrente l'apertura diventa NON INVIATO con i numeri dell'evento.
+    #     E' l'ULTIMO controllo prima della decisione di inviare: tutto il resto e' gia'
+    #     passato, quindi un NON INVIATO qui significa davvero "il mercato aveva una notizia
+    #     High in arrivo", non un segnale debole. /news muto o in formato inatteso NON
+    #     blocca: il rigo dice news.stato = 'non disponibile' e non si inventano eventi.
+    blocco_news = filtro_notizie(riga)
+    if blocco_news:
+        return non_invia(blocco_news)
 
     # Esito DISTINTO da INVIATO: qui il motore ha deciso si' e la POST sta per partire
     # (o e' partita e l'esito non e' ancora noto). INVIATO significa "eseguita, con
@@ -1771,6 +1797,14 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
     out.update(campi_regola)
     if blocco_regola:
         blocchi.append(blocco_regola)
+
+    # 0c) NOTIZIE HIGH — lo stesso freno della strada normale (sessioni.notizieHighMinuti).
+    #     Anche la POST di riprezzatura non parte con una notizia High dentro la finestra:
+    #     e' la seconda strada che invia ordini, e il pannello non distingue fra le due.
+    #     Fail-safe: /news muto o in formato inatteso -> nessun blocco, news dichiarata.
+    blocco_notizie = filtro_notizie(out)
+    if blocco_notizie:
+        blocchi.append(blocco_notizie)
 
     # 1) ultimo prezzo M1 letto da :8001, offset UTC dichiarato.
     m1, errore_m1 = ultimo_m1(asset)
@@ -2187,6 +2221,240 @@ def applica_soglia_confidenza(soglia_ambiente: float | None = None) -> tuple[flo
         return SOGLIA_CONFIDENZA, "pannello /impostazioni-bot"
     SOGLIA_CONFIDENZA = _numero_ambiente("FBL_SOGLIA_CONFIDENZA", SOGLIA_CONFIDENZA_DEFAULT)
     return SOGLIA_CONFIDENZA, "default del modulo"
+
+
+# -------------------------------------------- notizie High: freno prima di ogni POST
+#
+# DIFETTO MISURATO (4 dicembre 2026): il pannello /impostazioni-bot salva
+# `sessioni.notizieHighBlocca` e `sessioni.notizieHighMinuti`, ma nessun modulo del percorso
+# che apre gli ordini li leggeva (grep sul repo: solo le righe del pannello in app.html), e
+# la rotta GET /news del ponte — 106 eventi, 10 High, prossimo NFP USD alle 13:30 UTC —
+# non veniva mai chiamata prima di una POST. Quindi il pannello diceva una regola che
+# l'esecutore non applicava.
+#
+# CURA: prima di OGNI POST si legge GET /news (sola lettura, UNA volta per corsa: il ciclo
+# del loop gira ogni 5 secondi e una GET per candidata moltiplicherebbe le richieste come
+# gia' misurato sul ponte). Se un evento di impatto High cade dentro N minuti prima/dopo
+# l'ora corrente (N dalla finestra del pannello, default 5 dichiarato qui, origine scritta
+# nel rigo) l'apertura diventa NON INVIATO con un motivo numerico: titolo e orario
+# dell'evento, minuti di distanza e finestra usata. Non e' uno SCARTATO interno (il segnale
+# era buono) e non e' un RIFIUTATO_PONTE (il ponte non c'entra).
+#
+# FAIL-SAFE: se /news non risponde (timeout, ponte spento) o il formato e' inatteso NON si
+# blocca niente e nel rigo si scrive news.stato = 'non disponibile' col motivo: meglio un
+# calendario muto che un calendario inventato. Nessun evento viene dedotto.
+#
+# PRECEDENZA della finestra: ambiente (FBL_NOTIZIE_HIGH_MINUTI) -> pannello
+# (sessioni.notizieHighMinuti) -> default 5 dichiarato in questo modulo. L'origine finisce
+# nel rigo del registro, come per la soglia di confidenza.
+
+NOTIZIE_HIGH_MINUTI_DEFAULT = 5.0
+NOTIZIE_HIGH_MINUTI = _numero_ambiente("FBL_NOTIZIE_HIGH_MINUTI", NOTIZIE_HIGH_MINUTI_DEFAULT)
+if not (0 <= NOTIZIE_HIGH_MINUTI <= 24 * 60):
+    NOTIZIE_HIGH_MINUTI = NOTIZIE_HIGH_MINUTI_DEFAULT
+# FBL_NOTIZIE_HIGH_BLOCCA=0 spegne esplicitamente il freno; il pannello
+# (sessioni.notizieHighBlocca=false) puo' farlo dall'interfaccia. Default: freno attivo.
+NOTIZIE_HIGH_BLOCCA = os.environ.get("FBL_NOTIZIE_HIGH_BLOCCA", "1") != "0"
+CAMPI_FINESTRA_NOTIZIE_PANNELLO = (
+    "notizieHighMinuti", "notizie_high_minuti", "notizieHighMinutiFinestra",
+)
+CAMPI_BLOCCO_NOTIZIE_PANNELLO = ("notizieHighBlocca", "notizie_high_blocca")
+# Impatti trattati come High. Forex Factory usa "High"/"Medium"/"Low"/"Holiday"; le
+# varianti numeriche e verbali servono ad altri formati di calendario, non si inventa
+# nulla di diverso da quelli dichiarati.
+IMPATTI_HIGH = {"high", "alto", "elevato", "3", "red", "rosso"}
+
+# Cache per corsa: UNA GET /news per corsa, non una per candidata (il ciclo gira ogni 5 s).
+_CACHE_NOTIZIE: dict | None = None
+
+
+def azzera_cache_notizie() -> None:
+    """Azzera la cache delle notizie: ogni CORSA rilegge pannello e GET /news."""
+    global _CACHE_NOTIZIE
+    _CACHE_NOTIZIE = None
+
+
+def istante_notizie() -> dt.datetime:
+    """Ora corrente in UTC: e' l'orologio del filtro, separato dall'orologio dei timestamp
+    per poter essere sostituito nelle prove senza toccare il resto del registro."""
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def parse_data_evento(valore) -> dt.datetime | None:
+    """Data di un evento del calendario in datetime UTC, o None se illeggibile.
+
+    Formati ammessi: ISO con o senza frazioni di secondo ("2026-12-04T13:30:00.000Z" e
+    "2026-12-04T13:30:00Z"), ISO con offset esplicito, "AAAA-MM-GG HH:MM", epoch in
+    secondi. Senza fuso l'orario viene letto come UTC, dichiarato qui e non dedotto.
+    """
+    if isinstance(valore, bool):
+        return None
+    if isinstance(valore, (int, float)):
+        try:
+            return dt.datetime.fromtimestamp(float(valore), dt.timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+    testo = str(valore).strip()
+    if not testo:
+        return None
+    for formato in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ",
+                    "%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S",
+                    "%Y-%m-%d %H:%M:%S"):
+        try:
+            return dt.datetime.strptime(testo, formato).replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+    try:
+        istante = dt.datetime.fromisoformat(testo.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if istante.tzinfo is None:
+        istante = istante.replace(tzinfo=dt.timezone.utc)
+    return istante.astimezone(dt.timezone.utc)
+
+
+def notizie_high_efficace(dati_pannello: dict | None) -> tuple[float | None, str]:
+    """(finestra in minuti, origine). Finestra None = freno spento, non un blocco.
+
+    Precedenza: ambiente (FBL_NOTIZIE_HIGH_MINUTI, e FBL_NOTIZIE_HIGH_BLOCCA=0 spegne)
+    -> pannello (sessioni.notizieHighMinuti, sessioni.notizieHighBlocca=false spegne)
+    -> default 5 dichiarato nel modulo. Fail-safe: numero illeggibile o fuori scala dal
+    pannello -> si passa al candidato successivo, mai un valore inventato.
+    """
+    if os.environ.get("FBL_NOTIZIE_HIGH_BLOCCA") == "0":
+        return None, "freno notizie spento dall'ambiente (FBL_NOTIZIE_HIGH_BLOCCA=0)"
+    ambiente = _numero_ambiente("FBL_NOTIZIE_HIGH_MINUTI", -1.0)
+    if 0 <= ambiente <= 24 * 60:
+        return ambiente, "ambiente (FBL_NOTIZIE_HIGH_MINUTI)"
+    if isinstance(dati_pannello, dict):
+        sessioni = (dati_pannello.get("sessioni")
+                    if isinstance(dati_pannello.get("sessioni"), dict) else dati_pannello)
+        for campo in CAMPI_BLOCCO_NOTIZIE_PANNELLO:
+            if campo in sessioni and sessioni[campo] is False:
+                return None, f"freno notizie spento dal pannello (sessioni.{campo}=false)"
+        for campo in CAMPI_FINESTRA_NOTIZIE_PANNELLO:
+            valore = sessioni.get(campo)
+            if isinstance(valore, bool) or not isinstance(valore, (int, float, str)):
+                continue
+            try:
+                numero = float(str(valore).replace(",", "."))
+            except ValueError:
+                continue
+            if 0 <= numero <= 24 * 60:
+                return numero, f"pannello /impostazioni-bot (sessioni.{campo})"
+    return NOTIZIE_HIGH_MINUTI_DEFAULT, "default del modulo (finestra dichiarata)"
+
+
+def evento_high_vicino(eventi: list, finestra: float, adesso: dt.datetime) -> dict | None:
+    """L'evento High piu' vicino DENTRO la finestra (prima o dopo), o None.
+
+    Gli eventi con impatto non High o con data illeggibile non bloccano e non vengono
+    dedotti. Il piu' vicino vince: e' quello che decide, e la sua distanza e' scritta.
+    """
+    migliore: dict | None = None
+    for ev in eventi:
+        impatto = str(ev.get("impact") or ev.get("Impact") or "").strip().lower()
+        if impatto not in IMPATTI_HIGH:
+            continue
+        quando = parse_data_evento(ev.get("date") or ev.get("Date"))
+        if quando is None:
+            continue
+        distanza = abs((quando - adesso).total_seconds()) / 60.0
+        if distanza > finestra + 1e-9:
+            continue
+        if migliore is None or distanza < migliore["distanza_minuti"]:
+            migliore = {
+                "titolo": str(ev.get("title") or ev.get("Name") or "non dichiarato"),
+                "paese": str(ev.get("country") or ev.get("currency")
+                             or ev.get("Currency") or ""),
+                "quando_utc": quando.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "impatto": str(ev.get("impact") or ""),
+                "distanza_minuti": round(distanza, 2),
+            }
+    return migliore
+
+
+def valutazione_notizie(adesso: dt.datetime | None = None) -> dict:
+    """Stato del freno notizie per questa corsa (letto UNA volta, poi in cache).
+
+    Ritorna il dict da scrivere nel rigo del registro:
+      stato            'disponibile' | 'non disponibile' | 'disattivato'
+      motivo           perche' non e' disponibile (errore o formato inatteso), altrimenti
+                       un riepilogo dei numeri letti
+      finestra_minuti  finestra usata (None se freno spento)
+      origine          da dove viene la finestra (ambiente / pannello / default)
+      distanza_minuti  minuti dall'evento bloccante (None se nessuno)
+      evento_bloccante titolo, paese, orario UTC, impatto e distanza dell'evento High
+    """
+    global _CACHE_NOTIZIE
+    if _CACHE_NOTIZIE is not None:
+        return _CACHE_NOTIZIE
+    ora = istante_notizie() if adesso is None else adesso
+    try:
+        dati_pannello = leggi_impostazioni_bot()
+    except Exception:  # il ponte puo' essere spento: non deve impedire la corsa
+        dati_pannello = None
+    finestra, origine = notizie_high_efficace(dati_pannello)
+    esito: dict = {
+        "stato": "disponibile", "motivo": "", "url": f"{BRIDGE}/news",
+        "finestra_minuti": finestra, "origine": origine,
+        "distanza_minuti": None, "evento_bloccante": None,
+        "eventi_letti": 0, "letti_utc": ora.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    if finestra is None:
+        esito["stato"] = "disattivato"
+        esito["motivo"] = origine
+        _CACHE_NOTIZIE = esito
+        return esito
+    corpo, _, errore = get_json(esito["url"])
+    if errore:
+        # FAIL-SAFE: /news muto NON blocca. Nessun evento inventato.
+        esito["stato"] = "non disponibile"
+        esito["motivo"] = f"GET /news non riuscita ({origine}): {errore}"
+    elif not isinstance(corpo, dict) or not isinstance(corpo.get("events"), list):
+        esito["stato"] = "non disponibile"
+        esito["motivo"] = ("formato inatteso da GET /news: attesa la lista 'events', "
+                           + ("risposta non e' un oggetto JSON" if not isinstance(corpo, dict)
+                              else "manca la lista 'events'"))
+    else:
+        eventi = [e for e in corpo["events"] if isinstance(e, dict)]
+        esito["eventi_letti"] = len(eventi)
+        trovato = evento_high_vicino(eventi, finestra, ora)
+        if trovato:
+            esito["evento_bloccante"] = trovato
+            esito["distanza_minuti"] = trovato["distanza_minuti"]
+            esito["motivo"] = (f"{len(eventi)} eventi letti da GET /news; "
+                               f"{trovato['titolo']} ({trovato['paese'] or 'paese non dichiarato'}) "
+                               f"High alle {trovato['quando_utc']}, fra "
+                               f"{trovato['distanza_minuti']:g} minuti")
+        else:
+            esito["motivo"] = (f"{len(eventi)} eventi letti da GET /news; nessun High entro "
+                               f"{finestra:g} minuti ({origine})")
+    _CACHE_NOTIZIE = esito
+    return esito
+
+
+def motivo_notizia_high(evento: dict, finestra: float, origine: str) -> str:
+    """Motivo numerico del blocco: titolo, orario, minuti di distanza e finestra usata."""
+    paese = str(evento.get("paese") or "")
+    return (f"NON INVIATO — notizia High «{evento.get('titolo')}»"
+            + (f" ({paese})" if paese else "")
+            + f" alle {evento.get('quando_utc')}, fra {evento['distanza_minuti']:g} minuti: "
+              f"dentro la finestra di {finestra:g} minuti prima/dopo un evento High ({origine})")
+
+
+def filtro_notizie(riga: dict, adesso: dt.datetime | None = None) -> str | None:
+    """Scrive lo stato notizie nel rigo e ritorna il motivo di blocco, o None.
+
+    Il blocco produce NON INVIATO, non SCARTATO (il segnale era buono) e non
+    RIFIUTATO_PONTE (il ponte non e' stato interpellato: la POST non parte).
+    """
+    esito = valutazione_notizie(adesso)
+    riga["news"] = esito
+    evento = esito.get("evento_bloccante")
+    if not evento or esito.get("finestra_minuti") is None:
+        return None
+    return motivo_notizia_high(evento, esito["finestra_minuti"], esito["origine"])
 
 
 # ------------------------------------------------------------------- scritture

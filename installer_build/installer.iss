@@ -19,7 +19,7 @@
 ; la riscrive da sw.js (unica fonte: il CACHE_NAME) prima di compilare, cosi' non puo' restare
 ; indietro. Il numero qui sotto serve a chi compila a mano: prima era rimasto fermo a 1.0.77
 ; mentre uscivano quattro Setup diversi, tutti con lo stesso nome.
-#define MyAppVersion "2.2.179"
+#define MyAppVersion "2.2.180"
 #define MyAppPublisher "Pietro Santini"
 #define MyAppExeName "ForexBacktestLAB.exe"
 ; LA FINESTRA DELL'APPLICAZIONE: l'unico eseguibile che l'utente VEDE e apre. Gli altri
@@ -30,6 +30,13 @@
 ; costretto a cercarsi i percorsi a mano. Ora la costruisce build_exe.bat (passo 3d) e la
 ; installa questo script, con la sua icona sul Desktop e nel menu Start.
 #define MyAppDesktopExeName "ForexBacktestLABDesktop.exe"
+
+; LA RADICE DEL REPOSITORIO DI SVILUPPO. Serve SOLO a riavvia_processi.ps1, che da li'
+; avvia il custode (laboratorio\ricerca_strategie\custode_processi.py): e' il custode che
+; rimette in piedi monitor, esecutore, analisti e motori. Su un PC qualunque questo percorso
+; NON esiste: lo script lo verifica e salta senza errori, l'app resta funzionante lo stesso.
+; Cambia questa riga se il repository si sposta (e' l'unico posto dove sta scritto).
+#define MyRepoRadice "C:\Users\pietro\Documents\GitHub\Forex-Backtest.LAB"
 
 [Setup]
 AppId={{8F1C6E1A-7B2D-4E3F-9C41-FBLAB00000001}
@@ -76,6 +83,20 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 ; solo se esiste almeno un Task: senza [Tasks], sparisce da sola).
 
 [Files]
+; IN CIMA, E NON IN FONDO, DI PROPOSITO (avvertimento della documentazione Inno Setup):
+; con SolidCompression=yes (vedi [Setup]) estrarre un file dall'archivio obbliga Setup a
+; decomprimere in memoria TUTTO quello che lo precede. Un file di 8 KB in fondo alla lista
+; significherebbe buttar giu' ~120 MB di exe per prenderlo: secondi di attesa e RAM. In cima
+; costa quasi niente. Questo file viene estratto da PrepareToInstall (vedi [Code]).
+;
+; E' ferma_processi.ps1: chiude TUTTI i processi del programma prima della copia. "dontcopy"
+; di proposito: NON viene installato in {app}, resta nell'archivio e viene estratto in {tmp}
+; con ExtractTemporaryFile dentro PrepareToInstall - cioe' PRIMA che un solo file venga
+; copiato. Se lo installassimo in {app} non esisterebbe ancora nel momento in cui serve.
+; Senza skipifsourcedoesntexist, come gli altri file obbligatori: se manca, la compilazione
+; si FERMA invece di consegnare un Setup che non chiude i processi.
+Source: "ferma_processi.ps1"; Flags: ignoreversion dontcopy
+
 ; NB: percorso relativo a questo file .iss â€” presuppone che tu compili questo
 ; script stando nella cartella "installer_build" (quella con dentro sia
 ; "installer.iss" sia "dist\ForexBacktestLAB.exe").
@@ -125,6 +146,19 @@ Source: "dist\SegnaliBridge.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; consegnare un Setup che lascia l'utente con tre servizi e nessuna finestra.
 Source: "dist\{#MyAppDesktopExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "build\segnali_telegram\configurazione.esempio.json"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+
+; --- GLI SCRIPT CHE CHIUDONO E RIACCENDONO I PROCESSI (richiesta del proprietario, 4 dic 2026) ---
+; "quando avviamo l'installazione terminano automaticamente i processi gia' esistenti di tutto
+; il programma... e poi dopo quando la installiamo ed apriamo ripartono da zero": fatto a mano
+; per la 2.2.179 (19 processi fermati), qui diventa automatico. Al posto dei vecchi taskkill /IM
+; di [Code], che la lezione 38 del progetto boccia: in modalita' onefile il padre che scompatta
+; i file ha lo STESSO nome del figlio, quindi uccidere "per nome" lascia le cartelle
+; %TEMP%_MEI* orfane (misurato: 359 cartelle, 17,4 GB). Gli script chiudono per PID.
+;
+; riavvia_processi.ps1 viene INSTALLATO in {app} e resta anche dopo: la voce [Run] in fondo lo
+; lancia alla fine dell'installazione, e il proprietario puo' rilanciarlo a mano quando vuole
+; (riavvia servizio e custode, poi controlla /health in sola lettura).
+Source: "riavvia_processi.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Registry]
 ; Registra il protocollo personalizzato "forexbacktestlab://" â€” permette al
@@ -220,11 +254,36 @@ Filename: "{app}\{#MyAppDesktopExeName}"; Description: "Avvia {#MyAppName}"; Fla
 ; a mano (segnalato dal proprietario il 1° novembre 2026).
 Filename: "{app}\{#MyAppDesktopExeName}"; Flags: nowait; Check: InstallazioneSilenziosa
 
+; RIAVVIA PROCESSI (4 dicembre 2026, richiesta del proprietario): "quando avviamo
+; l'installazione terminano automaticamente i processi gia' esistenti di tutto il programma...
+; e poi dopo quando la installiamo ed apriamo ripartono da zero". ferma_processi.ps1 li ha
+; chiusi tutti prima della copia; questo li riaccende da zero e poi lo VERIFICA (GET di sola
+; lettura su /health, custode vivo), con rapporto in %TEMP%\ForexBacktestLAB_riavvia.log.
+;
+; I flag sono quelli della voce del servizio qui sopra, e il motivo e' lo stesso:
+; - "nowait": non si blocca la pagina finale dell'installazione ad aspettare la verifica;
+; - NESSUN "skipifsilent", DI PROPOSITO: l'aggiornamento automatico installa con /VERYSILENT
+;   (vedi aggiorna_programma in build/bridge.py) e in quel caso i processi vanno riaccesi
+;   comunque - e' esattamente il caso in cui servono di piu', perche' non c'e' un utente che
+;   riapre l'app a mano;
+; - -Repo punta alla radice del repository, unico posto dove sta il custode (custode_processi.py,
+;   quello che rimette in piedi monitor, esecutore, analisti e motori). Su un PC senza quel
+;   repository lo script salta il custode e riavvia comunque il servizio.
+; Lo script e' in {app} (vedi [Files]): viene installato, quindi resta anche dopo e il
+; proprietario puo' rilanciarlo a mano quando vuole.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\riavvia_processi.ps1"" -AppDir ""{app}"" -Repo ""{#MyRepoRadice}"""; Flags: nowait
+
 [Messages]
 ; Promemoria onesto mostrato prima dell'installazione: MetaTrader 5 non Ã¨
 ; incluso in questo pacchetto (va installato a parte dal broker dell'utente)
 ; e il programma funziona solo su Windows.
-WelcomeLabel2=Questo installa {#MyAppName} sul tuo PC.%n%nATTENZIONE: serve un terminale MetaTrader 5 installato separatamente (scaricabile dal sito del tuo broker) per collegare un conto reale â€” questo programma non lo sostituisce, ci si collega.%n%nFunziona solo su Windows.
+; ATTENZIONE, PROPRIETARIO (4 dicembre 2026): questo messaggio era scritto con accenti ed
+; em-dash finiti in doppia-mojibake. Il file .iss non ha il BOM UTF-8, quindi Inno Setup lo
+; legge come ANSI e gli utenti vedevano la scritta storpita. Ora e' ASCII puro: niente
+; accenti, niente trattini lunghi. Perdo gli accenti, ma chi installa legge parole intere
+; invece di caratteri rotti. Se un giorno si vogliono rimettere gli accenti, la cura e'
+; salvare il file in UTF-8 CON BOM (e verificare tutte le altre stringhe non-ASCII).
+WelcomeLabel2=Questo installa {#MyAppName} sul tuo PC.%n%nATTENZIONE: serve un terminale MetaTrader 5 installato separatamente (scaricabile dal sito del tuo broker) per collegare un conto reale - questo programma non lo sostituisce, ci si collega.%n%nFunziona solo su Windows.
 
 [Code]
 // RICHIESTO ("deve funzionare per gli altri utenti senza problemi dopo il Setup"): i tre programmi
@@ -247,9 +306,10 @@ WelcomeLabel2=Questo installa {#MyAppName} sul tuo PC.%n%nATTENZIONE: serve un t
 // 8001 occupata, e dopo l'installazione il servizio nuovo non riusciva piu' ad aprirla: l'app
 // partiva e non trovava i dati. Ecco il "non risponde".
 //
-// ADESSO: prima il PADRE (l'unico che puo' far rinascere qualcuno), poi i figli. E al posto di
-// uno Sleep alla cieca si CONTROLLA davvero che non resti nessuno: taskkill torna appena ha
-// CHIESTO la chiusura, non quando e' avvenuta.
+// ADESSO: chiude tutto ferma_processi.ps1, che butta giu' prima il PADRE (l'unico che puo'
+// far rinascere qualcuno) e poi i figli, rileggendo l'elenco tre volte per beccare anche un
+// nato nel frattempo. E al posto di uno Sleep alla cieca si CONTROLLA davvero che non resti
+// nessuno: chiudere un processo lo "chiede", non aspetta che sia avvenuto.
 function ProcessoVivo(const Nome: String): Boolean;
 var
   Esito: Integer;
@@ -260,17 +320,53 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, Esito) and (Esito = 0);
 end;
 
-procedure UccidiTutti();
+// Ferma TUTTI i processi del programma chiamando ferma_processi.ps1 (vedi [Files]: il file
+// ha "dontcopy", quindi va estratto dall'archivio del Setup, non cercato in {app}).
+//
+// PERCHE' NON PIU' taskkill /IM (4 dicembre 2026, richiesta del proprietario: "quando avviamo
+// l'installazione terminano automaticamente i processi gia' esistenti di tutto il programma...
+// e poi dopo quando la installiamo ed apriamo ripartono da zero"). La cura a mano per la
+// 2.2.179 ne aveva fermati 19. Automatizzarla con il taskkill di prima era possibile ma
+// sbagliato: lezione 38 del progetto, in modalita' onefile il padre che scompatta i file ha
+// lo STESSO nome del figlio e un PID diverso, quindi uccidere "per nome" (o filtrare per
+// "PID diverso dal mio") lascia orfani - misurato: 359 cartelle %TEMP%_MEI* per 17,4 GB.
+// Lo script chiude per PID, esclude se stesso e i propri figli (la trappola pagata: un
+// filtro sulla riga di comando includeva la PowerShell che stava eseguendo il filtro e si
+// era uccisa da sola), NON tocca il terminale del broker ne' i dati.
+//
+// FAIL-SAFE: lo script esce sempre con 0 e segnala chi non si ferma. Anche se PowerShell non
+// ci fosse o l'estrazione fallisse, l'installazione CONTINUA (scritto nel log del Setup): un
+// programma restio lo gestisce Inno con la sua richiesta "file in uso", meglio di
+// un'installazione bloccata a meta'.
+procedure FermaProcessiConScript();
 var
+  Power, Script, Parametri: String;
   Esito: Integer;
 begin
-  // Il PADRE per primo: con lui muore il custode, e da qui nessuno puo' piu' rinascere.
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ForexBacktestLAB.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ForexBacktestLABDesktop.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
-  // Poi i figli, compresi eventuali orfani lasciati da un aggiornamento precedente andato storto.
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Mt5FeedServer.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Mt5OrderWorker.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM SegnaliBridge.exe', '', SW_HIDE, ewWaitUntilTerminated, Esito);
+  // PowerShell di Windows (5.1), presente su ogni Windows 10/11: {sys} e' System32, che sta
+  // dalla parte giusta anche nelle installazioni a 64 bit (ArchitecturesInstallIn64BitMode).
+  Power := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(Power) then
+  begin
+    Log('ferma_processi: PowerShell non trovata in ' + Power + ' - installazione continua.');
+    exit;
+  end;
+  try
+    // "dontcopy": il file non viene installato in {app}; ExtractTemporaryFile lo porta in
+    // {tmp}. In PrepareToInstall gira PRIMA di [Files], quindi e' l'unico modo di averlo.
+    ExtractTemporaryFile('ferma_processi.ps1');
+  except
+    Log('ferma_processi: non ho potuto estrarre lo script - ' + GetExceptionMessage);
+    exit;
+  end;
+  Script := ExpandConstant('{tmp}\ferma_processi.ps1');
+  // -ExecutionPolicy Bypass: lo script non e' firmato, senza questa opzione Windows puo'
+  // rifiutarlo. -File col percorso fra virgolette, che le cartelle possono avere spazi.
+  Parametri := '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '"';
+  if not Exec(Power, Parametri, '', SW_HIDE, ewWaitUntilTerminated, Esito) then
+    Log('ferma_processi: esecuzione non riuscita - installazione continua.')
+  else if Esito <> 0 then
+    Log('ferma_processi: lo script e'' uscito con codice ' + IntToStr(Esito) + '.');
 end;
 
 procedure ChiudiProgrammi();
@@ -278,21 +374,24 @@ var
   Giro: Integer;
   Restano: Boolean;
 begin
-  UccidiTutti();
-  // Fino a 10 giri da mezzo secondo: se qualcuno resta in piedi, si riprova invece di tirare
-  // dritto e lasciare che l'installazione fallisca a meta' o che un orfano tenga la porta.
-  for Giro := 1 to 10 do
+  FermaProcessiConScript();
+  // Il custode (thread dentro ForexBacktestLAB.exe, e processo Python accanto) fa RINASCERE
+  // cio' che muore: un giro solo puo' lasciare in piedi un processo nato dopo l'elenco. Lo
+  // script rilegge l'elenco tre volte da solo; qui si controlla con calma che non resti
+  // nessuno e, se resta, si richiama. tasklist e' una LETTURA, non un kill: la lezione 38
+  // boccia il taskkill per nome, non il controllo.
+  for Giro := 1 to 6 do
   begin
     Restano := ProcessoVivo('ForexBacktestLAB.exe') or ProcessoVivo('Mt5FeedServer.exe')
             or ProcessoVivo('Mt5OrderWorker.exe')
             or ProcessoVivo('SegnaliBridge.exe') or ProcessoVivo('ForexBacktestLABDesktop.exe');
     if not Restano then
       Break;
-    UccidiTutti();
+    FermaProcessiConScript();
     Sleep(500);
   end;
   // Attesa finale: il processo e' morto, ma Windows rilascia la porta che teneva aperta un
-  // attimo dopo — ed e' proprio l'attimo in cui [Run] riavvia tutto.
+  // attimo dopo - ed e' proprio l'attimo in cui [Run] riavvia tutto.
   Sleep(800);
 end;
 

@@ -1,8 +1,13 @@
-"""Prove di comportamento per la regola 14 (chiusura solo demo e solo in profitto).
+"""Prove di comportamento per la chiusura automatica su conto demo verificato.
+
+REGOLA 14, aggiornata il 4 dicembre 2026 per precisa decisione del proprietario: la
+chiusura in perdita e' AMMESSA quando la struttura e' rotta e in invalidazione MISURATA,
+con decisione dell'analista e motivo numerico scritto. La vecchia regola "solo in
+profitto" resta il comportamento predefinito per i casi NON invalidati (fail-safe).
 
 Nessuna prova usa la rete: /health, /account, /positions, /history e /order/close
 sono sostituiti. Le prove verificate "rosse" con le guardie disattivate sono
-contrassegnate nel test: se togli demo_ok, il controllo del profitto o
+contrassegnate nel test: se togli demo_ok, la misura della struttura o
 l'interruttore, falliscono.
 """
 from __future__ import annotations
@@ -173,6 +178,11 @@ def test_lato_sconosciuto_blocca():
     assert v["invalidata"] is None and "lato" in v["motivo"]
 
 
+def _struttura_misurata():
+    """Rottura MISURata dalle candele, non un semplice flag scritto a mano."""
+    return cpl.valuta_struttura(POS, candele(True), pip=0.1, ora_ts=ORA)
+
+
 # --- decisione (rosso se si tolgono le guardie) ---------------------------
 
 def test_conto_non_demo_rifiuta_anche_in_profitto():
@@ -180,9 +190,33 @@ def test_conto_non_demo_rifiuta_anche_in_profitto():
     assert d["azione"] == "rifiutato"
 
 
-def test_perdita_vieta_chiusura_ancora_se_invalidata():
+def test_perdita_con_invalidazione_misurata_chiude_con_motivo_numerico():
+    """(b) Decisione del proprietario (4 dicembre 2026): se la struttura e' rotta e si sta
+    invalidando, si chiude ANCHE in perdita, ma il motivo deve portare numeri e la firma
+    dell'analista. Misurato prima: questa prova era rossa con la regola 14 vecchia."""
+    struttura = _struttura_misurata()
+    assert struttura["invalidata"] is True
+    d = cpl.decidi(-3.0, struttura, True, True, 5)
+    assert d["azione"] == "da_chiudere", d
+    motivo = d["motivo"]
+    for atteso in ("struttura rotta e in invalidazione - decisione analista",
+                   "livello rotto 100", "chiusura ultima candela 99.3",
+                   "0.1 pip", "-3.00 EUR"):
+        assert atteso in motivo, f"manca {atteso!r} in: {motivo}"
+    assert "+-" not in motivo, motivo
+
+
+def test_perdita_senza_misura_non_chiude_fail_safe():
+    """Senza livello, chiusura e soglia numerici non c'e' invalidazione MISURATA: solo
+    proposta. E' il ripieghi che impedisce di chiudere in perdita su un flag scritto a mano."""
     d = cpl.decidi(-3.0, {"invalidata": True, "motivo": "rotta"}, True, True, 5)
-    assert d["azione"] == "proposta" and "VIETA" in d["motivo"]
+    assert d["azione"] == "proposta" and "misura" in d["motivo"]
+
+
+def test_perdita_con_invalidazione_misurata_su_conto_non_demo_non_chiude():
+    """La chiusura in perdita resta subordinata al conto demo verificato (fail-closed)."""
+    d = cpl.decidi(-3.0, _struttura_misurata(), False, True, 5)
+    assert d["azione"] == "rifiutato"
 
 
 def test_profitto_senza_invalidazione_non_chiude():
@@ -237,6 +271,31 @@ def test_corsa_chiusura_demo_in_profitto_invia_un_post(monkeypatch, tmp_path):
     assert "P/L netto" in corpo["motivo"]
     assert any(e["azione"] == "chiuso" for e in r["eventi"])
     assert json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))["chiusure"]["2027-01-15"] == 1
+
+
+def test_corsa_chiude_in_perdita_con_invalidazione_misurata(monkeypatch, tmp_path):
+    """(a)+(b) a giro completo: la perdita non blocca la chiusura quando la rottura e'
+    misurata sulle candele; il POST viaggia con il motivo numerico scritto."""
+    pos_perdente = dict(POS, profit=-4.0)
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, pos=pos_perdente, abilitato=True)
+    r = cpl.corsa(fetch, post, ORA)
+
+    assert len(chiamate) == 1 and chiamate[0][0] == cpl.URL_CLOSE_BATCH
+    motivo = chiamate[0][1]["motivo"]
+    assert "struttura rotta e in invalidazione - decisione analista" in motivo, motivo
+    assert "-4.00 EUR" in motivo and "livello rotto" in motivo and "0.1 pip" in motivo
+    assert any(e["azione"] == "chiuso" and e["pl_netto_eur"] == -4.0 for e in r["eventi"])
+
+
+def test_corsa_struttura_intatta_non_chiude(monkeypatch, tmp_path):
+    """(c) struttura intatta: nessun POST di chiusura, anche in profitto e con interruttore
+    acceso. La chiusura resta una decisione misurata, non un'azione automatica a tempo."""
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True,
+                                    m1={"candele": candele(False), "utc_offset_seconds_applied": 7200})
+    r = cpl.corsa(fetch, post, ORA)
+    assert chiamate == []
+    assert any(e["azione"] == "osservato" and "struttura regge" in e["motivo"]
+               for e in r["eventi"])
 
 
 def test_corsa_conto_reale_zero_post(monkeypatch, tmp_path):
@@ -395,6 +454,69 @@ def test_decidi_struttura_rotta_vince_sempre_sul_cambio_sessione():
                    vicino_sessione=True, progresso_target=0.1, chiudi_prima_sessione=True)
     assert r["azione"] == "da_chiudere"
     assert "struttura rotta" in r["motivo"]
+
+
+def test_cambio_sessione_solo_prima_non_dopo():
+    """(d) N minuti PRIMA del cambio: alle 17:05 UTC la chiusura di Londra (17:00) e'
+    gia' passata, quindi non e' un segnale - prima della cura era vero anche dopo."""
+    ora_17_05 = int(datetime(2026, 12, 1, 17, 5, tzinfo=timezone.utc).timestamp())
+    vicino, motivo = cpl.vicino_cambio_sessione(ora_17_05, finestra_minuti=15)
+    assert vicino is False, motivo
+    assert "prima" in motivo, motivo
+
+
+def test_finestra_minuti_e_soglia_progresso_lette_da_un_posto_solo():
+    """Le due discipline temporali sono dichiarate nel modulo e lette qui, non riscritte
+    dentro la decisione o dentro il giro: il pannello puo' cambiare la finestra, la soglia
+    di progresso resta la costante dichiarata (oggi 0,6)."""
+    assert cpl.FINESTRA_MINUTI_SESSIONE_DEFAULT == 1
+    assert cpl.leggi_finestra_sessione({"finestraMinuti": 1}) == 1
+    assert cpl.leggi_finestra_sessione({}) == cpl.FINESTRA_MINUTI_SESSIONE_DEFAULT
+    assert cpl.leggi_finestra_sessione({"finestraMinuti": "x"}) == cpl.FINESTRA_MINUTI_SESSIONE_DEFAULT
+    assert cpl.SOGLIA_PROGRESSO_SESSIONE == 0.6
+    sotto = cpl.decidi(50.0, _struttura_regge(), True, True, 10,
+                       vicino_sessione=True, progresso_target=cpl.SOGLIA_PROGRESSO_SESSIONE - 0.01,
+                       chiudi_prima_sessione=True)
+    sopra = cpl.decidi(50.0, _struttura_regge(), True, True, 10,
+                       vicino_sessione=True, progresso_target=cpl.SOGLIA_PROGRESSO_SESSIONE,
+                       chiudi_prima_sessione=True)
+    assert sotto["azione"] == "osservato" and sopra["azione"] == "da_chiudere"
+
+
+def test_segnale_sessione_nel_motivo_non_blocca_la_chiusura_per_invalidazione():
+    """(d) Il segnale temporale e' un dato della decisione, non un gate: con la struttura
+    rotta e misurata si chiude anche in perdita e il motivo lo dichiara."""
+    d = cpl.decidi(-3.0, _struttura_misurata(), True, True, 5,
+                   vicino_sessione=True,
+                   motivo_sessione="chiusura sessione londra tra 1 minuti (UTC, prima del cambio)")
+    assert d["azione"] == "da_chiudere", d
+    assert "segnale sessione" in d["motivo"], d["motivo"]
+    assert "prima del cambio" in d["motivo"], d["motivo"]
+
+
+def test_corsa_usa_finestra_del_pannello_un_minuto_prima_del_cambio(monkeypatch, tmp_path):
+    """Il pannello dice finestraMinuti=1: a 16:59 il segnale c'e', alle 17:01 non c'e'
+    piu' (prima si, dopo no). Nessuna rete, nessun POST reale."""
+    pos_vicina_target = dict(POS, price_open=2050.0, price_current=2059.0, tp=2060.0)
+    fetch_base, post, chiamate = prepara(monkeypatch, tmp_path, pos=pos_vicina_target, abilitato=True)
+    impostazioni = {"ok": True, "dati": {
+        "generale": {"chiudiPrimaSessione": True},
+        "sessioni": {"londra": "09:00-17:00", "finestraMinuti": 1},
+    }}
+
+    def fetch(url):
+        if url.endswith("/impostazioni-bot"):
+            return impostazioni
+        return fetch_base(url)
+
+    monkeypatch.setattr(cpl, "valuta_struttura", lambda *a, **k: _struttura_regge())
+    prima = int(datetime(2026, 12, 1, 16, 59, tzinfo=timezone.utc).timestamp())
+    dopo = int(datetime(2026, 12, 1, 17, 1, tzinfo=timezone.utc).timestamp())
+    cpl.corsa(fetch, post, prima)
+    assert len(chiamate) == 1, chiamate
+    assert "prima del cambio" in chiamate[0][1]["motivo"], chiamate[0][1]["motivo"]
+    cpl.corsa(fetch, post, dopo)
+    assert len(chiamate) == 1, "dopo il cambio il segnale non deve partire di nuovo"
 
 
 def test_corsa_chiude_in_anticipo_con_pannello_che_lo_chiede(monkeypatch, tmp_path):
@@ -846,3 +968,71 @@ def test_riga_evento_stampa_il_motivo_intero_non_troncato():
                             "pl_netto_eur": 43.15, "motivo": motivo})
     assert motivo in riga, riga
     assert "43.15" in riga and "152993104566" in riga
+
+
+# ===================== POSIZIONE OPPOSTA APERTA (2.2.179, 4 dicembre 2026) =====================
+# L'esecutore scrive REGISTRO_TRADE_LIVE.json tentativi[].posizione_opposta_aperta
+# {ticket, side, volume, profit, prezzo}. Prima di chiudere (qui non si apre mai) la
+# decisione deve dichiarare se quella posizione viene chiusa o mantenuta, e perche'.
+
+OPPOSTA = {"ticket": 777, "side": "SELL", "volume": 0.1, "profit": 3.0, "prezzo": 100.0}
+
+
+def _registro_con_opposta(ticket, opposta):
+    return {"tentativi": [{"ticket": ticket, "nome_formazione": "ict_fvg",
+                           "posizione_opposta_aperta": opposta}]}
+
+
+def test_posizione_opposta_per_ticket_legge_il_campo_dell_esecutore(tmp_path):
+    percorso = tmp_path / "REGISTRO_TRADE_LIVE.json"
+    percorso.write_text(json.dumps(_registro_con_opposta(POS["ticket"], OPPOSTA)), encoding="utf-8")
+    assert cpl.posizione_opposta_per_ticket(POS["ticket"], percorso) == OPPOSTA
+    senza = tmp_path / "senza.json"
+    senza.write_text(json.dumps({"tentativi": [{"ticket": POS["ticket"]}]}), encoding="utf-8")
+    assert cpl.posizione_opposta_per_ticket(POS["ticket"], senza) is None
+
+
+def test_corsa_chiusura_dichiara_la_posizione_opposta_mantenuta(monkeypatch, tmp_path):
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    pos_opposta = {"ticket": 777, "symbol": "XAUUSD", "type": 1, "profit": 3.0,
+                   "swap": 0.0, "commission": 0.0}
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: ([POS, pos_opposta], None, {}))
+    percorso = tmp_path / "REGISTRO_TRADE_LIVE.json"
+    percorso.write_text(json.dumps(_registro_con_opposta(POS["ticket"], OPPOSTA)), encoding="utf-8")
+    monkeypatch.setattr(cpl, "REGISTRO_TRADE_LIVE", percorso)
+
+    r = cpl.corsa(fetch, post, ORA)
+    chiuse = [c for c in chiamate if c[0] == cpl.URL_CLOSE_BATCH]
+    assert len(chiuse) == 1 and chiuse[0][1]["tickets"] == [POS["ticket"]], chiamate
+    motivo = chiuse[0][1]["motivo"]
+    assert "posizione opposta ticket 777" in motivo, motivo
+    assert "MANTENUTA" in motivo and "SELL" in motivo, motivo
+    assert "struttura regge" in motivo, "il motivo deve dire PERCHE' e' mantenuta: " + motivo
+    assert any(e["ticket"] == POS["ticket"] and "MANTENUTA" in e["motivo"] for e in r["eventi"])
+
+
+def test_corsa_chiusura_dichiara_la_posizione_opposta_chiusa(monkeypatch, tmp_path):
+    """Se anche la posizione opposta ha la struttura invalidata, la decisione dichiara che
+    viene chiusa insieme: la dichiarazione arriva nel POST a blocco e nel giornale."""
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    pos_opposta = {"ticket": 777, "symbol": "XAUUSD", "type": 1, "profit": 3.0,
+                   "swap": 0.0, "commission": 0.0}
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: ([POS, pos_opposta], None, {}))
+    percorso = tmp_path / "REGISTRO_TRADE_LIVE.json"
+    percorso.write_text(json.dumps(_registro_con_opposta(POS["ticket"], OPPOSTA)), encoding="utf-8")
+    monkeypatch.setattr(cpl, "REGISTRO_TRADE_LIVE", percorso)
+    # Due misure di rottura coerenti con il lato: qui si prova la DICHIARAZIONE, non il feed.
+    def struttura_rotta(pos, *a, **k):
+        buy = pos.get("type", 0) == 0
+        return {"invalidata": True, "lato": "buy" if buy else "sell",
+                "riferimento": 100.0 if buy else 101.0,
+                "chiusura_ultima": 99.3 if buy else 101.7,
+                "soglia_rumore": 0.01, "pip": 0.1, "motivo": "rottura misurata"}
+    monkeypatch.setattr(cpl, "valuta_struttura", struttura_rotta)
+
+    r = cpl.corsa(fetch, post, ORA)
+    chiuse = [c for c in chiamate if c[0] == cpl.URL_CLOSE_BATCH]
+    assert len(chiuse) == 1 and sorted(chiuse[0][1]["tickets"]) == [777, POS["ticket"]], chiamate
+    assert "posizione opposta ticket 777" in chiuse[0][1]["motivo"]
+    assert "CHIUSA" in chiuse[0][1]["motivo"], chiuse[0][1]["motivo"]
+    assert any(e["ticket"] == 777 and e["azione"] == "chiuso" for e in r["eventi"])

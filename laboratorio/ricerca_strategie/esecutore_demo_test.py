@@ -22,6 +22,7 @@ parte davvero: in modalita' LIVE la POST e' una funzione sostituita.
 """
 from __future__ import annotations
 
+import datetime as dt
 import importlib
 import json
 import os
@@ -634,3 +635,171 @@ def test_esito_finale_chiuso_con_pl_e_motivo(monkeypatch):
     assert chiusa["pl"] == 198.5
     assert chiusa["target_toccato"] is True
     assert "target raggiunto" in chiusa["motivo_esito"]
+
+
+# ============================================ filtro notizie High prima della POST
+#
+# DIFETTO MISURATO (4 dicembre 2026): il pannello salva `sessioni.notizieHighBlocca` e
+# `sessioni.notizieHighMinuti` ma nessun modulo del percorso che apre gli ordini li legge;
+# la rotta GET /news del ponte (106 eventi, 10 High) non viene mai chiamata prima di una POST.
+# Queste prove mettono il programma nelle condizioni segnalate (High a 3 minuti, High a 20,
+# Low dentro la finestra, /news muto, finestra del pannello cambiata) e guardano il VERDETTO,
+# non il testo del sorgente. Nessun POST reale: la POST e' sempre una funzione sostituita.
+
+ISTANTE_NEWS = dt.datetime(2026, 12, 4, 13, 27, 0, tzinfo=dt.timezone.utc)
+
+
+def evento_news(titolo="Nonfarm Payrolls", minuti=3, impatto="High", paese="USD") -> dict:
+    quando = ISTANTE_NEWS + dt.timedelta(minutes=minuti)
+    return {
+        "title": titolo, "country": paese,
+        "date": quando.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "impact": impatto,
+    }
+
+
+def news_finta(monkeypatch, eventi=None, errore=None, corpo=None) -> list:
+    """Ponte finto per /news: conta le GET, fissa l'orologio, pannello con finestra 5."""
+    chiamate = []
+
+    def finto_get(url):
+        if "/news" in url:
+            chiamate.append(url)
+            if errore:
+                return None, {}, errore
+            risposta = corpo if corpo is not None else {
+                "events": eventi if eventi is not None else [],
+                "cached": True, "fetched_at": ISTANTE_NEWS.timestamp(),
+            }
+            return risposta, {}, None
+        return None, {}, f"url non prevista nel banco: {url}"
+
+    monkeypatch.setattr(mod, "get_json", finto_get)
+    monkeypatch.setattr(mod, "istante_notizie", lambda: ISTANTE_NEWS)
+    monkeypatch.setattr(mod, "leggi_impostazioni_bot",
+                        lambda **kw: {"sessioni": {"notizieHighBlocca": True,
+                                                   "notizieHighMinuti": 5}})
+    monkeypatch.delenv("FBL_NOTIZIE_HIGH_MINUTI", raising=False)
+    monkeypatch.delenv("FBL_NOTIZIE_HIGH_BLOCCA", raising=False)
+    mod.azzera_cache_notizie()
+    return chiamate
+
+
+@pytest.fixture(autouse=True)
+def cache_notizie_fresca():
+    """Ogni prova e' una corsa nuova: la cache /news non si eredita da quella prima."""
+    if hasattr(mod, "azzera_cache_notizie"):
+        mod.azzera_cache_notizie()
+    yield
+    if hasattr(mod, "azzera_cache_notizie"):
+        mod.azzera_cache_notizie()
+
+
+def test_notizia_high_entro_la_finestra_blocca_con_numeri(monkeypatch):
+    """(a) High tra 3 minuti, finestra 5: NON INVIATO con titolo, orario, distanza, finestra."""
+    news_finta(monkeypatch, [evento_news(minuti=3)])
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    assert riga["esito"] == "NON INVIATO"
+    assert riga["esito"] != "SCARTATO"
+    assert riga["invio_tentato"] is False
+    assert "Nonfarm Payrolls" in riga["motivo"]
+    assert "2026-12-04T13:30:00Z" in riga["motivo"]
+    assert "3" in riga["motivo"] and "5 minuti" in riga["motivo"]
+    assert riga["news"]["finestra_minuti"] == 5.0
+    assert "pannello" in riga["news"]["origine"]
+    assert riga["news"]["distanza_minuti"] == 3.0
+
+
+def test_notizia_high_lontana_dalla_finestra_passa(monkeypatch):
+    """(b) Lo STESSO evento High a 20 minuti: fuori finestra, il segnale passa."""
+    news_finta(monkeypatch, [evento_news(minuti=20)])
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    assert riga["esito"] in ("DRY-RUN", "PRONTO_INVIO")
+    assert riga["news"]["evento_bloccante"] is None
+    assert riga["news"]["stato"] == "disponibile"
+
+
+def test_notizia_low_dentro_la_finestra_passa(monkeypatch):
+    """(c) Low a 3 minuti: non e' High, quindi non blocca."""
+    news_finta(monkeypatch, [evento_news(minuti=3, impatto="Low", titolo="CPI minore")])
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    assert riga["esito"] in ("DRY-RUN", "PRONTO_INVIO")
+    assert riga["news"]["evento_bloccante"] is None
+
+
+def test_news_muta_non_blocca_e_dichiara_non_disponibile(monkeypatch):
+    """(d) /news muto: nessun blocco e nessun evento inventato, ma il rigo lo dice."""
+    chiamate = news_finta(monkeypatch, errore="TimeoutError: timed out")
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    assert riga["esito"] in ("DRY-RUN", "PRONTO_INVIO")
+    assert riga["news"]["stato"] == "non disponibile"
+    assert "TimeoutError" in riga["news"]["motivo"]
+    assert riga["news"]["evento_bloccante"] is None
+    assert len(chiamate) == 1
+
+
+def test_finestra_del_pannello_cambia_il_verdetto(monkeypatch):
+    """(e) Stessa notizia a 10 minuti: con 5 passa, con 15 del pannello NON INVIATO."""
+    chiamate = news_finta(monkeypatch, [evento_news(minuti=10, titolo="CPI", paese="USD")])
+    riga5 = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    assert riga5["esito"] in ("DRY-RUN", "PRONTO_INVIO")
+
+    monkeypatch.setattr(mod, "leggi_impostazioni_bot",
+                        lambda **kw: {"sessioni": {"notizieHighBlocca": True,
+                                                   "notizieHighMinuti": 15}})
+    mod.azzera_cache_notizie()  # corsa nuova: rilegge pannello e /news
+    riga15 = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    assert riga15["esito"] == "NON INVIATO"
+    assert "15 minuti" in riga15["motivo"]
+    assert "10" in riga15["motivo"]
+    assert "CPI" in riga15["motivo"]
+    assert len(chiamate) == 2
+
+
+def test_blocco_notizie_avviene_prima_della_post_in_live(monkeypatch):
+    """Il freno non e' un SCARTATO interno ne' un RIFIUTATO_PONTE: la POST non parte."""
+    news_finta(monkeypatch, [evento_news(minuti=3)])
+    monkeypatch.setattr(mod, "MODALITA", "LIVE")
+
+    def post_vietata(url, corpo):
+        raise AssertionError("POST chiamata con una notizia High dentro la finestra")
+
+    monkeypatch.setattr(mod, "post_json", post_vietata)
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    esito = mod.riga_finale(riga)
+    assert esito["esito"] == "NON INVIATO"
+    assert esito["invio_tentato"] is False
+    assert esito["ticket"] is None
+    assert esito["codice_http_ponte"] is None
+
+
+def test_riprezzatura_non_invia_con_notizia_high(monkeypatch):
+    """Anche la strada della riprezzatura (seconda POST del programma) rispetta il freno."""
+    news_finta(monkeypatch, [evento_news(minuti=4)])
+    monkeypatch.setattr(mod, "MODALITA", "LIVE")
+    monkeypatch.setattr(mod, "ultimo_m1", lambda asset: (
+        {"prezzo": 3690.0, "timestamp_utc": "2026-12-04T13:26:00Z", "offset": 0,
+         "fonte": "banco", "candele_valide": 3}, None))
+    monkeypatch.setattr(mod, "tick_da_posizioni", lambda pos, asset: None)
+    monkeypatch.setattr(mod, "tick_da_quote", lambda asset: {
+        "bid": 3689.9, "ask": 3690.1, "spread": 0.2, "fonte": "banco"})
+
+    def post_vietata(url, corpo):
+        raise AssertionError("POST di riprezzatura con notizia High in finestra")
+
+    monkeypatch.setattr(mod, "post_json", post_vietata)
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta")))
+    esito = mod.riprezza_riga(riga, conto={"account": {"balance": 5700.0}},
+                              posizioni=[], slot=10, inviati_oggi=0, reg={})
+    assert esito["esito"] == "NON INVIATO"
+    assert "notizia High" in esito["motivo"]
+    assert esito["invio_tentato"] is False
+
+
+def test_una_sola_get_news_per_corsa_con_piu_candidate(monkeypatch):
+    """La cache e' per corsa: tre candidate non fanno tre GET /news al ciclo da 5 secondi."""
+    chiamate = news_finta(monkeypatch, [evento_news(minuti=20)])
+    for minuto in (16, 17, 18):
+        riga = valuta_segnale(opp(confidenza=confidenza(95, "alta"),
+                                  timestamp_utc=f"2026-12-03T10:{minuto}:41Z"))
+        mod.riga_finale(riga)
+    assert len(chiamate) == 1

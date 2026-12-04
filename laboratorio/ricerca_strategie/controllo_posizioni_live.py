@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Controllo H24 delle posizioni demo, con chiusura automatica SOLO in profitto.
+"""Controllo H24 delle posizioni demo, con chiusura automatica su invalidazione misurata.
 
-REGOLA §14 (decisa dal proprietario il 30 novembre 2026):
-  - la chiusura automatica e' ammessa solo se: conto demo verificato, profitto netto > 0,
-    struttura invalidata misurata sulle candele, interruttore FBL_CHIUSURA_AUTOMATICA=1,
-    tetto giornaliero non raggiunto;
-  - in perdita NON si chiude: si scrive solo una proposta;
+REGOLA §14, AGGIORNATA il 4 dicembre 2026 per precisa decisione del proprietario:
+  «è l'analista che decide come interpretare, io ti sto dando spunti su come deve
+   ragionare le chiusure e gli spostamenti, comunque sì chiudi in generale se la
+   struttura è rotta e si sta invalidando».
+  - la chiusura e' ammessa se: conto demo verificato, struttura INVALIDATA CON MISURA
+    (livello rotto, chiusura ultima candela, soglia in pip), interruttore
+    FBL_CHIUSURA_AUTOMATICA=1, tetto giornaliero non raggiunto. Decisione dell'analista,
+    con motivo numerico scritto; la perdita NON e' piu' un divieto in questo caso;
+  - senza invalidazione misurata resta il comportamento predefinito: solo in profitto
+    (e solo con segnale di cambio sessione + progresso sufficiente), altrimenti osservato;
   - su conto reale NON si agisce: si scrive il motivo e ci si ferma (fail-closed);
   - ogni esito, anche il rifiuto, viene journalato.
 
@@ -282,12 +287,29 @@ def valuta_struttura(pos: dict, candele: list[dict], pip: float | None = None,
     return esito
 
 
+def invalidazione_misurata(struttura: dict) -> bool:
+    """Vero solo se l'invalidazione porta i SUOI NUMERI (livello rotto, chiusura dell'ultima
+    candela completa, soglia). Un flag `invalidata: true` senza quei numeri NON è una misura:
+    chiudere in perdita su quello sarebbe chiudere su una opinione. Fail-safe esplicito."""
+    if not isinstance(struttura, dict) or struttura.get("invalidata") is not True:
+        return False
+    return (isinstance(struttura.get("riferimento"), (int, float))
+            and isinstance(struttura.get("chiusura_ultima"), (int, float)))
+
+
 def decidi(pl: float, struttura: dict, demo: bool, abilitato: bool,
            cap_rimanente: int, vicino_sessione: bool = False,
            progresso_target: float | None = None,
-           chiudi_prima_sessione: bool = False) -> dict:
+           chiudi_prima_sessione: bool = False,
+           motivo_sessione: str | None = None) -> dict:
     """La decisione: chiusa solo se demo + profitto + invalidazione + interruttore + cap.
 
+    PRECISAZIONE DEL PROPRIETARIO (4 dicembre 2026, notte): «è l'analista che decide come
+    interpretare, io ti sto dando spunti su come deve ragionare le chiusure e gli
+    spostamenti, comunque sì chiudi in generale se la struttura è rotta e si sta
+    invalidando». Quindi con l'invalidazione MISURATA la chiusura è ammessa anche in
+    perdita (decisione dell'analista, motivo numerico); il «solo in profitto» resta per
+    tutti gli altri casi.
     RICHIESTO DAL PROPRIETARIO (1 dicembre 2026, notte): chiusura anticipata prima del
     cambio sessione (Sydney/Tokyo/Londra/NewYork), «sempre a favore, mai a sfavore» - decido
     io la regola, lasciandogli piena liberta' sul "come": si chiude in anticipo SOLO una
@@ -320,14 +342,45 @@ def decidi(pl: float, struttura: dict, demo: bool, abilitato: bool,
             return {"azione": "da_chiudere", "motivo":
                     f"cambio sessione imminente: P/L netto +{pl:.2f} EUR gia' al "
                     f"{progresso_target*100:.0f}% della distanza dal target - si blocca il "
-                    "guadagno prima dell'allargamento dello spread, struttura ancora regge"}
+                    "guadagno prima dell'allargamento dello spread, struttura ancora regge"
+                    + (f" | segnale sessione: {motivo_sessione}" if motivo_sessione else "")}
         if invalidata is None:
             return {"azione": "osservato", "motivo": struttura.get("motivo") or NON_DISP}
         return {"azione": "osservato", "motivo": "struttura regge: " + struttura["motivo"]}
-    if pl <= 0:
+    if pl <= 0 and not invalidazione_misurata(struttura):
+        # Nessuna misura: proposta, non chiusura. Chiudere in perdita qui sarebbe chiudere
+        # su un'opinione, e il motivo lo dice.
         return {"azione": "proposta", "motivo":
-                f"struttura rotta ma P/L netto {pl:.2f} EUR non positivo: "
-                "la regola 14 VIETA la chiusura in perdita"}
+                "struttura rotta ma invalidazione non MISURATA (mancano livello rotto, "
+                "chiusura dell'ultima candela completa o soglia): solo proposta, la "
+                "chiusura in perdita richiede la misura"}
+    if pl <= 0:
+        # PRECISAZIONE DEL PROPRIETARIO (4 dicembre 2026, testuale): «è l'analista che decide
+        # come interpretare, io ti sto dando spunti su come deve ragionare le chiusure e gli
+        # spostamenti, comunque sì chiudi in generale se la struttura è rotta e si sta
+        # invalidando». Quindi la chiusura in perdita NON è più vietata quando l'invalidazione
+        # è MISURATA: è una decisione dell'analista, non un interruttore fisso, e il motivo
+        # scritto porta i numeri. La regola «solo in profitto» resta per tutti gli altri casi.
+        if not abilitato:
+            return {"azione": "proposta", "motivo":
+                    f"struttura rotta e in invalidazione, P/L {pl:.2f} EUR; chiusura non "
+                    "inviata perche' FBL_CHIUSURA_AUTOMATICA non e' 1"}
+        if cap_rimanente <= 0:
+            return {"azione": "proposta", "motivo":
+                    f"struttura rotta e in invalidazione, P/L {pl:.2f} EUR; tetto giornaliero "
+                    f"di {MAX_CHIUSURE} chiusure raggiunto"}
+        motivi.append("struttura rotta e in invalidazione - decisione analista")
+        mis = (f"livello rotto {struttura.get('riferimento')}, "
+               f"chiusura ultima candela {struttura.get('chiusura_ultima')}, "
+               f"soglia {struttura.get('pip')} pip")
+        motivi.append(mis)
+        motivi.append(f"P/L {pl:.2f} EUR: chiusura in perdita ammessa per invalidazione "
+                      "misurata - decisione dell'analista")
+        if motivo_sessione:
+            # Il segnale temporale e' un DATO della decisione, non un gate: qui non blocca
+            # nulla, entra nel motivo accanto alla misura della struttura.
+            motivi.append(f"segnale sessione: {motivo_sessione}")
+        return {"azione": "da_chiudere", "motivo": " | ".join(motivi)}
     if not abilitato:
         return {"azione": "proposta", "motivo":
                 f"struttura rotta, P/L +{pl:.2f} EUR; chiusura non inviata perche' "
@@ -347,6 +400,10 @@ def decidi(pl: float, struttura: dict, demo: bool, abilitato: bool,
 # (si rinuncerebbe a un guadagno ancora tutto da fare), sopra lo spread che si allarga nei
 # minuti del cambio sessione pesa di piu' del poco che resta fino al target.
 SOGLIA_PROGRESSO_SESSIONE = 0.6
+# Finestra temporale attorno al cambio sessione, in minuti, dichiarata in UN posto solo
+# (il pannello la cambia, il codice la legge da qui): 1 minuto è il valore salvato oggi dal
+# proprietario. La regola è "N minuti PRIMA" del cambio, non dopo.
+FINESTRA_MINUTI_SESSIONE_DEFAULT = 1
 SOGLIE_SESSIONI_UTC_DEFAULT = {
     "sydney": "22:00-07:00", "tokyo": "00:00-09:00",
     "londra": "08:00-17:00", "newyork": "13:00-22:00",
@@ -378,11 +435,13 @@ def _minuti_da_mezzanotte_utc(hhmm: str) -> int | None:
 
 def vicino_cambio_sessione(ora_ts: int, sessioni: dict | None = None,
                            finestra_minuti: int = 15) -> tuple[bool, str]:
-    """True se adesso (UTC) cade entro `finestra_minuti` dall'apertura O dalla chiusura di
-    una qualunque sessione dichiarata. Le sessioni arrivano dal pannello (stessa forma di
-    FBL_BOT_SESSIONI: {"sydney": "HH:MM-HH:MM", ...}, gia' in UTC); senza pannello salvato si
-    usano le fasce standard dichiarate sopra. Un orario scritto male per una sessione non
-    blocca le altre: si segnala nel motivo e si passa oltre."""
+    """True se adesso (UTC) cade nei `finestra_minuti` PRIMA dell'apertura O della chiusura di
+    una sessione dichiarata. La regola del proprietario e' "N minuti PRIMA del cambio", non
+    dopo: un confine gia' passato NON è più un segnale (misurato il 4 dicembre: alle 17:05 la
+    chiusura di Londra delle 17:00 con finestra 15 rispondeva True anche dopo). Le sessioni
+    arrivano dal pannello (stessa forma di FBL_BOT_SESSIONI: {"sydney": "HH:MM-HH:MM", ...},
+    gia' in UTC); senza pannello salvato si usano le fasce standard dichiarate sopra. Un
+    orario scritto male per una sessione non blocca le altre: si segnala e si passa oltre."""
     sessioni = sessioni or SOGLIE_SESSIONI_UTC_DEFAULT
     adesso = datetime.fromtimestamp(ora_ts, tz=timezone.utc)
     adesso_min = adesso.hour * 60 + adesso.minute
@@ -394,10 +453,28 @@ def vicino_cambio_sessione(ora_ts: int, sessioni: dict | None = None,
             confine_min = _minuti_da_mezzanotte_utc(confine)
             if confine_min is None:
                 continue
-            distanza = min((adesso_min - confine_min) % 1440, (confine_min - adesso_min) % 1440)
-            if distanza <= finestra_minuti:
-                return True, f"{etichetta} sessione {nome} tra/da {distanza} minuti (UTC)"
-    return False, "nessun cambio sessione entro la finestra configurata"
+            # distanza prima del confine (0..finestra); se il confine è già passato non conta
+            mancano = (confine_min - adesso_min) % 1440
+            if mancano <= finestra_minuti:
+                return True, (f"{etichetta} sessione {nome} tra {mancano} minuti "
+                              "(UTC, prima del cambio)")
+    return False, "nessun cambio sessione entro la finestra prima del cambio"
+
+
+def leggi_finestra_sessione(dati_pannello: dict | None) -> int:
+    """La finestra in minuti PRIMA del cambio sessione, letta dal pannello se c'è
+    (sessioni.finestraMinuti) e limitata a un intervallo credibile (1..240). Senza pannello
+    o valore assente/storto resta il DEFAULT dichiarato nel modulo, in un posto solo."""
+    valore = None
+    if isinstance(dati_pannello, dict):
+        sessioni = dati_pannello.get("sessioni")
+        if isinstance(sessioni, dict):
+            grezzo = sessioni.get("finestraMinuti")
+            if isinstance(grezzo, (int, float)) and int(grezzo) > 0:
+                valore = int(grezzo)
+    if valore is None:
+        return FINESTRA_MINUTI_SESSIONE_DEFAULT
+    return max(1, min(240, valore))
 
 
 # ===================== ALLINEAMENTO STOP LOSS DI GRUPPO =====================
@@ -595,6 +672,30 @@ def chiave_evento(ticket: object, barra: object, azione: str) -> str:
 # ticket esatto nei "tentativi" (vedi attribuisci_strategia(), riga ~539 di
 # ml_post_trade.py): stessa fonte, stesso campo "nome_formazione", qui in SOLA LETTURA.
 REGISTRO_TRADE_LIVE = RISULTATI / "REGISTRO_TRADE_LIVE.json"
+
+
+def posizione_opposta_per_ticket(ticket: object, percorso: Path | None = None) -> dict | None:
+    """La posizione nel verso OPPOSTO sullo stesso asset che l'esecutore aveva trovato
+    aperta quando ha aperto `ticket` (campo `posizione_opposta_aperta` scritto da
+    `esecutore_demo_live.py`). Serve a DICHIARARE, prima di chiudere, se quella posizione
+    viene mantenuta o chiusa e perche' (precisazione del proprietario, 4 dicembre 2026).
+    Ritorna il dizionario o None: file assente/illeggibile o campo assente -> None, mai
+    un numero inventato."""
+    if ticket is None:
+        return None
+    if percorso is None:
+        percorso = REGISTRO_TRADE_LIVE
+    try:
+        dati = json.loads(Path(percorso).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(dati, dict):
+        return None
+    for riga in dati.get("tentativi") or []:
+        if isinstance(riga, dict) and riga.get("ticket") == ticket:
+            campo = riga.get("posizione_opposta_aperta")
+            return campo if isinstance(campo, dict) and campo.get("ticket") else None
+    return None
 
 
 def strategia_per_ticket(ticket: object, percorso: Path | None = None) -> str:
@@ -897,7 +998,8 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         progresso = progresso_verso_target(pos)
         decisione = decidi(pl, struttura, True, ABILITATO, cap_residuo,
                            vicino_sessione=vicino_sessione, progresso_target=progresso,
-                           chiudi_prima_sessione=chiudi_prima_sessione)
+                           chiudi_prima_sessione=chiudi_prima_sessione,
+                           motivo_sessione=motivo_sessione if vicino_sessione else None)
         if decisione["azione"] == "da_chiudere":
             cap_residuo -= 1
         if struttura.get("invalidata") is None:
@@ -935,9 +1037,50 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                 per_asset.setdefault(d["asset"], []).append(d)
             for asset, gruppo in per_asset.items():
                 tickets_gruppo = [g["ticket"] for g in gruppo]
+                # CURA del 4 dicembre 2026 (precisazione del proprietario): la posizione nel
+                # verso OPPOSTO sullo stesso asset si VALUTA prima di chiudere. Se la sua
+                # struttura e' invalidata in modo misurato, si chiude insieme a questa; se
+                # regge, viene MANTENUTA e il motivo lo dice. La dichiarazione entra nel POST
+                # e nel giornale: chiudere una posizione senza dire che fine fa l'altra e'
+                # il difetto che il proprietario ha fotografato (BUY e SELL aperte insieme).
+                note_opposte: list[str] = []
+                for g in list(gruppo):
+                    opposta = posizione_opposta_per_ticket(g["ticket"])
+                    if not opposta:
+                        continue
+                    t_opp = opposta.get("ticket")
+                    pos_opp = next((p for p in posizioni if isinstance(p, dict)
+                                    and p.get("ticket") == t_opp), None)
+                    if pos_opp is None:
+                        continue          # non e' piu' aperta: nulla da dichiarare
+                    lato_opp = (lato_posizione(pos_opp) or "?").upper()
+                    m1_opp, _ = cache.get(asset, (None, None))
+                    cand_opp = m1_opp["candele"] if isinstance(m1_opp, dict) else []
+                    str_opp = valuta_struttura(pos_opp, cand_opp, pip.get(asset), FINESTRA, ora_ts)
+                    if invalidazione_misurata(str_opp):
+                        tickets_gruppo.append(t_opp)
+                        note_opposte.append(
+                            f"posizione opposta ticket {t_opp} ({lato_opp}) CHIUSA insieme: "
+                            + str_opp["motivo"])
+                    else:
+                        note_opposte.append(
+                            f"posizione opposta ticket {t_opp} ({lato_opp}) MANTENUTA: struttura regge - "
+                            + (str_opp.get("motivo") or "motivo non dichiarato"))
                 motivo_gruppo = (gruppo[0]["decisione"]["motivo"] if len(gruppo) == 1 else
                                  f"chiusura a blocco di {len(gruppo)} posizioni su {asset}: "
                                  + gruppo[0]["decisione"]["motivo"])
+                if note_opposte:
+                    motivo_gruppo += " | " + " | ".join(note_opposte)
+                    # La stessa dichiarazione finisce nell'evento del giornale (oltre che nel
+                    # POST a blocco): il difetto segnalato dal proprietario era proprio che il
+                    # giornale non diceva mai che fine aveva fatto l'altra direzione.
+                    for g in gruppo:
+                        g["decisione"]["motivo"] += " | " + " | ".join(note_opposte)
+                # senza duplicati e nell'ordine: chiudere due volte lo stesso ticket in una
+                # chiamata a blocco e' un doppio invio, non una cura
+                ticket_visti: set = set()
+                tickets_gruppo = [t for t in tickets_gruppo
+                                  if not (t in ticket_visti or ticket_visti.add(t))]
                 try:
                     risposta = post_close_batch(fetch_post, tickets_gruppo, ABILITATO, motivo_gruppo)
                     code = risposta.get("http") if isinstance(risposta, dict) else NON_DISP

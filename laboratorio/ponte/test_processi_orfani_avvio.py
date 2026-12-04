@@ -84,8 +84,10 @@ def test_il_processo_in_uso_non_si_chiude_da_solo(monkeypatch):
 
 def test_l_elenco_dei_nomi_e_lo_stesso_dell_installer(monkeypatch):
     """Due strade che uccidono due elenchi diversi = un orfano di troppo, prima o poi.
-    L'installer (installer.iss, procedura UccidiTutti) chiude i quattro nomi: qui si misura che
-    quelli del ponte ci siano tutti, nello stesso insieme."""
+    Dal 4 dicembre 2026 la strada dell'installer NON è piu' una procedura dentro installer.iss
+    (taskkill /IM) ma lo script `ferma_processi.ps1`, agganciato a `PrepareToInstall`: qui si
+    misura che i nomi chiusi dal ponte ci siano tutti anche nello script dell'installer,
+    inclusi i due eseguibili che il ponte non tocca (Desktop e worker ordini)."""
     bridge = _bridge()
     _servizio_compilato(monkeypatch, bridge)
     nomi_ponte = []
@@ -94,13 +96,19 @@ def test_l_elenco_dei_nomi_e_lo_stesso_dell_installer(monkeypatch):
     monkeypatch.setattr(bridge, "_aspetta_porta_libera", lambda porta, **k: True)
     bridge._kill_stale_instances()
 
-    percorso = os.path.join(RADICE, "installer_build", "installer.iss")
+    percorso = os.path.join(RADICE, "installer_build", "ferma_processi.ps1")
     with open(percorso, "r", encoding="utf-8", errors="replace") as f:
         testo = f.read()
-    corpo = testo[testo.index("procedure UccidiTutti"):]
     for exe in ("ForexBacktestLAB.exe", "Mt5FeedServer.exe", "SegnaliBridge.exe"):
-        assert exe in nomi_ponte and exe in corpo, (
+        assert exe in nomi_ponte and exe in testo, (
             "%s deve essere chiuso in tutte e due le strade (ponte e installer)" % exe)
+    for exe in ("ForexBacktestLABDesktop.exe", "Mt5OrderWorker.exe"):
+        assert exe in testo, (
+            "%s non lo chiude il ponte: deve chiuderlo l'installer, o resta un orfano" % exe)
+    assert "terminal.exe" not in testo, "il terminale MT5 del proprietario non va toccato"
+    assert "Stop-Process -Id" in testo, (
+        "la chiusura per nome uccide anche l'avviatore onefile (lezione 38): si chiude per PID")
+    assert "$PID" in testo, "lo script deve escludere se stesso: la trappola pagata il 4 dicembre"
 
 
 def test_dopo_aver_chiuso_si_aspetta_che_la_porta_sia_liberata(monkeypatch):

@@ -1044,7 +1044,307 @@ def peso_controllo(chiave: str) -> float:
     return PESI_CATEGORIA[categoria]
 
 
-def stato_finale(ck: dict, rr: float, formazione: str | None = None) -> tuple[str, str, dict]:
+# ------------------------------------------------------ DXY: spunto, non blocco
+# Richiesta del proprietario (4 dicembre 2026): «DXY serve a valutare meglio le
+# aperture; ma le correlazioni non sono fisse». Il modulo dxy_conferma.py dice
+# favorevole/sfavorevole/neutro/non disponibile con ``blocca=False`` sempre,
+# dopo aver MISURATO segno, valore, campione e stabilita' nelle due meta'.
+# Qui il parere e' SOLO un modificatore della confidenza: non cambia lo stato,
+# non cambia il motivo, non vieta nulla. +/-4 punti su 100 e' un'ASSUNZIONE
+# dichiarata, abbastanza piccola per non cancellare la discriminazione della
+# confidenza vera (misurata prima della cura: due checklist del banco a 81 e 59).
+DXY_PESO_PUNTI = 4
+DXY_CAMPIONE_MINIMO = 30        # lo stesso di dxy_conferma.CAMPIONE_MINIMO
+DXY_CACHE_MAX = 256             # barre H1 in memoria, poi si scarta la piu' vecchia
+DXY_STATI_APPLICABILI = ("favorevole", "sfavorevole")
+
+_CACHE_DXY: dict[tuple, dict] = {}
+
+
+def _classe_direzione(direzione) -> str | None:
+    """long/short sia dal formato del monitor (1/-1) sia da quello del modulo."""
+    if direzione is None or isinstance(direzione, bool):
+        return None
+    if isinstance(direzione, int) and direzione in (1, -1):
+        return "long" if direzione == 1 else "short"
+    testo = str(direzione).strip().upper()
+    if testo in ("LONG", "BUY", "ACQUISTA", "COMPRA"):
+        return "long"
+    if testo in ("SHORT", "SELL", "VENDI"):
+        return "short"
+    return None
+
+
+def barra_h1_chiusa(segnale: dict, istante: int) -> int:
+    """Chiave della candela H1 chiusa su cui ricalibrare il DXY.
+
+    Un segnale M5/M15/M30 nasce dentro un'ora non ancora chiusa: si usa
+    l'ultima H1 chiusa, non la barra in formazione. Il chiamante puo' passare
+    ``barra_h1`` esplicita (dalle barre H1 aggregate del ciclo) invece di
+    dedurla dal timestamp della voce.
+    """
+    esplicita = segnale.get("barra_h1")
+    if isinstance(esplicita, (int, float)) and not isinstance(esplicita, bool):
+        return int(esplicita) // 3600 * 3600
+    ts = _ts_da_iso(segnale.get("barra_utc"))
+    if ts is None:
+        ts = _ts_da_iso(segnale.get("timestamp_utc"))
+    if ts is None:
+        return int(istante) // 3600 * 3600 - 3600
+    ts = int(ts)
+    barra = ts // 3600 * 3600
+    if ts % 3600:                 # dentro l'ora: la H1 corrente non e' chiusa
+        barra -= 3600
+    return barra
+
+
+def _verdetto_non_disponibile(motivo: str) -> dict:
+    """Verdetto di ripiego: nessun dato, nessuna modifica, nessun blocco."""
+    testo = str(motivo)
+    return {"esito": "non disponibile", "segno": "indefinito", "valore": None,
+            "n": 0, "fonte": None, "diagnostico": [testo], "motivo": testo,
+            "classe": None, "blocca": False,
+            "nota": "non disponibile: nessuna modifica al punteggio"}
+
+
+def _pulisci_verdetto(grezzo: dict, classe: str | None, origine: str) -> dict:
+    """Porta l'uscita del modulo a una forma sicura e serializzabile."""
+    if not isinstance(grezzo, dict):
+        return _verdetto_non_disponibile("verdetto DXY non e' un dizionario")
+    esito = str(grezzo.get("esito") or "non disponibile")
+    if esito not in ("favorevole", "sfavorevole", "neutro", "non disponibile"):
+        esito = "non disponibile"
+    segno = str(grezzo.get("segno") or "indefinito")
+    valore = grezzo.get("valore")
+    if isinstance(valore, bool) or not isinstance(valore, (int, float)):
+        valore = None
+    else:
+        valore = float(valore)
+        if valore != valore or valore in (float("inf"), float("-inf")):
+            valore = None
+    n_grezzo = grezzo.get("n")
+    n = (int(n_grezzo) if isinstance(n_grezzo, (int, float))
+         and not isinstance(n_grezzo, bool) and 0 <= n_grezzo < 10**9 else 0)
+    fonte = grezzo.get("fonte") if isinstance(grezzo.get("fonte"), dict) else None
+    diag_grezzo = grezzo.get("diagnostico")
+    diag = ([str(x) for x in diag_grezzo if isinstance(x, str)]
+            if isinstance(diag_grezzo, (list, tuple)) else [])
+    motivo = str(grezzo.get("motivo") or "")
+    if classe is None and esito in DXY_STATI_APPLICABILI:
+        esito = "non disponibile"
+        motivo = ((motivo + "; ") if motivo else "") + "direzione non riconosciuta: parere non applicabile"
+    return {"esito": esito, "segno": segno, "valore": valore, "n": n,
+            "fonte": fonte, "diagnostico": diag, "motivo": motivo,
+            "classe": classe, "blocca": False, "nota": origine}
+
+
+def _adatta_verdetto(cached: dict, classe: str | None, origine: str) -> dict:
+    """Cache H1 riutilizzata: riadatta il verdetto alla direzione richiesta.
+
+    Segno misurato e forza dell'ultimo movimento non cambiano dentro la stessa
+    barra H1; cambia la direzione. Il modulo dice "favorevole" per long e
+    "sfavorevole" per short (e viceversa) a parita' di dollaro: si inverte
+    l'esito senza ricalibrare e senza mai bloccare.
+    """
+    out = dict(cached)
+    classe_cache = cached.get("classe")
+    if (classe and classe_cache and classe != classe_cache
+            and out["esito"] in DXY_STATI_APPLICABILI):
+        out["esito"] = ("sfavorevole" if out["esito"] == "favorevole" else "favorevole")
+        out["motivo"] = "parere invertito per direzione opposta sulla stessa calibrazione H1"
+    out["classe"] = classe or classe_cache
+    out["nota"] = origine
+    out["blocca"] = False
+    return out
+
+
+def verdetto_dxy(segnale: dict, *, feed=None, ora: int | None = None,
+                 diagnostico: list[str] | None = None) -> dict:
+    """Un parere DXY MISURATO, ricalibrato al massimo una volta per H1/asset/sessione.
+
+    Chiave della cache: ``(asset, sessione, barra H1 chiusa)``. La direzione e'
+    adattata sul verdetto in cache (long<->short invertono il favore), quindi
+    due candidate della stessa barra non ricalibrano due volte. Fail-safe:
+    modulo assente, rete o dato strano -> "non disponibile" col motivo, senza
+    eccezioni e senza modificare il punteggio.
+    """
+    asset = str(segnale.get("asset") or "")
+    sessione = str(segnale.get("sessione") or "tutte")
+    timeframe = str(segnale.get("timeframe") or "H1")
+    classe = _classe_direzione(segnale.get("direzione"))
+    # Il monitor usa 1/-1, il modulo aspetta LONG/SHORT: tradurre, non
+    # passare l'intero (altrimenti la direzione non verrebbe riconosciuta).
+    direzione_modulo = {"long": "LONG", "short": "SHORT"}.get(classe) or str(
+        segnale.get("direzione") or "")
+    istante = int(ora) if ora is not None else int(time.time())
+    chiave = (asset, sessione, barra_h1_chiusa(segnale, istante))
+    try:
+        if chiave in _CACHE_DXY:
+            return _adatta_verdetto(_CACHE_DXY[chiave], classe,
+                                    "da cache della candela H1: nessuna ricalibrazione")
+        import dxy_conferma  # import tardivo e protetto: il monitor vive anche senza
+        diag: list[str] = []
+        grezzo = dxy_conferma.valuta_segnale(
+            {"asset": asset, "direzione": direzione_modulo,
+             "sessione": sessione, "timeframe": timeframe},
+            feed=feed, ora=istante, diagnostico=diag,
+            # La classificazione di sessione e' QUELLA usata dal decisore
+            # (checklist del monitor), non il ripiego del modulo: altrimenti
+            # "Londra (08-17 UTC)" non troverebbe alcun ritorno H1.
+            classifica_sessione=sessione_utc)
+        if isinstance(diagnostico, list):
+            diagnostico.extend(str(x) for x in diag)
+        esito = _pulisci_verdetto(grezzo, classe, "misurato su questa barra H1")
+        _CACHE_DXY[chiave] = esito
+        if len(_CACHE_DXY) > DXY_CACHE_MAX:
+            _CACHE_DXY.pop(next(iter(_CACHE_DXY)))
+        return dict(esito)
+    except Exception as exc:
+        motivo = f"DXY non disponibile: {type(exc).__name__}: {exc}"
+        if isinstance(diagnostico, list):
+            diagnostico.append(motivo)
+        return _verdetto_non_disponibile(motivo)
+
+
+def _campi_dxy(verdetto: dict | None) -> dict:
+    """I sei campi che viaggiano dentro ``confidenza``, sempre serializzabili."""
+    v = verdetto if isinstance(verdetto, dict) else _verdetto_non_disponibile("verdetto assente")
+    esito = str(v.get("esito") or "non disponibile")
+    segno = str(v.get("segno") or "indefinito")
+    valore = v.get("valore")
+    if isinstance(valore, bool) or not isinstance(valore, (int, float)):
+        valore = None
+    n = v.get("n")
+    n = int(n) if isinstance(n, (int, float)) and not isinstance(n, bool) else 0
+    fonte = v.get("fonte") if isinstance(v.get("fonte"), dict) else None
+    diag = v.get("diagnostico")
+    diag = [str(x) for x in diag if isinstance(x, str)] if isinstance(diag, (list, tuple)) else []
+    return {"dxy_esito": esito, "dxy_segno": segno, "dxy_valore": valore,
+            "dxy_n": n, "dxy_fonte": fonte, "dxy_diagnostico": diag}
+
+
+def etichetta_di(punteggio: int) -> str:
+    """Etichetta dalle soglie dichiarate. Le soglie non cambiano."""
+    if punteggio >= SOGLIA_ALTA:
+        return "alta"
+    if punteggio >= SOGLIA_MEDIA:
+        return "media"
+    return "bassa"
+
+
+def _modificatore_dxy(dxy) -> tuple[int, dict]:
+    """Il parere DXY tradotto in MODIFICA del punteggio. Mai un blocco.
+
+    Restituisce ``(delta, descrizione)``:
+      - ``delta`` vale 0 quando il parere non e' applicabile — «non
+        disponibile», «neutro», campione sotto la soglia dichiarata, modulo
+        assente — e il perche' sta nella descrizione;
+      - ``delta`` vale ``+DXY_PESO_PUNTI`` su «favorevole» e
+        ``-DXY_PESO_PUNTI`` su «sfavorevole», cioē al massimo ±4 punti su 100:
+        abbastanza per spostare una candidate, troppo poco per decidere al
+        posto della checklist.
+
+    La stabilita' del segno NON si riverifica qui: ``dxy_conferma`` scrive
+    «favorevole»/«sfavorevole» solo quando le due meta' della finestra
+    concordano (``applicabile``), quindi l'esito applicabile E' la prova. Il
+    campo ``blocca`` del modulo viene ignorato: qui non esiste un percorso che
+    trasformi un parere in un divieto.
+    """
+    campi = _campi_dxy(dxy)
+    esito = campi["dxy_esito"]
+    descrizione = {
+        "esito": esito,
+        "delta": 0,
+        "applicato": False,
+        "peso_dichiarato": DXY_PESO_PUNTI,
+        "campione": campi["dxy_n"],
+        "campione_minimo": DXY_CAMPIONE_MINIMO,
+        "segno": campi["dxy_segno"],
+        "valore": campi["dxy_valore"],
+        "fonte": campi["dxy_fonte"],
+        "diagnostico": campi["dxy_diagnostico"],
+        "motivo": "nessun parere DXY richiesto per questa voce",
+    }
+    if not isinstance(dxy, dict):
+        return 0, descrizione
+    modulo = str(dxy.get("motivo") or "")
+    if esito not in DXY_STATI_APPLICABILI:
+        descrizione["motivo"] = modulo or ("parere DXY «%s»: nessuna modifica al punteggio" % esito)
+        return 0, descrizione
+    if campi["dxy_n"] < DXY_CAMPIONE_MINIMO:
+        descrizione["motivo"] = ("campione %d sotto la soglia dichiarata di %d ritorni H1: "
+                                 "nessuna modifica al punteggio"
+                                 % (campi["dxy_n"], DXY_CAMPIONE_MINIMO))
+        return 0, descrizione
+    delta = DXY_PESO_PUNTI if esito == "favorevole" else -DXY_PESO_PUNTI
+    descrizione["delta"] = delta
+    descrizione["applicato"] = True
+    descrizione["motivo"] = modulo or ("parere DXY «%s» applicato" % esito)
+    return delta, descrizione
+
+
+def _nota_dxy(descrizione: dict) -> str:
+    """La riga che dichiara il modificatore dentro ``base_calcolo.nota``."""
+    delta = descrizione["delta"]
+    esito = descrizione["esito"]
+    if delta:
+        valore = descrizione["valore"]
+        rho = ("%+.3f" % valore) if isinstance(valore, (int, float)) else "n/d"
+        return ("; DXY %s su %d ritorni H1 (rho %s, segno %s): %+d punti su 100, "
+                "peso dichiarato %d" % (esito, descrizione["campione"], rho,
+                                        descrizione["segno"], delta,
+                                        descrizione["peso_dichiarato"]))
+    return "; DXY %s: nessuna modifica al punteggio (%s)" % (esito, descrizione["motivo"])
+
+
+def applica_dxy_a_confidenza(confidenza, dxy) -> dict:
+    """Modificatore DXY su una confidenza GIA' calcolata.
+
+    Serve alle voci dell'analista ICT: la loro confidenza la calcola
+    ``ponte_analista_opportunita`` (che non conosce il DXY), quindi qui si
+    applica lo stesso modificatore piccolo e dichiarato di ``stato_finale``,
+    con la stessa aritmetica e lo stesso tetto 0-100. Se la confidenza non è
+    nel formato atteso resta com'è: nessuna eccezione, nessuna voce persa.
+    """
+    if not isinstance(confidenza, dict):
+        return confidenza
+    try:
+        punteggio = int(confidenza["punteggio"])
+    except (KeyError, TypeError, ValueError):
+        return confidenza
+    delta, descrizione = _modificatore_dxy(dxy)
+    out = dict(confidenza)
+    if delta:
+        punteggio = int(max(0, min(100, punteggio + delta)))
+        out["punteggio"] = punteggio
+        out["etichetta"] = etichetta_di(punteggio)
+    if not isinstance(dxy, dict):
+        return out
+    out.update(_campi_dxy(dxy))
+    base = out.get("base_calcolo")
+    base = dict(base) if isinstance(base, dict) else {}
+    base["dxy"] = descrizione
+    base["nota"] = str(base.get("nota") or "") + _nota_dxy(descrizione)
+    out["base_calcolo"] = base
+    return out
+
+
+def voce_con_dxy(voce: dict) -> dict:
+    """Parere DXY su una voce gia' completa, una volta per voce.
+
+    Usato per le candidate che arrivano dall'analista ICT: il monitor le
+    prende cosi' come sono (stesso ciclo di scrittura, nessun secondo
+    scrittore) e aggiunge il modificatore. Nessun blocco: lo stato e il
+    motivo della voce non si toccano.
+    """
+    if not isinstance(voce, dict) or not isinstance(voce.get("confidenza"), dict):
+        return voce
+    voce["confidenza"] = applica_dxy_a_confidenza(voce["confidenza"], verdetto_dxy(voce))
+    return voce
+
+
+def stato_finale(ck: dict, rr: float, formazione: str | None = None,
+                 segnale: dict | None = None, dxy: dict | None = None) -> tuple[str, str, dict]:
     """Stato della voce e confidenza CALCOLATA, non saturata.
 
     CURE del 4 dicembre 2026 (difetto misurato: 95/100 su tutte le voci):
@@ -1097,9 +1397,14 @@ def stato_finale(ck: dict, rr: float, formazione: str | None = None) -> tuple[st
     else:
         nota_base += "; componente storica assente: " + str(componente["nota"])
     punteggio = int(max(0, min(100, punteggio)))
-    etichetta = "alta" if punteggio >= SOGLIA_ALTA else (
-        "media" if punteggio >= SOGLIA_MEDIA else "bassa")
-    return stato, motivo, {
+    # DXY: modificatore piccolo e dichiarato (±4 punti su 100), mai un
+    # blocco. Si somma DOPO la checklist e la componente storica, col tetto
+    # 0-100 invariato; «non disponibile» non cambia niente e lo dice.
+    delta_dxy, voce_dxy = _modificatore_dxy(dxy)
+    if delta_dxy:
+        punteggio = int(max(0, min(100, punteggio + delta_dxy)))
+    etichetta = etichetta_di(punteggio)
+    confidenza = {
         "punteggio": punteggio,
         "etichetta": etichetta,
         "ok": len(ok), "attenzione": len(atten), "falliti": len(falls),
@@ -1113,6 +1418,13 @@ def stato_finale(ck: dict, rr: float, formazione: str | None = None) -> tuple[st
             "componente_storica": componente,
         },
     }
+    if isinstance(dxy, dict):
+        # I sei campi del parere viaggiano dentro ``confidenza``, accanto ai
+        # contatori di sempre: il formato letto dall'esecutore non cambia.
+        confidenza.update(_campi_dxy(dxy))
+        confidenza["base_calcolo"]["dxy"] = voce_dxy
+        confidenza["base_calcolo"]["nota"] += _nota_dxy(voce_dxy)
+    return stato, motivo, confidenza
 
 
 # ---------------------------------------------------------------- formattazione
@@ -1424,7 +1736,15 @@ def main() -> int:
                             # La formazione entra nella confidenza solo per la
                             # componente storica (cura c); le soglie di
                             # apertura restano quelle dell'esecutore.
-                            stato, motivo, conf = stato_finale(ck, rr, f["nome"])
+                            # Un parere DXY MISURATO entra come modificatore
+                            # piccolo e dichiarato (±4 punti su 100), mai come
+                            # blocco: ricalibrato al massimo una volta per
+                            # candela H1 chiusa, e «non disponibile» non cambia
+                            # niente. Richiesta del proprietario (4 dicembre
+                            # 2026): «DXY serve a valutare meglio le aperture;
+                            # ma le correlazioni non sono fisse».
+                            dxy = verdetto_dxy(opp)
+                            stato, motivo, conf = stato_finale(ck, rr, f["nome"], opp, dxy)
                             opp["checklist"] = ck
                             opp["stato"] = stato
                             opp["motivo"] = motivo
@@ -1451,7 +1771,11 @@ def main() -> int:
                         nuove_ict = []
                         log(f"ANALISTA ICT FAIL {simbolo}: {type(exc).__name__}: {exc} — continuo")
                     for voce_ict in nuove_ict:
-                        storico.append(voce_ict)
+                        # Stesso modificatore DXY delle candidate del monitor,
+                        # una volta per voce: la confidenza di queste voci la
+                        # calcola il ponte, qui si aggiunge solo il parere
+                        # misurato. Stato e motivo non si toccano.
+                        storico.append(voce_con_dxy(voce_ict))
                         nuove += 1
                 except Exception as exc:
                     log(f"ANALISI FAIL {simbolo}: {type(exc).__name__}: {exc} — continuo")
