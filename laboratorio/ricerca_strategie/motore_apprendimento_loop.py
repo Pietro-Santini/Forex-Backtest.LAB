@@ -37,7 +37,13 @@ import sys
 import time
 from datetime import datetime, timezone
 
-RADICE = r"C:\Users\pietro\Documents\GitHub\Forex-Backtest.LAB"
+# MISURATO (4 dicembre 2026, rosso del collaudo GitHub): RADICE era il path ASSOLUTO
+# "C:\\Users\\pietro\\...\\Forex-Backtest.LAB", quindi sulla macchina del proprietario il
+# loop trovava i file e su GitHub/Linux no: il collaudo rosso proprio li'
+# (motorello_appreso_cambia_decisione: "motore_apprendimento.py ... assert False").
+# La radice si ricava dal file stesso, cosi' vale su qualsiasi macchina e in qualsiasi
+# checkout: tre volte dirname da laboratorio/ricerca_strategie/motore_apprendimento_loop.py.
+RADICE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "motore_apprendimento.py")
 LOG = os.path.join(RADICE, "laboratorio", "ricerca_strategie", "risultati",
                    "motore_apprendimento_loop.log")

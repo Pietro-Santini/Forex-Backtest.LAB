@@ -256,6 +256,21 @@ def test_campione_al_limite_della_soglia_genera_il_parametro(tmp_path, monkeypat
 # --------------------------- (4) la catena H24: loop e custode
 
 
+def test_radice_derivata_dal_file_non_dalla_macchina_di_chi_ha_scritto():
+    """CURA 4 dicembre 2026 (rosso del collaudo GitHub): RADICE era il path assoluto
+    "C:\\Users\\pietro\\...\\Forex-Backtest.LAB". Sulla macchina del proprietario i file
+    ci sono, su GitHub/Linux no, quindi il collaudo rosso proprio li'. Qui si misura che la
+    radice venga ricavata dal percorso di QUESTO file (vale su qualsiasi checkout)."""
+    atteso = Path(__file__).resolve().parent.parent.parent
+    ottenuto = Path(loop.RADICE)
+    assert ottenuto == atteso, (
+        f"RADICE punta a {ottenuto} invece che alla radice del repo {atteso}: "
+        "sembra un path assoluto scritto a mano, non funziona su un'altra macchina")
+    assert Path(loop.SCRIPT).exists(), loop.SCRIPT
+    assert Path(loop.SCRIPT).parent == QUI, (
+        f"SCRIPT {loop.SCRIPT} non sta nella cartella di questo test: root mal derivata")
+
+
 def test_il_loop_ha_lo_schema_di_ml_post_trade_loop():
     assert loop.SCRIPT.replace("/", "\\").endswith("motore_apprendimento.py"), loop.SCRIPT
     assert Path(loop.SCRIPT).exists(), loop.SCRIPT
