@@ -762,3 +762,32 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
    il motivo.
 5. Specchiare lo stesso aggiornamento in `RICHIESTE-SESSIONE-30-NOVEMBRE.md` quando il punto ha
    già una voce R lì (si aggiunge il numero fra parentesi, come sopra).
+
+
+## Aggiornamento stato 4 dicembre 2026 (sera, collaudo in corso)
+
+- **IN CORSO (non chiudere finché non verde su GitHub):** blocchi questionario 1C/2A/3B/4A/5A/6A/7/8A/9A/10C/11A+/12A/13/14B/15A/16A/17B/18A/19C/20A cablati in codice (app + esecutore/controllo/motore + regole challenge). Banchi mirati verdi in locale; collaudo completo locale in esecuzione.
+- **0B IN CORSO:** normalizzazione record storici misurata; confidenza derivabile copiata top-level dove certa (registro), candela_apertura non inventata dove non derivabile. Prova live end-to-end ancora da fare sul PC proprietario.
+- **0D/19C:** funded esposto read-only in `/health` ponte e usato da esecutore come contesto limiti attivi; UI challenge mostra funded. Verifica GitHub/uso reale ancora pendente.
+
+
+## Filone Instagram ICT (@ict / Inner Circle Trader) — mappatura + estrazione + apprendimento (4 dicembre 2026)
+
+**Fonte:** https://www.instagram.com/ict/ (pagina pubblica). **Regola:** non copiare caption/immagini nel repo; scrivere solo appunti originali riformulati in `cervello/ICT-STUDIO/`. Nessuna chiave/credenziale.
+
+### Stato mappatura (misurato su `cervello/ICT-STUDIO/INDICE-COMPLETO-GRIGLIA.md`)
+- Post totali dichiarati profilo: **139** (136 flusso + 3 pinned).
+- **COPERTI:** 57 (appunti in `cervello/ICT-STUDIO/*.md`).
+- **DA LEGGERE:** 81 (ID noti nell'indice, righe #56-#136 con buchi/titoli parziali da verificare aprendo il post).
+- **SALTATO:** 1 (#55 post amministrativo).
+- **NUOVI (non ancora in indice, trovati il 4 dic 2026):** `DgiB69CkgXe` (4 dic 2026), `DgfPZpoko3D` (3 dic 2026) — da leggere/estrarre e poi aggiungere all'indice.
+
+### Cose da fare (in ordine)
+1. **Mappatura completa aggiornata**: verificare griglia completa profilo (compresi post nuovi dopo 01 dic 2026) e aggiornare `INDICE-COMPLETO-GRIGLIA.md` con ID/data/titolo/stato; segnare duplicati.
+2. **Estrazione post nuovi/prioritari**: leggere prima i 2 post nuovi (4 dic, 3 dic) + post DA LEGGERE non coperti; per ogni post creare/aggiornare file studio in `ICT-STUDIO/` con: concetto, regole operative, condizioni invalidazione, time frame/sessione, cosa misurare, come si collega ai moduli esistenti.
+3. **Consolidamento regole**: aggiornare `cervello/ICT-STUDIO/REGOLE-OPERATIVE.md` e `INDICE-COMPLETO-GRIGLIA.md` dopo ogni blocco estratto.
+4. **Istruire analista ICT (codice)**: tradurre concetti nuovi in moduli/blocchi separati (stessa interfaccia, tracciabilità `fonte_post`), registro unico on/off, costo misurato; non blocco unico lento. Collegare a `analista_ict.py`/registry esistente.
+5. **ML/apprendimento**: ogni decisione/posizione deve portare concetto ICT, setup, timeframe, sessione, esito, motivo; aggiornare normalizzazione record e ciclo apprendimento.
+6. **Backtest completo** (tutti concetti/strategie/indicatori/automazioni): storico multi-timeframe, breve e lungo termine; **due scene**: (A) conto libero, (B) conto prop firm prudente/preciso (regole DD/daily/limiti). Report per concetto+strategia+timeframe con win rate, PF, expectancy R, DD, numero trade, periodo.
+7. **Solo dopo misura**: promuovere solo concetti con evidenza; disattivare/limitare quelli senza campione o con aspettativa negativa.
+8. **Test/collaudo**: ogni modulo nuovo con test comportamentale; collaudo completo verde; fa fede GitHub.

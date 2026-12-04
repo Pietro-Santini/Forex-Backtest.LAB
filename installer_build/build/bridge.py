@@ -2789,6 +2789,78 @@ async def health_http():
                 "mt5_occupato": True}
 
 
+def _challenge_health_snapshot():
+    """Stato challenge/funded read-only per /health (nessun lock MT5, nessun ordine)."""
+    base = {
+        "attiva": False,
+        "stato": "sconosciuto",
+        "contesto": "sconosciuto",
+        "fase": None,
+        "limiti_attivi": {},
+        "motivo_blocco": None,
+        "motivo": None,
+        "capitale_iniziale": None,
+        "balance_picco": None,
+    }
+    # 1) import modulo sorgente (repo) se disponibile
+    try:
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        cand = [
+            os.path.join(root, "laboratorio", "ricerca_strategie"),
+            os.path.join(os.getcwd(), "laboratorio", "ricerca_strategie"),
+        ]
+        for d in cand:
+            if d not in sys.path and os.path.isdir(d):
+                sys.path.insert(0, d)
+        from stato_challenge import carica_stato_challenge, sintesi_challenge_per_health
+        return sintesi_challenge_per_health(carica_stato_challenge())
+    except Exception:
+        pass
+    # 2) fallback: lettura diretta JSON (solo lettura)
+    try:
+        possibili = [
+            os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")),
+                         "laboratorio", "ricerca_strategie", "risultati", "STATO_CHALLENGE.json"),
+            os.path.join(os.getcwd(), "laboratorio", "ricerca_strategie", "risultati", "STATO_CHALLENGE.json"),
+        ]
+        for pjson in possibili:
+            if os.path.exists(pjson):
+                with open(pjson, "r", encoding="utf-8") as f:
+                    dati = json.load(f)
+                if isinstance(dati, dict):
+                    limiti = dati.get("limiti_attivi") if isinstance(dati.get("limiti_attivi"), dict) else {}
+                    out = dict(base)
+                    out.update({
+                        "attiva": bool(dati.get("modalita") == "challenge" or dati.get("stato") in ("in_corso", "superata", "funded", "fallita")),
+                        "stato": dati.get("stato"),
+                        "contesto": dati.get("contesto") or ("funded" if dati.get("stato") == "funded" else "challenge"),
+                        "fase": dati.get("fase_nome") or dati.get("contesto"),
+                        "fase_dettaglio": {"indice": dati.get("fase", dati.get("fase_corrente")), "nome": dati.get("fase_nome")},
+                        "limiti_attivi": {
+                            "rischio_per_operazione_pct": limiti.get("rischio_per_operazione_pct", dati.get("rischio_per_operazione_pct")),
+                            "max_daily_drawdown_pct": limiti.get("max_daily_drawdown_pct", dati.get("limite_daily_dd_pct")),
+                            "max_total_drawdown_pct": limiti.get("max_total_drawdown_pct", dati.get("limite_total_dd_pct")),
+                            "dd_cap_pct": limiti.get("max_total_drawdown_pct", dati.get("limite_total_dd_pct")),
+                            "max_posizioni_aperte": limiti.get("max_posizioni_aperte"),
+                            "max_margine_pct": limiti.get("max_margine_pct"),
+                            "min_days": limiti.get("min_days", dati.get("min_days")),
+                            "giorni_min": limiti.get("min_days", dati.get("min_days")),
+                        },
+                        "motivo_blocco": dati.get("motivo"),
+                        "motivo": dati.get("motivo"),
+                        "capitale_iniziale": dati.get("equity_iniziale"),
+                        "balance_picco": dati.get("equity_picco"),
+                        "equity_iniziale": dati.get("equity_iniziale"),
+                        "equity_picco": dati.get("equity_picco"),
+                        "sfida_superata": dati.get("sfida_superata"),
+                        "aggiornato_utc": dati.get("aggiornato_utc"),
+                    })
+                    return out
+    except Exception:
+        pass
+    return base
+
+
 def health():
     # `app` dice QUALE app il ponte sta servendo e da dove l'ha presa. Serve a non indovinare:
     # il difetto piu' lungo di questo progetto e' stato un utente che usava una versione vecchia
@@ -2831,6 +2903,12 @@ def health():
     # ordine eseguito) prima di dire al custode "riavviami" (gia' autorizzato dal proprietario
     # per questo preciso servizio - vedi _mt5_canale_trading_rotto sopra).
     global _mt5_canale_trading_rotto
+    try:
+        out["challenge"] = _challenge_health_snapshot()
+    except Exception:
+        out["challenge"] = {"attiva": False, "stato": "errore_lettura", "contesto": "sconosciuto",
+                            "fase": None, "limiti_attivi": {}, "motivo_blocco": "errore_lettura",
+                            "motivo": "errore_lettura", "capitale_iniziale": None, "balance_picco": None}
     if mt5_connected and _mt5_canale_trading_rotto:
         if _canale_trading_ancora_rotto():
             out["status"] = "degradato"

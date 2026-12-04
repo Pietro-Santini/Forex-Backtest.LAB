@@ -73,6 +73,14 @@ import os
 import statistics
 import sys
 
+# Cervello unico di decisione (16A): ogni parametro passa da qui.
+try:
+    from .cervello_decisioni import applica_guardrail as _applica_guardrail_cervello
+    from .cervello_decisioni import decidi_parametri as _decidi_parametri_cervello
+except ImportError:  # esecuzione diretta dalla cartella ricerca_strategie
+    from cervello_decisioni import applica_guardrail as _applica_guardrail_cervello
+    from cervello_decisioni import decidi_parametri as _decidi_parametri_cervello
+
 NON_DISP = "dato non disponibile"
 SCHEMA = "motore-apprendimento-1"
 NON_ATTRIBUITA = "NON_ATTRIBUITA"
@@ -477,6 +485,99 @@ def motivo_blocco_prudenza(strategia: str, stat: dict, nomi_reali: set[str],
     return None
 
 
+# Mappa nomi parametri del motore -> nomi accettati dal cervello (15A).
+_PARAMETRO_CERVELLO = {
+    "pausa_dopo_stop_minuti": "pausa_dopo_stop",
+}
+_PRIMA_DEFAULT = {
+    "attiva": True,
+    "rr_min": RR_MIN_BASE,
+    "distanza_min_pip": DISTANZA_MIN_PIP_BASE,
+    "pausa_dopo_stop": 0,
+    "pausa_dopo_stop_minuti": 0,
+}
+
+
+def _nome_parametro_cervello(parametro: str) -> str:
+    return _PARAMETRO_CERVELLO.get(parametro, parametro)
+
+
+def _prima_default(parametro: str):
+    if parametro in _PRIMA_DEFAULT:
+        return _PRIMA_DEFAULT[parametro]
+    return _PRIMA_DEFAULT.get(_nome_parametro_cervello(parametro))
+
+
+def decisione_parametro_via_cervello(*, parametro: str, prima, dopo, campione: int,
+                                      asset: str, strategia: str, sessione: str | None = None,
+                                      motivo: str = "", campione_minimo: int | None = None) -> dict:
+    """Passa dal cervello (15A/16A): decisione tracciata con prima/dopo/perche'.
+
+    Il cervello decide se applicare (campione minimo + guardrail). Poi si applica
+    anche il guardrail esplicito come cintura di sicurezza. Ritorna la decisione
+    finale (mai mutata in place dall'originale del cervello).
+    """
+    parametro_cervello = _nome_parametro_cervello(parametro)
+    soglia = SOGLIA_CAMPIONE if campione_minimo is None else int(campione_minimo)
+    contesto = {
+        "asset": asset,
+        "strategia": strategia,
+        "sessione": sessione,
+        "parametro": parametro_cervello,
+        "prima": prima,
+        "dopo": dopo,
+        "campione": int(campione),
+        "campione_minimo": soglia,
+        "motivo": motivo,
+        "modulo_origine": "motore_apprendimento",
+    }
+    decisione = _decidi_parametri_cervello(contesto)
+    # 16A: guardrail esplicito come secondo livello (difesa in profondita').
+    decisione = _applica_guardrail_cervello(decisione, {
+        "campione_minimo": soglia,
+    })
+    # Manteniamo anche il nome parametro originale per tracciabilita' nel report.
+    decisione["parametro_richiesto"] = parametro
+    decisione["parametro_cervello"] = parametro_cervello
+    decisione["chiave_gruppo"] = chiave(strategia, asset, sessione)
+    return decisione
+
+
+def _applica_correzione_via_cervello(correzione: dict, *, strategia: str, asset: str,
+                                      campione: int, sessione: str | None = None,
+                                      campione_minimo: int | None = None) -> tuple[dict, list[dict]]:
+    """Filtra una correzione attraverso il cervello: ritorna (parametri_applicabili, decisioni).
+
+    Ogni parametro proposto (attiva/rr_min/distanza_min_pip/pausa_dopo_stop_minuti)
+    genera una decisione tracciata. Solo quelli approvati entrano nei parametri.
+    """
+    motivo = str(correzione.get("motivo") or "")
+    applicabili: dict = {}
+    decisioni: list[dict] = []
+    for parametro, valore in correzione.items():
+        if parametro == "motivo":
+            continue
+        prima = _prima_default(parametro)
+        decisione = decisione_parametro_via_cervello(
+            parametro=parametro,
+            prima=prima,
+            dopo=valore,
+            campione=campione,
+            asset=asset,
+            strategia=strategia,
+            sessione=sessione,
+            motivo=motivo,
+            campione_minimo=campione_minimo,
+        )
+        decisioni.append(decisione)
+        if decisione.get("applicata"):
+            applicabili[parametro] = valore
+    # Il motivo resta leggibile accanto ai parametri applicati.
+    if applicabili and motivo:
+        applicabili["motivo"] = motivo
+    return applicabili, decisioni
+
+
 def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
                        opportunita: list | None = None) -> dict:
     """Costruisce il report completo.
@@ -500,6 +601,7 @@ def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
     parametri: dict[str, dict] = {}
     bloccati: list[dict] = []
     corrispondenti: list[dict] = []
+    decisioni_cervello: list[dict] = []
     n_collegati = sum(1 for p in chiuse if attribuisci_da_registro(p, indice))
     for (strategia, asset), trades in sorted(gruppi.items()):
         stat = statistiche(trades)
@@ -512,6 +614,7 @@ def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
         }
         motivo_blocco = motivo_blocco_prudenza(strategia, stat, nomi_reali, sopra_soglia)
         riga["motivo_blocco_parametro"] = motivo_blocco
+        decisioni_gruppo: list[dict] = []
         variante = None
         if sopra_soglia and not motivo_blocco:
             variante = variante_per_sessione(trades, stat)
@@ -520,11 +623,25 @@ def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
                 riga["variante_sessione_creata"] = {
                     "sessione": sess, "statistiche": stat_sotto, **info,
                 }
-                parametri[chiave(strategia, asset, sess)] = {
+                correzione_variante = {
                     "attiva": True,
                     "rr_min": (decidi_parametro(stat_sotto) or {}).get("rr_min", RR_MIN_BASE),
                     "motivo": info["motivo"],
                 }
+                applicabili_var, decisioni_var = _applica_correzione_via_cervello(
+                    correzione_variante,
+                    strategia=strategia,
+                    asset=asset,
+                    campione=int(stat_sotto.get("n_chiuse") or 0),
+                    sessione=sess,
+                    campione_minimo=SOGLIA_CAMPIONE_VARIANTE,
+                )
+                decisioni_gruppo.extend(decisioni_var)
+                decisioni_cervello.extend(decisioni_var)
+                if applicabili_var:
+                    parametri[chiave(strategia, asset, sess)] = applicabili_var
+                riga["variante_sessione_creata"]["decisioni_cervello"] = decisioni_var
+                riga["variante_sessione_creata"]["parametri_applicati"] = applicabili_var
         if correzione is not None:
             if motivo_blocco:
                 bloccati.append({"chiave": chiave(strategia, asset), "strategia": strategia,
@@ -532,9 +649,26 @@ def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
                                  "correzione_che_sarebbe_stata": correzione,
                                  "motivo": motivo_blocco})
             else:
-                parametri[chiave(strategia, asset)] = {
-                    k: v for k, v in correzione.items() if k != "motivo"
-                } | {"motivo": correzione["motivo"]}
+                applicabili, decisioni = _applica_correzione_via_cervello(
+                    correzione,
+                    strategia=strategia,
+                    asset=asset,
+                    campione=int(stat.get("n_chiuse") or 0),
+                )
+                decisioni_gruppo.extend(decisioni)
+                decisioni_cervello.extend(decisioni)
+                riga["decisioni_cervello"] = decisioni
+                if applicabili:
+                    parametri[chiave(strategia, asset)] = applicabili
+                else:
+                    # Cervello/guardrail ha bloccato: traccia come non generato.
+                    bloccati.append({
+                        "chiave": chiave(strategia, asset), "strategia": strategia,
+                        "asset": asset, "n_chiuse": stat["n_chiuse"],
+                        "correzione_che_sarebbe_stata": correzione,
+                        "motivo": "bloccata dal cervello/guardrail",
+                        "decisioni_cervello": decisioni,
+                    })
         elif motivo_blocco:
             bloccati.append({"chiave": chiave(strategia, asset), "strategia": strategia,
                              "asset": asset, "n_chiuse": stat["n_chiuse"],
@@ -548,6 +682,7 @@ def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
                                 "registro di oggi"),
                 "parametro_generato": chiave(strategia, asset) in parametri,
             })
+        riga["decisioni_cervello"] = decisioni_gruppo
         righe.append(riga)
     return {
         "schema": SCHEMA,
@@ -563,6 +698,7 @@ def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
         "parametri_generati": parametri,
         "parametri_non_generati": bloccati,
         "chiavi_non_corrispondenti": corrispondenti,
+        "decisioni_cervello": decisioni_cervello,
     }
 
 

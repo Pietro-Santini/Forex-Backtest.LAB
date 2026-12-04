@@ -66,7 +66,11 @@ MIN_CANDELE = 40
 
 ABILITATO = os.environ.get("FBL_ANALISTA_APRE", "0") == "1"
 MAX_ORDINI = int(os.environ.get("FBL_ANALISTA_MAX_ORDINI", "500"))
-MAX_PER_ASSET = int(os.environ.get("FBL_ANALISTA_MAX_PER_ASSET", "5"))
+# Tetto totale posizioni per asset (stessa + opposta direzione). Configurabile.
+MAX_PER_ASSET = int(os.environ.get(
+    "FBL_MAX_POSIZIONI_PER_ASSET",
+    os.environ.get("FBL_ANALISTA_MAX_PER_ASSET", "10"),
+))
 MAX_STOP_PIP = float(os.environ.get("FBL_ANALISTA_MAX_STOP_PIP", "50"))
 # Minuti in cui un punto con BOS + zona resta in coda aspettando la conferma del prezzo.
 ATTESA_MIN = int(os.environ.get("FBL_ANALISTA_ATTESA_MIN", "25"))
@@ -296,6 +300,76 @@ def chiave_segnale(asset, tf, barra, direzione, strategia):
     return f"{asset}|{tf}|{barra}|{direzione}|{strategia}"
 
 
+def _num(v):
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(n):
+        return None
+    return n
+
+
+def contesto_posizioni(posizioni, asset, direzione):
+    """Contesto dinamico posizioni stesso asset: stessa/opposta direzione + rischio.
+
+    Non decide il blocco (tranne il tetto totale gestito dal chiamante): serve
+    all'analista per valutare caso per caso (aprire nuova vs lasciare/gestire TP).
+    """
+    direzione = str(direzione or "").upper()
+    stessa = []
+    opposte = []
+    rischio_aperto = 0.0
+    rischio_calcolabile = False
+    for p in posizioni or []:
+        if not isinstance(p, dict):
+            continue
+        if str(p.get("symbol") or "").upper() != str(asset or "").upper():
+            continue
+        side = str(p.get("side") or p.get("type") or "").upper()
+        ticket = p.get("ticket")
+        rec = {"ticket": ticket, "side": side}
+        vol = _num(p.get("volume", p.get("lots")))
+        if vol is not None:
+            rec["volume"] = vol
+        sl = _num(p.get("sl"))
+        po = _num(p.get("price_open"))
+        if sl is not None:
+            rec["sl"] = sl
+        if po is not None:
+            rec["price_open"] = po
+        if side == direzione:
+            stessa.append(rec)
+        elif side in ("BUY", "SELL"):
+            opposte.append(rec)
+        else:
+            # side sconosciuto: conta come opposto/ignoto ma non rompe
+            opposte.append(rec)
+        # rischio aperto stesso asset (se calcolabile): distanza SL * volume * valore unita
+        if sl is not None and po is not None and vol is not None and sl > 0 and vol > 0:
+            distanza = abs(po - sl)
+            valore_unita = VALORE_UNITA_PER_LOTTO.get(str(asset or "").upper(), VALORE_UNITA_DEFAULT)
+            rischio_aperto += distanza * vol * valore_unita
+            rischio_calcolabile = True
+
+    nota = "nessuna posizione aperta sullo stesso asset"
+    if opposte and stessa:
+        nota = "asset con posizioni miste: valutare gestione opposte e TP/chiusura anticipata sulle esistenti"
+    elif opposte:
+        nota = "asset con posizioni in direzione opposta: valutare gestione posizioni opposte prima di aprire"
+    elif stessa:
+        nota = "asset con posizioni stessa direzione: valutare se aggiungere o lasciare/gestire TP sulle esistenti"
+
+    return {
+        "posizioni_stessa_direzione": len(stessa),
+        "posizioni_opposte": len(opposte),
+        "tickets_stessa_direzione": [x.get("ticket") for x in stessa],
+        "tickets_opposti": [x.get("ticket") for x in opposte],
+        "rischio_aperto_stesso_asset": (round(rischio_aperto, 8) if rischio_calcolabile else None),
+        "nota_gestione": nota,
+    }
+
+
 # ---------------------------------------------------------------------------
 # corsa
 # ---------------------------------------------------------------------------
@@ -357,11 +431,17 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
     chiavi = set(stato.get("chiavi", []))
     eventi = []
     report["eventi"] = eventi   # stesso oggetto: anche le uscite anticipate devono riportarlo
-    def evento(asset, tf, azione, motivo, esito, candidato=None, struttura=None):
+    def evento(asset, tf, azione, motivo, esito, candidato=None, struttura=None, contesto=None):
         e = {"at": report["at"], "asset": asset, "tf": tf, "azione": azione,
              "motivo": motivo, "esito": esito}
         if candidato:
             e.update({k: candidato[k] for k in ("entry", "stop", "target", "rischio", "stop_pip", "rr", "rr_costi", "direzione")})
+        fonte_contesto = contesto or candidato or {}
+        for k in ("posizioni_stessa_direzione", "posizioni_opposte",
+                  "tickets_stessa_direzione", "tickets_opposti",
+                  "rischio_aperto_stesso_asset", "nota_gestione"):
+            if k in fonte_contesto:
+                e[k] = fonte_contesto[k]
         if struttura:
             e["barra_utc"] = struttura.get("barra_utc")
             e["tipo_zona"] = struttura.get("tipo_zona")
@@ -436,36 +516,46 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
             report["riepilogo"][asset] = struttura.get("motivo", "dato non disponibile")
             continue
         candidato = calcola_candidato(struttura, pip.get(asset))
+        direzione = (candidato or {}).get("direzione") or ("BUY" if struttura.get("bos") == 1 else "SELL")
+        ctx = contesto_posizioni(posizioni, asset, direzione)
+        if isinstance(candidato, dict):
+            candidato.update(ctx)
         report["candidati"] += 1
         strategia = f"analista_{struttura['tipo_zona'].split()[0].lower()}_{TIMEFRAME}"
         chiave = chiave_segnale(asset, TIMEFRAME, struttura["barra_utc"],
-                                candidato["direzione"], strategia)
+                                direzione, strategia)
         ok_valid, motivi_valid = valida(candidato)
         if not ok_valid:
             motivo = struttura["motivo"] + "; SCARTATO: " + "; ".join(motivi_valid)
             report["riepilogo"][asset] = motivo
-            evento(asset, TIMEFRAME, "scartato", motivo, "nessun ordine", candidato, struttura)
+            evento(asset, TIMEFRAME, "scartato", motivo, "nessun ordine", candidato, struttura, ctx)
             continue
         if chiave in chiavi:
             report["riepilogo"][asset] = "già processata la candela " + struttura["barra_utc"]
             continue
         if per_asset.get(asset, 0) >= MAX_PER_ASSET:
-            report["riepilogo"][asset] = f"tetto {MAX_PER_ASSET} posizioni per asset raggiunto"
-            evento(asset, TIMEFRAME, "bloccato", report["riepilogo"][asset], "nessun ordine", candidato, struttura)
+            report["riepilogo"][asset] = (
+                f"tetto totale {MAX_PER_ASSET} posizioni per asset raggiunto "
+                f"(stessa direzione={ctx['posizioni_stessa_direzione']}, "
+                f"opposte={ctx['posizioni_opposte']}, "
+                f"tickets_stessa={ctx['tickets_stessa_direzione']}, "
+                f"tickets_opposti={ctx['tickets_opposti']})"
+            )
+            evento(asset, TIMEFRAME, "bloccato", report["riepilogo"][asset], "nessun ordine", candidato, struttura, ctx)
             continue
         if inviati_oggi >= MAX_ORDINI:
             report["riepilogo"][asset] = f"tetto giornaliero {MAX_ORDINI} raggiunto"
-            evento(asset, TIMEFRAME, "bloccato", report["riepilogo"][asset], "nessun ordine", candidato, struttura)
+            evento(asset, TIMEFRAME, "bloccato", report["riepilogo"][asset], "nessun ordine", candidato, struttura, ctx)
             continue
         if not ABILITATO:
             report["riepilogo"][asset] = "DRY-RUN: interruttore FBL_ANALISTA_APRE non e' 1"
-            evento(asset, TIMEFRAME, "proposta", struttura["motivo"], "nessun ordine (dry-run)", candidato, struttura)
+            evento(asset, TIMEFRAME, "proposta", struttura["motivo"], "nessun ordine (dry-run)", candidato, struttura, ctx)
             continue
         # Seconda verifica demo subito prima dell'unica chiamata che scrive.
         account2 = fetch(BRIDGE + "/account")
         ok2, m2 = demo_ok(fetch(BRIDGE + "/health"), account2)
         if not ok2:
-            evento(asset, TIMEFRAME, "rifiutato", "; ".join(m2), "nessun ordine", candidato, struttura)
+            evento(asset, TIMEFRAME, "rifiutato", "; ".join(m2), "nessun ordine", candidato, struttura, ctx)
             continue
         # CAPITOLO 0A: sizing 0,5% equity, mai 0.01 muto.
         try:
@@ -492,7 +582,7 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
         if sr["scartato"]:
             motivo = f"{struttura['motivo']}; SCARTATO sizing: {sr['motivo']}"
             report["riepilogo"][asset] = motivo
-            evento(asset, TIMEFRAME, "scartato", motivo, "nessun ordine", candidato, struttura)
+            evento(asset, TIMEFRAME, "scartato", motivo, "nessun ordine", candidato, struttura, ctx)
             continue
         volume = sr["lotti"]
         corpo = {"symbol": asset, "side": candidato["direzione"], "volume": volume,
@@ -508,7 +598,7 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
         except Exception as exc:
             esito = f"{type(exc).__name__}: {exc}"
             azione = "rifiutato"
-        evento(asset, TIMEFRAME, azione, struttura["motivo"], esito, candidato, struttura)
+        evento(asset, TIMEFRAME, azione, struttura["motivo"], esito, candidato, struttura, ctx)
         if azione == "aperto":
             chiavi.add(chiave)
             inviati_oggi += 1

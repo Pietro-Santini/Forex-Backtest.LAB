@@ -278,3 +278,72 @@ def test_punto_in_attesa_scade_e_non_lascia_ordini(monkeypatch, tmp_path):
     stato = json.loads((tmp_path / "stato.json").read_text(encoding="utf-8"))
     assert stato["coda"] == {}, stato.get("coda")
     assert any(e["azione"] == "scaduto" for e in r["eventi"])
+
+
+def test_contesto_posizioni_riporta_stessa_e_opposta_direzione():
+    posizioni = [
+        {"ticket": 101, "symbol": "XAUUSD", "side": "BUY", "volume": 0.01,
+         "price_open": 2000.0, "sl": 1995.0},
+        {"ticket": 102, "symbol": "XAUUSD", "side": "BUY", "volume": 0.02,
+         "price_open": 2001.0, "sl": 1996.0},
+        {"ticket": 201, "symbol": "XAUUSD", "side": "SELL", "volume": 0.01,
+         "price_open": 2005.0, "sl": 2010.0},
+        {"ticket": 301, "symbol": "EURUSD", "side": "BUY", "volume": 0.01,
+         "price_open": 1.1, "sl": 1.09},
+    ]
+    ctx = ala.contesto_posizioni(posizioni, "XAUUSD", "BUY")
+    assert ctx["posizioni_stessa_direzione"] == 2
+    assert ctx["posizioni_opposte"] == 1
+    assert ctx["tickets_stessa_direzione"] == [101, 102]
+    assert ctx["tickets_opposti"] == [201]
+    # rischio: (5*0.01*100) + (5*0.02*100) + (5*0.01*100) = 5 + 10 + 5 = 20
+    assert ctx["rischio_aperto_stesso_asset"] == pytest.approx(20.0)
+    assert "TP/chiusura anticipata" in ctx["nota_gestione"]
+    assert "miste" in ctx["nota_gestione"]
+
+
+def test_stessa_direzione_non_blocca_apertura_sotto_tetto(monkeypatch, tmp_path):
+    # 1 posizione BUY gia' aperta sullo stesso asset: NON deve bloccare (default tetto 10).
+    pos = [dict(POSIZIONE, ticket=100, side="BUY")]
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
+    r = ala.corsa(fetch, post, ORA)
+    assert len(chiamate) == 1, r["riepilogo"]
+    assert r["ordini_inviati"] == 1
+    ev_aperto = [e for e in r["eventi"] if e["azione"] == "aperto"]
+    assert len(ev_aperto) == 1
+    e = ev_aperto[0]
+    assert e["posizioni_stessa_direzione"] == 1
+    assert e["posizioni_opposte"] == 0
+    assert e["tickets_stessa_direzione"] == [100]
+    assert e["tickets_opposti"] == []
+    assert "stessa direzione" in e["nota_gestione"]
+
+
+def test_tetto_totale_configurato_blocca_anche_con_direzioni_miste(monkeypatch, tmp_path):
+    # Tetto totale 2: 1 BUY + 1 SELL sullo stesso asset => blocco (totale, non direzione).
+    pos = [dict(POSIZIONE, ticket=100, side="BUY"), dict(POSIZIONE, ticket=101, side="SELL")]
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
+    monkeypatch.setattr(ala, "MAX_PER_ASSET", 2)
+    r = ala.corsa(fetch, post, ORA)
+    assert chiamate == []
+    ev_blocco = [e for e in r["eventi"] if e["azione"] == "bloccato"]
+    assert len(ev_blocco) == 1
+    e = ev_blocco[0]
+    assert "tetto totale 2" in e["motivo"]
+    assert e["posizioni_stessa_direzione"] == 1
+    assert e["posizioni_opposte"] == 1
+    assert e["tickets_stessa_direzione"] == [100]
+    assert e["tickets_opposti"] == [101]
+
+
+def test_direzione_opposta_non_blocca_ma_contesto_e_chiaro(monkeypatch, tmp_path):
+    # Posizione opposta (SELL) mentre il segnale e' BUY: nessun blocco cieco, contesto chiaro.
+    pos = [dict(POSIZIONE, ticket=200, side="SELL")]
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
+    r = ala.corsa(fetch, post, ORA)
+    assert len(chiamate) == 1
+    ev_aperto = [e for e in r["eventi"] if e["azione"] == "aperto"][0]
+    assert ev_aperto["posizioni_stessa_direzione"] == 0
+    assert ev_aperto["posizioni_opposte"] == 1
+    assert ev_aperto["tickets_opposti"] == [200]
+    assert "direzione opposta" in ev_aperto["nota_gestione"]

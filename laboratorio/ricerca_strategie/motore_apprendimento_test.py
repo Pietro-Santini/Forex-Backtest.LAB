@@ -298,3 +298,122 @@ def test_senza_ticket_nel_registro_non_si_attribuisce_niente():
     assert report["n_posizioni_collegate_al_segnale"] == 0
     assert report["registro"]["senza_ticket"] == 40
     assert report["parametri_generati"] == {}
+
+
+# ------------------------------ integrazione cervello decisioni (15A/16A)
+
+
+def test_cervello_parametri_sotto_campione_minimo_non_applica():
+    """Sotto campione minimo il cervello NON applica e restituisce decisione tracciata."""
+    decisione = motore.decisione_parametro_via_cervello(
+        parametro="rr_min",
+        prima=1.5,
+        dopo=2.0,
+        campione=5,
+        campione_minimo=25,
+        asset="XAUUSD",
+        strategia="choch_mss",
+        motivo="test sotto campione",
+    )
+    assert decisione["applicata"] is False
+    assert decisione["motivo_blocco"] == "campione_insufficiente"
+    assert decisione["prima"] == 1.5
+    assert decisione["dopo"] == 1.5  # non applicato: resta il prima
+    assert isinstance(decisione["perche"], str) and decisione["perche"].strip()
+    assert decisione["campione"] == 5
+
+
+def test_cervello_parametri_sopra_soglia_applica_con_prima_dopo_perche():
+    """Sopra soglia e guardrail ok: applicato con prima/dopo/perche tracciati."""
+    decisione = motore.decisione_parametro_via_cervello(
+        parametro="rr_min",
+        prima=1.5,
+        dopo=2.0,
+        campione=30,
+        campione_minimo=25,
+        asset="XAUUSD",
+        strategia="choch_mss",
+        motivo="R medio debole, alzo RR minimo",
+    )
+    assert decisione["applicata"] is True
+    assert decisione["motivo_blocco"] is None
+    assert decisione["prima"] == 1.5
+    assert decisione["dopo"] == 2.0
+    assert "alzo RR minimo" in decisione["perche"]
+    assert decisione["campione"] == 30
+    assert decisione["parametro_richiesto"] == "rr_min"
+    assert decisione["parametro_cervello"] == "rr_min"
+    assert decisione["regola_guardrail"] == "guardrail_superati"
+
+
+def test_cervello_parametri_pausa_dopo_stop_minuti_mappata():
+    """Il nome pausa_dopo_stop_minuti viene accettato e mappato al cervello."""
+    decisione = motore.decisione_parametro_via_cervello(
+        parametro="pausa_dopo_stop_minuti",
+        prima=0,
+        dopo=30,
+        campione=40,
+        campione_minimo=25,
+        asset="EURUSD",
+        strategia="choch_mss",
+        motivo="pausa prudente dopo stop",
+    )
+    assert decisione["applicata"] is True
+    assert decisione["parametro_richiesto"] == "pausa_dopo_stop_minuti"
+    assert decisione["parametro_cervello"] == "pausa_dopo_stop"
+    assert decisione["dopo"] == 30
+    assert decisione["prima"] == 0
+
+
+def test_report_scrive_decisioni_cervello_tracciate():
+    """Quando il motore genera un parametro, il report contiene decisioni_cervello tracciate."""
+    def pos(n):
+        return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"T{n}",
+                "strategia": {"nome_formazione": "dato non disponibile"},
+                "esito_reale": {"esito_dichiarato": "LOSS", "motivo_broker": "SL",
+                                "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
+    registro = {"tentativi": [{"ticket": f"T{n}", "asset": "XAUUSD", "direzione_testo": "SELL",
+                               "barra_utc": "2026-12-03T10:00:00Z",
+                               "nome_formazione": "choch_mss"} for n in range(26)]}
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+                                      registro=registro)
+
+    assert "decisioni_cervello" in report
+    decisioni = report["decisioni_cervello"]
+    assert isinstance(decisioni, list) and len(decisioni) >= 1
+
+    # ogni decisione deve essere tracciata (prima/dopo/perche/campione/applicata)
+    trovata_attiva = False
+    for d in decisioni:
+        assert "prima" in d
+        assert "dopo" in d
+        assert "perche" in d and str(d["perche"]).strip()
+        assert "campione" in d
+        assert "applicata" in d
+        assert "regola" in d
+        assert d.get("modulo") == "parametri"
+        if d.get("parametro_richiesto") == "attiva":
+            trovata_attiva = True
+            assert d["applicata"] is True
+            assert d["prima"] is True
+            assert d["dopo"] is False
+            assert d["campione"] == 26
+    assert trovata_attiva, "deve esserci una decisione cervello per il parametro attiva"
+
+    # la decisione deve essere presente anche nel gruppo
+    gruppo = [g for g in report["gruppi"] if g["strategia"] == "choch_mss"][0]
+    assert gruppo["decisioni_cervello"]
+    assert gruppo["decisioni_cervello"][0]["applicata"] is True
+
+
+def test_report_sotto_soglia_non_genera_decisioni_cervello_ne_parametri():
+    """Sotto soglia: nessun parametro e nessuna decisione cervello (non si propone correzione)."""
+    def pos(i):
+        return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"S{i}",
+                "strategia": {"nome_formazione": "choch_mss"},
+                "esito_reale": {"esito_dichiarato": "WIN", "motivo_broker": "TP",
+                                "r_realizzato": 2.0, "pnl_netto_eur": 10.0}}
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(3)]},
+                                      registro={}, opportunita=[])
+    assert report["parametri_generati"] == {}
+    assert report["decisioni_cervello"] == []

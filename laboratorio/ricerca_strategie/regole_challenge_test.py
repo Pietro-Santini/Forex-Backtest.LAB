@@ -95,7 +95,10 @@ def test_one_step_superata_al_target():
         equity_start_giorno=10800,
         giorno_corrente_chiave="2026-12-04",
     )
-    assert stato["stato"] == "superata"
+    # 19C: superamento target => funded operativo (non blocco terminale)
+    assert stato["stato"] == "funded"
+    assert stato["contesto"] == "funded"
+    assert stato["sfida_superata"] is True
     assert stato["profit_pct"] >= 10.0
 
 
@@ -104,6 +107,7 @@ def test_two_step_avanza_fase_poi_superata():
         {
             "modalita": "challenge",
             "tipo_challenge": "two_step",
+            "passa_a_funded_dopo_superata": False,  # compat: mantiene superata terminale
             "fasi": [
                 {"nome": "fase1", "target_profit_pct": 8.0, "max_daily_drawdown_pct": 5.0, "max_total_drawdown_pct": 10.0},
                 {"nome": "fase2", "target_profit_pct": 5.0, "max_daily_drawdown_pct": 5.0, "max_total_drawdown_pct": 10.0},
@@ -121,8 +125,11 @@ def test_two_step_avanza_fase_poi_superata():
     assert s1["stato"] == "in_corso"
     assert s1["fase_corrente"] == 1
     assert s1["fase_nome"] == "fase2"
+    # 17B: la base della fase 2 ? l'equity dopo il superamento della fase 1
+    assert s1["equity_base_fase"] == 10800
 
-    s2 = rc.valuta_stato_challenge(
+    # 10500 rispetto alla base fase2 (10800) NON ? +5%: deve restare in corso
+    s2_non_basta = rc.valuta_stato_challenge(
         cfg,
         equity_iniziale=10000,
         equity_corrente=10500,
@@ -131,8 +138,23 @@ def test_two_step_avanza_fase_poi_superata():
         giorno_corrente_chiave="d2",
         stato_precedente=s1,
     )
+    assert s2_non_basta["stato"] == "in_corso"
+    assert s2_non_basta["fase_nome"] == "fase2"
+    assert s2_non_basta["profit_pct"] < 0  # 10500 vs base 10800
+
+    # 11340 = +5% rispetto alla base fase2 (10800) => superata
+    s2 = rc.valuta_stato_challenge(
+        cfg,
+        equity_iniziale=10000,
+        equity_corrente=11340,
+        equity_picco=11340,
+        equity_start_giorno=11000,
+        giorno_corrente_chiave="d3",
+        stato_precedente=s1,
+    )
     assert s2["stato"] == "superata"
     assert s2["profit_pct"] >= 5.0
+    assert s2["equity_base_fase"] == 10800
 
 
 def test_instant_superata_e_fallita():
@@ -153,7 +175,9 @@ def test_instant_superata_e_fallita():
         equity_start_giorno=10400,
         giorno_corrente_chiave="d1",
     )
-    assert ok["stato"] == "superata"
+    # 19C: superata => funded operativo
+    assert ok["stato"] == "funded"
+    assert ok["sfida_superata"] is True
 
     ko = rc.valuta_stato_challenge(
         cfg,
@@ -239,3 +263,194 @@ def test_reset_dopo_fallimento_riparte_da_capo():
     assert dopo["stato"] == "in_corso"
     ok2, _ = rc.puo_aprire_nuova_posizione(cfg, dopo, posizioni_aperte=0)
     assert ok2 is True
+
+
+def test_17b_fase2_base_e_equity_post_superamento_fase1():
+    cfg = rc.normalizza_config({
+        "modalita": "challenge",
+        "tipo_challenge": "two_step",
+        "fasi": [
+            {"nome": "fase1", "target_profit_pct": 8.0, "max_daily_drawdown_pct": 5.0, "max_total_drawdown_pct": 10.0},
+            {"nome": "fase2", "target_profit_pct": 5.0, "max_daily_drawdown_pct": 5.0, "max_total_drawdown_pct": 10.0},
+        ],
+        "passa_a_funded_dopo_superata": False,
+    })
+    # Fase 1: base = equity iniziale challenge
+    s0 = rc.valuta_stato_challenge(cfg, 10000, 10000, 10000, 10000, "d0", None)
+    assert s0["equity_base_fase"] == 10000
+    assert s0["fase_corrente"] == 0
+
+    # Supera fase 1 a 10800 (8% su 10000)
+    s1 = rc.valuta_stato_challenge(cfg, 10000, 10800, 10800, 10600, "d1", s0)
+    assert s1["fase_corrente"] == 1
+    assert s1["equity_base_fase"] == 10800  # base fase2 = equity dopo superamento fase1
+    assert s1["equity_iniziale"] == 10000    # iniziale challenge resta invariata
+
+    # Stesso equity 10800 in fase2 => profit 0% sulla base fase2 (non 8% sulla iniziale)
+    s1b = rc.valuta_stato_challenge(cfg, 10000, 10800, 10800, 10800, "d2", s1)
+    assert s1b["stato"] == "in_corso"
+    assert s1b["profit_pct"] == 0.0
+    assert s1b["fase_nome"] == "fase2"
+
+
+def test_18a_drawdown_totale_default_da_equity_iniziale_e_picco_configurabile():
+    base = {
+        "modalita": "challenge",
+        "tipo_challenge": "one_step",
+        "max_daily_drawdown_pct": 100.0,  # non interferisce
+        "max_total_drawdown_pct": 10.0,
+        "target_profit_pct": 100.0,
+    }
+    # Default: da equity iniziale. equity iniziale 10000, picco 12000, corrente 9500 => -5% da iniziale
+    cfg_iniziale = rc.normalizza_config({**base, "total_drawdown_tipo": "iniziale"})
+    s_ini = rc.valuta_stato_challenge(cfg_iniziale, 10000, 9500, 12000, 9500, "d1")
+    assert s_ini["stato"] == "in_corso"
+    assert abs(s_ini["dd_totale_pct"] - 5.0) < 0.01
+
+    # Picco/trailing: 9500 vs picco 12000 => -20.833% => fallita
+    cfg_picco = rc.normalizza_config({**base, "total_drawdown_tipo": "picco"})
+    s_picco = rc.valuta_stato_challenge(cfg_picco, 10000, 9500, 12000, 9500, "d1")
+    assert s_picco["stato"] == "fallita"
+    assert s_picco["dd_totale_pct"] > 20.0
+
+    # Default esplicito ? "iniziale"
+    cfg_default = rc.normalizza_config(base)
+    assert cfg_default["total_drawdown_tipo"] == "iniziale"
+
+
+def test_19c_superata_passa_a_funded_e_puo_operare_con_limiti_funded():
+    cfg = rc.normalizza_config({
+        "modalita": "challenge",
+        "tipo_challenge": "one_step",
+        "target_profit_pct": 10.0,
+        "max_daily_drawdown_pct": 5.0,
+        "max_total_drawdown_pct": 10.0,
+        "max_posizioni_aperte": 2,
+        "rischio_per_operazione_pct": 0.5,
+        "passa_a_funded_dopo_superata": True,
+        "funded": {
+            "max_daily_drawdown_pct": 4.0,
+            "max_total_drawdown_pct": 8.0,
+            "max_posizioni_aperte": 3,
+            "rischio_per_operazione_pct": 0.25,
+        },
+    })
+    s = rc.valuta_stato_challenge(cfg, 10000, 11000, 11000, 10800, "d1")
+    assert s["stato"] == "funded"
+    assert s["contesto"] == "funded"
+    assert s["sfida_superata"] is True
+
+    # Pu? aprire in funded se rispetta limiti funded
+    ok, motivo = rc.puo_aprire_nuova_posizione(cfg, s, posizioni_aperte=1, rischio_operazione_pct=0.20)
+    assert ok is True
+    assert "funded" in motivo.lower()
+
+    # Bloccata da limite posizioni funded (3)
+    ko_pos, motivo_pos = rc.puo_aprire_nuova_posizione(cfg, s, posizioni_aperte=3)
+    assert ko_pos is False
+    assert "funded" in motivo_pos.lower()
+
+    # Bloccata da rischio funded (0.25%)
+    ko_r, motivo_r = rc.puo_aprire_nuova_posizione(cfg, s, posizioni_aperte=0, rischio_operazione_pct=0.5)
+    assert ko_r is False
+    assert "rischio" in motivo_r.lower()
+
+    # DD funded viene valutato e pu? fallire
+    s_ko = rc.valuta_stato_challenge(cfg, 10000, 9000, 11000, 9000, "d2", s)
+    assert s_ko["stato"] == "fallita"
+    assert s_ko["contesto"] == "funded"
+    assert "funded" in (s_ko["motivo"] or "").lower()
+
+
+def test_19c_superata_senza_transizione_funded_resta_bloccata_compat():
+    cfg = rc.normalizza_config({
+        "modalita": "challenge",
+        "tipo_challenge": "one_step",
+        "target_profit_pct": 10.0,
+        "passa_a_funded_dopo_superata": False,
+    })
+    s = rc.valuta_stato_challenge(cfg, 10000, 11000, 11000, 10800, "d1")
+    assert s["stato"] == "superata"
+    ok, motivo = rc.puo_aprire_nuova_posizione(cfg, s, posizioni_aperte=0)
+    assert ok is False
+    assert "superata" in motivo.lower()
+
+
+def test_20a_nessun_preset_upcomers_hardcoded():
+    cfg = rc.normalizza_config(None)
+    blob = repr(cfg).lower()
+    assert "upcomers" not in blob
+    assert "up comer" not in blob
+    # default resta generico
+    assert cfg["tipo_challenge"] == "one_step"
+    assert cfg["modalita"] == "libero"
+    # normalizzazione non inietta nomi provider
+    cfg2 = rc.normalizza_config({"modalita": "challenge", "tipo_challenge": "two_step"})
+    blob2 = repr(cfg2).lower()
+    assert "upcomers" not in blob2
+    # i nomi fase default sono generici
+    assert [f["nome"] for f in cfg2["fasi"]] == ["fase1", "fase2"]
+
+
+def test_limiti_attivi_espongono_min_days_e_contesto():
+    cfg = rc.normalizza_config({
+        "modalita": "challenge",
+        "tipo_challenge": "two_step",
+        "fasi": [
+            {"nome": "fase1", "target_profit_pct": 8, "max_daily_drawdown_pct": 5, "max_total_drawdown_pct": 10, "min_days": 3},
+            {"nome": "fase2", "target_profit_pct": 5, "max_daily_drawdown_pct": 5, "max_total_drawdown_pct": 10, "min_days": 0},
+        ],
+    })
+    s = rc.valuta_stato_challenge(cfg, 10000, 10000, 10000, 10000, "d1")
+    assert s["limiti_attivi"]["min_days"] == 3
+    assert s["limiti_attivi"]["contesto"] == "challenge"
+    assert s["contesto"] == "challenge"
+
+    # funded espone min_days (0) e contesto funded
+    s_funded = {
+        "stato": "funded",
+        "contesto": "funded",
+        "fase_corrente": 1,
+        "fase_nome": "funded",
+    }
+    lim_f = rc._limiti_attivi_funded(cfg)
+    assert lim_f["contesto"] == "funded"
+    assert lim_f["min_days"] == 0
+
+
+def test_sintesi_health_challenge_espone_campi_richiesti():
+    from stato_challenge import sintesi_challenge_per_health
+
+    stato = {
+        "modalita": "challenge",
+        "stato": "funded",
+        "contesto": "funded",
+        "fase": 1,
+        "fase_nome": "funded",
+        "equity_iniziale": 10000.0,
+        "equity_picco": 11200.0,
+        "motivo": "Target fase1 raggiunto; passaggio a funded (limiti funded attivi).",
+        "sfida_superata": True,
+        "limiti_attivi": {
+            "rischio_per_operazione_pct": 0.25,
+            "max_daily_drawdown_pct": 4.0,
+            "max_total_drawdown_pct": 8.0,
+            "min_days": 0,
+        },
+        "aggiornato_utc": "2026-12-04T10:00:00Z",
+    }
+    h = sintesi_challenge_per_health(stato)
+    assert h["attiva"] is True
+    assert h["stato"] == "funded"
+    assert h["contesto"] == "funded"
+    assert h["fase"] == "funded"
+    assert h["limiti_attivi"]["rischio_per_operazione_pct"] == 0.25
+    assert h["limiti_attivi"]["dd_cap_pct"] == 8.0
+    assert h["limiti_attivi"]["giorni_min"] == 0
+    assert h["capitale_iniziale"] == 10000.0
+    assert h["balance_picco"] == 11200.0
+    assert h["motivo_blocco"]
+
+    vuoto = sintesi_challenge_per_health(None)
+    assert vuoto["attiva"] is False
+    assert vuoto["stato"] is None

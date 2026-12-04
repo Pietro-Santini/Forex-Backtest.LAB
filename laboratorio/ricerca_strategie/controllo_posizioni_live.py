@@ -47,8 +47,10 @@ campi distinti, letti dal pannello da controllo_posizioni_loop.py come gia' face
 FBL_CHIUSURA_AUTOMATICA: generale.chiusuraAutomatica governa la chiusura,
 generale.breakEvenTrailing governa break-even/trailing/allineamento stop. Entrambi ACCESI
 di default nel pannello (se il pannello non ha mai salvato nulla, o lo ha salvato prima che
-esistesse il secondo interruttore). Dal modulo, per una prova a mano senza variabili, il
-default resta spento: nessuna scrittura possibile senza che qualcuno l'abbia chiesta.
+esistesse il secondo interruttore). Dal modulo, anche FBL_CHIUSURA_AUTOMATICA e' ACCESO di
+default (4 dicembre 2026, decisione proprietario; allineato al pannello/loop): le guardie
+(demo verificata, invalidazione MISURATA, tetto giornaliero) restano obbligatorie. Per una
+prova manuale senza scritture impostare esplicitamente FBL_CHIUSURA_AUTOMATICA=0.
 
 GIORNALE DEGLI ESITI, UN FILE PER GIORNO (4 dicembre 2026): salva() accumula in
 risultati/controllo_posizioni_eventi_YYYY-MM-DD.json TUTTE le azioni del giorno - tentate,
@@ -132,6 +134,11 @@ except ImportError as exc:  # pratica: se il modulo non c'e', il programma si fe
     raise SystemExit(f"modello condiviso non importabile: {exc}")
 
 try:
+    from cervello_decisioni import decidi_gestione as _cervello_decidi_gestione  # type: ignore
+except Exception:  # fail-safe: modulo cervello opzionale, mai bloccare il controllo
+    _cervello_decidi_gestione = None
+
+try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, OSError):
@@ -148,7 +155,7 @@ EVENTI_MD = RISULTATI / "controllo_posizioni_eventi.md"
 # giornale della giornata sopravvive ai giri che non producono eventi nuovi.
 EVENTI_GIORNO_PREFISSO = "controllo_posizioni_eventi_"
 
-ABILITATO = os.environ.get("FBL_CHIUSURA_AUTOMATICA", "0") == "1"
+ABILITATO = os.environ.get("FBL_CHIUSURA_AUTOMATICA", "1") == "1"  # default ACCESO (decisione proprietario 4/12/2026; allineato a loop/pannello)
 # Secondo interruttore (4 dicembre 2026): comanda SOLO gli spostamenti di stop
 # (break-even, trailing, allineamento di gruppo), non la chiusura.
 STOP_ABILITATO = os.environ.get("FBL_STOP_AUTOMATICO", "0") == "1"
@@ -381,15 +388,32 @@ def decidi(pl: float, struttura: dict, demo: bool, abilitato: bool,
             # nulla, entra nel motivo accanto alla misura della struttura.
             motivi.append(f"segnale sessione: {motivo_sessione}")
         return {"azione": "da_chiudere", "motivo": " | ".join(motivi)}
+    # 11A+/12A (4 dicembre 2026, decisione proprietario): vicino al TP (progresso >= 60%)
+    # e struttura cambia/rotta => take profit anticipato, con motivo NUMERICO. Se non si
+    # chiude (interruttore spento / tetto), la proposta porta gli stessi numeri e il PASSO
+    # 2ter puo' applicare stop profit di protezione (mai peggiorare lo stop).
+    vicino_tp = isinstance(progresso_target, (int, float)) and progresso_target >= SOGLIA_VICINO_TP
+    progress_pct = f"{progresso_target * 100:.1f}%" if isinstance(progresso_target, (int, float)) else NON_DISP
+    misura = (f"livello rotto {struttura.get('riferimento')}, "
+              f"chiusura ultima candela {struttura.get('chiusura_ultima')}, "
+              f"soglia {struttura.get('soglia_rumore')}")
     if not abilitato:
+        prefisso = "take profit anticipato" if vicino_tp else "struttura rotta"
         return {"azione": "proposta", "motivo":
-                f"struttura rotta, P/L +{pl:.2f} EUR; chiusura non inviata perche' "
+                f"{prefisso}: progresso verso TP {progress_pct} (soglia {SOGLIA_VICINO_TP*100:.0f}%), "
+                f"P/L +{pl:.2f} EUR, {misura}; chiusura non inviata perche' "
                 "FBL_CHIUSURA_AUTOMATICA non e' 1"}
     if cap_rimanente <= 0:
+        prefisso = "take profit anticipato" if vicino_tp else "struttura rotta"
         return {"azione": "proposta", "motivo":
-                f"struttura rotta, P/L +{pl:.2f} EUR; tetto giornaliero di "
+                f"{prefisso}: progresso verso TP {progress_pct} (soglia {SOGLIA_VICINO_TP*100:.0f}%), "
+                f"P/L +{pl:.2f} EUR, {misura}; tetto giornaliero di "
                 f"{MAX_CHIUSURE} chiusure raggiunto"}
+    if vicino_tp:
+        motivi.append("take profit anticipato: vicino al TP e struttura cambiata")
+        motivi.append(f"progresso verso TP {progress_pct} >= soglia {SOGLIA_VICINO_TP*100:.0f}%")
     motivi.append(f"struttura rotta: {struttura['motivo']}")
+    motivi.append(misura)
     motivi.append(f"P/L netto +{pl:.2f} EUR, demo verificata, interruttore acceso")
     return {"azione": "da_chiudere", "motivo": " | ".join(motivi)}
 
@@ -400,6 +424,10 @@ def decidi(pl: float, struttura: dict, demo: bool, abilitato: bool,
 # (si rinuncerebbe a un guadagno ancora tutto da fare), sopra lo spread che si allarga nei
 # minuti del cambio sessione pesa di piu' del poco che resta fino al target.
 SOGLIA_PROGRESSO_SESSIONE = 0.6
+# 12A (4 dicembre 2026, decisione proprietario): "vicino al TP" = progresso verso il target
+# >= 60% (0.6). Usato per la chiusura anticipata / stop profit intelligente quando la
+# struttura cambia: sotto questa soglia non si anticipa per "vicinanza al TP" (fail-safe).
+SOGLIA_VICINO_TP = 0.6
 # Finestra temporale attorno al cambio sessione, in minuti, dichiarata in UN posto solo
 # (il pannello la cambia, il codice la legge da qui): 1 minuto è il valore salvato oggi dal
 # proprietario. La regola è "N minuti PRIMA" del cambio, non dopo.
@@ -668,6 +696,123 @@ def decidi_trailing(pos: dict, struttura: dict, pip: float | None) -> dict | Non
                    "struttura ICT, mai una distanza fissa, mai all'indietro"),
     }
 
+
+
+def _livelli_precedenti_da_struttura(struttura: dict) -> dict:
+    """Estrae livelli precedenti/strutturali disponibili dal contesto struttura (misurati)."""
+    if not isinstance(struttura, dict):
+        return {}
+    livelli = {}
+    if isinstance(struttura.get("riferimento"), (int, float)):
+        livelli["livello_invalido"] = float(struttura["riferimento"])
+        livelli["livello_struttura"] = float(struttura["riferimento"])
+    if isinstance(struttura.get("chiusura_ultima"), (int, float)):
+        livelli["chiusura_ultima"] = float(struttura["chiusura_ultima"])
+    return livelli
+
+
+def _contesto_gestione_cervello(pos: dict, struttura: dict, progresso_target: float | None,
+                                asset: str | None = None) -> dict:
+    """Costruisce il contesto per il cervello unico di gestione (tracciato, senza I/O)."""
+    lato = lato_posizione(pos)
+    struttura_invalida = struttura.get("invalidata") is True
+    misura_ok = invalidazione_misurata(struttura)
+    livelli = _livelli_precedenti_da_struttura(struttura)
+    sl_attuale = pos.get("sl")
+    apertura = pos.get("price_open")
+    prezzo = pos.get("price_current")
+    be_attivo = False
+    if isinstance(sl_attuale, (int, float)) and isinstance(apertura, (int, float)):
+        if lato == "buy":
+            be_attivo = sl_attuale >= apertura
+        elif lato == "sell":
+            be_attivo = sl_attuale <= apertura
+    return {
+        "asset": asset or pos.get("symbol"),
+        "direzione": lato.upper() if isinstance(lato, str) else lato,
+        "entry": apertura,
+        "tp": pos.get("tp"),
+        "sl": sl_attuale,
+        "prezzo_attuale": prezzo,
+        "progresso_tp": progresso_target,
+        "struttura_invalida": struttura_invalida,
+        "struttura_valida": (struttura.get("invalidata") is False),
+        "invalidazione_misurata": misura_ok,
+        "livelli_precedenti": livelli,
+        "livello_invalido": livelli.get("livello_invalido"),
+        "profitto_eur": pl_netto_euro(pos),
+        "be_attivo": be_attivo,
+        "trailing_attivo": False,  # non noto qui: gestito dalle regole locali
+        "stop_profit_attivo": False,
+        "soglia_chiusura_anticipata": SOGLIA_VICINO_TP,
+    }
+
+
+def decidi_stop_profit(pos: dict, struttura: dict, progresso_target: float | None,
+                       pip: float | None) -> dict | None:
+    """Stop profit di protezione (11A+/12A, 4 dicembre 2026).
+
+    Si attiva quando il prezzo e' vicino al TP (progresso >= SOGLIA_VICINO_TP) ma la
+    struttura e' cambiata/rotta con INVALIDAZIONE MISURATA: se la chiusura anticipata non
+    parte (interruttore spento/tetto), almeno si protegge il guadagno spostando lo stop.
+    Livello: almeno break-even (apertura +/- margine 0.1 pip a favore), mai peggio dello SL
+    attuale, mai oltre il prezzo attuale. Nessuna azione senza misura/numeri (fail-safe)."""
+    if not isinstance(progresso_target, (int, float)) or progresso_target < SOGLIA_VICINO_TP:
+        return None
+    if not invalidazione_misurata(struttura):
+        return None
+    if pl_netto_euro(pos) <= 0:
+        return None
+    lato = lato_posizione(pos)
+    apertura = pos.get("price_open")
+    sl_attuale = pos.get("sl")
+    prezzo = pos.get("price_current")
+    if (lato is None or not isinstance(apertura, (int, float))
+            or not isinstance(sl_attuale, (int, float)) or not sl_attuale
+            or not isinstance(prezzo, (int, float))):
+        return None
+    margine = 0.1 * pip if isinstance(pip, (int, float)) and pip > 0 else 0.0
+    be = apertura + margine if lato == "buy" else apertura - margine
+    # livello protettivo: almeno BE; mai arretrare rispetto allo SL attuale
+    nuovo_sl = max(be, sl_attuale) if lato == "buy" else min(be, sl_attuale)
+    # Livelli precedenti/struttura (misurati): usa il livello invalido come ancora
+    # strutturale solo se migliora la protezione e resta dalla parte sicura del prezzo.
+    livelli = _livelli_precedenti_da_struttura(struttura)
+    livello_struttura = livelli.get("livello_struttura")
+    livello_usato = "break_even"
+    if isinstance(livello_struttura, (int, float)):
+        candidato = livello_struttura - margine if lato == "buy" else livello_struttura + margine
+        if lato == "buy" and candidato > nuovo_sl and candidato < prezzo:
+            nuovo_sl = candidato
+            livello_usato = "livello_struttura_precedente"
+        elif lato == "sell" and candidato < nuovo_sl and candidato > prezzo:
+            nuovo_sl = candidato
+            livello_usato = "livello_struttura_precedente"
+    # mai oltre il prezzo attuale (sarebbe chiusura immediata/ordine invalido)
+    if lato == "buy" and nuovo_sl >= prezzo:
+        nuovo_sl = sl_attuale  # non peggiorare/non forzare
+    if lato == "sell" and nuovo_sl <= prezzo:
+        nuovo_sl = sl_attuale
+    migliora = (nuovo_sl > sl_attuale) if lato == "buy" else (nuovo_sl < sl_attuale)
+    if not migliora:
+        return None
+    progress_pct = progresso_target * 100.0
+    misura = (f"livello rotto {struttura.get('riferimento')}, "
+              f"chiusura ultima candela {struttura.get('chiusura_ultima')}, "
+              f"soglia {struttura.get('soglia_rumore')}")
+    livelli_txt = ", ".join(f"{k}={v:.5g}" for k, v in livelli.items()) or NON_DISP
+    return {
+        "nuovo_sl": nuovo_sl,
+        "prima": sl_attuale,
+        "dopo": nuovo_sl,
+        "livello_usato": livello_usato,
+        "livelli_precedenti": livelli,
+        "motivo": (f"stop profit di protezione: progresso verso TP {progress_pct:.1f}% "
+                   f">= soglia {SOGLIA_VICINO_TP*100:.0f}%, struttura cambiata/rotta "
+                   f"({misura}) - stop portato a {nuovo_sl:.5g} (base {livello_usato}, "
+                   f"livelli precedenti: {livelli_txt}) per proteggere il guadagno "
+                   f"(mai peggio dello SL precedente {sl_attuale:.5g})"),
+    }
 
 def chiave_evento(ticket: object, barra: object, azione: str) -> str:
     return f"v{VERSIONE_REGOLA}|{ticket}@{barra}@{azione}"
@@ -1012,12 +1157,42 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                            vicino_sessione=vicino_sessione, progresso_target=progresso,
                            chiudi_prima_sessione=chiudi_prima_sessione,
                            motivo_sessione=motivo_sessione if vicino_sessione else None)
+        # Cervello unico (14B/16A): decisione tracciata di gestione.
+        decisione_cervello = None
+        if _cervello_decidi_gestione is not None:
+            try:
+                contesto_g = _contesto_gestione_cervello(pos, struttura, progresso, asset=asset)
+                decisione_cervello = _cervello_decidi_gestione(contesto_g)
+            except Exception as exc:
+                decisione_cervello = {"errore": f"{type(exc).__name__}: {exc}"}
+        if decisione_cervello:
+            decisione["decisione_cervello"] = decisione_cervello
+            # 11A+/12A: se il cervello chiede CHIUDI_ANTICIPATA e la misura e' ok, chiudi
+            # (take profit anticipato). Fail-safe: mai chiusura in perdita senza misura.
+            if (isinstance(decisione_cervello, dict)
+                    and decisione_cervello.get("azione") == "CHIUDI_ANTICIPATA"
+                    and invalidazione_misurata(struttura)
+                    and isinstance(progresso, (int, float))
+                    and progresso >= SOGLIA_VICINO_TP
+                    and pl > 0):
+                if decisione.get("azione") == "osservato":
+                    # cervello piu' prudente del caso "struttura regge" non dovrebbe accadere,
+                    # ma non forzare senza le guardie di decidi(); qui solo traccia.
+                    pass
+                elif decisione.get("azione") in ("da_chiudere", "proposta"):
+                    decisione["motivo"] = (
+                        decisione.get("motivo", "") + " | decisione_cervello="
+                        + str(decisione_cervello.get("perche")))
+            # Per chiusura in perdita con invalidazione misurata (regola proprietario),
+            # se il cervello non ha emesso CHIUDI_ANTICIPATA (manca progresso>=soglia) la
+            # decisione resta quella di decidi() (fail-safe gia' misurato).
         if decisione["azione"] == "da_chiudere":
             cap_residuo -= 1
         if struttura.get("invalidata") is None:
             senza_struttura += 1
         decisioni.append({"ticket": ticket, "asset": asset, "pl": pl, "pos": pos,
                           "struttura": struttura, "decisione": decisione,
+                          "progresso_tp": progresso, "decisione_cervello": decisione_cervello,
                           "pip": pip.get(asset)})
 
     # CURA del 4 dicembre 2026: il giro viene contato come "senza struttura" se anche una
@@ -1174,11 +1349,42 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         if ticket in tickets_gia_modificati:
             continue
         struttura = d["struttura"]
-        azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
-        azione_be_tr = azione_be or decidi_trailing(d["pos"], struttura, d["pip"])
+        cervello = d.get("decisione_cervello") if isinstance(d, dict) else None
+        azione_cervello = cervello.get("azione") if isinstance(cervello, dict) else None
+        progresso = d.get("progresso_tp")
+        if progresso is None:
+            progresso = progresso_verso_target(d["pos"])
+        # Cervello unico (14B/16A): usa la decisione tracciata per orientare la gestione.
+        azione_be = None
+        azione_tr = None
+        azione_sp = None
+        if azione_cervello == "MUOVI_BE":
+            azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
+        elif azione_cervello == "ATTIVA_TRAILING":
+            azione_tr = decidi_trailing(d["pos"], struttura, d["pip"])
+            if azione_tr is None:
+                azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
+        elif azione_cervello == "CHIUDI_ANTICIPATA":
+            # Non chiusa (interruttore/tetto/proposta): applica stop profit di protezione
+            # basato su livelli precedenti/struttura, mai peggiore (11A+/12A).
+            azione_sp = decidi_stop_profit(d["pos"], struttura, progresso, d.get("pip"))
+        else:
+            # fallback compatibile: logica locale esistente
+            azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
+            azione_tr = None if azione_be is not None else decidi_trailing(d["pos"], struttura, d["pip"])
+        # 11A+/12A: se non si chiude ma la posizione e' vicina al TP e la struttura e'
+        # rotta in modo misurato, almeno proteggi con stop profit (mai peggiorare SL).
+        if azione_be is None and azione_tr is None and azione_sp is None:
+            azione_sp = decidi_stop_profit(d["pos"], struttura, progresso, d.get("pip"))
+        azione_be_tr = azione_be or azione_tr or azione_sp
         if azione_be_tr is None:
             continue
-        nome_azione = "break_even" if azione_be is not None else "trailing_stop"
+        if azione_be is not None:
+            nome_azione = "break_even"
+        elif azione_tr is not None:
+            nome_azione = "trailing_stop"
+        else:
+            nome_azione = "stop_profit"
         nuovo_sl = azione_be_tr["nuovo_sl"]
         chiave = chiave_evento(ticket, nuovo_sl, nome_azione)
         if chiave in chiavi:
@@ -1199,12 +1405,20 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                 azione, esito = "rifiutato", f"{type(exc).__name__}: {exc}"
         chiavi.add(chiave)
         nome_formazione = strategia_per_ticket(ticket)
+        motivo_finale = azione_be_tr["motivo"]
+        if isinstance(cervello, dict) and cervello.get("perche"):
+            motivo_finale += f" | decisione_cervello={cervello.get('azione')}: {cervello.get('perche')}"
         eventi_sl.append({
             "at": rapporto["at"], "ticket": ticket, "asset": d["asset"],
             "lato": struttura.get("lato"), "azione": azione, "pl_netto_eur": d["pl"],
             "strategia": nome_formazione, "nome_formazione": nome_formazione,
-            "motivo": azione_be_tr["motivo"], "esito": esito, "struttura": None,
+            "motivo": motivo_finale, "esito": esito, "struttura": None,
             "chiave": chiave,
+            "prima": {"sl": d["pos"].get("sl")},
+            "dopo": {"sl": nuovo_sl},
+            "perche": motivo_finale,
+            "livelli_precedenti": azione_be_tr.get("livelli_precedenti") or _livelli_precedenti_da_struttura(struttura),
+            "decisione_cervello": cervello,
         })
 
     # PASSO 3: un evento per posizione, nello stesso ordine e con la stessa forma di prima.
@@ -1232,6 +1446,8 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
             "nome_formazione": nome_formazione,
             "pl_netto_eur": pl, "motivo": decisione["motivo"], "esito": esito,
             "struttura": struttura, "chiave": chiave,
+            "decisione_cervello": d.get("decisione_cervello"),
+            "progresso_tp": d.get("progresso_tp"),
         }
         eventi.append(evento)
     eventi.extend(eventi_sl)

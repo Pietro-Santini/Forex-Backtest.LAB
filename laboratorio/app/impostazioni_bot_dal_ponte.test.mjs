@@ -99,7 +99,7 @@ test('primo avvio, deposito vuoto: la copia del ponte viene adottata', async () 
     })()`);
     assert.equal(r.rischio, 0.75, 'con il deposito vuoto la copia del ponte è l unica che c è');
     assert.equal(r.master, true);
-    assert.equal(r.tetto, 3, 'i campi che il ponte non manda restano quelli di fabbrica, non vuoti');
+    assert.equal(r.tetto, 10, 'i campi che il ponte non manda restano quelli di fabbrica, non vuoti');
     assert.equal(r.salvatoAt, '2026-11-20T06:00:00.000Z');
     assert.equal(r.aSchermo, '0.75');
     assert.deepEqual(errori, []);

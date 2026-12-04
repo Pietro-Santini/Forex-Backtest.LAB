@@ -253,18 +253,20 @@ def test_chiave_tempo_assoluto_non_indice_relativo():
 
 
 def test_coesistenza_con_tetto_per_asset():
-    """Il tetto 5 per asset resta prioritario e convive con la regola §12."""
-    reg = registro(reg_riga(500), reg_riga(501), reg_riga(502), reg_riga(503), reg_riga(504))
-    pos = [posizione(t) for t in (500, 501, 502, 503, 504)]
-    assert mod.conta_posizioni_per_asset(pos) == {"XAUUSD": 5}
-    riga = mod.valuta(opp(), prezzi(), {}, 10, 0, 10000.0, {"XAUUSD": 5}, pos, reg, None)
+    """Il tetto per asset resta prioritario e convive con la regola 12 (default 10, configurabile)."""
+    # Tetto per asset raggiunto (10): blocca per tetto asset.
+    tickets = list(range(500, 510))
+    reg = registro(*[reg_riga(tk) for tk in tickets])
+    pos = [posizione(tk) for tk in tickets]
+    assert mod.conta_posizioni_per_asset(pos) == {"XAUUSD": 10}
+    riga = mod.valuta(opp(), prezzi(), {}, 10, 0, 10000.0, {"XAUUSD": 10}, pos, reg, None)
     assert riga["esito"] == "NON INVIATO"
-    assert mod.motivo_tetto_asset("XAUUSD", 5) in riga["motivo"]
-    # Sotto il tetto per asset ma con la stessa strategia aperta: decide la regola §12.
+    assert mod.motivo_tetto_asset("XAUUSD", 10) in riga["motivo"]
+    # Sotto il tetto per asset ma con la stessa strategia aperta: decide la regola 12.
     pos4 = pos[:4]
     reg4 = registro(*[reg["tentativi"][i] for i in range(4)])
     riga4 = mod.valuta(opp(), prezzi(), {}, 10, 0, 10000.0, {"XAUUSD": 4}, pos4, reg4, None)
-    assert "già una posizione aperta per choch_mss|XAUUSD" in riga4["motivo"]
+    assert "posizione aperta per choch_mss|XAUUSD" in riga4["motivo"]
 
 
 def test_scaletta_con_un_solo_target_non_basta():
@@ -437,13 +439,13 @@ def test_main_dry_run_zero_post(tmp_path, monkeypatch):
 
 
 def test_eccedenze_preesistenti_restano_fuori_regola_senza_chiuderle(monkeypatch):
-    """Le 9 posizioni GBPUSD pre-esistenti non vengono chiuse: solo nuovi rifiuti."""
+    """Le 10 posizioni GBPUSD pre-esistenti non vengono chiuse: solo nuovi rifiuti (tetto default 10)."""
     monkeypatch.setattr(mod, "POST_CHIAMATE", 0)
-    pos = [posizione(900 + i, "GBPUSD") for i in range(9)]
-    assert mod.conta_posizioni_per_asset(pos)["GBPUSD"] == 9
+    pos = [posizione(900 + i, "GBPUSD") for i in range(10)]
+    assert mod.conta_posizioni_per_asset(pos)["GBPUSD"] == 10
     riga = mod.valuta(opp(asset="GBPUSD", entry=1.30, sl=1.29, tp=1.32),
                       {"GBPUSD": {"prezzo": 1.30, "timestamp_utc": BARRA, "fonte": "prova"}},
-                      {}, 10, 0, 10000.0, {"GBPUSD": 9}, pos, None, None)
+                      {}, 10, 0, 10000.0, {"GBPUSD": 10}, pos, None, None)
     assert riga["esito"] == "NON INVIATO"
-    assert mod.motivo_tetto_asset("GBPUSD", 9) in riga["motivo"]
+    assert mod.motivo_tetto_asset("GBPUSD", 10) in riga["motivo"]
     assert mod.POST_CHIAMATE == 0  # nessuna chiusura, nessun invio

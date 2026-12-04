@@ -92,6 +92,9 @@ def prepara(monkeypatch, tmp_path, pos=None, m1=None, abilitato=False, post=None
         chiamate.append((url, corpo))
         if post is not None:
             return post(url, corpo)
+        # modify SL: corpo = {ticket, sl}
+        if "sl" in corpo and "tickets" not in corpo:
+            return {"http": 200, "corpo": {"ok": True, "ticket": corpo.get("ticket"), "sl": corpo.get("sl")}}
         # Forma di /order/close/batch (sempre usata da corsa(), anche per un solo ticket).
         risultati = [{"ticket": t, "ok": True, "retcode": 10009} for t in corpo["tickets"]]
         return {"http": 200, "corpo": {"risultati": risultati, "chiusi": len(risultati), "falliti": 0}}
@@ -242,6 +245,60 @@ def test_tutte_condizioni_vere_autorizzano():
 def test_post_close_rifiutata_senza_interruttore():
     with pytest.raises(RuntimeError):
         cpl.post_close(lambda url, corpo: {"http": 200}, 1, False)
+
+
+# --- 11A+/12A: take profit anticipato vicino al TP (4 dicembre 2026) ------
+
+def test_take_profit_anticipato_vicino_tp_struttura_rotta_chiude_con_motivo_numerico():
+    """(1) progresso >=0.6, struttura rotta invalidata misurata, chiusura ON => da_chiudere con numeri."""
+    struttura = _struttura_misurata()
+    d = cpl.decidi(12.0, struttura, True, True, 5, progresso_target=0.72)
+    assert d["azione"] == "da_chiudere", d
+    motivo = d["motivo"]
+    for atteso in ("72.0%", "60%", "livello rotto 100", "chiusura ultima candela 99.3", "12.00 EUR"):
+        assert atteso in motivo, f"manca {atteso!r} in: {motivo}"
+    assert "take profit anticipato" in motivo.lower(), motivo
+
+
+def test_vicino_tp_ma_struttura_ok_non_chiude():
+    """(2) struttura ok => non chiude (anche se vicino al TP)."""
+    v = cpl.valuta_struttura(POS, candele(False), pip=0.1, ora_ts=ORA)
+    assert v["invalidata"] is False
+    d = cpl.decidi(12.0, v, True, True, 5, progresso_target=0.85)
+    assert d["azione"] == "osservato", d
+
+
+def test_sotto_soglia_tp_non_chiude_anticipatamente():
+    """(3) sotto soglia 60% => non scatta la chiusura anticipata per vicino-TP."""
+    v = cpl.valuta_struttura(POS, candele(False), pip=0.1, ora_ts=ORA)
+    d = cpl.decidi(12.0, v, True, True, 5, progresso_target=0.40)
+    assert d["azione"] == "osservato", d
+    # anche con struttura rotta: sotto soglia non deve essere etichettato come take-profit anticipato
+    struttura_rotta = _struttura_misurata()
+    d2 = cpl.decidi(12.0, struttura_rotta, True, True, 5, progresso_target=0.40)
+    assert "take profit anticipato" not in d2["motivo"].lower(), d2
+
+
+def test_stop_profit_protegge_quando_non_chiude_ma_condizione_vale():
+    """(4) se non chiude ma condizione protezione vale, propone/sposta stop profit."""
+    struttura = _struttura_misurata()
+    pos = dict(POS, side="BUY", price_open=100.0, price_current=100.8, tp=101.0, sl=99.5, profit=8.0)
+    # progresso = (100.8-100)/(101-100)=0.8 >= 0.6, struttura rotta misurata
+    az = cpl.decidi_stop_profit(pos, struttura, progresso_target=0.8, pip=0.1)
+    assert az is not None, "deve proporre stop profit"
+    assert az["nuovo_sl"] >= 100.0, az  # almeno break-even
+    assert az["nuovo_sl"] > 99.5, az   # migliora rispetto a SL attuale
+    assert "stop profit" in az["motivo"].lower(), az["motivo"]
+    for atteso in ("80.0%", "60%", "livello rotto", "chiusura ultima candela"):
+        assert atteso in az["motivo"], f"manca {atteso!r} in: {az['motivo']}"
+
+
+def test_stop_profit_non_scende_sotto_soglia():
+    """Sotto 60% non deve attivare stop profit anticipato per questa regola."""
+    struttura = _struttura_misurata()
+    pos = dict(POS, side="BUY", price_open=100.0, price_current=100.4, tp=101.0, sl=99.5, profit=4.0)
+    az = cpl.decidi_stop_profit(pos, struttura, progresso_target=0.4, pip=0.1)
+    assert az is None
 
 
 # --- corsa completa --------------------------------------------------------
@@ -1036,3 +1093,52 @@ def test_corsa_chiusura_dichiara_la_posizione_opposta_chiusa(monkeypatch, tmp_pa
     assert "posizione opposta ticket 777" in chiuse[0][1]["motivo"]
     assert "CHIUSA" in chiuse[0][1]["motivo"], chiuse[0][1]["motivo"]
     assert any(e["ticket"] == 777 and e["azione"] == "chiuso" for e in r["eventi"])
+
+# --- 11A+/12A + cervello unico (4 dicembre 2026) ---------------------------
+
+def test_cervello_stop_profit_con_livelli_precedenti_registra_prima_dopo(monkeypatch, tmp_path):
+    """Vicino TP (>=0.6), struttura rotta misurata, livelli precedenti disponibili:
+    stop-profit con motivo numerico e prima/dopo (mai peggio SL)."""
+    struttura = _struttura_misurata()
+    pos = dict(POS, side="BUY", price_open=100.0, price_current=100.8, tp=101.0, sl=99.5, profit=8.0)
+    az = cpl.decidi_stop_profit(pos, struttura, progresso_target=0.8, pip=0.1)
+    assert az is not None
+    assert az["prima"] == 99.5
+    assert az["dopo"] == az["nuovo_sl"]
+    assert az["dopo"] > az["prima"]  # mai peggiore per BUY
+    assert az["livelli_precedenti"].get("livello_invalido") == pytest.approx(100.0)
+    assert "livelli precedenti" in az["motivo"].lower()
+    assert "80.0%" in az["motivo"]
+
+
+def test_corsa_vicino_tp_struttura_rotta_registra_decisione_cervello_e_stop_profit(monkeypatch, tmp_path):
+    """Integrazione: vicino TP, struttura rotta misurata, livelli precedenti disponibili.
+    Se chiusura non inviata (interruttore chiusura OFF ma stop ON), applica stop profit e
+    registra decisione_cervello + prima/dopo."""
+    pos = {
+        "ticket": 555111, "symbol": "XAUUSD", "side": "BUY", "type": 0,
+        "price_open": 100.0, "price_current": 100.8, "tp": 101.0, "sl": 99.5,
+        "profit": 8.0, "swap": 0.0, "commission": 0.0,
+    }
+    fetch, post, chiamate = prepara(monkeypatch, tmp_path, pos=pos, abilitato=False,
+                                    m1={"candele": candele(True), "utc_offset_seconds_applied": 7200},
+                                    stop_abilitato=True)
+    r = cpl.corsa(fetch, post, ORA)
+    # nessuna chiusura: interruttore chiusura spento
+    assert all(c[0] != cpl.URL_CLOSE_BATCH for c in chiamate)
+    # ma deve esserci modifica stop (stop profit)
+    modify_calls = [c for c in chiamate if c[0] == cpl.URL_MODIFY]
+    assert len(modify_calls) == 1, chiamate
+    corpo = modify_calls[0][1]
+    assert corpo["ticket"] == 555111
+    assert corpo["sl"] >= 100.0  # protezione almeno a BE / mai peggiore
+    eventi = r["eventi"]
+    ev_sl = [e for e in eventi if e.get("azione") == "stop_profit"]
+    assert ev_sl, eventi
+    e = ev_sl[0]
+    assert e["prima"]["sl"] == 99.5
+    assert e["dopo"]["sl"] == corpo["sl"]
+    assert e["livelli_precedenti"].get("livello_invalido") == pytest.approx(100.0)
+    assert e["decisione_cervello"] is not None
+    assert e["decisione_cervello"].get("azione") in ("CHIUDI_ANTICIPATA", "ATTIVA_TRAILING", "MUOVI_BE")
+    assert "progresso" in (e["decisione_cervello"].get("perche", "").lower() + e["motivo"].lower())

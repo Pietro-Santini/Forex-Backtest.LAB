@@ -107,6 +107,8 @@ if [ "$VELOCE" -eq 0 ]; then
   passo esecutore_demo_live "$PY" -m pytest -q laboratorio/ricerca_strategie/esecutore_demo_test.py
   passo confidenza_progressiva "$PY" -m pytest -q laboratorio/ricerca_strategie/confidenza_progressiva_test.py
   passo regole_challenge "$PY" -m pytest -q laboratorio/ricerca_strategie/regole_challenge_test.py laboratorio/ricerca_strategie/regole_challenge_integrazione_test.py
+  passo cervello_decisioni "$PY" -m pytest -q laboratorio/ricerca_strategie/cervello_decisioni_test.py laboratorio/ricerca_strategie/cervello_esecutore_integrazione_test.py
+  passo normalizza_record_apprendimento "$PY" -m pytest -q laboratorio/ricerca_strategie/normalizza_record_apprendimento_test.py
   passo motorello_appreso_cambia_decisione "$PY" -m pytest -q laboratorio/ricerca_strategie/motorello_appreso_cambia_decisione_test.py
   passo dxy_conferma "$PY" -m pytest -q laboratorio/ricerca_strategie/dxy_conferma_test.py
   passo magazzino_candele "$PY" -m pytest -q laboratorio/ricerca_strategie/magazzino_candele_test.py

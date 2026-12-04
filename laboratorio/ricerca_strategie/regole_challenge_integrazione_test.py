@@ -102,9 +102,47 @@ def test_challenge_max_posizioni_blocca(monkeypatch):
     assert "max posizioni" in (r["motivo"] or "").lower()
 
 
-def test_challenge_superata_blocca_nuove_aperture(monkeypatch):
+def test_challenge_superata_passa_a_funded_e_consente_aperture_con_limiti(monkeypatch):
     monkeypatch.setattr(mod, "SOGLIA_CONFIDENZA", 70.0)
-    cfg = {"modalita": "challenge", "target_profit_pct": 10, "max_daily_drawdown_pct": 5, "max_total_drawdown_pct": 10}
+    # 19C: superata -> funded operativo (limiti funded), non blocco definitivo
+    cfg = {
+        "modalita": "challenge", "target_profit_pct": 10, "max_daily_drawdown_pct": 5,
+        "max_total_drawdown_pct": 10, "passa_a_funded_dopo_superata": True,
+        "funded": {"max_posizioni_aperte": 2, "rischio_per_operazione_pct": 0.5,
+                   "max_daily_drawdown_pct": 5, "max_total_drawdown_pct": 10},
+    }
+    st = stato_ok(cfg, equity_corrente=11100.0, equity_iniziale=10000.0, equity_picco=11100.0, equity_start_giorno=10000.0)
+    assert st["stato"] == "funded"
+    assert st["contesto"] == "funded"
+    r = mod.valuta(opp(), prezzi(), {}, slot=10, inviati_oggi=0, equity=11100.0,
+                   posizioni_per_asset={}, posizioni=[], reg={}, segnali_gia_visti=set(),
+                   config_conto=cfg, stato_challenge_valutato=st, conto_snapshot=conto_demo(equity=11100.0))
+    assert r["esito"] in ("DRY-RUN", "PRONTO_INVIO")
+    assert r["challenge_stato"] == "funded"
+
+
+def test_challenge_funded_blocca_se_limite_posizioni_funded_superato(monkeypatch):
+    monkeypatch.setattr(mod, "SOGLIA_CONFIDENZA", 70.0)
+    cfg = {
+        "modalita": "challenge", "target_profit_pct": 10, "max_daily_drawdown_pct": 5,
+        "max_total_drawdown_pct": 10, "passa_a_funded_dopo_superata": True,
+        "funded": {"max_posizioni_aperte": 1, "rischio_per_operazione_pct": 0.5,
+                   "max_daily_drawdown_pct": 5, "max_total_drawdown_pct": 10},
+    }
+    st = stato_ok(cfg, equity_corrente=11100.0, equity_iniziale=10000.0, equity_picco=11100.0, equity_start_giorno=10000.0)
+    assert st["stato"] == "funded"
+    r = mod.valuta(opp(), prezzi(), {}, slot=10, inviati_oggi=0, equity=11100.0,
+                   posizioni_per_asset={"XAUUSD": 1}, posizioni=[], reg={}, segnali_gia_visti=set(),
+                   config_conto=cfg, stato_challenge_valutato=st, conto_snapshot=conto_demo(equity=11100.0))
+    assert r["esito"] == "NON INVIATO"
+    assert "max posizioni" in (r["motivo"] or "").lower()
+    assert "funded" in (r["motivo"] or "").lower()
+
+
+def test_challenge_superata_senza_funded_resta_bloccata_compat(monkeypatch):
+    monkeypatch.setattr(mod, "SOGLIA_CONFIDENZA", 70.0)
+    cfg = {"modalita": "challenge", "target_profit_pct": 10, "max_daily_drawdown_pct": 5,
+           "max_total_drawdown_pct": 10, "passa_a_funded_dopo_superata": False}
     st = stato_ok(cfg, equity_corrente=11100.0, equity_iniziale=10000.0, equity_picco=11100.0, equity_start_giorno=10000.0)
     assert st["stato"] == "superata"
     r = mod.valuta(opp(), prezzi(), {}, slot=10, inviati_oggi=0, equity=11100.0,

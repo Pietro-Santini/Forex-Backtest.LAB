@@ -139,6 +139,11 @@ except Exception:
         PERCORSO_STATO_CHALLENGE,
     )
 
+try:
+    from cervello_decisioni import decidi_apertura as cervello_decidi_apertura
+except Exception:
+    from laboratorio.ricerca_strategie.cervello_decisioni import decidi_apertura as cervello_decidi_apertura
+
 P_OPPORTUNITA = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.json")
 P_VALID_MD = os.path.join(RISULTATI, "VALIDAZIONI_LIVE_SALE.md")
 P_VALID_JSON = os.path.join(RISULTATI, "VALIDAZIONI_LIVE_SALE.json")
@@ -168,7 +173,12 @@ LOGIN_ATTESO = str(os.environ.get("FBL_LOGIN_DEMO", "10013846026"))
 SERVER_ATTESO = os.environ.get("FBL_SERVER_DEMO", "MetaQuotes-Demo")
 RISCHIO_FRAZIONE = float(os.environ.get("FBL_RISCHIO_FRAZIONE", "0.005"))
 # Regola del proprietario: massimo 5 posizioni per OGNI asset diverso.
-MAX_POSIZIONI_PER_ASSET = int(os.environ.get("FBL_MAX_POSIZIONI_PER_ASSET", "5"))
+MAX_POSIZIONI_PER_ASSET = int(os.environ.get("FBL_MAX_POSIZIONI_PER_ASSET", "10"))
+
+# Tetto opzionale posizioni nella STESSA DIREZIONE sullo stesso asset (anti-overtrading).
+# Default 0 = nessun blocco fisso: l'analista valuta caso per caso (dinamico) se aprire o gestire.
+# Se impostato >0, blocca nuove aperture oltre il limite con motivo chiaro.
+MAX_POSIZIONI_STESSA_DIREZIONE = int(os.environ.get("FBL_MAX_POSIZIONI_STESSA_DIREZIONE", "0"))
 # Il vecchio tetto globale resta solo come freno tecnico, con default alto:
 # non deve mai bloccare prima del tetto per asset.
 MAX_POSIZIONI = int(os.environ.get("FBL_MAX_POSIZIONI_APERTE", "100"))
@@ -241,6 +251,35 @@ PAUSA_DOPO_STOP_MINUTI = _numero_ambiente("FBL_PAUSA_DOPO_STOP_MINUTI",
                                           PAUSA_DOPO_STOP_MINUTI_DEFAULT)
 if PAUSA_DOPO_STOP_MINUTI < 0:
     PAUSA_DOPO_STOP_MINUTI = PAUSA_DOPO_STOP_MINUTI_DEFAULT
+
+
+def posizioni_stessa_direzione(asset, direzione, posizioni):
+    """Posizioni APERTE sullo stesso asset nello STESSO verso (contesto per decisione analista)."""
+    out = []
+    for p in (posizioni or []):
+        if p.get("symbol") != asset:
+            continue
+        if direzione_posizione_aperta(p) == direzione:
+            out.append({
+                "ticket": p.get("ticket"),
+                "side": "BUY" if direzione_posizione_aperta(p) == 1 else "SELL",
+                "entry": p.get("price_open"),
+                "sl": p.get("sl"),
+                "tp": p.get("tp"),
+                "profit": p.get("profit"),
+            })
+    return out
+
+
+def motivo_tetto_stessa_direzione(asset, direzione, aperte, max_stessa):
+    verso = "LONG/BUY" if direzione == 1 else "SHORT/SELL"
+    tickets = ", ".join(str(p.get("ticket")) for p in aperte[:5]) or "-"
+    return (
+        f"NON INVIATO - gia {len(aperte)} posizioni {verso} aperte su {asset} "
+        f"(tetto stessa direzione {max_stessa}; ticket: {tickets}). "
+        "Valutazione analista: evita accumulo/overtrading; gestisci le posizioni esistenti "
+        "(TP/chiusura anticipata/stop profit) invece di aggiungerne altre nella stessa direzione."
+    )
 
 
 def pausa_dopo_stop_efficace(nome: str | None, asset: str, sessione=None) -> tuple[float, str]:
@@ -318,6 +357,9 @@ CSV_CAMPI = [
     # campi della soglia di confidenza e dell'esito del ponte (3 dicembre 2026)
     "soglia_confidenza", "motore_apprendimento",
     "esito_ponte", "tipo_errore_ponte", "codice_http_ponte", "ticket_recuperato",
+    # cervello decisioni / challenge contesto (4 dic 2026)
+    "decisione_cervello", "challenge_contesto", "challenge_limiti_attivi",
+    "posizioni_stessa_direzione_aperte", "challenge_limite_rischio_attivo_pct",
 ]
 
 # ------------------------------------------------------------------ utilita'
@@ -1364,7 +1406,8 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     """Costruisce un rigo completo. Ogni scarto ha un motivo in parole."""
     posizioni_per_asset = posizioni_per_asset or {}
     cfg_conto = normalizza_config_conto(config_conto)
-    rischio_frazione = rischio_frazione_effettiva(cfg_conto)
+    limiti_attivi = _limiti_attivi_da_stato(stato_challenge_valutato)
+    rischio_frazione = rischio_frazione_effettiva(cfg_conto, stato_challenge_valutato)
     adesso = ora_utc()
     entry = numero(opp.get("entry"))
     sl = numero(opp.get("sl"))
@@ -1422,6 +1465,10 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         "conto_modalita": cfg_conto.get("modalita"),
         "challenge_stato": None,
         "challenge_motivo": None,
+        "challenge_contesto": (stato_challenge_valutato or {}).get("contesto") if isinstance(stato_challenge_valutato, dict) else None,
+        "challenge_limiti_attivi": limiti_attivi,
+        # decisione cervello (tracciata)
+        "decisione_cervello": None,
     }
 
     def scarta(motivo: str) -> dict:
@@ -1465,6 +1512,52 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     opposta = posizione_opposta_aperta(asset, direzione, posizioni)
     if opposta:
         riga["posizione_opposta_aperta"] = opposta
+
+    # 1b2b) CONTESTO STESSA DIREZIONE (dinamico, richiesto proprietario 4 dic 2026).
+    # L'analista (cervello) valuta caso per caso se aprire o gestire le esistenti.
+    # Nessun blocco fisso cieco: se FBL_MAX_POSIZIONI_STESSA_DIREZIONE > 0 e' un guardrail
+    # esplicito; altrimenti default dinamico (il cervello decide su rischio/contesto).
+    stessa_dir = posizioni_stessa_direzione(asset, direzione, posizioni)
+    riga["posizioni_stessa_direzione_aperte"] = len(stessa_dir)
+    riga["posizioni_stessa_direzione"] = stessa_dir
+    if stessa_dir:
+        conf_p = numero(riga.get("confidenza_punteggio"))
+        conf_norm = (conf_p / 100.0) if conf_p is not None else None
+        dd_tot = None
+        if isinstance(stato_challenge_valutato, dict):
+            dd_tot = numero(stato_challenge_valutato.get("dd_totale_pct"))
+            if dd_tot is None and isinstance(stato_challenge_valutato.get("metriche"), dict):
+                dd_tot = numero(stato_challenge_valutato["metriche"].get("dd_totale_pct"))
+        # guardrail esplicito solo se configurato >0; altrimenti dinamico (cap permissivo)
+        max_stessa = MAX_POSIZIONI_STESSA_DIREZIONE if MAX_POSIZIONI_STESSA_DIREZIONE > 0 else 99
+        limite_rischio_attivo = numero((limiti_attivi or {}).get("rischio_per_operazione_pct")) if isinstance(limiti_attivi, dict) else None
+        contesto_cervello = {
+            "ts": adesso,
+            "asset": asset,
+            "direzione": "BUY" if direzione == 1 else "SELL",
+            "confidenza": conf_norm if conf_norm is not None else 1.0,
+            "confidenza_minima": 0.0,  # la soglia confidenza e' gia' gestita dai filtri esecutore
+            # rischio operazione: usa il rischio base; il limite viene dai limiti attivi/funded quando presenti
+            "rischio_perc": RISCHIO_FRAZIONE * 100.0,
+            "limite_rischio_perc": limite_rischio_attivo if limite_rischio_attivo is not None else (RISCHIO_FRAZIONE * 100.0 * 2),
+            "drawdown_perc": dd_tot,
+            "limite_drawdown_perc": (numero((limiti_attivi or {}).get("max_total_drawdown_pct"))
+                                     if isinstance(limiti_attivi, dict) else 100.0),
+            "posizioni_aperte": [{"asset": p.get("symbol"), "direzione": ("BUY" if direzione_posizione_aperta(p) == 1 else "SELL"), "ticket": p.get("ticket")} for p in (posizioni or [])],
+            "max_posizioni_stessa_direzione": max_stessa,
+            "news_rischio": False,
+            "sessione_ok": True,
+            "challenge_attiva": cfg_conto.get("modalita") == "challenge",
+            "challenge_bloccata": bool(isinstance(stato_challenge_valutato, dict) and stato_challenge_valutato.get("stato") == "fallita"),
+            "blocca_se_oppesta": False,  # opposta gestita sopra (9A: consentita/valutata)
+        }
+        decisione_cervello = cervello_decidi_apertura(contesto_cervello)
+        riga["decisione_cervello"] = decisione_cervello
+        if not decisione_cervello.get("applicata", False) or decisione_cervello.get("azione") == "BLOCCA":
+            motivo = decisione_cervello.get("perche") or "blocco cervello"
+            regola = decisione_cervello.get("regola") or "cervello"
+            return non_invia(f"NON INVIATO - cervello({regola}): {motivo}")
+        # se APRI, la decisione resta tracciata nel rigo e si prosegue
 
     # 1b3) PAUSA DOPO LO STOP — regola anti-impulsività (4 dicembre 2026). Misurato dal
     #      proprietario: le posizioni si aprivano troppo in fretta, andavano a stop e venivano
@@ -1613,6 +1706,9 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     if isinstance(stato_ch, dict):
         riga["challenge_stato"] = stato_ch.get("stato")
         riga["challenge_motivo"] = stato_ch.get("motivo")
+        riga["challenge_contesto"] = stato_ch.get("contesto", riga.get("challenge_contesto"))
+        limiti_attivi = _limiti_attivi_da_stato(stato_ch) or limiti_attivi
+        riga["challenge_limiti_attivi"] = limiti_attivi
     if cfg_conto.get("modalita") == "challenge":
         if not isinstance(stato_ch, dict):
             return non_invia("NON INVIATO - stato challenge non valutabile: apertura bloccata (fail-safe)")
@@ -1620,16 +1716,22 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
             return non_invia("NON INVIATO - " + str(stato_ch.get("motivo") or "challenge non valutabile (fail-safe)"))
         # margine usato % (se disponibile dal conto)
         margine_pct = _margine_usato_pct_da_conto(conto_snapshot)
-        # rischio operazione corrente (percentuale)
+        # rischio operazione corrente (percentuale) - da limiti_attivi quando presenti (funded/challenge)
+        rischio_op_pct = rischio_frazione * 100.0
+        limite_rischio_attivo = numero((limiti_attivi or {}).get("rischio_per_operazione_pct")) if isinstance(limiti_attivi, dict) else None
+        # 19C: funded/superata con contesto funded e' OPERATIVO (il modulo decide). Non bloccare come terminale.
         ok_apertura, motivo_apertura = puo_aprire_nuova_posizione_challenge(
             cfg_conto,
             stato_ch,
             sum(posizioni_per_asset.values()) if posizioni_per_asset else 0,
             margine_usato_pct=margine_pct,
-            rischio_operazione_pct=rischio_frazione * 100.0,
+            rischio_operazione_pct=rischio_op_pct,
         )
         if not ok_apertura:
             return non_invia("NON INVIATO - challenge: " + motivo_apertura)
+        # traccia limite rischio attivo usato (per trasparenza)
+        if limite_rischio_attivo is not None:
+            riga["challenge_limite_rischio_attivo_pct"] = limite_rischio_attivo
 
     # 6b) NOTIZIE HIGH — freno del pannello (sessioni.notizieHighBlocca / notizieHighMinuti),
     #     mai applicato prima del 4 dicembre 2026. Se un evento High cade dentro la finestra
@@ -2405,17 +2507,36 @@ def valuta_e_persisti_challenge(
     return stato
 
 
-def rischio_frazione_effettiva(config_conto: dict | None) -> float:
-    """Rischio per operazione effettivo. In challenge usa config challenge come cap/fonte."""
+def _limiti_attivi_da_stato(stato_challenge_valutato: dict | None) -> dict | None:
+    if not isinstance(stato_challenge_valutato, dict):
+        return None
+    lim = stato_challenge_valutato.get("limiti_attivi")
+    return lim if isinstance(lim, dict) else None
+
+
+def rischio_frazione_effettiva(config_conto: dict | None, stato_challenge_valutato: dict | None = None) -> float:
+    """Rischio per operazione effettivo.
+
+    In challenge/funded usa limiti_attivi dello stato (se presenti) come fonte/cap,
+    cosi' il contesto funded post-superamento applica i suoi limiti (19C/17B).
+    Fallback alla config conto.
+    """
     cfg = normalizza_config_conto(config_conto)
     base = RISCHIO_FRAZIONE
-    if cfg.get("modalita") != "challenge":
+    lim = _limiti_attivi_da_stato(stato_challenge_valutato)
+    rischio_pct = None
+    if isinstance(lim, dict):
+        rischio_pct = numero(lim.get("rischio_per_operazione_pct"))
+    # fallback: config challenge (solo se modalita challenge o limiti non presenti)
+    if rischio_pct is None and cfg.get("modalita") == "challenge":
+        rischio_pct = numero(cfg.get("rischio_per_operazione_pct"))
+    # se siamo in contesto funded attivo ma senza rischio esplicito, non forzare blocco
+    if rischio_pct is None:
         return base
-    rischio_pct = numero(cfg.get("rischio_per_operazione_pct"))
-    if rischio_pct is None or rischio_pct <= 0:
+    if rischio_pct <= 0:
         return base
     rischio = rischio_pct / 100.0
-    # mai sopra il rischio configurato
+    # mai sopra il rischio configurato dai limiti attivi/config
     return min(base, rischio) if base > 0 else rischio
 
 
