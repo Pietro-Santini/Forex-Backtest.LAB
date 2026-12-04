@@ -12188,7 +12188,13 @@ function loadDrawingTemplates(){
 }
 function saveDrawingTemplates(templates){
  try{ localStorage.setItem(DRAW_TEMPLATE_STORAGE_KEY,JSON.stringify(templates)); return true; }
- catch(e){ fblMemoriaPienaAvvisa('il modello'); return false; }
+ catch(e){
+  console.warn('[Modelli disegno] salvataggio fallito:',e);
+  const quota=(e&&(/quota/i.test(e.name||'')||/quota/i.test(e.message||'')));
+  if(quota) fblMemoriaPienaAvvisa('il modello');
+  else try{ $('status').textContent='Modello non salvato: '+(e&&e.message?e.message:String(e)); }catch(_){ }
+  return false;
+ }
 }
 function drawingTypeLabel(type){
  if(type==='rectangle')return '▭ Rettangolo';
@@ -12413,8 +12419,8 @@ async function saveCurrentDrawingAsTemplate(drawingArg){
  // IL MENU VA RIDISEGNATO SUBITO. Senza questa riga il modello era in memoria ma non si vedeva
  // fino alla riapertura del menu - ed è esattamente il «me lo fa scrivere ma non me lo salva»
  // segnalato dal proprietario (misurato: il nome era in localStorage, il menu restava vuoto).
- renderDrawTemplateMenu();
- if(classe==='fib')try{ renderFibTemplateMenu(); }catch(e){}
+ try{ renderDrawTemplateMenu(); }catch(e){ console.warn('[Modelli disegno] lista non ridisegnata:',e); }
+ if(classe==='fib')try{ renderFibTemplateMenu(); }catch(e){ console.warn('[Modelli Fib] lista non ridisegnata:',e); }
  // Niente piu' `catch` muto qui: se questa chiamata fallisse, il modello resterebbe invisibile
  // e nessuno lo saprebbe - che e' esattamente com'e' nato questo difetto.
  if(classe==='vp')try{ renderVpTemplateMenu(); }catch(e){ console.warn('[Modelli profilo] lista non ridisegnata:',e); }
@@ -12630,7 +12636,13 @@ function loadVpTemplates(){
 }
 function saveVpTemplates(templates){
  try{ localStorage.setItem(VP_TEMPLATE_STORAGE_KEY,JSON.stringify(templates)); return true; }
- catch(e){ fblMemoriaPienaAvvisa('il modello'); return false; }
+ catch(e){
+  console.warn('[Modelli profilo] salvataggio fallito:',e);
+  const quota=(e&&(/quota/i.test(e.name||'')||/quota/i.test(e.message||'')));
+  if(quota) fblMemoriaPienaAvvisa('il modello');
+  else try{ $('status').textContent='Modello non salvato: '+(e&&e.message?e.message:String(e)); }catch(_){ }
+  return false;
+ }
 }
 // I MODELLI DEL PROFILO SI DEVONO POTER RITROVARE (19 novembre 2026).
 //
@@ -12782,7 +12794,13 @@ function loadFibTemplates(){
 }
 function saveFibTemplates(templates){
  try{ localStorage.setItem(FIB_TEMPLATE_STORAGE_KEY,JSON.stringify(templates)); return true; }
- catch(e){ fblMemoriaPienaAvvisa('il modello Fibonacci'); return false; }
+ catch(e){
+  console.warn('[Modelli Fib] salvataggio fallito:',e);
+  const quota=(e&&(/quota/i.test(e.name||'')||/quota/i.test(e.message||'')));
+  if(quota) fblMemoriaPienaAvvisa('il modello Fibonacci');
+  else try{ $('status').textContent='Modello non salvato: '+(e&&e.message?e.message:String(e)); }catch(_){ }
+  return false;
+ }
 }
 
 // I MODELLI DEI GIORNI PRECEDENTI DEVONO RITROVARSI (19 novembre 2026).
@@ -14793,7 +14811,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.181';
+const FBL_VERSIONE='2.2.182';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -52238,17 +52256,19 @@ $('drawTemplateBtn')?.addEventListener('click',ev=>{
  const menu=$('drawTemplateMenu'); if(!menu)return;
  if(menu.style.display==='block')closeDrawTemplateMenu(); else openDrawTemplateMenu();
 });
-$('drawTemplateSaveAs')?.addEventListener('click',ev=>{ ev.stopPropagation(); saveCurrentDrawingAsTemplate(); });
+$('drawTemplateSaveAs')?.addEventListener('click',async ev=>{ ev.stopPropagation(); try{ await saveCurrentDrawingAsTemplate(); }catch(e){ console.warn('[Modello] salvataggio non riuscito:',e); try{ $('status').textContent='Modello non salvato: '+(e&&e.message?e.message:'errore imprevisto'); }catch(_){ } } });
 // RICHIESTO ESPLICITAMENTE: "💾 Salva modello" direttamente dentro le impostazioni del disegno
 // (accanto a Ok): conferma le modifiche come Ok e le salva con un nome nel menu "Modello ⌄".
 $('drawStyleModalSaveTplBtn')?.addEventListener('click',async()=>{
  // Il ritorno precoce MUTO era il difetto opposto: si premeva «Salva modello» e non succedeva
- // niente, senza una parola. Ora la barra di stato dice il perché.
+ // niente, senza una parola. Ora la barra di stato dice il perchè.
  const d=drawStyleModalTarget; if(!d){ $('status').textContent='Apri le impostazioni di un disegno prima di salvarne il modello.'; return; }
- readDrawStyleModalInto(d); draw();
- // Salva SOLO il modello: la finestra resta aperta, poi si decide con Ok/Indietro cosa fare del disegno.
- const saved=await saveCurrentDrawingAsTemplate(d);
- if(saved){ const b=$('drawStyleModalSaveTplBtn'); const old=b.textContent; b.textContent='✅ Modello salvato'; setTimeout(()=>{ b.textContent=old; },1800); }
+ try{
+   readDrawStyleModalInto(d); draw();
+   // Salva SOLO il modello: la finestra resta aperta, poi si decide con Ok/Indietro cosa fare del disegno.
+   const saved=await saveCurrentDrawingAsTemplate(d);
+   if(saved){ const b=$('drawStyleModalSaveTplBtn'); const oldTxt=b.textContent; b.textContent='✅ Modello salvato'; setTimeout(()=>{ b.textContent=oldTxt; },1800); }
+ }catch(e){ console.warn('[Modello] salvataggio non riuscito:',e); try{ $('status').textContent='Modello non salvato: '+(e&&e.message?e.message:'errore imprevisto'); }catch(_){ } }
 });
 // «PREDEFINITO» DENTRO IL PANNELLO DELLO STILE (19 novembre 2026): riporta il disegno allo stile
 // di fabbrica. Non chiude la finestra e non tocca il catastico dell'apertura, quindi «Indietro»
