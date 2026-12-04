@@ -10207,3 +10207,12 @@ chiamata C tiene il GIL.
 
 ## 4 dicembre 2026 — disegni pagine duplicate (richiesta proprietario)
 - Richiesta: i disegni (linee, rettangoli, Fibonacci, ecc.) creati nelle pagine duplicate devono essere salvati e persistere. Chiudendo app/pagine main+duplicate e riaprendo lo stesso asset su main o duplicata, i disegni devono riapparire. Da salvare non solo nel main ma anche in memoria/persistenza per le pagine duplicate. Aggiunto come punto 66 APERTO in `LISTA-MAIN-PROPRIETARIO.md`.
+
+## 4 dicembre 2026 — CAPITOLO 0 A-D (sizing/confidenza/prop firm) + fix CI sessioni
+
+- **0A FATTO (codice):** `sizing_rischio.py` funzione unica 0,5% equity (floor passo, sotto minimo SCARTATO, mai 0.01 muto). Migrati `analista_live_aperture.py`, `apertura_live_coda.py`, `esecutore_demo_live.py`; `segnali_browser_decisore.py` blocca lots mancanti/non validi. Test: 6+47+21+36 verdi. Audit grep percorsi apertura: nessun altro produttivo.
+- **0B IN CORSO (misurato):** `ml_post_trade.py` e `osserva_trade_live.py` normalizzati con campi top-level (confidenza, sessione, orario_apertura_utc, candela_apertura, motivo_apertura/chiusura, r_multiple). Misura su 153 posizioni ML_POST_TRADE: strategia 153/153, sessione annidata 153/153, confidenza annidata 88/153; mancano ancora popolamenti live completi per candela/confidenza su tutti i record e prova ciclo continuo end-to-end.
+- **0C FATTO (modulo misurato):** `confidenza_progressiva.py` + test 6/6. Livelli 70->80->85->90->95, salita solo con dati misurati (n, win rate, profit factor, expectancy R). `esecutore_demo_live.py` consulta la soglia progressiva nel fallback default; env/pannello vincono.
+- **0D FATTO architettura/sim:** `challenge_ftmo_upcomers_sim.py` (seed fisso, 10k sim, regole DD/profit target/daily limit) documentato in LISTA come architettura; applicazione live condizionata a strategie confermate.
+- **CI:** run 47305432627 (2237d22) fallito su `sessioni_mercato_test.py` per `ModuleNotFoundError: motore_comune_backtest` in CI; fixato test con stub dipendenze pesanti. `collauda.sh` esteso con `sizing_rischio_test` e `confidenza_progressiva_test`.
+- **Versione:** bump 2.2.183. Collaudo finale da eseguire; fa fede GitHub.

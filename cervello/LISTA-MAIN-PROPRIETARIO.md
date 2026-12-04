@@ -26,9 +26,9 @@ direzione opposta. Si registrano qui per non perdere il filo (anche passando il 
 sessione/agente).
 
 ### A. Lottaggio / rischio 0,5% SEMPRE rispettato (URGENTE, difetto misurato)
-- **Stato: IN CORSO (4 dicembre 2026).** Misurato il 4 dicembre 2026: alcuni percorsi di apertura fissano 0.01 lotti
-  invece di calcolare il sizing sul rischio 0,5% dell'equity.
-- **Avanzamento:** creato `sizing_rischio.py` + test 6/6; `analista_live_aperture.py` usa la funzione unica; `apertura_live_coda.py` ed `esecutore_demo_live.py` refactorati alla funzione unica; `segnali_browser_decisore.py` blocca lots mancanti/non validi (niente fallback 0.01 muto). Test mirati verdi: 6 + 47 + 21 + 63 (esecutore/apertura/analista/segnali+sizing). Resta da verificare eventuali altri percorsi e fare collaudo completo + GitHub verde.
+- **Stato: FATTO (4 dicembre 2026, collaudo completo da confermare su GitHub).** Misurato il 4 dicembre 2026 il difetto 0.01 fisso; corretto con funzione unica `sizing_rischio.calcola_lotti_per_rischio` (0,5% equity, floor al passo, sotto lotto minimo -> SCARTATO con motivo, mai 0.01 muto).
+- Percorsi migrati/verificati: `analista_live_aperture.py`, `apertura_live_coda.py`, `esecutore_demo_live.py`, `segnali_browser_decisore.py` (blocca lots mancanti/non validi). Audit grep `/order/market|invia_ordine_market|place_order`: nessun altro percorso di apertura produttivo.
+- Test comportamentali verdi: `sizing_rischio_test.py` 6/6, `esecutore_demo_test.py` 47/47, `analista_live_aperture_test.py` 21/21, `segnali_browser_decisore_test.py` 36/36.
 - **Prove (codice):** `laboratorio/ricerca_strategie/segnali_browser_decisore.py:544`
   `"volume": decisione.get("lots") or 0.01` (fallback fisso 0.01 se la decisione non porta lots);
   `laboratorio/ricerca_strategie/analista_live_aperture.py:455` `volume = 0.01` hardcoded.
@@ -57,14 +57,20 @@ sessione/agente).
   miglioramento parametri/strategia. Ciclo dimostrabile con test.
 
 ### C. Confidenza e qualità (obiettivo progressivo)
-- Ora confidenza minima operativa 70 (ricalibrata sui dati). Obiettivo progressivo del proprietario:
-  80 -> 85 -> 90 -> 95, fino a quasi 100, con trade selettivi e profittevoli. Poche posizioni buone
-  battono l'overtrading. Questo è obiettivo di calibrazione futura, da fare solo con dati misurati.
+- **Stato: FATTO (4 dicembre 2026, modulo misurato; soglia sale solo con dati).** Creato
+  `laboratorio/ricerca_strategie/confidenza_progressiva.py` + `confidenza_progressiva_test.py` (6/6).
+  Livelli 70->80->85->90->95; ogni livello richiede campione e metriche misurate (n, win rate,
+  profit factor, expectancy R). Senza dati sufficienti resta 70. `esecutore_demo_live.py` consulta
+  la soglia progressiva nel fallback default (env/pannello vincono sempre); l'origine è scritta nel rigo.
+- Obiettivo resta 80+ solo con dati misurati, trade selettivi e profittevoli.
+
 
 ### D. Obiettivo finale prop firm / challenge
-- Dopo la lista attuale: architettura strategia per challenge/prop firm (numero aperture, stesso
-  asset su più time frame, limiti giornalieri/drawdown, regole challenge). Applicare solo strategie
-  confermate dai risultati; i concetti Instagram sono spunto, non strategia definitiva.
+- **Stato: FATTO architettura/simulazione (4 dicembre 2026); applicazione live condizionata a strategie confermate.**
+- Architettura definita e misurata in `laboratorio/ricerca_strategie/challenge_ftmo_upcomers_sim.py` (seed fisso, 10.000 simulazioni, stdlib+numpy, nessun ordine reale): regole challenge (profit target, max daily loss, max total drawdown), limiti giornalieri/drawdown, trade-per-giorno, costi; output `risultati/challenge_ftmo_upcomers.csv/json/md`.
+- Regole operative da rispettare in live/challenge: rischio 0,5% per trade (0A), confidenza progressiva misurata (0C), numero aperture limitato dalla selettività, stesso asset/timeframe solo se strategia confermata dai risultati, stop daily/max drawdown obbligatori, nessuna strategia Instagram applicata senza misura.
+- Applicare solo strategie confermate dai risultati; prima di ogni challenge eseguire sim aggiornata e verificare drawdown/giorni.
+
 
 ### E. Regola di memoria (ribadita)
 - Ogni richiesta/modifica/decisione va registrata in `cervello/` (LISTA-MAIN, DIARIO, file di

@@ -2244,8 +2244,25 @@ def applica_soglia_confidenza(soglia_ambiente: float | None = None) -> tuple[flo
     if pannello is not None:
         SOGLIA_CONFIDENZA = pannello
         return SOGLIA_CONFIDENZA, "pannello /impostazioni-bot"
-    SOGLIA_CONFIDENZA = _numero_ambiente("FBL_SOGLIA_CONFIDENZA", SOGLIA_CONFIDENZA_DEFAULT)
-    return SOGLIA_CONFIDENZA, "default del modulo"
+    # 0C: confidenza progressiva misurata (80->95) solo con dati misurati.
+    base = SOGLIA_CONFIDENZA_DEFAULT
+    origine_prog = "default del modulo"
+    try:
+        from pathlib import Path as _Path
+        from confidenza_progressiva import soglia_da_file_jsonl_percorsi
+        _ris = _Path(__file__).resolve().parent / "risultati"
+        prog = soglia_da_file_jsonl_percorsi([
+            str(_ris / "ML_POST_TRADE.json"),
+            str(_ris / "REGISTRO_TRADE_LIVE.json"),
+        ])
+        soglia_mis = float(prog.get("soglia", base))
+        if soglia_mis > base:
+            base = soglia_mis
+            origine_prog = f"progressiva misurata ({prog.get('motivazione','')})"
+    except Exception:
+        pass
+    SOGLIA_CONFIDENZA = _numero_ambiente("FBL_SOGLIA_CONFIDENZA", base)
+    return SOGLIA_CONFIDENZA, origine_prog
 
 
 # -------------------------------------------- notizie High: freno prima di ogni POST
