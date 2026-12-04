@@ -2570,10 +2570,10 @@ function pubblicaPreferenze(){
           <div id="krakenSimBox" style="display:flex;flex-direction:column;gap:6px">
             <select id="krakenSimTipo" class="toolSelect">
               <option value="libero">Conto libero (saldo a scelta, leva 2x)</option>
-              <option value="starter">Prop Kraken Â· Starter (obiettivo 10%, drawdown 6%)</option>
-              <option value="intermediate">Prop Kraken Â· Intermediate (obiettivo 12%, drawdown 5%)</option>
-              <option value="advanced">Prop Kraken Â· Advanced (obiettivo 9%, drawdown 3%)</option>
-              <option value="lite">Prop Kraken Â· Lite (obiettivo 6%, drawdown 3% che segue il saldo)</option>
+              <option value="starter">Prop Kraken · Starter (obiettivo 10%, drawdown 6%)</option>
+              <option value="intermediate">Prop Kraken · Intermediate (obiettivo 12%, drawdown 5%)</option>
+              <option value="advanced">Prop Kraken · Advanced (obiettivo 9%, drawdown 3%)</option>
+              <option value="lite">Prop Kraken · Lite (obiettivo 6%, drawdown 3% che segue il saldo)</option>
             </select>
             <label id="krakenSimSaldoRiga" style="display:flex;align-items:center;gap:8px;font-size:12.5px">Saldo iniziale <input id="krakenSimSaldo" class="tgCfgIn tgCfgNum" type="number" min="100" step="100" value="10000" style="width:110px"> USD</label>
             <label id="krakenPropCapitaleRiga" style="display:none;align-items:center;gap:8px;font-size:12.5px">Capitale prop <select id="krakenPropCapitale" class="toolSelect" style="width:auto"><option>5000</option><option selected>10000</option><option>25000</option><option>50000</option><option>100000</option><option>200000</option></select> USD</label>
@@ -3036,9 +3036,9 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
            3) credenziali. Completata una volta (flag fxbt_mt5TerminalConfirmed), dalle volte
            successive il popup si apre direttamente sulle credenziali. -->
       <div id="mt5WizardSteps" style="display:none;gap:6px;font-size:11px;font-weight:700;letter-spacing:.02em">
-        <div data-mt5-step="1" class="mt5WizStep">1 Â· Pacchetti</div>
-        <div data-mt5-step="2" class="mt5WizStep">2 Â· Terminale MT5</div>
-        <div data-mt5-step="3" class="mt5WizStep">3 Â· Credenziali</div>
+        <div data-mt5-step="1" class="mt5WizStep">1 · Pacchetti</div>
+        <div data-mt5-step="2" class="mt5WizStep">2 · Terminale MT5</div>
+        <div data-mt5-step="3" class="mt5WizStep">3 · Credenziali</div>
       </div>
       <div id="mt5WizardChecking" style="display:none;font-size:12px;color:#8b96a5;padding:14px 4px;text-align:center">ðŸ”Ž Verifico pacchetti aggiuntivi e terminale MT5 su questo PCâ€¦</div>
       <!-- GATE: prima di qualunque campo di login, verifichiamo che il terminale MT5 esista
@@ -3691,7 +3691,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
            <div class="fbOptRow">
              <label style="flex:none;min-width:110px">Suono</label>
              <select id="alarmSoundSelect" class="toolSelect" title="Suono riprodotto quando il prezzo attraversa una linea Alarm"></select>
-             <button type="button" id="alarmSoundPreviewBtn" class="toolBtn" style="width:auto">â–¶ Prova</button>
+             <button type="button" id="alarmSoundPreviewBtn" class="toolBtn" style="width:auto">▶ Prova</button>
            </div>
            <div class="fbSettingsSectionTitle">âž• Notifica personalizzata</div>
            <p class="hint" style="margin:0 0 8px">Carica un tuo file audio (mp3/wav/ogg, max 1&nbsp;MB) dal tuo PC da usare come suono di allarme: comparirÃ  nell'elenco qui sopra.</p>
@@ -3974,7 +3974,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;margin-top:8px">
           <input type="checkbox" id="mt5ConnectSoundToggle" checked> Suono di collegamento riuscito a MT5
         </label>
-        <button type="button" id="mt5ConnectSoundPreviewBtn" class="toolBtn" style="margin-top:8px;width:auto;padding:4px 10px">â–¶ Ascolta il suono di collegamento</button>
+        <button type="button" id="mt5ConnectSoundPreviewBtn" class="toolBtn" style="margin-top:8px;width:auto;padding:4px 10px">▶ Ascolta il suono di collegamento</button>
          </div>
           <!-- v2.2.143 â€” PANNELLO DEDICATO DEL BOT AUTOMATICO. Scrive solo la chiave
                `fbl_bot_auto_impostazioni`: nessun POST, nessun ordine, nessuna preferenza generale.
@@ -4432,7 +4432,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         <button id="fblDecisioniChiudiBtn" type="button" class="toolBtn">âœ• Chiudi</button>
       </div>
       <div id="fblDecisioniLegenda" style="margin-bottom:7px;color:#9fb0c4;font-size:11px">
-        <b>Stati:</b> non ancora validato = segnale presente ma non ancora controllato Â· in osservazione = segnale letto, nessuna azione Â· in costruzione = formazione rilevata, parametri in definizione Â· in attesa di conferma = checklist da completare Â· segnale scartato (motivo) = controlli non superati Â· in corso = segnale attivo Â· confermato = validazione completata Â· chiuso = esito finale. Â«dato non disponibileÂ» vale SOLO per numeri assenti.
+        <b>Stati:</b> non ancora validato = segnale presente ma non ancora controllato · in osservazione = segnale letto, nessuna azione · in costruzione = formazione rilevata, parametri in definizione · in attesa di conferma = checklist da completare · segnale scartato (motivo) = controlli non superati · in corso = segnale attivo · confermato = validazione completata · chiuso = esito finale. Â«dato non disponibileÂ» vale SOLO per numeri assenti.
       </div>
       <!-- ANALISTA AUTOMATICO: scegli quali famiglie di strutture disegnare. Nessuna di queste
            caselle invia ordini: cambia solo la visibilita degli oggetti calcolati sulle candele. -->
@@ -4448,13 +4448,13 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
       </div>
       <!-- Pannello DETTAGLI dell analisi: si apre da solo con l overlay, si sposta dalla
            barra del titolo, si ridimensiona dall angolo, si nasconde con âœ• e si scorrono
-           piu strategie con â—€ k/N â–¶. Nessun ordine: solo lettura e spiegazioni. -->
+           piu strategie con â—€ k/N ▶. Nessun ordine: solo lettura e spiegazioni. -->
       <div id="fblOppInfoPanel" class="fbModalOverlay" style="display:none;position:fixed;z-index:9600;background:#0b1117;border:1px solid #55c28b;border-radius:9px;color:#dbe6f2;font-size:11px;box-shadow:0 10px 34px rgba(0,0,0,.7);overflow:hidden">
         <div id="fblOppInfoTitolo" style="cursor:move;padding:7px 9px;background:#10221d;border-bottom:1px solid #55c28b;font-weight:700;color:#8fe0b6">ðŸ” Dettagli analisi sul grafico</div>
         <div style="display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid #24313d">
           <button id="fblOppInfoPrecBtn" type="button" class="toolBtn" title="Dettaglio precedente">â—€</button>
           <span id="fblOppInfoContatore" style="min-width:42px;text-align:center;color:#9fb0c4">0 / 0</span>
-          <button id="fblOppInfoSuccBtn" type="button" class="toolBtn" title="Dettaglio successivo">â–¶</button>
+          <button id="fblOppInfoSuccBtn" type="button" class="toolBtn" title="Dettaglio successivo">▶</button>
           <button id="fblOppInfoNascondiBtn" type="button" class="toolBtn" title="Nascondi il pannello">âœ• Nascondi</button>
         </div>
         <div id="fblOppInfoCorpo" style="padding:8px 10px;height:calc(100% - 76px);overflow:auto"></div>
@@ -4467,7 +4467,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
           <b style="color:#9fd0ff">Setup in formazione</b>
           <button id="fblSetupPrecBtn" type="button" class="toolBtn" title="Setup precedente (sola lettura)" disabled>â—€</button>
           <span id="fblSetupContatore" style="color:#ffcf8b">0 / 0</span>
-          <button id="fblSetupSuccBtn" type="button" class="toolBtn" title="Setup successivo (sola lettura)" disabled>â–¶</button>
+          <button id="fblSetupSuccBtn" type="button" class="toolBtn" title="Setup successivo (sola lettura)" disabled>▶</button>
         </div>
         <div id="fblSetupDettaglio" style="white-space:pre-wrap;font-size:11px;color:#dbe6f2">Nessun setup in formazione (dato non disponibile).</div>
       </div>
@@ -4635,7 +4635,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         moveResetViewIntoSidebar()/restoreResetViewHome() piÃ¹ sotto nello script) â€” cosÃ¬ nella
         pagina normale resta sotto al grafico, ma resta comunque raggiungibile quando il grafico
         Ã¨ staccato/a schermo intero.
-        RICHIESTO ESPLICITAMENTE DI NUOVO (stesso principio, stavolta per Frecce â—€â–¶ + PLAY +
+        RICHIESTO ESPLICITAMENTE DI NUOVO (stesso principio, stavolta per Frecce â—€▶ + PLAY +
         moltiplicatore): tornano anche loro sotto al grafico nella pagina PRINCIPALE, sopra al
         pulsante "ðŸŽ¯ Torna all'ultima candela" â€” casa originaria, come richiesto â€” ma restano
         invece dentro il toolbar disegni in schermo intero/finestra separata (PIP), dove nessuna
@@ -4926,7 +4926,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
    <div id="activeIndicators" class="inChartIndLegend"></div>
    </div>
  </div>
- <!-- RICHIESTO ESPLICITAMENTE: Frecce â—€â–¶ + PLAY + moltiplicatore di velocitÃ  sotto al grafico,
+ <!-- RICHIESTO ESPLICITAMENTE: Frecce â—€▶ + PLAY + moltiplicatore di velocitÃ  sotto al grafico,
       sopra al pulsante "ðŸŽ¯ Torna all'ultima candela" â€” casa originaria di questi controlli nella
       pagina PRINCIPALE (stessi id "pipHistBackBtn"/"pipHistNextBtn"/"play"/"speed" di sempre,
       stessi listener giÃ  registrati, mai duplicati). Spostati dentro la sidebar SOLO in schermo
@@ -4935,8 +4935,8 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
  <div id="pipHistNavSection" class="drawToolbar" style="flex-direction:column;align-items:stretch;gap:6px;width:auto;margin-top:10px">
    <div style="display:flex;gap:6px;flex-wrap:wrap">
      <button id="pipHistBackBtn" type="button" class="toolBtn" style="flex:1;min-width:36px" title="Candela precedente (stesso comando di â—€ INDIETRO)">â—€</button>
-     <button id="pipHistNextBtn" type="button" class="toolBtn" style="flex:1;min-width:36px" title="Candela successiva (stesso comando di AVANTI â–¶)">â–¶</button>
-     <button id="play" class="primary" style="flex:2;min-width:90px">â–¶ PLAY</button>
+     <button id="pipHistNextBtn" type="button" class="toolBtn" style="flex:1;min-width:36px" title="Candela successiva (stesso comando di AVANTI ▶)">▶</button>
+     <button id="play" class="primary" style="flex:2;min-width:90px">▶ PLAY</button>
      <select id="speed" title="VelocitÃ  Play: moltiplicatore dei dati (1x-30x)" style="width:72px;flex:none"><option value="1" selected>1x</option><option value="2">2x</option><option value="3">3x</option><option value="4">4x</option><option value="5">5x</option><option value="10">10x</option><option value="15">15x</option><option value="20">20x</option><option value="25">25x</option><option value="30">30x</option></select>
    </div>
  </div>
@@ -4955,12 +4955,12 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
       #back/#next con .click(): toglierle avrebbe rotto quelle accanto al play.
       Prova: laboratorio/app/frecce_replay_navigate.test.mjs -->
  <div id="replayControlsRow" style="display:none">
-   <button id="back">â—€ INDIETRO</button><button id="next">AVANTI â–¶</button>
+   <button id="back">â—€ INDIETRO</button><button id="next">AVANTI ▶</button>
  </div>
  <!-- REPLAY IN LIVE (richiesto esplicitamente): visibile SOLO in Live. "ðŸ” Replay" fa scegliere il
       punto (trascinando il grafico e rilasciando, oppure scrivendo giorno/ora e premendo Vai) e da
       lÃ¬ fa riavanzare candela per candela come nel backtest, mentre i dati live continuano ad
-      arrivare in background. "â¹ STOP" compare solo mentre il replay Ã¨ attivo e riporta in diretta. -->
+      arrivare in background. "⏹ STOP" compare solo mentre il replay Ã¨ attivo e riporta in diretta. -->
  <div id="liveReplayBar" style="display:none;margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center">
    <button id="liveReplayBtn" class="primary" style="width:auto;flex:none">ðŸ” Replay</button>
    <button id="liveBacktestBtn" class="miniBtn" style="width:auto;flex:none;display:none" title="Accendi la modalitÃ  backtest: dentro il replay si lavora come sul conto dello storico. Le posizioni dell'account MT5 non vengono caricate nÃ© disegnate; restano solo quelle che apri da qui in poi, con freccia di apertura, linea al prezzo del momento e prezzi di apertura/chiusura. Non influisce sulle posizioni in tempo reale.">ðŸ§ª ModalitÃ  backtest</button>
@@ -4969,7 +4969,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
         quello che e' il tasto esci. Il tasto stop starÃ  soltanto quando premiamo quello che e' il
         tasto play e poi dopo si trasforma in tasto stop.Â»
         Quindi: questo pulsante ESCE sempre e riporta all'ultima candela vera; la PAUSA vive sul
-        pulsante PLAY, che diventa Â«â¹ STOPÂ» mentre il replay scorre. Due gesti con due nomi,
+        pulsante PLAY, che diventa Â«⏹ STOPÂ» mentre il replay scorre. Due gesti con due nomi,
         invece di uno che fa due cose a seconda di come ci sei arrivato. -->
    <button id="liveReplayStopBtn" class="danger" style="width:auto;flex:none;display:none">â ESCI</button>
    <span id="liveReplayMsg" class="sub" style="flex:1;min-width:110px"></span>
@@ -5182,7 +5182,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
      </div>
 
      <div class="fbModalTabs" style="margin:12px 0 4px;display:flex;gap:6px">
-       <button type="button" class="fbModalTab active" data-tgautofam="fx">ðŸ’± Forex Â· indici Â· azioni</button>
+       <button type="button" class="fbModalTab active" data-tgautofam="fx">ðŸ’± Forex · indici · azioni</button>
        <button type="button" class="fbModalTab" data-tgautofam="cr">ðŸª™ Cripto</button>
      </div>
       <div class="tgCfgSez">Impostazioni per il conto</div>
@@ -5675,7 +5675,7 @@ function fblTipoBadgeHtml(asset){
  // Nel riquadro si dice anche quale strategia dell'apertura automatica segue: sono due cose
  // diverse (cinque tipi, due strategie) e tenerle insieme evita di doverci ripensare ogni volta.
  const strat=(fblFamigliaAsset(asset)==='cr')?'strategia CRIPTO':'strategia FOREX';
- const tit=d.tit+' Â· segue la '+strat+' dell\'apertura automatica';
+ const tit=d.tit+' · segue la '+strat+' dell\'apertura automatica';
  return ' <span title="'+escapeHtmlLite(tit)+'" style="display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border-radius:5px;border:1px solid '
    +d.col+';color:'+d.col+';font-weight:700;font-size:10px;white-space:nowrap">'+d.testo+'</span>';
 }
@@ -5880,7 +5880,7 @@ function fblNomeSala(voce){
 // RICHIESTO: nella casella delle posizioni aperte si deve leggere SUBITO se la posizione l'ha
 // aperta una sala segnali o un utente Syntra, senza passare col mouse e senza aprire il Journal:
 // e' il modo di distinguere a colpo d'occhio le proprie operazioni da quelle di altri.
-// Syntra ha la sua icona e il suo nome accorciato ("Syntra Â· CrownPips" -> "CrownPips"): il
+// Syntra ha la sua icona e il suo nome accorciato ("Syntra · CrownPips" -> "CrownPips"): il
 // prefisso e' uguale per tutti e ruberebbe spazio a quello che cambia.
 // QUANDO E' STATA ESEGUITA. Richiesto dal proprietario: "nelle posizioni aperte, sia per Kraken
 // che per MT5 e anche gli ordini pendenti, ci mettiamo l'orario di esecuzione, quindi quando e'
@@ -5927,7 +5927,7 @@ function fblOrigineBadgeHtml(p){
  if(!daSegnale)return ' <span title="Aperta da te, a mano" style="color:#9ca3af;white-space:nowrap">ðŸ‘¤ tu</span>';
  if(!nome)return ' <span title="Aperta da un segnale, ma il nome della sala non Ã¨ arrivato: l\'operazione non Ã¨ tua." style="display:inline-flex;align-items:center;gap:3px;padding:1px 5px;border-radius:5px;border:1px solid #e8c34a;color:#e8c34a;font-weight:700;font-size:10px;white-space:nowrap">ðŸ“¡ sala non riconosciuta</span>';
  const syntra=(typeof syntraEUtente==='function')&&syntraEUtente(nome);
- const breve=syntra?nome.replace(/^Syntra Â· /,''):nome;
+ const breve=syntra?nome.replace(/^Syntra · /,''):nome;
  const corto=breve.length>20?breve.slice(0,19)+'â€¦':breve;
  const dett=[nome];
  if(p.tgTpIndice)dett.push('posizione del take profit n. '+p.tgTpIndice);
@@ -5973,7 +5973,7 @@ function fblEtichettaOrigineBreve(p){
  const nome=String(p.tgSala||'').trim();
  if(nome){
   const syntra=(typeof syntraEUtente==='function')&&syntraEUtente(nome);
-  const breve=syntra?nome.replace(/^Syntra Â· /,''):nome;
+  const breve=syntra?nome.replace(/^Syntra · /,''):nome;
   return breve.length>16?breve.slice(0,15)+'â€¦':breve;
  }
  const daSegnale=!!(p.tgGruppo||p.tgSegnaleId||p.tgTpIndice!=null);
@@ -6249,10 +6249,10 @@ async function fblChiudiBlocco(quali,descrizione){
  // il prezzo finale lo decide il broker, quindi puo' scostarsi di poco - e lo si dice invece di
  // far credere che sia un consuntivo al centesimo.
  const esito=(ignoti<lista.length)
-   ? (' Â· risultato '+((somma>=0?'+':'')+euro(somma))+(reali?' (indicativo: sulle reali il prezzo finale lo fa il broker)':''))
+   ? (' · risultato '+((somma>=0?'+':'')+euro(somma))+(reali?' (indicativo: sulle reali il prezzo finale lo fa il broker)':''))
    : '';
  $('status').textContent='âš¡ Chiuse '+fatte+(fatte===1?' posizione':' posizioni')+esito
-   +(saltate?(' Â· '+saltate+' non chiuse: manca il prezzo di quell\'asset in questo momento (portalo a grafico e riprova)'):'');
+   +(saltate?(' · '+saltate+' non chiuse: manca il prezzo di quell\'asset in questo momento (portalo a grafico e riprova)'):'');
 }
 // ===================== GRUPPI DI POSIZIONI: BE E CHIUDI (RICHIESTO) =====================
 // Un segnale con cinque target apre cinque posizioni, che nella tabella stanno in una riga sola.
@@ -6278,7 +6278,7 @@ async function fblGruppoPareggio(g){
  // Si contano quelle spostate DAVVERO: annunciare cinque spostamenti e averne fatti zero e'
  // peggio che non annunciare niente.
  $('status').textContent='\u2696\ufe0f Stop a pareggio su '+fatte+(fatte===1?' posizione':' posizioni')+' del gruppo '+g.descr
-   +(rifiutate?(" Â· "+rifiutate+(rifiutate===1?" lasciata come stava":" lasciate come stavano")+": il pareggio cadrebbe dentro la forbice."):".");
+   +(rifiutate?(" · "+rifiutate+(rifiutate===1?" lasciata come stava":" lasciate come stavano")+": il pareggio cadrebbe dentro la forbice."):".");
 }
 fblDelega('click',async ev=>{
  const t=ev.target&&ev.target.closest&&ev.target.closest('[data-posgruppo-be],[data-posgruppo-chiudi]');
@@ -6805,7 +6805,7 @@ function restoreModeSnapshot(mode){
 // subito) â€” l'ultima candela vista su QUESTO asset in QUESTA sessione resta comunque salvata
 // in assetChartViews e ricompare da sola non appena lo si riseleziona.
 function clearAssetSelectionForSessionSwitch(){
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  const marketSel=$('market');
  if(marketSel){
    Array.from(marketSel.options).forEach(o=>{ o.selected=(o.value===''); });
@@ -7393,7 +7393,7 @@ function fblPropContiDashboard(){
       const arch=!!c.archiviato;
       html+='<div style="border:1px solid #2a3441;border-radius:8px;padding:10px;margin-bottom:8px;">';
       html+='<div style="font-weight:600">'+c.id+'</div>';
-      html+='<div style="font-size:12px;color:#8b96a5">stato: '+(c.stato||'in_corso')+(arch?' Â· archiviato':'')+'</div>';
+      html+='<div style="font-size:12px;color:#8b96a5">stato: '+(c.stato||'in_corso')+(arch?' · archiviato':'')+'</div>';
       if(arch){
         html+='<button data-del="'+c.id+'" style="margin-top:6px;background:#7a2a2a;border:1px solid #a33;color:#fff;border-radius:6px;padding:4px 10px;cursor:pointer">Elimina definitivamente</button>';
       }
@@ -7788,7 +7788,7 @@ function triggerPropFirmViolation(rule,details){
   // SI SEGNA SUL CONTO, non solo sulla sessione: cosi' resta chiuso anche riaprendo l'app o
   // cambiando modalita', e un altro conto non se lo porta dietro.
   try{ fblPropContoStatoSalva(null,{stato:'chiuso',motivo:rule}); }catch(e){}
-  if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';} // pausa il replay storico
+  if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';} // pausa il replay storico
   if(liveModeActive){ disconnectCapitalStream(); stopLiveRefreshTimer(); } // disconnessione Live
   showPropFirmViolationOverlay();
   update();draw();
@@ -8187,7 +8187,7 @@ let epicToAsset={};
 // ============ IL DOPPIONE DELLE FRECCE RESTA NASCOSTO, SEMPRE ============
 //
 // SEGNALATO DUE VOLTE DAL PROPRIETARIO (1 e 3 novembre 2026, la seconda con la foto): sotto al
-// grafico si vedevano DUE coppie di frecce â€” â—€ â–¶ accanto al PLAY e â—€ INDIETRO / AVANTI â–¶ sotto
+// grafico si vedevano DUE coppie di frecce â€” â—€ ▶ accanto al PLAY e â—€ INDIETRO / AVANTI ▶ sotto
 // al "Torna all'ultima candela". Sono lo stesso comando: le prime delegano alle seconde.
 //
 // PERCHE' LA CURA DEL 1Â° NOVEMBRE NON AVEVA FUNZIONATO. La riga #replayControlsRow era stata
@@ -8932,16 +8932,16 @@ function graficoAggiornaStato(){
    const pesate=Object.keys(graficoPesoPerChiave).map(k=>[k,graficoPesoPerChiave[k]])
     .sort((a,b)=>b[1]-a[1]).slice(0,3);
    const kb=pesate.reduce((s,r)=>s+r[1],0);
-   if(kb>0)classifica+=' Â· peso: '+pesate.map(r=>r[0]+' '+Math.round(r[1]/1024)+' KB').join(', ')
+   if(kb>0)classifica+=' · peso: '+pesate.map(r=>r[0]+' '+Math.round(r[1]/1024)+' KB').join(', ')
     +' ('+Math.round(kb/1024)+' KB in tutto)';
   }catch(e){}
-  if(totale)classifica=' Â· scritture da quando Ã¨ aperta: '+righe.map(r=>r[0]+' Ã—'+r[1]).join(', ');
+  if(totale)classifica=' · scritture da quando Ã¨ aperta: '+righe.map(r=>r[0]+' Ã—'+r[1]).join(', ');
  }catch(e){}
  el.textContent=(graficoStat.ascolto?'ðŸŸ¢ In ascolto':'ðŸŸ  Ascolto in ripresa')
-  +' Â· ultimo invio '+graficoOra(graficoStat.inviatoAt)+' ('+graficoStat.inviate+' voci)'
-  +' Â· ultima ricezione '+graficoOra(graficoStat.ricevutoAt)+' ('+graficoStat.ricevute+' voci applicate)'
+  +' · ultimo invio '+graficoOra(graficoStat.inviatoAt)+' ('+graficoStat.inviate+' voci)'
+  +' · ultima ricezione '+graficoOra(graficoStat.ricevutoAt)+' ('+graficoStat.ricevute+' voci applicate)'
   +classifica
-  +(graficoStat.errore?(' Â· âš ï¸ '+graficoStat.errore):'');
+  +(graficoStat.errore?(' · âš ï¸ '+graficoStat.errore):'');
 }
 async function graficoInviaOra(){
  graficoTimerInvio=null;
@@ -9937,7 +9937,7 @@ function applyRemoteRandomJump(masterTimeVal){
  if(!remoteSyncConsent){ enqueueRemoteSyncConfirm('random_jump_sync', masterTimeVal); return; }
  applyingRemoteRandomJump=true;
  try{
-   if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+   if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
    masterTime=masterTimeVal;
    rebuildRows();
    viewEnd=idx; followLatest=true; priceZoomFactor=1; viewPriceLo=null; viewPriceHi=null;
@@ -10403,7 +10403,7 @@ if(tradingChannel){
          }else if(_modo==='play'){
            fblReplayInCorso=true;
            fblReplayPausa=false;
-           const b=$('play'); if(b)b.textContent='â¹ STOP';
+           const b=$('play'); if(b)b.textContent='⏹ STOP';
          }else if(_modo==='pausa'){
            fblReplayInCorso=false;
            // La PAUSA ARMATA (16 novembre): chi ha premuto STOP potrebbe non essere
@@ -10411,7 +10411,7 @@ if(tradingChannel){
             // spento, e lo stato di pausa resta acceso fino al PROSSIMO gesto.
             if(timer){clearInterval(timer);timer=null;}
             fblReplayPausa=true;
-            const b=$('play'); if(b)b.textContent='â–¶ PLAY';
+            const b=$('play'); if(b)b.textContent='▶ PLAY';
          }
        }
      }finally{ applicandoReplayRemoto=false; }
@@ -10423,7 +10423,7 @@ if(tradingChannel){
      //
      // MISURATO: questa finestra entrava davvero in replay (`fblReplayApplicaIstante` mette
      // `liveReplayActive=true`) e chiamava `update()` - ma `update()` non tocca la barra del
-     // replay. L'unica funzione che mostra ESCI, le frecce â—€ â–¶, il PLAY e il moltiplicatore e'
+     // replay. L'unica funzione che mostra ESCI, le frecce â—€ ▶, il PLAY e il moltiplicatore e'
      // `updateLiveReplayUI()`, e la chiamava solo chi il replay lo LANCIAVA (avviaReplayLive).
      // Una finestra dentro al replay ma senza i comandi per avanzare sembra rotta: entrare nel
      // replay e mostrare i comandi del replay sono la stessa cosa, e adesso stanno insieme.
@@ -10671,7 +10671,7 @@ if(msg.mt5Connected && !mt5Connected){
            liveReplayActive=true; liveReplaySelecting=false;
            if(Number.isFinite(rp.t)){ masterTime=rp.t; rebuildRows(); }
            updateLiveReplayUI();
-           const bp=$('play'); if(bp)bp.textContent=fblReplayInCorso?'â¹ STOP':'â–¶ PLAY';
+           const bp=$('play'); if(bp)bp.textContent=fblReplayInCorso?'⏹ STOP':'▶ PLAY';
            console.log('[Finestra] replay condiviso ereditato dalla finestra principale');
          }
        }catch(e){}
@@ -12523,7 +12523,7 @@ function renderDrawTemplateMenu(){
    // da "testo aggiunto:" come richiesto â€” utile per riconoscere a colpo d'occhio i modelli
    // tipo "BOS"/"MSB" che portano giÃ  la loro etichetta. Riga singola con ellissi: il
    // dettaglio completo resta comunque leggibile passando il mouse (title).
-   const metaText=drawingTypeLabel(t.type)+(t.text?' Â· testo aggiunto: â€œ'+t.text+'â€':'');
+   const metaText=drawingTypeLabel(t.type)+(t.text?' · testo aggiunto: â€œ'+t.text+'â€':'');
    metaEl.textContent=metaText;
    metaEl.title=metaText;
    // Anteprima dello stile salvato (colore, spessore, continua/tratteggiata/punteggiata, opacitÃ 
@@ -12541,7 +12541,7 @@ function renderDrawTemplateMenu(){
    }
    const desc=document.createElement('span');
    desc.style.cssText='font-size:10.5px;color:#8b96a5';
-   desc.textContent=`${lw}px Â· ${lineStyle==='solid'?'continua':lineStyle==='dashed'?'tratteggiata':'punteggiata'} Â· ${Math.round((t.opacity!=null?t.opacity:1)*100)}%`+(t.type==='rectangle'?` Â· riemp. ${Math.round((t.fillOpacity!=null?t.fillOpacity:.12)*100)}%`:'');
+   desc.textContent=`${lw}px · ${lineStyle==='solid'?'continua':lineStyle==='dashed'?'tratteggiata':'punteggiata'} · ${Math.round((t.opacity!=null?t.opacity:1)*100)}%`+(t.type==='rectangle'?` · riemp. ${Math.round((t.fillOpacity!=null?t.fillOpacity:.12)*100)}%`:'');
    prev.appendChild(sw); prev.appendChild(desc);
    row.title=`${name}\nTipo: ${drawingTypeLabel(t.type)}\nColore linea: ${t.color||''}\nSpessore: ${lw}px\nStile: ${lineStyle==='solid'?'continua':lineStyle==='dashed'?'tratteggiata':'punteggiata'}\nOpacitÃ : ${Math.round((t.opacity!=null?t.opacity:1)*100)}%`+(t.type==='rectangle'?`\nRiempimento: ${t.fillColor||''} al ${Math.round((t.fillOpacity!=null?t.fillOpacity:.12)*100)}%`:'')+(t.text?`\nTesto: ${t.text}`:'');
    main.appendChild(nameEl); main.appendChild(metaEl); main.appendChild(prev);
@@ -14811,7 +14811,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.183';
+const FBL_VERSIONE='2.2.184';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -15158,7 +15158,7 @@ function resetChartViewForAssetSwitch(){
  // Sostituita da applyChartViewForAsset(asset), che fa la stessa cosa MA ripristinando la
  // vista salvata per quell'asset se giÃ  visitato in questa sessione (vedi sotto). Tenuta qui
  // solo come funzione "fallback senza memoria" per compatibilitÃ  con `asset` non passato.
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  idx=Math.min(0,rows.length-1);
  masterTime=rows.length?closeTimeOf(rows[idx]):null;
  viewEnd=idx; tradeSLLine=null; tradeTPLine=null;
@@ -15178,7 +15178,7 @@ function resetChartViewForAssetSwitch(){
 // salvata) si parte dall'inizio dello storico. NON tocca il conto (posizioni/ordini/equity):
 // quello resta sempre globale, vedi la sezione piÃ¹ sopra.
 function applyChartViewForAsset(asset){
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  const saved=(assetChartViews[currentMode()]||{})[asset];
  if(saved){
    currentTF=saved.currentTF||1;
@@ -16125,7 +16125,7 @@ function updateDrawStyleVisibility(){
  }
 }
 function reset(){
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  // RICHIESTO ESPLICITAMENTE: in ModalitÃ  Prop Firm, RESET SESSIONE fa ricomparire il modulo di
  // scelta del capitale iniziale (come alla primissima attivazione), invece di riazzerare in
  // automatico con il capitale precedente â€” l'utente puÃ² quindi scegliere un importo diverso
@@ -18773,7 +18773,7 @@ function tvp3dRender(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h){
  // Etichetta onesta su COSA si sta guardando: sorgente e qualita' del volume. Con un modello
  // cosi' astratto, senza questa riga non c'e' modo di sapere se quello che si vede sono i tick
  // veri dell'ultima candela o una stima sulle candele in vista.
- const label=(locked?'ðŸ”’ ':'âœ¥ ')+'Temporal VP 3D Â· '+g.fonte+(g.usedReal?'':' Â· volume stimato')+(ripiego?' (niente tick: ripiego)':'');
+ const label=(locked?'ðŸ”’ ':'âœ¥ ')+'Temporal VP 3D · '+g.fonte+(g.usedReal?'':' · volume stimato')+(ripiego?' (niente tick: ripiego)':'');
  ctx.font=scaledFont('bold 10px Arial'); ctx.textAlign='left'; ctx.textBaseline='middle';
  const lhei=18, pad2=7;
  const tw=ctx.measureText(label).width;
@@ -23128,7 +23128,7 @@ const VALID_BOS_PULLBACK_DEF = {
       const cEntry = o.dir === 1 ? p.bullColor : p.bearColor;
       const esito = o.esito === 'target' ? '  âœ“ chiusa a target'
                     : o.esito === 'stop' ? '  âœ— chiusa a stop'
-                    : o.esito === 'scaduta' ? '  Â· scaduta' : '';
+                    : o.esito === 'scaduta' ? '  · scaduta' : '';
       const breve = (o.nome === 'pullback' ? 'Pullback' : 'Conferma');
       seg(o.barra, fin, o.entry, cEntry, 1, true);
       seg(o.barra, fin, o.sl, '#f23645', 1, true);
@@ -23138,7 +23138,7 @@ const VALID_BOS_PULLBACK_DEF = {
       if (haTp) seg(o.barra, fin, o.tp, '#089981', 1, true);
       const xT = xAbs(o.barra) + 4;
       const lotti = (o.lotto && Number.isFinite(o.lotto.lotti))
-        ? ('  Â·  ' + (typeof fmtLottiQuick === 'function' ? fmtLottiQuick(o.lotto.lotti) : o.lotto.lotti) + ' lotti') : '';
+        ? ('  ·  ' + (typeof fmtLottiQuick === 'function' ? fmtLottiQuick(o.lotto.lotti) : o.lotto.lotti) + ' lotti') : '';
       // Etichette leggibili: raccolte, ordinate per y e distanziate perchÃ© non si coprano.
       const etichette = [];
       etichette.push({y: y(o.entry), testo: breve + '  ' + fmtPrice(o.entry) + lotti + esito, colore: cEntry, bold: true});
@@ -24186,7 +24186,7 @@ for(let i=from;i<=to;i++){
 
 const SCALETTA_POSIZIONI = ['Alto a destra', 'Basso a destra', 'Alto a sinistra', 'Basso a sinistra'];
 const SCALETTA_COLORI = {attesa: '#808080', ok: '#089981', ko: '#f23645'};
-const SCALETTA_SEGNI = {attesa: 'Â·', ok: 'âœ“', ko: 'âœ—'};
+const SCALETTA_SEGNI = {attesa: '·', ok: 'âœ“', ko: 'âœ—'};
 
 function scalettaNuova(nomi) {
   return {
@@ -24298,7 +24298,7 @@ function scalettaDisegna(ctx, ind, sc, posizione, titolo) {
   sc.passi.forEach((p, k) => {
     const col = SCALETTA_COLORI[p.stato] || SCALETTA_COLORI.attesa;
     ctx.fillStyle = col;
-    ctx.fillText(SCALETTA_SEGNI[p.stato] || 'Â·', x + 8, yy);
+    ctx.fillText(SCALETTA_SEGNI[p.stato] || '·', x + 8, yy);
     ctx.fillStyle = p.stato === 'attesa' ? '#808080' : '#DBDBDB';
     ctx.fillText((k + 1) + '. ' + p.nome, x + 20, yy);
     if (p.nota) {
@@ -25770,8 +25770,8 @@ function fblMotoreAutoSezione(ind, body){
     box.appendChild(giro);
   }
   for(const reg of regole){
-    const be=reg.be ? (' Â· a +'+reg.be[0]+' R lo stop va a +'+reg.be[1]+' R') : ' Â· senza break-even';
-    const testo=reg.nome+' â€” '+reg.tf+' minuti Â· obiettivo 1:'+reg.obiettivoR+be+' Â· verifica: '+reg.verifica;
+    const be=reg.be ? (' · a +'+reg.be[0]+' R lo stop va a +'+reg.be[1]+' R') : ' · senza break-even';
+    const testo=reg.nome+' â€” '+reg.tf+' minuti · obiettivo 1:'+reg.obiettivoR+be+' · verifica: '+reg.verifica;
     // OSSERVAZIONE (v2.2.123): accesa di serie, registra i segnali e il loro esito senza aprire.
     const lo=document.createElement('label');
     lo.style.cssText='display:flex;align-items:center;gap:6px;color:#93a1b3';
@@ -25784,7 +25784,7 @@ function fblMotoreAutoSezione(ind, body){
     num.dataset.motoreNumeri=reg.id;
     num.style.cssText='color:#93a1b3;font-size:11px;margin-left:22px';
     num.textContent=st.chiuse||st.aperte
-      ? ('Osservate: '+st.chiuse+' chiuse, '+st.aperte+' in corso Â· vinte '+st.vinte+' Â· totale '+(st.totaleR>=0?'+':'')+st.totaleR.toFixed(1)+' R Â· PF '+(st.pf==null?'â€”':(st.pf===Infinity?'âˆž':st.pf.toFixed(2)))+' Â· calo massimo '+st.caloMassimoR.toFixed(1)+' R')
+      ? ('Osservate: '+st.chiuse+' chiuse, '+st.aperte+' in corso · vinte '+st.vinte+' · totale '+(st.totaleR>=0?'+':'')+st.totaleR.toFixed(1)+' R · PF '+(st.pf==null?'â€”':(st.pf===Infinity?'âˆž':st.pf.toFixed(2)))+' · calo massimo '+st.caloMassimoR.toFixed(1)+' R')
       : 'Osservate: nessuna operazione ancora';
     box.appendChild(num);
     const sosp=fblMotoreSospesa(reg.id);
@@ -25821,7 +25821,7 @@ function fblMotoreAutoSezione(ind, body){
       if(!voci.length) elenco.textContent='Nessuna decisione registrata finora.';
       for(const v of voci){
         const r=document.createElement('div');
-        r.textContent=new Date(v.t).toLocaleString('it-IT')+' Â· '+v.esito.toUpperCase()+(v.dir?(' Â· '+(v.dir===1?'long':'short')+' a '+v.entry+' stop '+v.stop):'')+' Â· '+(v.motivo||'');
+        r.textContent=new Date(v.t).toLocaleString('it-IT')+' · '+v.esito.toUpperCase()+(v.dir?(' · '+(v.dir===1?'long':'short')+' a '+v.entry+' stop '+v.stop):'')+' · '+(v.motivo||'');
         elenco.appendChild(r);
       }
       elenco.style.display='block';
@@ -28098,7 +28098,7 @@ function fblOppEtichetta(o,adesso){
   const sessione=(o.sessione?String(o.sessione)+storica:oraSessione+storica);
   const corrente=fblOppSessioneDaTempo(adesso);
   const rr=(o.rr!=null&&Number.isFinite(Number(o.rr)))?('RR '+Number(o.rr).toFixed(2)):'RR da calcolare: mancano livelli completi';
-  return nome+' Â· '+tf+' Â· '+sessione+' Â· '+rr+' Â· confidenza '+(o.confidenza||'non dichiarata')+' Â· ora: '+corrente;
+  return nome+' · '+tf+' · '+sessione+' · '+rr+' · confidenza '+(o.confidenza||'non dichiarata')+' · ora: '+corrente;
 }
 // Righe del box/pannello: mai un mucchio di Â«dato non disponibileÂ» senza spiegazione.
 function fblOppInfoRighe(o,adesso,analisi){
@@ -28552,7 +28552,7 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
     const top=Math.max(g.pad.t,Math.min(y1,y2));
     const bottom=Math.min(g.h-g.pad.b,Math.max(y1,y2));
     if(bottom<g.pad.t||top>g.h-g.pad.b)continue;
-    const etichetta=o.etichetta+' '+fmtPrice(o.prezzoA)+' Â· conf '+o.confidenza;
+    const etichetta=o.etichetta+' '+fmtPrice(o.prezzoA)+' · conf '+o.confidenza;
     const testo=o.motivo.length>110?o.motivo.slice(0,108)+'..':o.motivo;
     ctx.save();
     ctx.strokeStyle=col; ctx.lineWidth=(o.famiglia==='invalidazione')?2:1.3;
@@ -28716,7 +28716,7 @@ function fblOppGraficoDisegna(ctx,g){
     // Il pannello di testo NON si disegna piÃ¹ sul canvas (30 novembre 2026): il proprietario
     // vuole vedere SOLO il pannello popup dei dettagli.Il record resta nei test.
     const righeTutte=fblOppInfoRighe(o,ora,fblAnalistaUltimo);
-    const righe=righeTutte.slice(0,10).concat(['â–¶ dettagli nel pannello (â—€ k/N â–¶)']);
+    const righe=righeTutte.slice(0,10).concat(['▶ dettagli nel pannello (â—€ k/N ▶)']);
     if(prezzoOra!=null&&Number.isFinite(prezzoOra))righe.push('Prezzo corrente: '+fmtPrice(prezzoOra)+' (aggiornato a ogni disegno)');
     const concetti=Array.isArray(o.ict)?o.ict:[];
     if(concetti.length)righe.push('Concetti ICT: '+concetti.join(' | '));
@@ -28745,7 +28745,7 @@ function fblOppGraficoDisegna(ctx,g){
       // PUNTI CHIAVE PRECISI: prezzo E istante di A e di B. Dire solo il prezzo non basta a
       // ritrovare la struttura sul grafico (e a vedere che Ã¨ un segmento, non una riga).
       const ilQuando=x=>Number.isFinite(x)?fblIstanteTesto(x):'istante non disponibile';
-      dettagli.push({titolo:'Analista Â· '+x.etichetta,sorgenteId:fblDisegniFocoId(x),righe:[
+      dettagli.push({titolo:'Analista · '+x.etichetta,sorgenteId:fblDisegniFocoId(x),righe:[
         'Strategia: '+x.famiglia+' â€” '+x.etichetta,
         'PerchÃ© disegnato: '+x.motivo,
         'Confidenza: '+x.confidenza+'/100 (dichiarata dalla regola, non statistica)',
@@ -28755,7 +28755,7 @@ function fblOppGraficoDisegna(ctx,g){
         'Prossimo passo: apre SOLO se il prezzo conferma il livello su conto demo'
       ]});
     });
-    for(const o of tutti.slice(0,3))dettagli.push({titolo:'Segnale Â· '+(o.nome||'senza nome'),
+    for(const o of tutti.slice(0,3))dettagli.push({titolo:'Segnale · '+(o.nome||'senza nome'),
       sorgenteId:fblDisegniFocoId(o),righe:fblOppInfoRighe(o,ora,fblAnalistaUltimo)});
     fblOppInfoAggiorna(dettagli);
     // NON mostrare automaticamente: il proprietario apre il pannello con il pulsante dedicato.
@@ -28885,8 +28885,8 @@ function fblConfrontoRender(){
       'Controlli: '+(o.checklist?fblOppGraficoChecklistTesto(o.checklist):'dato non disponibile'),
       'Concetti ICT: '+((o.ict&&o.ict.length)?o.ict.join(' | '):'dato non disponibile'),
       'Livelli: entrata '+(o.entry!=null?fmtPrice(o.entry):'dato non disponibile')
-        +' Â· stop '+(o.stop!=null?fmtPrice(o.stop):'dato non disponibile')
-        +' Â· target '+(o.tp!=null?fmtPrice(o.tp):'dato non disponibile')
+        +' · stop '+(o.stop!=null?fmtPrice(o.stop):'dato non disponibile')
+        +' · target '+(o.tp!=null?fmtPrice(o.tp):'dato non disponibile')
     ].join('\\n')).join('\\n\\n');
   }
   const ta=$('fblConfrontoNota'); if(ta&&!ta.value)ta.value=fblConfrontoNotaLeggi();
@@ -29088,7 +29088,7 @@ function fblDecStato(o,chk){
   else if(chk&&chk.totale>0&&chk.attenzione>0)stato='in attesa di conferma';
   else if(o.formazione||o.nome_formazione||o.nomeRegola||o.regola||o.nome)stato='in costruzione';
   else stato='non ancora validato';
-  return {stato:stato+(grezzo?(' Â· '+grezzo):''),motivo:con,grezzo};
+  return {stato:stato+(grezzo?(' · '+grezzo):''),motivo:con,grezzo};
 }
 // v2.2.144 â€” NUMERI DERIVATI DAI DATI REALI (mai un generico Â«dato non disponibileÂ»).
 // RR = |TP-entry| / |entry-SL|. RR dopo costi = (reward - 2 pip - 2Ã—1,50â‚¬/lotto in prezzo)
@@ -29214,8 +29214,8 @@ function fblDecisioniRender(){
       const td=document.createElement('td');
       if(colonna===0){
         // Ora locale Roma in primo piano; UTC lasciato come origine dichiarata e nel tooltip.
-        td.textContent=r.iso?(r.ora+' Â· '+r.utc+' UTC'):r.ora;
-        td.title=r.iso?('Ora locale Roma (Europe/Rome): '+r.ora+' Â· origine UTC: '+r.iso):'dato non disponibile';
+        td.textContent=r.iso?(r.ora+' · '+r.utc+' UTC'):r.ora;
+        td.title=r.iso?('Ora locale Roma (Europe/Rome): '+r.ora+' · origine UTC: '+r.iso):'dato non disponibile';
       }else if(colonna===13){
         // Stato e motivazione: mai una sequenza di Â«dato non disponibileÂ».
         td.textContent=String(testo)+((r.motivo&&!/^dato non disponibile$/i.test(r.motivo))?(' â€” '+r.motivo):'');
@@ -29237,7 +29237,7 @@ function fblDecisioniRender(){
   const scartate=fblDecisioniRighe.filter(r=>/scartat/i.test(r.stato)).length;
   const osservate=fblDecisioniRighe.filter(r=>/osservat/i.test(r.stato)).length;
   const c=$('fblDecisioniContatori');
-  if(c)c.textContent=righe.length+' righe mostrate di '+fblDecisioniTotale+' totali Â· '+scartate+' scartate Â· '+osservate+' osservate Â· refresh '+Math.round(FBL_DECISIONI_REFRESH_MS/1000)+' s Â· limite '+FBL_DECISIONI_MAX+' righe';
+  if(c)c.textContent=righe.length+' righe mostrate di '+fblDecisioniTotale+' totali · '+scartate+' scartate · '+osservate+' osservate · refresh '+Math.round(FBL_DECISIONI_REFRESH_MS/1000)+' s · limite '+FBL_DECISIONI_MAX+' righe';
 }
 // Saldo DEMO in sola lettura: serves per lotti e rischio. Nessun POST, nessun ordine.
 async function fblDecisioniCaricaConto(){
@@ -33168,7 +33168,7 @@ function apriOpzioniAllarme(d){
   +riga('Prezzo','<input type="number" step="any" data-k="prezzo" class="toolSelect" style="width:140px">')
   +riga('ModalitÃ ','<select data-k="modo" class="toolSelect" style="flex:1">'+opzioni('alarmTriggerModeSelect',false)+'</select>')
   +riga('Dopo lo squillo','<select data-k="dopo" class="toolSelect" style="flex:1">'+opzioni('alarmAfterActionSelect',true)+'</select>')
-  +riga('Suono','<select data-k="suono" class="toolSelect" style="flex:1">'+opzioni('alarmSoundSelect',true)+'</select><button type="button" class="miniBtn" data-k="prova" style="width:auto">â–¶ Prova</button>')
+  +riga('Suono','<select data-k="suono" class="toolSelect" style="flex:1">'+opzioni('alarmSoundSelect',true)+'</select><button type="button" class="miniBtn" data-k="prova" style="width:auto">▶ Prova</button>')
   +riga('Notifica del browser','<select data-k="notifica" class="toolSelect" style="flex:1"><option value="">Come in Impostazioni</option><option value="si">SÃ¬</option><option value="no">No</option></select>')
   +riga('Colore','<input type="color" data-k="colore">')
   +riga('Spessore','<input type="number" min="1" max="8" step="1" data-k="spessore" class="toolSelect" style="width:70px">')
@@ -34290,7 +34290,7 @@ function drawNewsHoverPreview(ctx,dot){
    const counts={Low:0,Medium:0,High:0};
    events.forEach(e=>{ if(counts[e.impact]!=null)counts[e.impact]++; });
    const sevParts=['High','Medium','Low'].filter(k=>counts[k]>0).map(k=>`${NEWS_IMPACT_LABEL_IT[k]}: ${counts[k]}`);
-   if(sevParts.length)lines.push(sevParts.join(' Â· '));
+   if(sevParts.length)lines.push(sevParts.join(' · '));
  }
  if(!lines.length)return;
  drawZoneTooltip(ctx,dot.x,dot.y-dot.r-4,lines,'#1a2530',undefined,false);
@@ -34567,7 +34567,7 @@ function drawTpSlZoneBox(ctx,opts){
      const tpEuroTxt=grpTp?` â€¢ +${euro(grpTp.tpTot)}`:soldiLivello(tp,'+');
      // Spostata FUORI dalla casella (a destra del bordo xRight, non piÃ¹ sovrapposta alle
      // candele al suo interno) â€” richiesto esplicitamente.
-     const pillRectTp=drawZonePill(ctx,xRight+4,yTp,`${opts.tpEtichetta||'TP1'}: ${fmtPrice(tp)} (${fmtPctSigned(pct)})${usdMonete?'':' '+fmtPipsVal(pipsVal)}${tpEuroTxt}${grpTp?'':(opts.origine?` Â· ${opts.origine}`:'')}${grpTp?` Â· Ã—${grpTp.num}`:''}`,zoneColors.tp,contrastTextColor(zoneColors.tp),undefined,w-pad.r);
+     const pillRectTp=drawZonePill(ctx,xRight+4,yTp,`${opts.tpEtichetta||'TP1'}: ${fmtPrice(tp)} (${fmtPctSigned(pct)})${usdMonete?'':' '+fmtPipsVal(pipsVal)}${tpEuroTxt}${grpTp?'':(opts.origine?` · ${opts.origine}`:'')}${grpTp?` · Ã—${grpTp.num}`:''}`,zoneColors.tp,contrastTextColor(zoneColors.tp),undefined,w-pad.r);
      if(pillRectTp)tpSlPillHitRects.push(Object.assign({ownerKey},pillRectTp));
      // Hit rect per l'etichetta del gruppo (Ã—N): cliccandola il gruppo si espande/contrae.
      // Riga di prezzo condivisa: la chiave Ã¨ quella della RIGA del Target, non della casella.
@@ -34608,7 +34608,7 @@ function drawTpSlZoneBox(ctx,opts){
      const pipsVal=(sl-entry)/pipSizeForAsset(assetKey);
      // Anteprima perdita in â‚¬ se lo Stop viene raggiunto (guadagno, se Ã¨ uno Stop Profit).
      const slEuroTxt=grpSl?` â€¢ ${stopProfit?'+':'-'}${euro(grpSl.slTot)}`:soldiLivello(sl,stopProfit?'+':'-');
-     const pillRectSl=drawZonePill(ctx,xRight+4,ySl,`${spLabel}: ${fmtPrice(sl)} (${fmtPctSigned(pct)})${usdMonete?'':' '+fmtPipsVal(pipsVal)}${slEuroTxt}${grpSl?'':(opts.origine?` Â· ${opts.origine}`:'')}${grpSl?` Â· Ã—${grpSl.num}`:''}`,spColor,contrastTextColor(spColor),undefined,w-pad.r);
+     const pillRectSl=drawZonePill(ctx,xRight+4,ySl,`${spLabel}: ${fmtPrice(sl)} (${fmtPctSigned(pct)})${usdMonete?'':' '+fmtPipsVal(pipsVal)}${slEuroTxt}${grpSl?'':(opts.origine?` · ${opts.origine}`:'')}${grpSl?` · Ã—${grpSl.num}`:''}`,spColor,contrastTextColor(spColor),undefined,w-pad.r);
      if(pillRectSl)tpSlPillHitRects.push(Object.assign({ownerKey},pillRectSl));
      // Riga di prezzo condivisa, lato Stop: anche questa etichetta si espande/contrae al click.
      if(grpSl&&chiaveGrpSl)tpSlPillHitRects.push({ownerKey:'gruppo:'+chiaveGrpSl,x:pillRectSl.x,y:pillRectSl.y,w:pillRectSl.w,h:pillRectSl.h});
@@ -35877,19 +35877,19 @@ function fblAvvisoChiusuraMt5Mostra(info){
  const pct=(Number.isFinite(pl)&&Number.isFinite(prima)&&prima!==0)?(pl/prima*100):null;
  const prezzo=Number(info.prezzo);
  const chi=info.sala?('Sala '+info.sala):'Posizione manuale';
- const riga1=`${chi} Â· ${info.side||''} ${asset}${Number.isFinite(lotti)?(' '+lotti.toFixed(2)+' lot'):''}`;
+ const riga1=`${chi} · ${info.side||''} ${asset}${Number.isFinite(lotti)?(' '+lotti.toFixed(2)+' lot'):''}`;
  const soldi=Number.isFinite(pl)
   ? `${pl>=0?'+':''}${euro(pl)}${pct!=null?` (${pct>=0?'+':''}${pct.toFixed(2)}%)`:''}`
   : 'profitto non disponibile';
- const dove=Number.isFinite(prezzo)&&prezzo>0?` Â· uscita a ${fmtPriceA(prezzo,asset)}`:'';
+ const dove=Number.isFinite(prezzo)&&prezzo>0?` · uscita a ${fmtPriceA(prezzo,asset)}`:'';
  // Il numero del TP si dice SOLO quando Ã¨ davvero un target ad aver chiuso: scriverlo su uno
  // stop loss direbbe una cosa falsa.
  const nTp=Number(info.nTp);
  const motivo=String(info.reason||'').toUpperCase();
- const tp=(Number.isFinite(nTp)&&nTp>0&&(motivo.includes('TP')||motivo.includes('TAKE')))?` Â· TP ${nTp}`:'';
- const coda=(!tp&&info.reason)?` Â· ${info.reason}`:'';
+ const tp=(Number.isFinite(nTp)&&nTp>0&&(motivo.includes('TP')||motivo.includes('TAKE')))?` · TP ${nTp}`:'';
+ const coda=(!tp&&info.reason)?` · ${info.reason}`:'';
  const testo=`${riga1}\n${soldi}${dove}${tp}${coda}`;
- try{ $('status').textContent=`ðŸ–¥ï¸ Posizione MT5 chiusa â€” ${riga1} Â· ${soldi}${dove}${tp}`; }catch(e){}
+ try{ $('status').textContent=`ðŸ–¥ï¸ Posizione MT5 chiusa â€” ${riga1} · ${soldi}${dove}${tp}`; }catch(e){}
  // LA NOTIFICA SOLO IN REPLAY, come chiesto: fuori dal replay sei giÃ  davanti alle tabelle del
  // conto e la riga di stato basta; dentro al replay stai guardando un altro momento del mercato
  // e il conto si muove alle tue spalle senza che tu lo veda.
@@ -36515,7 +36515,7 @@ async function jumpToTradeOnChart(tradeIndex){
  const openIdx=rowIndexContainingTime(openReferenceTimeForPos(t));
  const closeIdx=rowIndexContainingTime(closeReferenceTimeForTrade(t));
  if(openIdx==null){$('status').textContent='Impossibile individuare quella candela nello storico attuale.';return;}
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  followLatest=false; autoFitWidth=false; priceZoomFactor=1; viewPriceLo=null; viewPriceHi=null;
  // Zoom adattato per mostrare SIA apertura CHE chiusura (non solo l'apertura come prima):
  // conta le candele tra le due, aggiunge un margine ai lati e usa quello come numero di
@@ -36720,7 +36720,7 @@ async function jumpToPositionOnChart(posId){
  }
  if(!rows.length){$('status').textContent=`Nessuno storico per ${pos.asset||'questo asset'}: non posso mostrare la posizione a grafico.`;return;}
  focusPosition(pos);
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  const openIdx=rowIndexContainingTime(openReferenceTimeForPos(pos));
  followLatest=false; autoFitWidth=false; priceZoomFactor=1; viewPriceLo=null; viewPriceHi=null;
  visibleCount=idealVisibleCount();
@@ -36749,7 +36749,7 @@ async function jumpToPendingOnChart(orderId){
    if(!esito.ok){ $('status').textContent=esito.motivo; return; }
  }
  if(!rows.length){$('status').textContent=`Nessun CSV in libreria per ${p.asset||'questo asset'}: aggiungine da "ðŸ“š Libreria storici CSV per asset" per poter vedere l'ordine a grafico.`;return;}
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  followLatest=true; autoFitWidth=true; priceZoomFactor=1; viewPriceLo=null; viewPriceHi=null;
  visibleCount=idealVisibleCount(); viewEnd=idx;
  fitVerticalRangeToWindow([p.entry,p.sl,p.tp]);
@@ -36783,7 +36783,7 @@ async function jumpToMt5PendingOnChart(ticket){
    if(!esito.ok){ $('status').textContent=esito.motivo; return; }
  }
  if(!rows.length){$('status').textContent=`Nessun CSV in libreria per ${asset||'questo asset'}: aggiungine da "ðŸ“š Libreria storici CSV per asset" per poter vedere l'ordine a grafico.`;return;}
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  followLatest=true; autoFitWidth=true; priceZoomFactor=1; viewPriceLo=null; viewPriceHi=null;
  visibleCount=idealVisibleCount(); viewEnd=idx;
  fitVerticalRangeToWindow([Number(o.price_open),o.sl!=null?Number(o.sl):null,o.tp!=null?Number(o.tp):null]);
@@ -38748,7 +38748,7 @@ $('closeAll').onclick=async()=>{
  // subito e poi sovrascritto da quello dell'ultima posizione chiusa.
  await closeAllPositions('MANUAL',{senzaConferma:true});
  const esito=(conferma.ignoti<lista.length)
-   ? (' Â· risultato '+((conferma.somma>=0?'+':'')+euro(conferma.somma))
+   ? (' · risultato '+((conferma.somma>=0?'+':'')+euro(conferma.somma))
       +(conferma.reali?' (indicativo: sulle reali il prezzo finale lo fa il broker)':''))
    : '';
  $('status').textContent='âš¡ Chiuse '+lista.length+(lista.length===1?' posizione':' posizioni')+' su '+(currentAssetKey||'')+esito+'.'
@@ -38950,7 +38950,7 @@ $('back').onclick=()=>{
 };
 $('resetView').addEventListener('click',resetToLatestCandle);
 // Frecce storico duplicate nella sezione sotto "ðŸ—‘ Rimuovi tutti" (vedi #pipHistNavSection nel
-// markup): riusano ESATTAMENTE lo stesso comando di â—€ INDIETRO / AVANTI â–¶ simulando il click
+// markup): riusano ESATTAMENTE lo stesso comando di â—€ INDIETRO / AVANTI ▶ simulando il click
 // sui pulsanti originali, invece di ripetere la logica â€” cosÃ¬ restano sempre allineate a
 // qualunque cambiamento futuro di #back/#next, e funzionano identiche anche nella finestra
 // separata/PIP (dove #pipHistNavSection segue il toolbar disegni nella sidebar).
@@ -38966,7 +38966,7 @@ $('play').addEventListener('click',()=>{
  // in secondo piano (vedi il commento lungo su replayElapsedMs).
  const condiviso=fblReplayCondiviso();
  if(timer){
-  clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';try{draw();}catch(e){}
+  clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';try{draw();}catch(e){}
   if(condiviso){ fblReplayInCorso=false; fblAnnunciaReplay('pausa', replayMomentoMostrato()); }
   $('status').textContent='Play in pausa.';
   return;
@@ -38975,14 +38975,14 @@ $('play').addEventListener('click',()=>{
   // La richiesta parte: l'autorita' fa partire il SUO battito e pubblica l'istante; questa
   // finestra lo applica e non tiene nessun timer proprio.
   fblReplayPausa=false;                // il PLAY annulla la pausa armata dello STOP
-  fblReplayInCorso=true; $('play').textContent='â¹ STOP';
+  fblReplayInCorso=true; $('play').textContent='⏹ STOP';
   fblAnnunciaReplay('play', replayMomentoMostrato());
   $('status').textContent='Replay automatico attivo (comandato dalla finestra che comanda).';
   return;
  }
  if(idx>=rows.length-1)return;
  startPlayInterval();
- $('play').textContent='â¹ STOP';$('status').textContent='Replay automatico attivo.';
+ $('play').textContent='⏹ STOP';$('status').textContent='Replay automatico attivo.';
  if(condiviso){ fblReplayPausa=false; fblReplayInCorso=true; fblAnnunciaReplay('play', replayMomentoMostrato()); }
 });
 // ===================== REPLAY FLUIDO "COME DAL VIVO" (RICHIESTO ESPLICITAMENTE) =======
@@ -39154,7 +39154,7 @@ function replayValutaFormazione(prezzoPrima, prezzoDopo){
 function replayAnimTick(){
  if(replayForm&&replayForm.idx!==idx+1)replayForm=null;
  if(idx>=rows.length-1){
-  clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';replayForm=null;
+  clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';replayForm=null;
   try{ draw(); }catch(e){}
   return;
  }
@@ -39237,7 +39237,7 @@ function replayAnimTick(){
 // Fine del replay: si ferma il battito e si ridisegna pulito, una volta sola.
 function replayFerma(){
  if(timer){ clearInterval(timer); timer=null; }
- const b=$('play'); if(b)b.textContent='â–¶ PLAY';
+ const b=$('play'); if(b)b.textContent='▶ PLAY';
  // Anche la fine naturale del replay (dati finiti) si annuncia: tutte le finestre si fermano
  // sullo STESSO istante, invece di una che arriva in fondo e due che restano indietro.
  if(fblReplayCondiviso()){ fblReplayInCorso=false; fblAnnunciaReplay('pausa', replayMomentoMostrato()); }
@@ -39505,7 +39505,7 @@ $('tf').addEventListener('change',()=>{
  if($('tfChart'))$('tfChart').value=$('tf').value;
  if(!baseRows.length)return;
 
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  // I disegni sono ancorati a tempo reale + prezzo: restano corretti
  // anche cambiando timeframe, non serve piÃ¹ cancellarli qui.
 
@@ -39613,7 +39613,7 @@ $('randomBtn').addEventListener('click',async()=>{
    await withLoadingOverlay('Completamento caricamento storico CSVâ€¦',()=>csvBackgroundLoadPromise);
  }
  if(!rows.length||!baseRows.length)return $('status').textContent='Carica prima un CSV.';
- if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  // Uniforme su TUTTE le candele m1 del dataset (mai su quelle del timeframe corrente, che
  // altrimenti cadrebbero sempre sugli stessi minuti "tondi"): data, giorno, ora e minuto
  // vengono scelti realmente tra tutto il periodo disponibile.
@@ -39951,11 +39951,11 @@ function updateFloatCornerButtons(){
  }
  // RICHIESTO ESPLICITAMENTE: "i pulsanti avanti e indietro rimasti nella pagina madre si devono
  // togliere [mentre si Ã¨ in modalitÃ  PIP] perchÃ© tanto sono giÃ  dentro alla pagina PIP" â€”
- // #replayControlsRow (â—€ INDIETRO/AVANTI â–¶, id "back"/"next") Ã¨ l'UNICA coppia di frecce che non
+ // #replayControlsRow (â—€ INDIETRO/AVANTI ▶, id "back"/"next") Ã¨ l'UNICA coppia di frecce che non
  // segue mai il grafico nella finestra separata (a differenza di #pipHistNavSection, che invece
  // ci si sposta giÃ  da tempo, vedi moveDrawToolbarIntoSidebar piÃ¹ sotto): restava quindi sempre
  // visibile nella pagina principale anche col grafico staccato, duplicando le stesse identiche
- // frecce â—€â–¶ giÃ  presenti nella sidebar della finestra PIP. Nascosta qui mentre il grafico Ã¨
+ // frecce â—€▶ giÃ  presenti nella sidebar della finestra PIP. Nascosta qui mentre il grafico Ã¨
  // staccato, ripristinata appena si rientra.
  // In Live questa riga resta comunque nascosta per il motivo suo (si naviga solo in Storico, vedi
  // updateLiveModeUI): qui la tocchiamo SOLO per la parte "modalitÃ  PIP", 'grid' Ã¨ lo stesso
@@ -40252,11 +40252,11 @@ function moveDrawToolbarIntoSidebar(targetDoc){
  if(toggleBtn&&toggleBtn.id==='fsSidebarToggleBtn'){
    toggleBtn.style.display='flex';
    // Schermo stretto (telefono in verticale): la barra laterale partirebbe larga il 40% dello
-   // schermo, sopra un grafico gia' stretto. Parte chiusa; la freccetta â–¶ la riapre.
+   // schermo, sopra un grafico gia' stretto. Parte chiusa; la freccetta ▶ la riapre.
    const chiusa=(targetDoc||document)===document&&window.innerWidth<600;
    sidebar.classList.toggle('collapsed',chiusa);
    toggleBtn.classList.toggle('collapsed',chiusa);
-   toggleBtn.textContent=chiusa?'â–¶':'â—€';
+   toggleBtn.textContent=chiusa?'▶':'â—€';
    toggleBtn.title=chiusa?'Mostra gli strumenti di disegno':'Nascondi gli strumenti di disegno';
  }
 }
@@ -40293,7 +40293,7 @@ function toggleFsSidebarCollapsed(e){
  if(!sidebar||sidebar.id!=='chartFsSidebar')return;
  const collapsed=sidebar.classList.toggle('collapsed');
  btn.classList.toggle('collapsed',collapsed);
- btn.textContent=collapsed?'â–¶':'â—€';
+ btn.textContent=collapsed?'▶':'â—€';
  btn.title=collapsed?'Mostra gli strumenti di disegno':'Nascondi gli strumenti di disegno';
  // Il canvas legge sempre clientWidth/clientHeight ad ogni draw(): basta richiamarlo subito
  // perchÃ© il grafico occupi immediatamente lo spazio liberato (o lo ceda di nuovo), senza
@@ -43642,7 +43642,7 @@ function renderAlarmCustomSoundList(){
    const label=document.createElement('span'); label.textContent='ðŸŽµ '+s.name; label.style.fontSize='12.5px';
    const btns=document.createElement('span'); btns.style.display='inline-flex'; btns.style.gap='6px';
    const playBtn=document.createElement('button');
-   playBtn.type='button'; playBtn.className='indChipBtn'; playBtn.title='Prova'; playBtn.textContent='â–¶';
+   playBtn.type='button'; playBtn.className='indChipBtn'; playBtn.title='Prova'; playBtn.textContent='▶';
    playBtn.addEventListener('click',()=>playAlarmSound('custom:'+s.id));
    const delBtn=document.createElement('button');
    delBtn.type='button'; delBtn.className='indChipBtn'; delBtn.title='Elimina'; delBtn.textContent='ðŸ—‘ï¸';
@@ -45052,7 +45052,7 @@ function tgAggiornaSetup(m){
  }
 }
 // Utenti di Syntra visti dal ponte: nell'apertura automatica sono "sale" come quelle di Telegram
-// ("Syntra Â· nome"), ma NON fanno parte dell'elenco delle sale Telegram (che si rimanda al ponte).
+// ("Syntra · nome"), ma NON fanno parte dell'elenco delle sale Telegram (che si rimanda al ponte).
 let tgGruppiSyntra=[];
 try{ const g=JSON.parse(localStorage.getItem('fb_syntra_utenti')||'null'); if(Array.isArray(g))tgGruppiSyntra=g; }catch(e){}
 // Utenti visti (dal ponte o dai segnali arrivati) ma non per forza aggiunti come sala.
@@ -45062,12 +45062,12 @@ try{ const g=JSON.parse(localStorage.getItem('fb_syntra_visti')||'null'); if(Arr
 // di loro non viene nemmeno riconosciuto come segnale (vedi tgMessaggioSegnali): non entra nel
 // pannello, non suona e non apre niente. L'utente resta comunque nell'elenco (syntraVisto() viene
 // chiamato lo stesso, prima del controllo), cosi' si puo' riammettere con una spunta.
-// Il confronto non guarda maiuscole/minuscole ne' il prefisso "Syntra Â· ": l\'app Syntra scrive il
+// Il confronto non guarda maiuscole/minuscole ne' il prefisso "Syntra · ": l\'app Syntra scrive il
 // nome come le pare, e una esclusione che non scatta per una lettera maiuscola sarebbe peggio di
 // nessuna esclusione.
 let syntraEsclusi=[];
 try{ const g=JSON.parse(localStorage.getItem('fb_syntra_esclusi')||'null'); if(Array.isArray(g))syntraEsclusi=g; }catch(e){}
-function syntraChiaveUtente(nome){ return String(nome||'').replace(/^Syntra\s*Â·\s*/i,'').trim().toLowerCase(); }
+function syntraChiaveUtente(nome){ return String(nome||'').replace(/^Syntra\s*·\s*/i,'').trim().toLowerCase(); }
 function syntraEscluso(nome){
  const k=syntraChiaveUtente(nome);
  return !!k&&syntraEsclusi.some(x=>syntraChiaveUtente(x)===k);
@@ -45081,7 +45081,7 @@ function syntraEscludi(nome,si){
  syntraEsclusiSalva();
  try{ syntraUtentiDisegna(); }catch(e){}
 }
-function syntraEUtente(nome){ return /^Syntra Â· /.test(String(nome||'')); }
+function syntraEUtente(nome){ return /^Syntra · /.test(String(nome||'')); }
 function syntraEAggiunto(nome){ return tgGruppiSyntra.indexOf(String(nome))>=0; }
 function syntraVisto(nome){
  nome=String(nome||''); if(!syntraEUtente(nome)||syntraVisti.indexOf(nome)>=0)return;
@@ -45127,7 +45127,7 @@ function syntraUtentiDisegna(){
   riga.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#141b26;border:1px solid '+(sala?'#2f5a44':'#232d3d')+';border-radius:7px;padding:6px 9px';
   const n=document.createElement('span');
   n.style.cssText='flex:1;min-width:120px;font-size:12.5px;color:#cdd6e0;word-break:break-all';
-  n.textContent=nome.replace(/^Syntra Â· /,'');
+  n.textContent=nome.replace(/^Syntra · /,'');
   const st=document.createElement('span');
   st.style.cssText='font-size:11px;font-weight:700;color:'+(sala?'#7fdc9a':'#8b96a5');
   st.textContent=sala?'sala segnali':'non aggiunto';
@@ -45172,9 +45172,9 @@ function syntraUtentiDisegna(){
 }
 function syntraAggiungiDaCampo(){
  const c=$('syntraNuovoUtente'); if(!c)return;
- const nome=String(c.value||'').trim().replace(/^Syntra\s*Â·\s*/i,'').replace(/^@/,'');
+ const nome=String(c.value||'').trim().replace(/^Syntra\s*·\s*/i,'').replace(/^@/,'');
  if(!nome){ c.focus(); return; }
- const k='Syntra Â· '+nome;
+ const k='Syntra · '+nome;
  // Stesso utente gia' visto con maiuscole diverse: si usa il nome come lo scrive Syntra.
  const gia=syntraVisti.concat(tgGruppiSyntra).find(x=>x.toLowerCase()===k.toLowerCase());
  syntraAggiungiSala(gia||k,false); c.value='';
@@ -45184,9 +45184,9 @@ function syntraAggiungiDaCampo(){
 // il nome. Viene ricordato lo stesso: appena manda qualcosa, lo si lascia passare.
 function syntraEscludiDaCampo(){
  const c=$('syntraEscludiNuovo'); if(!c)return;
- const nome=String(c.value||'').trim().replace(/^Syntra\s*Â·\s*/i,'').replace(/^@/,'');
+ const nome=String(c.value||'').trim().replace(/^Syntra\s*·\s*/i,'').replace(/^@/,'');
  if(!nome){ c.focus(); return; }
- syntraEscludi('Syntra Â· '+nome,true); c.value='';
+ syntraEscludi('Syntra · '+nome,true); c.value='';
  $('status').textContent='ðŸš« '+nome+' escluso: i suoi messaggi non verranno piu\' riconosciuti come segnali.';
 }
 fblDelega('click',ev=>{ if(ev.target&&ev.target.closest&&ev.target.closest('#syntraEscludiBtn'))syntraEscludiDaCampo(); });
@@ -45290,9 +45290,9 @@ function syntraDisegna(){
   else if(!sy.attivo)box.textContent='Lettore Syntra spento.';
   else if(sy.errore)box.innerHTML='âš ï¸ '+escapeHtmlText(sy.errore);
   else box.innerHTML=(sy.collegato?'<b style="color:#7fdc9a">Collegato all\'emulatore</b>':'Collegamento all\'emulatoreâ€¦')
-   +(sy.ultimo_giro?(' Â· ultimo giro '+new Date(sy.ultimo_giro*1000).toLocaleTimeString('it-IT')):'')
+   +(sy.ultimo_giro?(' · ultimo giro '+new Date(sy.ultimo_giro*1000).toLocaleTimeString('it-IT')):'')
    +(sy.stato_bluestacks?'<br>BlueStacks: '+escapeHtmlText(sy.stato_bluestacks):'')
-   +'<br>Legge: '+(sy.modalita==='schede'?'le schede FX/IDX, Crypto, Azioni':('la pagina <b>Notifiche</b>'+(sy.notifiche&&sy.notifiche!=='ok'?(' Â· âš ï¸ '+escapeHtmlText(sy.notifiche)):'')))
+   +'<br>Legge: '+(sy.modalita==='schede'?'le schede FX/IDX, Crypto, Azioni':('la pagina <b>Notifiche</b>'+(sy.notifiche&&sy.notifiche!=='ok'?(' · âš ï¸ '+escapeHtmlText(sy.notifiche)):'')))
    +'<br>Utenti visti: '+((sy.utenti||[]).length?escapeHtmlText(sy.utenti.join(', ')):'nessuno ancora');
  }
  if(sy&&!syntraCampiToccati){
@@ -45339,7 +45339,7 @@ function tgApplicaStato(m,fonte){
   // Da questo ponte interessa Syntra e basta: non ha sale Telegram, non ha account, non ha accesso.
   if(m.syntra&&typeof m.syntra==='object'){
    syntraStatoUltimo=m.syntra;
-   (m.syntra.utenti||[]).forEach(u=>syntraVisto('Syntra Â· '+u));
+   (m.syntra.utenti||[]).forEach(u=>syntraVisto('Syntra · '+u));
    try{ syntraDisegna(); }catch(e){}
   }
   return;
@@ -45349,7 +45349,7 @@ function tgApplicaStato(m,fonte){
   // RICHIESTO: un utente nuovo NON diventa sala da solo. Il ponte dice chi ha visto; qui lo si
   // annota fra i "visti" (elenco in Sala segnali â†’ Syntra) e basta: sala lo diventa solo con
   // "Aggiungi utente come sala segnali".
-  (m.syntra.utenti||[]).forEach(u=>syntraVisto('Syntra Â· '+u));
+  (m.syntra.utenti||[]).forEach(u=>syntraVisto('Syntra · '+u));
   try{ syntraDisegna(); }catch(e){}
  }
  tgUltimoStato=m;
@@ -46099,7 +46099,7 @@ function tgRenderPannello(){
   sala.style.cssText='font-weight:700;color:#cdd6e0';
   sala.textContent=fblSalaEtichetta(fblNomeSala(voce))||'sala sconosciuta';
   top.appendChild(sala);
-  top.appendChild(document.createTextNode('Â·'));
+  top.appendChild(document.createTextNode('·'));
   top.appendChild(document.createTextNode(tgOra(voce.ricevuto_ms)));
   // Quanto ci ha messo ad arrivare da Telegram all\'app: rosso oltre il limite dell'automatico.
   if(Number.isFinite(Number(voce.eta_ms))){
@@ -46107,38 +46107,38 @@ function tgRenderPannello(){
    const sec=Number(voce.eta_ms)/1000;
    const tardi=sec>tgAutoEtaMaxS(tgAutoPerSimbolo(seg.strumento));
    rit.style.cssText='color:'+(tardi?'#ff7b78':sec>10?'#ffcf8b':'#7fdc9a')+(tardi?';font-weight:700':'');
-   rit.textContent='Â· arrivato in '+(sec<10?sec.toFixed(1):Math.round(sec))+' s';
+   rit.textContent='· arrivato in '+(sec<10?sec.toFixed(1):Math.round(sec))+' s';
    rit.title='Tempo fra il messaggio su Telegram e il suo arrivo nell\'app';
    top.appendChild(rit);
   }
   if(voce.sottotipo==='aggiunta'){
    const tag=document.createElement('span');
    tag.style.cssText='color:#ffcf8b;font-weight:700';
-   tag.textContent='Â· RADDOPPIO dedotto';
+   tag.textContent='· RADDOPPIO dedotto';
    top.appendChild(tag);
   }
   // "MORE BUY @ 4173" nello stesso messaggio: il ponte ne fa una scheda a parte, ordine limite.
   if(voce.sottotipo==='seconda_entrata'){
    const tag=document.createElement('span');
    tag.style.cssText='color:#8fd3ff;font-weight:700';
-   tag.textContent='Â· SECONDA ENTRATA ('+String((voce.segnale&&voce.segnale.tipo_ordine)||'limit').toUpperCase()+')';
+   tag.textContent='· SECONDA ENTRATA ('+String((voce.segnale&&voce.segnale.tipo_ordine)||'limit').toUpperCase()+')';
    top.appendChild(tag);
   }
   if(voce.stato==='eseguito'){
    const tag=document.createElement('span');
    tag.style.cssText='color:#4ecb83;font-weight:700';
-   tag.textContent='Â· aperte '+(voce.aperte||0)+(voce.automatico?' âš¡ in automatico':'')
+   tag.textContent='· aperte '+(voce.aperte||0)+(voce.automatico?' âš¡ in automatico':'')
      +(voce.eseguito&&voce.eseguito.il?(' alle '+tgOra(voce.eseguito.il)):'');
    top.appendChild(tag);
   }else if(voce.stato==='ignorato'){
    const tag=document.createElement('span');
    tag.style.cssText='color:#9ca3af;font-weight:700';
-   tag.textContent='Â· ignorato';
+   tag.textContent='· ignorato';
    top.appendChild(tag);
   }else if(voce.stato==='scaduto'){
    const tag=document.createElement('span');
    tag.style.cssText='color:#9ca3af;font-weight:700';
-   tag.textContent='Â· disattivato (oltre 1 minuto)';
+   tag.textContent='· disattivato (oltre 1 minuto)';
    top.appendChild(tag);
   }
   card.appendChild(top);
@@ -46156,24 +46156,24 @@ function tgRenderPannello(){
    :(tgC(seg.entrata)
       ?(tgFmt(seg.entrata)+(tgC(seg.entrata_max)?('â€“'+tgFmt(seg.entrata_max)):''))
       :'non indicata');
-  card.appendChild(tgRiga('Entrata della sala: '+entrataSala+'   Â·   Stop loss: '
+  card.appendChild(tgRiga('Entrata della sala: '+entrataSala+'   ·   Stop loss: '
    +(tgC(seg.stop_loss)?tgFmt(seg.stop_loss):'non dato dalla sala (lo calcola l\'app dal rischio scelto)')));
   const tps=tgTpInOrdine(seg.take_profit,seg.direzione);
   card.appendChild(tgRiga(tps.length
-   ? (tps.length+(tps.length===1?' take profit: ':' take profit: ')+tps.map(tgFmt).join('  Â·  ')
+   ? (tps.length+(tps.length===1?' take profit: ':' take profit: ')+tps.map(tgFmt).join('  ·  ')
       +'   â†’   '+tps.length+(tps.length===1?' posizione':' posizioni'))
    : ('Nessun take profit indicato: una posizione; pareggio al '+tgBeSenzaTpPct(tgAutoPerSimbolo(seg.strumento))+'% della distanza dello stop, target a '+tgTpExtraPct(tgAutoPerSimbolo(seg.strumento))+'% oltre il pareggio')));
 
   // Il riepilogo di cosa e' stato aperto davvero (prezzi reali del piano, non quelli della sala).
   if(voce.stato==='eseguito'&&voce.eseguito){
    const e=voce.eseguito;
-   card.appendChild(tgRiga((e.pendente?('â³ Ordini '+e.kind+' a '+tgFmt(e.entry)+': '):'âœ… Aperto: ')+e.side+' '+e.sym+' Â· '+(voce.aperte||0)+(e.pendente?(voce.aperte===1?' ordine pendente':' ordini pendenti'):(voce.aperte===1?' posizione':' posizioni'))
+   card.appendChild(tgRiga((e.pendente?('â³ Ordini '+e.kind+' a '+tgFmt(e.entry)+': '):'âœ… Aperto: ')+e.side+' '+e.sym+' · '+(voce.aperte||0)+(e.pendente?(voce.aperte===1?' ordine pendente':' ordini pendenti'):(voce.aperte===1?' posizione':' posizioni'))
      +' da '+Number(e.lotti||0).toFixed(2)+' lot'+(e.reale?' su MT5':' simulate')
      // RICHIESTO: con piu' conti scelti si deve vedere SU QUALI conti e' finito il segnale.
-     +((e.conti&&e.conti.length>1)?(' Â· su '+e.conti.length+' conti: '+e.conti.join(', '))
-       :((e.conti&&e.conti.length===1)?(' Â· conto '+e.conti[0]):''))
-     +' Â· SL '+tgFmt(e.sl)+(e.slCalcolato?' (calcolato dall\'app: la sala non l\'ha dato)':'')
-     +(e.tp&&e.tp.length?(' Â· TP '+e.tp.map(tgFmt).join(' / ')+(e.tpCalcolato?' (calcolato dall\'app: la sala non l\'ha dato)':'')):''),'tgCardRiga'));
+     +((e.conti&&e.conti.length>1)?(' · su '+e.conti.length+' conti: '+e.conti.join(', '))
+       :((e.conti&&e.conti.length===1)?(' · conto '+e.conti[0]):''))
+     +' · SL '+tgFmt(e.sl)+(e.slCalcolato?' (calcolato dall\'app: la sala non l\'ha dato)':'')
+     +(e.tp&&e.tp.length?(' · TP '+e.tp.map(tgFmt).join(' / ')+(e.tpCalcolato?' (calcolato dall\'app: la sala non l\'ha dato)':'')):''),'tgCardRiga'));
   }
   (seg.avvisi||[]).forEach(a=>card.appendChild(tgRiga('âš  '+a,'tgCardAvviso')));
   // Perche' l'apertura automatica NON ha aperto questo segnale. Senza, resterebbe un mistero: si
@@ -46424,9 +46424,9 @@ function tgCfgDisegna(){
  const seg=tgCfg.voce.segnale;
  const testata=$('tgConfigTestata');
  if(testata){
-  testata.textContent='Sala: '+(fblSalaEtichetta(fblNomeSala(tgCfg.voce))||'â€”')+'   Â·   '+tgCfg.side+' '+String(seg.strumento||'')
-   +' su '+tgCfg.sym+'   Â·   entrata al prezzo di adesso: '+tgFmt(currentPrice())
-   +(mt5Connected?'   Â·   ORDINI VERI su MT5':'   Â·   posizioni simulate');
+  testata.textContent='Sala: '+(fblSalaEtichetta(fblNomeSala(tgCfg.voce))||'â€”')+'   ·   '+tgCfg.side+' '+String(seg.strumento||'')
+   +' su '+tgCfg.sym+'   ·   entrata al prezzo di adesso: '+tgFmt(currentPrice())
+   +(mt5Connected?'   ·   ORDINI VERI su MT5':'   ·   posizioni simulate');
  }
  const piano=tgCfgPiano();
  const corpo=$('tgConfigRighe');
@@ -46601,7 +46601,7 @@ function tgCfgDisegnaRiepilogo(piano){
  if(bottone)bottone.disabled=false;
  const quante=piano.n+(piano.n===1?' posizione':' posizioni');
  agg('<span class="grande">'+quante+' '+piano.side+' su '+tgCfg.sym+'</span>');
- agg('Entrata al prezzo di adesso <b>'+tgFmt(piano.entry)+'</b> Â· stop loss <b>'+tgFmt(piano.sl)+'</b> su tutte Â· <b>'+piano.lotti.toFixed(2)+'</b> lot ciascuna');
+ agg('Entrata al prezzo di adesso <b>'+tgFmt(piano.entry)+'</b> · stop loss <b>'+tgFmt(piano.sl)+'</b> su tutte · <b>'+piano.lotti.toFixed(2)+'</b> lot ciascuna');
  if(piano.senzaLivelli){
   const d=document.createElement('div'); d.className='tgCfgAllarme';
   d.textContent='La sala non ha dato nÃ© stop nÃ© target: stop al '+tgRischioSenzaSl(A)+'% del conto (calcolato dall\'app) e target al '+tgTpSenzaNullaPct(A)
@@ -47902,23 +47902,23 @@ function tgAutoRegolePerSegnale(cfg,quantiTp){
  });
  return fuori;
 }
-// Riassunto leggibile, per il pulsante della riga: "TP1â†’pareggio Â· TP2â†’TP1".
+// Riassunto leggibile, per il pulsante della riga: "TP1â†’pareggio · TP2â†’TP1".
 function tgAutoRiassuntoRegole(cfg){
  const stop=[];
  (cfg.regole||[]).forEach((scelta,i)=>{
   if(!scelta)return;
   stop.push('TP'+(i+1)+'â†’'+(scelta==='entrata'?'pareggio':('TP'+scelta)));
  });
- const spost=stop.length?stop.join(' Â· '):'nessuno spostamento';
+ const spost=stop.length?stop.join(' · '):'nessuno spostamento';
  const q=(cfg&&Array.isArray(cfg.quote))?cfg.quote.filter(v=>Number(v)>0):[];
  const pezzi=q.length?(q.map(v=>Math.round(Number(v))).join('/')+'%'):'parti uguali';
  // Sulle cripto la posizione e' una sola con chiusure parziali E lo stop si sposta: si dicono
  // entrambe le cose, perche' sono entrambe vere.
- if(tgAutoModoCriptoFisso())return 'chiusure parziali '+pezzi+' Â· '+spost;
+ if(tgAutoModoCriptoFisso())return 'chiusure parziali '+pezzi+' · '+spost;
  // Anche con le chiusure parziali lo stop si sposta (decisione del proprietario, 8 ottobre 2026):
  // il riassunto deve dire tutte e due le cose, altrimenti nasconde meta' della strategia.
- if(tgAutoModo(cfg)==='parziali')return 'chiusure parziali '+pezzi+' Â· '+spost;
- return 'una posizione per TP Â· '+spost;
+ if(tgAutoModo(cfg)==='parziali')return 'chiusure parziali '+pezzi+' · '+spost;
+ return 'una posizione per TP · '+spost;
 }
 // Giorno di calendario locale: il freno vale "fino a domani", e domani comincia a mezzanotte.
 function tgAutoOggi(){
@@ -48951,15 +48951,15 @@ function tgAutoDisegna(){
   const nPre=Math.max(0,Number(tgAuto.newsMinPre!=null?tgAuto.newsMinPre:15)||0);
   const nPost=Math.max(0,Number(tgAuto.newsMinPost!=null?tgAuto.newsMinPost:15)||0);
   const frenoNews=tgAuto.newsAttiva
-   ?('ðŸ—žï¸ freno notizie <b>acceso</b>: âˆ’'+nPre+' min prima / +'+nPost+' min dopo'+(sevTxt?' Â· gravitÃ  <b>'+sevTxt+'</b>':'')+' Â· '+(nPaesi!=null?(nPaesi+' paesi'):'<b>tutti i paesi</b>'))
+   ?('ðŸ—žï¸ freno notizie <b>acceso</b>: âˆ’'+nPre+' min prima / +'+nPost+' min dopo'+(sevTxt?' · gravitÃ  <b>'+sevTxt+'</b>':'')+' · '+(nPaesi!=null?(nPaesi+' paesi'):'<b>tutti i paesi</b>'))
    :'ðŸ—žï¸ freno notizie <b>spento</b>';
   riep.innerHTML=accese.length
    ? ('<b>'+accese.length+(accese.length===1?' sala aperta in automatico':' sale aperte in automatico')+'</b>: '
       +(uni
         ? (accese.map(fblSalaEtichetta).join(', ')+'<br>Strategia universale: '+u.rischio+'%, max '+u.maxPosizioni+' per sala, '+tgAutoRiassuntoRegole(u))
         : accese.map(n=>fblSalaEtichetta(n)+' ('+tgAutoSala(n).rischio+'%, max '+tgAutoSala(n).maxPosizioni+', '+tgAutoRiassuntoRegole(tgAutoSala(n))+')').join('<br>'))
-      +'<br>Tetto complessivo <b>'+tgAuto.maxGlobali+'</b> posizioni Â· '+freno
-      +' Â· ignora i segnali in ritardo di oltre <b>'+tgAutoEtaMaxS()+' s</b>.'
+      +'<br>Tetto complessivo <b>'+tgAuto.maxGlobali+'</b> posizioni · '+freno
+      +' · ignora i segnali in ritardo di oltre <b>'+tgAutoEtaMaxS()+' s</b>.'
       +'<br>'+frenoNews)
    : 'Nessuna sala accesa: non verrÃ  aperto niente da solo.';
  }
@@ -50371,7 +50371,7 @@ function fblServiziDisegna(esiti){
   '<div class="riga"><span class="pal '+(x.ok?'si':(x.esito?'no':''))+'"></span>'
   +'<span class="nome">'+fbEsc(x.nome)+'</span>'
   +'<span class="dove">'+fbEsc(x.dove)+'</span>'
-  +'<span class="esito">'+fbEsc(x.esito||'controlloâ€¦')+(x.ms!=null?(' Â· '+x.ms+' ms'):'')+'</span></div>'
+  +'<span class="esito">'+fbEsc(x.esito||'controlloâ€¦')+(x.ms!=null?(' · '+x.ms+' ms'):'')+'</span></div>'
  ).join('');
 }
 let fblServiziTimer=null, fblServiziInCorso=false;
@@ -51253,7 +51253,7 @@ function tgPiano(seg,sym,pctForzata,opz){
   // voce.autoMotivo e nel popup), non si lascia capire da una scheda vuota.
   if(tutti.length&&!tp.length)
    return {problemi:['tutti e '+tutti.length+' i take profit della sala sono giÃ  stati superati dal prezzo ('
-     +tutti.map(tgFmt).join('  Â·  ')+'): il segnale non ha piÃ¹ nessun obiettivo valido, non apro niente']};
+     +tutti.map(tgFmt).join('  ·  ')+'): il segnale non ha piÃ¹ nessun obiettivo valido, non apro niente']};
   // Quanti take profit validi restavano PRIMA dei due tagli (tetto e rischio): servono per
   // dire chi ha tagliato quanto, e sono il termine di confronto del motivo.
   const tpValidi=tp.length;
@@ -51453,7 +51453,7 @@ async function tgEseguiSegnale(voce,opzioni){
    ? ('Take profit: '+tgFmt(p.tp[0])+' â€” CALCOLATO DALL\'APP: la sala non l\'ha dato. Quando il prezzo percorre il '+tgBeSenzaTpPct(A)
       +'% della distanza dello stop, lo stop va a pareggio; il target a '+tgTpExtraPct(A)+'% oltre il pareggio (rapporto '+(p.rr!=null?rrRapportoTesto(p.rr):'1:?')+').')
    : p.tp.length
-   ? ('Take profit: '+p.tp.map(tgFmt).join('  Â·  ')+'  (uno per posizione)')
+   ? ('Take profit: '+p.tp.map(tgFmt).join('  ·  ')+'  (uno per posizione)')
    : 'Nessun take profit: una sola posizione, con il solo stop loss');
  r.push('Lottaggio: '+p.lotti.toFixed(2)+' lot per posizione');
  r.push('Rischio: '+p.pct.toFixed(2)+'% del saldo in tutto = '+euro(p.importoTot)
@@ -51470,7 +51470,7 @@ async function tgEseguiSegnale(voce,opzioni){
    +(p.rischioRealePct!=null?(' ('+p.rischioRealePct.toFixed(2)+'%)'):'')+', un po\' sotto al richiesto perche\' il lottaggio va a passi di 0,01.');
  }
  if(p.scartati.length){
-  r.push('Scartati '+p.scartati.length+' take profit che il prezzo ha gia\' superato: '+p.scartati.map(tgFmt).join('  Â·  '));
+  r.push('Scartati '+p.scartati.length+' take profit che il prezzo ha gia\' superato: '+p.scartati.map(tgFmt).join('  ·  '));
  }
  if(avvicinamento&&p.tp.length){
   const liv=tgLivelloAvvicinamento(p.entry,p.tp[0],avvicinamento.pct);
@@ -53761,7 +53761,7 @@ function saveAlarmPrefs(){
 // ormai la stessa identica forma {id,name,dataUrl} â€” la riproduzione Ã¨ quindi un unico percorso
 // per entrambi, tramite l'elemento <audio> nativo. Come giÃ  per l'AudioContext prima, molti
 // browser bloccano l'autoplay finchÃ© non arriva un vero gesto dell'utente: il primo click su
-// "â–¶ Prova" sblocca la riproduzione anche per i trigger automatici successivi (attraversamento
+// "▶ Prova" sblocca la riproduzione anche per i trigger automatici successivi (attraversamento
 // prezzo), che altrimenti resterebbero muti fino al primo gesto dell'utente sulla pagina.
 function findAlarmSoundDataUrl(soundId){
  const id=soundId||alarmSelectedSoundId;
@@ -56354,13 +56354,13 @@ function mostraFonteCapitale(){
   try{ tipoNoto=fblTipoConto(); }catch(e){}
   // Un ERRORE del ponte non e' Â«saldo in arrivoÂ»: vuol dire che /account non ha risposto.
   // Senza questa guardia, con il tipo conservato dal cambio conto la riga restava verde
-  // Â«Conto MT5 reale riconosciuto Â· saldo in arrivoÂ» anche con l'errore in mano (misurato il
+  // Â«Conto MT5 reale riconosciuto · saldo in arrivoÂ» anche con l'errore in mano (misurato il
   // 29 novembre 2026). Escludendo l'errore, i rami qui sotto mostrano l'avviso esplicito
   // Â«âš ï¸ i dati del conto MT5 non arrivano (erroreâ€¦)Â».
   try{ saldoInArrivo=!!(mt5Connected&&!mt5AccountInfoErrore&&tipoNoto&&mt5AccountInfo&&
     (mt5AccountInfo.typeFromSwitch||mt5AccountInfo.balance==null||mt5AccountInfo.equity==null)); }catch(e){}
  if(mt5StatsActive()){
-  t='ðŸ–¥ï¸ Conto MT5 reale '+(mt5AccountInfo.login||'')+' Â· saldo '+mt5Money(Number(mt5AccountInfo.balance));
+  t='ðŸ–¥ï¸ Conto MT5 reale '+(mt5AccountInfo.login||'')+' · saldo '+mt5Money(Number(mt5AccountInfo.balance));
   colore='#5eead4';
  }else if(inReplay){
   t='âª Conto storico in replay (simulato)';
@@ -56373,10 +56373,10 @@ function mostraFonteCapitale(){
   // Il messaggio della Prop Firm resta (e' giusto: il capitale LI' e' simulato per scelta), ma
   // se MT5 e' collegato e il conto non arriva lo si dice accanto.
   if(saldoInArrivo){
-   t+=' Â· conto MT5 '+tipoNoto+' riconosciuto, saldo in arrivo';
+   t+=' · conto MT5 '+tipoNoto+' riconosciuto, saldo in arrivo';
    colore='#5eead4';
   }else if(mt5Connected||mt5AccountInfoErrore){
-   t+=' Â· âš ï¸ i dati del conto MT5 non arrivano'+(mt5AccountInfoErrore?(' ('+mt5AccountInfoErrore+')'):' (in attesaâ€¦)');
+   t+=' · âš ï¸ i dati del conto MT5 non arrivano'+(mt5AccountInfoErrore?(' ('+mt5AccountInfoErrore+')'):' (in attesaâ€¦)');
    colore='#e8c34a';
   }
  }else if(!liveModeActive){
@@ -56386,7 +56386,7 @@ function mostraFonteCapitale(){
   colore='#e8c34a';
  }else if(mt5Connected){
   if(saldoInArrivo){
-   t='Conto MT5 '+tipoNoto+' riconosciuto Â· saldo in arrivo';
+   t='Conto MT5 '+tipoNoto+' riconosciuto · saldo in arrivo';
    colore='#5eead4';
   }else{
    t='âš ï¸ Simulato: i dati del conto MT5 non arrivano'+(mt5AccountInfoErrore?(' ('+mt5AccountInfoErrore+')'):' (in attesaâ€¦)');
@@ -58887,7 +58887,7 @@ fbGuideRegister('ind_order_blocks',{
    +'<b>rosso sopra</b> = OB di offerta (ribasso atteso). PiÃ¹ il rettangolo Ã¨ vicino al prezzo, piÃ¹ '
    +'Ã¨ "fresco" e conta.</p>',
  settings:[
-  {name:'Regola di rilevamento: struttura Â· impulso Â· entrambe',
+  {name:'Regola di rilevamento: struttura · impulso · entrambe',
    what:'Decide <b>quando</b> nasce un order block. Ãˆ la scelta che cambia il significato di tutto '
      +'il disegno, non il suo aspetto.',
    how:'<b>Struttura</b> Ã¨ la regola classica (ICT/LuxAlgo): l\'OB nasce solo quando il prezzo '
@@ -58896,7 +58896,7 @@ fbGuideRegister('ind_order_blocks',{
      +'candela di colore opposto prima di alcune candele decise, <b>anche senza rottura</b>. PiÃ¹ '
      +'zone, utili per vedere dove il prezzo ha accelerato. <b>Entrambe</b> le unisce: Ã¨ la scelta '
      +'da cui partire, poi si restringe se il grafico Ã¨ troppo affollato.'},
-  {name:'Mitigazione (spegni al tocco) Â· Mostra zone mitigate',
+  {name:'Mitigazione (spegni al tocco) · Mostra zone mitigate',
    what:'Cosa succede a una zona quando il prezzo ci torna dentro. Richiesto esplicitamente: la '
      +'zona <b>si ferma e si spegne</b>.',
    how:'Con la mitigazione accesa, appena il prezzo <b>tocca</b> la zona il rettangolo smette di '
@@ -58905,7 +58905,7 @@ fbGuideRegister('ind_order_blocks',{
      +'spento le zone mitigate spariscono del tutto, per lasciare solo le zone ancora valide. Se '
      +'spegni la mitigazione, le zone restano piene anche dopo il tocco â€” utile solo per studiare '
      +'a posteriori fin dove arrivava la zona.'},
-  {name:'Max zone Â· Estensione Â· OpacitÃ  Â· colore mitigata',
+  {name:'Max zone · Estensione · OpacitÃ  · colore mitigata',
    what:'Quanto e come si disegna: quante zone al massimo, quanto si allungano a destra, quanto '
      +'sono trasparenti e di che colore diventa una zona mitigata.',
    how:'<b>Max zone</b> Ã¨ il tetto: si disegnano solo le ultime N zone (le piÃ¹ recenti), cosÃ¬ su '
@@ -58914,7 +58914,7 @@ fbGuideRegister('ind_order_blocks',{
      +'<b>OpacitÃ </b> bassa (10-20%) Ã¨ quella giusta: le zone devono fare da sfondo alle candele, '
      +'non coprirle. <b>Mitigata</b> Ã¨ il colore delle zone spente: tienilo grigio, cosÃ¬ l\'occhio '
      +'distingue al volo le zone ancora valide da quelle consumate.'},
-  {name:'Pivot Length Â· Candele impulso Â· Corpo minimo %',
+  {name:'Pivot Length · Candele impulso · Corpo minimo %',
    what:'I parametri di taratura delle due regole: quanto Ã¨ "larga" la struttura e quanto deve '
      +'essere decisa una candela per contare come impulso.',
    how:'<b>Pivot Length</b> (regola struttura) Ã¨ quante candele a sinistra e a destra servono per '
@@ -58945,7 +58945,7 @@ fbGuideRegister('footprint',{
    +'Poi lo sbilanciamento: dove comprato e venduto sono molto diversi fra loro. Il resto Ã¨ '
    +'rifinitura.</p>',
  settings:[
-  {name:'Altezza riga automatica Â· Righe per candela',
+  {name:'Altezza riga automatica · Righe per candela',
    what:'Quanto Ã¨ "alta" in prezzo ogni riga del footprint. Ãˆ la prima cosa da sistemare: '
      +'sbagliata, tutto il resto diventa illeggibile.',
    how:'Lasciala <b>automatica</b>. Un numero fisso di pip per riga non Ã¨ confrontabile fra asset: '
@@ -58960,7 +58960,7 @@ fbGuideRegister('footprint',{
     {height:150,caption:'<b>Molte righe</b> (righe sottili): massimo dettaglio, ma serve zoom per leggerlo.',
      render(ctx,w,h){ fbGuideDrawFootprintSample(ctx,w,h,footprintStyleNow(),{group:1}); }}
    ]},
-  {name:'Stile: Bid/Ask Â· Delta Â· Volume',
+  {name:'Stile: Bid/Ask · Delta · Volume',
    what:'Le tre viste dello stesso dato. Cambiano cosa ti viene messo davanti, non i numeri sotto.',
    how:'<b>Bid/Ask</b> mostra i due lati separati, venduto a sinistra e comprato a destra: Ã¨ la vista '
      +'da cui partire, perchÃ© non nasconde nulla. <b>Delta</b> mostra un solo numero per riga, '
@@ -58973,7 +58973,7 @@ fbGuideRegister('footprint',{
     {height:150,caption:'<b>Delta</b> â€” numeri a sinistra, istogramma dei volumi a destra.',
      render(ctx,w,h){ fbGuideDrawFootprintSample(ctx,w,h,'delta'); }}
    ]},
-  {name:'Larghezza minima Â· Larghezza numeri',
+  {name:'Larghezza minima · Larghezza numeri',
    what:'Due soglie, in pixel, sulla larghezza della candela: sotto la prima il footprint non si '
      +'disegna affatto e torna la candela normale; fra le due si vedono i colori ma spariscono i numeri.',
    how:'<b>Abbassare "Larghezza minima" Ã¨ la leva vera per vedere piÃ¹ candele in footprint</b> senza '
@@ -58986,7 +58986,7 @@ fbGuideRegister('footprint',{
     {height:150,caption:'<b>Candela stretta</b>: resta l\'intensitÃ  del colore, spariscono i numeri.',
      render(ctx,w,h){ fbGuideDrawFootprintSample(ctx,w,h,footprintStyleNow(),{bw:Math.min(34,w*0.3)}); }}
    ]},
-  {name:'Istogramma a fianco della candela Â· Larghezza',
+  {name:'Istogramma a fianco della candela · Larghezza',
    what:'La barra orizzontale per ogni livello, lunga in proporzione a quanto si Ã¨ scambiato lÃ¬ in '
      +'quella candela. Rossa la parte venduta, verde la comprata.',
    how:'Tienilo acceso. Il colore da solo Ã¨ il canale piÃ¹ debole che esista: fra una riga da 40 e una '
@@ -59081,7 +59081,7 @@ fbGuideRegister('heatmap',{
    +'una borsa unica dove guardare â€” quindi lÃ¬ non c\'Ã¨ nessun book da mostrare, e restano le zone di '
    +'liquiditÃ  stimate dal volume, spiegate in fondo.</p>',
  settings:[
-  {name:'Interruttore generale Â· Tracce Â· Colonne COB e SVP',
+  {name:'Interruttore generale · Tracce · Colonne COB e SVP',
    what:'Tre interruttori: il generale spegne tutto; sotto, separatamente, le tracce di calore sullo '
      +'sfondo e le due colonne accanto alla scala prezzi.',
    how:'Tienili separati proprio per questo: le tracce sullo sfondo sono impegnative da leggere mentre '
@@ -59117,7 +59117,7 @@ fbGuideRegister('heatmap',{
    how:'Serve a vedere i muri <b>lontani dal prezzo attuale</b>, che stanno fuori dall\'escursione delle '
      +'candele e altrimenti resterebbero fuori dallo schermo. Sono proprio quelli interessanti: un muro '
      +'a venti pip di distanza ti dice dove il movimento probabilmente si fermerÃ .'},
-  {name:'Zone di liquiditÃ  Â· Analizza le ultime N candele',
+  {name:'Zone di liquiditÃ  · Analizza le ultime N candele',
    what:'Le aree evidenziate in verde (compratori) e rosso (venditori), classificate forte â—â—â— / media '
      +'â—â—â—‹ / debole â—â—‹â—‹.',
    how:'Una zona nasce dove la liquiditÃ  resta alta nel tempo, non dove appare per un istante, e resta '
@@ -63392,7 +63392,7 @@ async function registratoreRecupera(){
     }
    }catch(e){ console.warn('[Registratore] recupero',c.asset,e); }
   }
-  if(resoconto.length)console.log('%c[Registratore] buchi riempiti: '+resoconto.join(' Â· '),'color:#7fdc9a');
+  if(resoconto.length)console.log('%c[Registratore] buchi riempiti: '+resoconto.join(' · '),'color:#7fdc9a');
  }finally{ registratoreRecuperoInCorso=false; }
  return resoconto;
 }
@@ -63417,7 +63417,7 @@ fblDelega('change',ev=>{
  const c=ev.target; if(!c||c.id!=='fblRegAttiva')return;
  try{ localStorage.setItem('fbl_registrazione_on',c.checked?'1':'0'); }catch(e){}
  registratoreSincronizza(true).then(()=>registratoreDisegna());
- $('status').textContent=c.checked?'âºï¸ Registrazione grafico ACCESA per gli asset della watchlist (sul PC, anche ad app chiusa).':'â¹ï¸ Registrazione grafico spenta: i giorni giÃ  registrati restano sul PC.';
+ $('status').textContent=c.checked?'âºï¸ Registrazione grafico ACCESA per gli asset della watchlist (sul PC, anche ad app chiusa).':'⏹ï¸ Registrazione grafico spenta: i giorni giÃ  registrati restano sul PC.';
 },true);
 function fblMb(b){ if(b<1048576)return Math.max(1,Math.round(b/1024)).toLocaleString('it-IT')+' KB'; return (b/1048576).toLocaleString('it-IT',{maximumFractionDigits:b<10485760?1:0})+' MB'; }
 function registratoreSelezionaTutti(si){ $$tutti('#regGiorniBox input[data-giorno]').forEach(c=>{ c.checked=si; }); }
@@ -63503,10 +63503,10 @@ async function registratoreDisegna(){
  const righe=[];
  if(acceso){
   Object.entries(st.cripto||{}).forEach(([k,v])=>righe.push(escapeHtmlText(k)+': '+(v.trade_scritti!=null?(v.trade_scritti.toLocaleString('it-IT')+' trade, ultimo '+quando(v.ultimo_trade)):'')+(v.book_scritti!=null?(v.book_scritti.toLocaleString('it-IT')+' fotografie del book, ultima '+quando(v.ultimo_book)):'')));
-  Object.entries(st.mt5||{}).forEach(([k,v])=>righe.push(escapeHtmlText(k)+' (MT5): '+(v.tick_scritti!=null?(v.tick_scritti.toLocaleString('it-IT')+' tick, ultimo '+quando(v.ultimo_tick)+' Â· '):'')+(v.book==='ok'?(v.book_scritti.toLocaleString('it-IT')+' fotografie del DOM'):escapeHtmlText(v.book||''))));
+  Object.entries(st.mt5||{}).forEach(([k,v])=>righe.push(escapeHtmlText(k)+' (MT5): '+(v.tick_scritti!=null?(v.tick_scritti.toLocaleString('it-IT')+' tick, ultimo '+quando(v.ultimo_tick)+' · '):'')+(v.book==='ok'?(v.book_scritti.toLocaleString('it-IT')+' fotografie del DOM'):escapeHtmlText(v.book||''))));
  }
  const asset=(s.stato.asset||[]);
- box.innerHTML=(acceso?'<b style="color:#7fdc9a">âºï¸ Registrazione accesa</b> Â· '+asset.length+' asset: '+escapeHtmlText(asset.join(', ')||'nessuno (la watchlist Ã¨ vuota?)'):'<b>â¹ï¸ Registrazione spenta</b>')
+ box.innerHTML=(acceso?'<b style="color:#7fdc9a">âºï¸ Registrazione accesa</b> · '+asset.length+' asset: '+escapeHtmlText(asset.join(', ')||'nessuno (la watchlist Ã¨ vuota?)'):'<b>⏹ï¸ Registrazione spenta</b>')
   +(righe.length?'<br>'+righe.join('<br>'):'')
   +((st.errori||[]).length?'<br><span style="color:#ffb86b">Ultimo avviso: '+escapeHtmlText(st.errori[st.errori.length-1].msg)+'</span>':'');
  if(!lista)return;
@@ -63514,13 +63514,13 @@ async function registratoreDisegna(){
  if(!g||!g.asset){ lista.innerHTML=''; return; }
  const voci=Object.entries(g.asset).filter(([a,v])=>Object.keys(v.giorni||{}).length);
  if(!voci.length){ lista.innerHTML='<div class="hint">Ancora nessun giorno registrato.</div>'; return; }
- lista.innerHTML='<div class="hint" style="margin-bottom:4px">Spazio usato sul PC: <b>'+fblMb(g.byte_totali||0)+'</b> Â· cartella '+escapeHtmlText(g.cartella||'')+'</div>'
+ lista.innerHTML='<div class="hint" style="margin-bottom:4px">Spazio usato sul PC: <b>'+fblMb(g.byte_totali||0)+'</b> · cartella '+escapeHtmlText(g.cartella||'')+'</div>'
   +voci.sort((x,y)=>x[0].localeCompare(y[0])).map(([a,v])=>{
    const giorni=Object.entries(v.giorni).sort((x,y)=>y[0].localeCompare(x[0]));
    return '<div style="margin:8px 0 2px;font-weight:700">'+escapeHtmlText(a)+' <span class="hint" style="font-weight:400">('+giorni.length+(giorni.length===1?' giorno, ':' giorni, ')+(v.tipo==='mt5'?'MT5':'cripto')+')</span></div>'
     +giorni.map(([d,x])=>'<label style="display:flex;gap:8px;align-items:center;cursor:pointer;padding:2px 0"><input type="checkbox" data-asset="'+escapeHtmlAttr(a)+'" data-giorno="'+escapeHtmlAttr(d)+'"> '
      +escapeHtmlText(new Date(d+'T12:00:00Z').toLocaleDateString('it-IT',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}))
-     +' <span class="hint" style="margin:0">Â· '+fblMb(x.trade_byte+x.book_byte)+(x.book_byte?' (book '+fblMb(x.book_byte)+')':'')+'</span></label>').join('');
+     +' <span class="hint" style="margin:0">· '+fblMb(x.trade_byte+x.book_byte)+(x.book_byte?' (book '+fblMb(x.book_byte)+')':'')+'</span></label>').join('');
   }).join('');
 }
 setTimeout(()=>{ try{ if($('fblRegAttiva'))$('fblRegAttiva').checked=fblRegAttivaNow(); }catch(e){} },1000);
@@ -63857,7 +63857,7 @@ function krakenFormUi(){
  const sim=!!(krakenConto&&krakenConto.collegato&&krakenConto.ambiente==='simulato');
  vis('krakenAzzeraBtn',sim,'inline-block'); vis('krakenPropBtn',sim,'block');
  const pb=$('krakenPropBtn'), prop=sim&&krakenConto.simulazione&&krakenConto.simulazione.prop;
- if(pb){ pb.classList.toggle('active',!!prop); pb.textContent=prop?('ðŸ›¡ï¸ PROP FIRM KRAKEN ATTIVA Â· '+prop.nome+' (premi per tornare al conto libero)'):'ðŸ›¡ï¸ ATTIVA PROP FIRM KRAKEN'; }
+ if(pb){ pb.classList.toggle('active',!!prop); pb.textContent=prop?('ðŸ›¡ï¸ PROP FIRM KRAKEN ATTIVA · '+prop.nome+' (premi per tornare al conto libero)'):'ðŸ›¡ï¸ ATTIVA PROP FIRM KRAKEN'; }
 }
 // PUNTO 7: ultima fase vista della Prop Kraken ("valutazione"/"finanziato"), per mostrare il pop-up
 // solo quando la transizione avviene MENTRE l\'app Ã¨ aperta, non a ogni aggiornamento.
@@ -63897,11 +63897,11 @@ function krakenDisegnaConto(){
    }
   }catch(e){}
   const badge='<span style="background:#5a4a12;color:#ffd866;border-radius:4px;padding:1px 6px;font-weight:700">SIMULATO</span>';
-  html=badge+' <b>'+escapeHtmlText(pr?('Prop Kraken '+pr.nome+' Â· '+(pr.fase==='finanziato'?'conto finanziato':'valutazione')):'Conto libero')+'</b> Â· leva '+escapeHtmlText(String(s.leva||''))+'x'
-   +'<br>Saldo '+usd(c.saldo)+' Â· equity '+usd(s.equity)+' Â· margine disponibile '+usd(c.disponibile)+' Â· P/L aperto '+usd(c.pnl_aperto)
-   +'<br>Partito da '+usd(s.saldo_iniziale)+' Â· risultato <b style="color:'+(Number(s.risultato)>=0?'#7fdc9a':'#ff8a8a')+'">'+segno(s.risultato)+'</b>'
-   +' Â· commissioni '+usd(-Number(s.commissioni||0))+' Â· funding '+segno(s.funding)
-   +' Â· chiusure in profitto '+(s.chiusure_vinte||0)+', in perdita '+(s.chiusure_perse||0);
+  html=badge+' <b>'+escapeHtmlText(pr?('Prop Kraken '+pr.nome+' · '+(pr.fase==='finanziato'?'conto finanziato':'valutazione')):'Conto libero')+'</b> · leva '+escapeHtmlText(String(s.leva||''))+'x'
+   +'<br>Saldo '+usd(c.saldo)+' · equity '+usd(s.equity)+' · margine disponibile '+usd(c.disponibile)+' · P/L aperto '+usd(c.pnl_aperto)
+   +'<br>Partito da '+usd(s.saldo_iniziale)+' · risultato <b style="color:'+(Number(s.risultato)>=0?'#7fdc9a':'#ff8a8a')+'">'+segno(s.risultato)+'</b>'
+   +' · commissioni '+usd(-Number(s.commissioni||0))+' · funding '+segno(s.funding)
+   +' · chiusure in profitto '+(s.chiusure_vinte||0)+', in perdita '+(s.chiusure_perse||0);
   if(pr){
    const eq=Number(s.equity);
    const righe=[];
@@ -63914,10 +63914,10 @@ function krakenDisegnaConto(){
   }
   if(s.errore_prezzi)html+='<br>âš ï¸ '+escapeHtmlText(s.errore_prezzi)+' (stop e take profit fermi finchÃ© i prezzi non tornano).';
   const ev=(s.eventi||[]).slice(-3).reverse();
-  if(ev.length)html+='<div style="margin-top:6px;color:#aab4c0">'+ev.map(e=>new Date(e.ts).toLocaleString('it-IT')+' Â· '+escapeHtmlText(e.testo)).join('<br>')+'</div>';
+  if(ev.length)html+='<div style="margin-top:6px;color:#aab4c0">'+ev.map(e=>new Date(e.ts).toLocaleString('it-IT')+' · '+escapeHtmlText(e.testo)).join('<br>')+'</div>';
  }
  else html='<b style="color:#7fdc9a">Collegato</b> (<b style="color:#ff8a8a">conto REALE</b>, chiave '+escapeHtmlText(c.chiave||'')+')'
-   +'<br>Valore del conto '+usd(c.saldo)+' Â· margine disponibile '+usd(c.disponibile)+' Â· P/L aperto '+usd(c.pnl_aperto);
+   +'<br>Valore del conto '+usd(c.saldo)+' · margine disponibile '+usd(c.disponibile)+' · P/L aperto '+usd(c.pnl_aperto);
  box.innerHTML=html;
  try{ applyKrakenStatsToPanel(); fblContoDisegna(); }catch(e){}
  try{ krakenPosPannello(); }catch(e){}
@@ -63926,11 +63926,11 @@ function krakenDisegnaConto(){
   const ps=(krakenPosizioni&&krakenPosizioni.posizioni)||[];
   let h=!c||!c.collegato?'':(ps.length
    ?('<b>Posizioni aperte</b><br>'+ps.map(p=>escapeHtmlText(p.simbolo)+' '+p.lato+' '+p.quantita+' @ '+p.entrata
-      +' Â· stop '+((p.stops||[]).map(s=>s.prezzo+' ('+s.quantita+')').join(', ')||'â€”')+' Â· TP '+(p.tp.map(t=>t.prezzo).join(' / ')||'â€”')+' Â· P/L '+usd(p.pnl)).join('<br>'))
+      +' · stop '+((p.stops||[]).map(s=>s.prezzo+' ('+s.quantita+')').join(', ')||'â€”')+' · TP '+(p.tp.map(t=>t.prezzo).join(' / ')||'â€”')+' · P/L '+usd(p.pnl)).join('<br>'))
    :'Nessuna posizione aperta.');
   const op=(c&&c.ambiente==='simulato'&&krakenStorico)?krakenStorico.filter(x=>x.tipo!=='funding').slice(0,10):[];
-  if(op.length)h+='<div style="margin-top:8px"><b>Ultime esecuzioni (simulato)</b><br>'+op.map(x=>new Date(x.ts).toLocaleString('it-IT')+' Â· '+escapeHtmlText(x.simbolo)+' '+x.lato.toUpperCase()+' '+x.quantita+' @ '+x.prezzo
-    +' Â· '+escapeHtmlText(x.tipo)+(x.pnl?(' Â· <span style="color:'+(x.pnl>=0?'#7fdc9a':'#ff8a8a')+'">'+segno(x.pnl)+'</span>'):'')).join('<br>')+'</div>';
+  if(op.length)h+='<div style="margin-top:8px"><b>Ultime esecuzioni (simulato)</b><br>'+op.map(x=>new Date(x.ts).toLocaleString('it-IT')+' · '+escapeHtmlText(x.simbolo)+' '+x.lato.toUpperCase()+' '+x.quantita+' @ '+x.prezzo
+    +' · '+escapeHtmlText(x.tipo)+(x.pnl?(' · <span style="color:'+(x.pnl>=0?'#7fdc9a':'#ff8a8a')+'">'+segno(x.pnl)+'</span>'):'')).join('<br>')+'</div>';
   lista.innerHTML=h;
  }
 }
@@ -64301,7 +64301,7 @@ async function krakenOrdineManuale(side){
   }
  }
  const ok=await appConfirm((reale?'ORDINE VERO su Kraken (soldi veri).\n\n':'Ordine sul '+krakenNome()+'.\n\n')
-  +side+' '+q+' '+info.simbolo+' a mercato (~'+entry+')\nValore '+nozionale.toFixed(2)+' USD Â· margine ~'+margine.toFixed(2)+' USD (leva '+leva+'x)'
+  +side+' '+q+' '+info.simbolo+' a mercato (~'+entry+')\nValore '+nozionale.toFixed(2)+' USD · margine ~'+margine.toFixed(2)+' USD (leva '+leva+'x)'
   +'\nStop loss '+sl+(slAuto?' (anteprima dell\'app: la casella SL era vuota)':'')
   +'\nTake profit '+(Number.isFinite(tp)?(tp+(tpAuto?' (1:1 automatico: la casella TP era vuota)':'')):'nessuno')
   +avvisoFusione
@@ -64430,14 +64430,14 @@ function krakenChiediOrario(p){
   '<div style="margin-bottom:6px">Quando Ã¨ stata aperta davvero <b>'+escapeHtmlLite(String(p.simbolo||''))+'</b>?</div>'
   +'<div style="color:#9ca3af;font-size:12px;margin-bottom:10px">L\'orario vero dell\'exchange non Ã¨ disponibile: quello che scrivi qui ancora la posizione alla candela giusta, e vale anche sugli altri dispositivi. Se l\'orario vero dovesse tornare, quello vincerÃ .</div>'
   +'<input type="datetime-local" step="60" data-role="quando" value="'+escapeHtmlLite(pre)+'" style="width:100%;padding:10px;border-radius:8px;border:1px solid #2b3541;background:#0b1117;color:#e8edf3;font-size:14px;box-sizing:border-box">',
-  {title:'ðŸ™ Kraken Â· orario di apertura',html:true,danger:false,okLabel:'Salva',cancelLabel:'Annulla',
+  {title:'ðŸ™ Kraken · orario di apertura',html:true,danger:false,okLabel:'Salva',cancelLabel:'Annulla',
    onOk:(overlay)=>{ const q=overlay.querySelector('[data-role="quando"]'); scelta=q?q.value:''; }})
  .then(async (ok)=>{
    if(!ok||scelta==null)return;
    const r=krakenImpostaOrarioManuale(p,scelta);
    if(!r.ok)await appAlert(r.motivo==='nessun orario'
      ? 'Scegli un orario nella casella (giorno e ora). La correzione non si puÃ² togliere: per cambiarla, indicane un altro.'
-     : 'Orario non valido: usa la casella (giorno e ora).',{title:'ðŸ™ Kraken Â· orario'});
+     : 'Orario non valido: usa la casella (giorno e ora).',{title:'ðŸ™ Kraken · orario'});
  });
 }
 // Scrive la correzione a mano e ridisegna tabella e grafico, cosi' i due restano d'accordo.
@@ -64475,7 +64475,7 @@ async function krakenConfermaBlocco(ps,descr,okLabel,nota){
  if(krakenConto&&krakenConto.ambiente==='reale')
   righe.push('Conto con SOLDI VERI: quello che succede qui e\' reale, non una simulazione.');
  return await appConfirm(righe.join('\n\n'),
-   {title:'ðŸ™ '+krakenNome()+' Â· operazioni a blocco',okLabel:(okLabel||'Procedi')+' '+ps.length,cancelLabel:'Annulla'});
+   {title:'ðŸ™ '+krakenNome()+' · operazioni a blocco',okLabel:(okLabel||'Procedi')+' '+ps.length,cancelLabel:'Annulla'});
 }
 async function krakenBloccoChiudi(quali,descr){
  const ps=krakenPosizioniBlocco().filter(quali);
@@ -64489,7 +64489,7 @@ async function krakenBloccoChiudi(quali,descr){
   }catch(e){ errori.push(p.simbolo+': '+String(e&&e.message||e)); }
  }
  $('status').textContent='ðŸ™ Chiuse '+fatte+(fatte===1?' posizione':' posizioni')
-   +(errori.length?(' Â· non riuscite: '+errori.join(' Â· ')):'')+'.';
+   +(errori.length?(' · non riuscite: '+errori.join(' · ')):'')+'.';
  krakenPosizioniAt=0;
  try{ await krakenLeggiPosizioni(); krakenAggiornaConto(); krakenLeggiStorico(); }catch(e){}
  krakenPosPannello(); try{ draw(); }catch(e){}
@@ -64501,7 +64501,7 @@ async function krakenBloccoPareggio(quali,descr){
  // commissione dello scambio non arriva all'app posizione per posizione (il ponte da' solo il
  // totale del conto), quindi metterla nel prezzo vorrebbe dire inventarsi un numero. Meglio
  // scriverlo nella conferma che far credere uno zero che non c'e'.
- if(!await krakenConfermaBlocco(ps,descr+" Â· stop a pareggio","Sposta","Lo stop va sul PREZZO DI ENTRATA. La commissione dello scambio non Ã¨ compresa: Kraken non la comunica per singola posizione, e l'app non inventa numeri."))return;
+ if(!await krakenConfermaBlocco(ps,descr+" · stop a pareggio","Sposta","Lo stop va sul PREZZO DI ENTRATA. La commissione dello scambio non Ã¨ compresa: Kraken non la comunica per singola posizione, e l'app non inventa numeri."))return;
  let fatte=0, errori=[];
  for(const p of ps){
   try{
@@ -64510,7 +64510,7 @@ async function krakenBloccoPareggio(quali,descr){
   }catch(e){ errori.push(p.simbolo+': '+String(e&&e.message||e)); }
  }
  $('status').textContent='ðŸ™ Stop portato a pareggio su '+fatte+(fatte===1?' posizione':' posizioni')
-   +(errori.length?(' Â· non riuscite: '+errori.join(' Â· ')):'')+'.';
+   +(errori.length?(' · non riuscite: '+errori.join(' · ')):'')+'.';
  krakenPosizioniAt=0;
  try{ await krakenLeggiPosizioni(); }catch(e){}
  krakenPosPannello(); try{ draw(); }catch(e){}
@@ -64639,7 +64639,7 @@ function krakenPosPannello(){
   // esiste, e una posizione aperta prima non lo recupera altrimenti.
   const orEse=krakenOrarioApertoMs(p);
   const colEse=metti({html:'<span title="'+escapeHtmlLite(fblOrarioEsecuzioneTitolo(orEse.ms))
-    +(orEse.fonte==='manuale'?' Â· orario indicato a mano':'')+'">'+escapeHtmlLite(fblOrarioEsecuzione(orEse.ms))+'</span>',
+    +(orEse.fonte==='manuale'?' · orario indicato a mano':'')+'">'+escapeHtmlLite(fblOrarioEsecuzione(orEse.ms))+'</span>',
     correggibile:orEse.fonte!=='exchange',manuale:orEse.fonte==='manuale'});
   metti(p.lato); metti(fmt(entry));
   const colSl=metti(Number.isFinite(sl)?(fmt(sl)+(stopProfit?' ðŸ”’SP':'')):'â€”');
@@ -64697,7 +64697,7 @@ function krakenPosPannello(){
   bBe.addEventListener('click',async()=>{
    if(!Number.isFinite(entry))return;
    if(!await appConfirm('Spostare lo stop di '+p.lato+' '+p.quantita+' '+p.simbolo+' al prezzo di entrata ('+fmt(entry)+')?\n\nDa quel momento la posizione non puÃ² piÃ¹ chiudere in perdita.',
-     {title:'ðŸ™ Kraken Â· pareggio',okLabel:'Sposta',cancelLabel:'Annulla'}))return;
+     {title:'ðŸ™ Kraken · pareggio',okLabel:'Sposta',cancelLabel:'Annulla'}))return;
    bBe.disabled=true; bBe.textContent='â³';
    const r=await krakenBridge('/sl',{simbolo:p.simbolo,sl:entry});
    $('status').textContent=r.ok?('ðŸ™ '+p.simbolo+': stop portato a pareggio ('+fmt(entry)+').')
@@ -65057,7 +65057,7 @@ async function krakenLivelloApplica(drag,prezzoNuovo){
    :Number(((p.tp||[])[drag.indice]||{}).prezzo);
  const righe=[krakenLivelloEtichetta(drag).replace(/^lo |^il /,'').toUpperCase()+' di '+p.lato+' '+p.quantita+' '+p.simbolo,
    'da '+(Number.isFinite(vecchio)?dec(vecchio):'â€”')+'  a  '+dec(prezzoNuovo),
-   'Entrata '+dec(Number(p.entrata))+' Â· prezzo adesso '+dec(Number(p.mark))];
+   'Entrata '+dec(Number(p.entrata))+' · prezzo adesso '+dec(Number(p.mark))];
  // Gli stessi controlli della finestra della tabella: uno stop dalla parte sbagliata chiude la
  // posizione all'istante, e un target dalla parte della perdita non e' un target.
  const mark=Number(p.mark);
@@ -65177,9 +65177,9 @@ window.krakenDisegnaGrafico=function(ctx,y,lo,hi,pad,cw,n,start,w){
    tp:Number.isFinite(tpLontano)?tpLontano+off:null,pad,cw,n,start,w,y,noHandle:true,assetKey:currentAssetKey,lots:Number(p.quantita)||null,stopProfit,
    importoTp:(p.tp||[]).reduce((a,x)=>a+Math.abs(Number(x.prezzo)-entry)*(Number(x.quantita)||0),0)||undefined,
    keepPaceIdx:idx,
-   tooltipLines:['ðŸ™ '+krakenNome()+' Â· '+(buy?'BUY':'SELL')+' '+p.quantita+' '+p.simbolo,
-    'Entrata '+entry+' Â· SL '+(Number.isFinite(sl)?sl:'â€”')+' Â· TP '+(tps.join(' / ')||'â€”'),
-    'P/L '+usd(Number(p.pnl)||0)+' Â· R/R '+rr,'Margine usato '+usd(margine).replace('+','')+' (leva '+krakenLeva()+'x)']});
+   tooltipLines:['ðŸ™ '+krakenNome()+' · '+(buy?'BUY':'SELL')+' '+p.quantita+' '+p.simbolo,
+    'Entrata '+entry+' · SL '+(Number.isFinite(sl)?sl:'â€”')+' · TP '+(tps.join(' / ')||'â€”'),
+    'P/L '+usd(Number(p.pnl)||0)+' · R/R '+rr,'Margine usato '+usd(margine).replace('+','')+' (leva '+krakenLeva()+'x)']});
   // LA LINEA SELEZIONATA si vede: un alone sul suo tratto, altrimenti "premi di nuovo sopra per
   // trascinarlo" non dice SU COSA, e al secondo tocco si scopre di aver armato un'altra linea.
   krakenLivelloHitRects.forEach(z=>{
@@ -65263,7 +65263,7 @@ window.krakenDisegnaGrafico=function(ctx,y,lo,hi,pad,cw,n,start,w){
   }
   // etichetta sempre visibile sull'entrata: P/L live, R/R e margine
   if(box&&entry+off>=lo&&entry+off<=hi){
-   try{ drawZonePill(ctx,box.xRight+4,box.yEntry,'ðŸ™ '+usd(Number(p.pnl)||0)+' Â· R/R '+rr+' Â· margine '+usd(margine).replace('+',''),(Number(p.pnl)||0)>=0?'#1f6f4a':'#7a3030','#ffffff',undefined,w-pad.r); }catch(e){}
+   try{ drawZonePill(ctx,box.xRight+4,box.yEntry,'ðŸ™ '+usd(Number(p.pnl)||0)+' · R/R '+rr+' · margine '+usd(margine).replace('+',''),(Number(p.pnl)||0)>=0?'#1f6f4a':'#7a3030','#ffffff',undefined,w-pad.r); }catch(e){}
   }
  });
 };
@@ -65286,7 +65286,7 @@ function krakenDisegnaConti(){
  sel.textContent='';
  if(!lista.length){ const o=document.createElement('option'); o.value=''; o.textContent='nessun conto di prova salvato'; sel.appendChild(o); return; }
  lista.forEach(c=>{ const o=document.createElement('option'); o.value=c.id;
-  o.textContent=c.nome+' â€” '+(Number.isFinite(Number(c.saldo))?Number(c.saldo).toLocaleString('it-IT',{maximumFractionDigits:0})+' $':'')+(c.prop?(' Â· prop '+c.prop):'')+(c.posizioni?(' Â· '+c.posizioni+' aperte'):'');
+  o.textContent=c.nome+' â€” '+(Number.isFinite(Number(c.saldo))?Number(c.saldo).toLocaleString('it-IT',{maximumFractionDigits:0})+' $':'')+(c.prop?(' · prop '+c.prop):'')+(c.posizioni?(' · '+c.posizioni+' aperte'):'');
   if(c.id===att)o.selected=true; sel.appendChild(o); });
 }
 async function krakenDopoCambioConto(msg){
@@ -65390,10 +65390,10 @@ async function krakenOrdinePendente(side,kind,entry,sl,tp,lots){
  const reale=krakenConto.ambiente==='reale';
  const ok=await appConfirm((reale?'ORDINE PENDENTE VERO su Kraken (soldi veri).\n\n':'Ordine pendente sul '+krakenNome()+'.\n\n')
   +kind+' '+side+' '+q+' '+info.simbolo+' a '+fmtPrice(entry)
-  +'\nStop loss '+fmtPrice(sl)+' Â· Take profit '+(Number.isFinite(tp)?fmtPrice(tp):'nessuno')
-  +'\nRischio allo stop ~'+rischio.toFixed(2)+' USD'+(saldo>0?(' ('+(rischio/saldo*100).toFixed(2)+'% del saldo)'):'')+' Â· margine ~'+margine.toFixed(2)+' USD (leva '+leva+'x)'
+  +'\nStop loss '+fmtPrice(sl)+' · Take profit '+(Number.isFinite(tp)?fmtPrice(tp):'nessuno')
+  +'\nRischio allo stop ~'+rischio.toFixed(2)+' USD'+(saldo>0?(' ('+(rischio/saldo*100).toFixed(2)+'% del saldo)'):'')+' · margine ~'+margine.toFixed(2)+' USD (leva '+leva+'x)'
   +'\n\nLo tiene il programma sul PC: quando il prezzo mark di Kraken arriva a '+fmtPrice(entry)+' apre a mercato con stop e target. Funziona anche ad app chiusa, NON a PC spento.',
-  {title:'ðŸ™ Kraken Â· ordine pendente',okLabel:'Crea',cancelLabel:'Annulla'});
+  {title:'ðŸ™ Kraken · ordine pendente',okLabel:'Crea',cancelLabel:'Annulla'});
  if(!ok)return false;
  const gruppo='pd'+Date.now().toString(36)+Math.floor(Math.random()*1000).toString(36);
  const r=await krakenBridge('/pendente',{simbolo:info.simbolo,lato:side,tipo:kind,entrata:entry,sl,tp:Number.isFinite(tp)?[tp]:[],quantita:q,gruppo});
@@ -66704,7 +66704,7 @@ function disegnaStatoMercato(ctx,w,h,pad,sfondo,colore){
  let testo='ðŸ”’ Mercato chiuso';
  if(st.apreAt){
    const p=tzParts(st.apreAt);
-   testo+=' Â· apre tra '+durataTesto(st.apreAt-Date.now())+' ('+tzDayLabel(st.apreAt)+' '+String(p.hour).padStart(2,'0')+':'+String(p.minute).padStart(2,'0')+')';
+   testo+=' · apre tra '+durataTesto(st.apreAt-Date.now())+' ('+tzDayLabel(st.apreAt)+' '+String(p.hour).padStart(2,'0')+':'+String(p.minute).padStart(2,'0')+')';
  }
  ctx.save();
  ctx.font=scaledFont('bold 12px Arial');
@@ -67512,9 +67512,9 @@ function fblPropStatoEtichettaMt5(login,server){
     const id='mt5:'+String(login).trim()+'@'+String(server||'').trim();
     const st=fblPropContoStato(id);
     if(!st) return '';
-    if(st.stato==='chiuso') return ' Â· <span style="color:#ff6b6b">Fallito</span>';
-    if(st.stato==='finanziato') return ' Â· <span style="color:#4ade80">Passato</span>';
-    if(st.stato==='in_corso' && (st.propChiesto||st.modo||pfMt5ChoiceGet(login,server))) return ' Â· <span style="color:#93c5fd">Attivo</span>';
+    if(st.stato==='chiuso') return ' · <span style="color:#ff6b6b">Fallito</span>';
+    if(st.stato==='finanziato') return ' · <span style="color:#4ade80">Passato</span>';
+    if(st.stato==='in_corso' && (st.propChiesto||st.modo||pfMt5ChoiceGet(login,server))) return ' · <span style="color:#93c5fd">Attivo</span>';
   }catch(e){}
   return '';
 }
@@ -67593,7 +67593,7 @@ function mt5ScegliContoPopup(conti,opts={}){
       <div class="fbModalHeader"><h3>${escapeHtmlLite(opts.title||'ðŸ–¥ï¸ Su quale conto MT5 vuoi entrare?')}</h3></div>
       <div class="appConfirmBody">${escapeHtmlLite(opts.message||'Hai piÃ¹ conti MT5 salvati: scegli quello su cui collegarti.')}</div>
       <div style="display:flex;flex-direction:column;gap:8px;padding:0 16px 14px">
-        ${conti.map((acc,i)=>`<button type="button" class="toolBtn" data-conto="${i}" style="${stile}">ðŸ–¥ï¸ Conto <b>${escapeHtmlLite(String(acc.login))}</b> <span style="opacity:.7">Â· ${escapeHtmlLite(String(acc.server||''))}</span>${fblPropStatoEtichettaMt5(acc.login,acc.server)}</button>`).join('')}
+        ${conti.map((acc,i)=>`<button type="button" class="toolBtn" data-conto="${i}" style="${stile}">ðŸ–¥ï¸ Conto <b>${escapeHtmlLite(String(acc.login))}</b> <span style="opacity:.7">· ${escapeHtmlLite(String(acc.server||''))}</span>${fblPropStatoEtichettaMt5(acc.login,acc.server)}</button>`).join('')}
         <button type="button" class="toolBtn" data-nuovo="1" style="${stile}">âž• Accedi a un nuovo conto</button>
       </div>
       <div class="liveLoginFooter">
@@ -67983,7 +67983,7 @@ function fblMisuraPrestazioni(secondi,contesto){
    if(!r.candele)avvisi.push('il grafico era VUOTO (nessuna candela): questa misura non dice niente sul disegno');
    else if(!r.disegni)avvisi.push('non si e\' disegnato niente in questi secondi: muovi il grafico mentre misuri');
    if(r.modo!=='Live')avvisi.push('non eri in Live: il carico vero arriva coi dati dal mercato');
-   if(avvisi.length)r.ATTENZIONE=avvisi.join(' Â· ');
+   if(avvisi.length)r.ATTENZIONE=avvisi.join(' · ');
    // IL VALORE SI RENDE LEGGIBILE, non "[object Object]".
    // La riga degli OROLOGI e' un oggetto (dispositivo/mt5/scarto/fase/fermo/ultimaCandela):
    // stampandola cosi' com'e' usciva "orologio: [object Object]" - una riga che non si legge
@@ -68046,8 +68046,8 @@ fblDelega('click',ev=>{
     const pip=b.classList.contains('fbPipChartOnly');
     const sopra=document.elementFromPoint(e.clientX,e.clientY);
     const nome=n=>n?(n.id?('#'+n.id):(n.className&&typeof n.className==='string'?('.'+n.className.split(' ')[0]):n.tagName)):'â€”';
-    const diag='html overflow '+csH.overflowY+' Â· body overflow '+csB.overflowY+' Â· pagina '+d.scrollHeight+'px / finestra '+d.clientHeight+'px'
-      +' Â· sotto il mouse '+nome(sopra)+' Â· overscroll '+csH.overscrollBehaviorY+'/'+csB.overscrollBehaviorY;
+    const diag='html overflow '+csH.overflowY+' · body overflow '+csB.overflowY+' · pagina '+d.scrollHeight+'px / finestra '+d.clientHeight+'px'
+      +' · sotto il mouse '+nome(sopra)+' · overscroll '+csH.overscrollBehaviorY+'/'+csB.overscrollBehaviorY;
     console.warn('[Scorrimento] la rotella non ha mosso la pagina: '+diag);
     let riparato=false;
     if(!pip&&(csH.overflowY==='hidden'||csB.overflowY==='hidden')){
@@ -68744,7 +68744,7 @@ function avviaSelezioneReplayLive(){
   try{ $('status').textContent='ðŸ” Replay: trascina il grafico fino al punto e rilascia (oppure scrivi giorno e ora e premi Vai).'; }catch(e){}
 }
 // Fa partire DAVVERO il replay da un istante: congela masterTime/idx lÃ¬ e mostra i comandi di
-// avanzamento (â—€ â–¶ PLAY). I dati live continuano ad arrivare in background.
+// avanzamento (â—€ ▶ PLAY). I dati live continuano ad arrivare in background.
 // IL REPLAY SU TUTTE LE FINESTRE, O SOLO SU QUESTA (voce 6, 15 novembre 2026).
 //
 // RICHIESTO dal proprietario: Â«premendo Replay con duplicate aperte, il programma chiede se
@@ -69083,7 +69083,7 @@ async function fblChiediAmbitoReplay(){
 // Il throttle qui sotto esiste per un motivo vero: a moltiplicatore alto il battito pubblica piu'
 // volte al secondo e non c'e' ragione di intasare il canale. Ma un GESTO - il passo a freccia, il
 // PLAY, la pausa - porta l'istante ESATTO, e perdere un gesto vuol dire lasciare una finestra
-// indietro di una candela. Non era teoria: premendo â–¶ sulla madre subito dopo un annuncio del
+// indietro di una candela. Non era teoria: premendo ▶ sulla madre subito dopo un annuncio del
 // battito, l'annuncio del gesto cadeva dentro i 30 ms del throttle e non partiva piu'. Misurato nel
 // banco passo_frecce_finestre.test.mjs: madre a 08:32, duplicata D1 ferma a 08:31, con
 // `fblReplayUltimoInvioMs` scritto 11-15 ms prima del click e il ramo 'istante' che usciva.
@@ -69118,10 +69118,10 @@ function avviaReplayLive(t,opz){
   followLatest=true; viewEnd=idx; autoFitWidth=true; priceZoomFactor=1; viewPriceLo=null; viewPriceHi=null;
   const inp=$('liveReplayDateTime');
   if(inp)inp.value=liveReplayInputValue(masterTime);
-  if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+  if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
   updateLiveReplayUI();
   draw();update();
-  try{ $('status').textContent=`ðŸ” Replay dal ${liveReplayStamp(masterTime)} â€¢ candela ${idx+1}/${rows.length}. Avanza con â—€ â–¶ o PLAY, esci con â¹ STOP.`; }catch(e){}
+  try{ $('status').textContent=`ðŸ” Replay dal ${liveReplayStamp(masterTime)} â€¢ candela ${idx+1}/${rows.length}. Avanza con â—€ ▶ o PLAY, esci con ⏹ STOP.`; }catch(e){}
   // Se la scelta e' stata "su tutte le finestre", le altre partono dallo stesso punto.
   if(!(opz&&opz.propaga===false)){
     // La traccia dell'autorita' riparte da capo: quella di prima e' di un replay finito, con
@@ -69169,12 +69169,12 @@ function esciReplayLive(opz){
    // ricevono l'istante esatto con modo 'pausa', che le lascia in replay dov'erano.
    liveReplaySelecting=false; liveReplayGuideClientX=null;
    fblReplayPausa=true;
-   if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+   if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
    fblReplayInCorso=false;
    if(Number.isFinite(tEsatto))masterTime=tEsatto;
    updateLiveReplayUI();
    draw();update();
-   if(era)try{ $('status').textContent='â¹ Replay in pausa dal '+liveReplayStamp(tEsatto)+': premi PLAY per riprendere dallo stesso secondo, STOP di nuovo per uscire.'; }catch(e){}
+   if(era)try{ $('status').textContent='⏹ Replay in pausa dal '+liveReplayStamp(tEsatto)+': premi PLAY per riprendere dallo stesso secondo, STOP di nuovo per uscire.'; }catch(e){}
    if(!(opz&&opz.propaga===false))fblAnnunciaReplay('pausa', tEsatto);
    return;
   }
@@ -69194,7 +69194,7 @@ function esciReplayLive(opz){
   }
   fblReplayPausa=false;
   liveReplayActive=false; liveReplaySelecting=false; liveReplayGuideClientX=null;
-  if(timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+  if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
   fblReplayInCorso=false;
   // USCENDO DAL REPLAY SI TORNA ALL'ULTIMA CANDELA. SEMPRE, E SU TUTTE LE FINESTRE
   // (richiesto dal proprietario il 17 novembre 2026).
@@ -69228,7 +69228,7 @@ function esciReplayLive(opz){
   followLatest=true; viewEnd=idx; autoFitWidth=true; priceZoomFactor=1; viewPriceLo=null; viewPriceHi=null;
   updateLiveReplayUI();
   draw();update();
-  if(era)try{ $('status').textContent='â¹ Replay fermato: premi PLAY per riprendere dallo stesso punto.'; }catch(e){}
+  if(era)try{ $('status').textContent='⏹ Replay fermato: premi PLAY per riprendere dallo stesso punto.'; }catch(e){}
   // Lo STOP segue la stessa scelta dell'avvio: se il replay era su tutte, si fermano tutte.
   if(!(opz&&opz.propaga===false)){
     fblAnnunciaReplay('stop', tEsatto);
@@ -69236,7 +69236,7 @@ function esciReplayLive(opz){
   }
 }
 // Mostra/nascondi la barra Replay e i comandi di avanzamento. La barra Ã¨ visibile SOLO in Live; il
-// tasto STOP compare solo mentre la scelta del punto o il replay sono attivi; le frecce â—€ â–¶ + PLAY
+// tasto STOP compare solo mentre la scelta del punto o il replay sono attivi; le frecce â—€ ▶ + PLAY
 // (+ velocitÃ ) compaiono in Live solo durante il replay (in Live normale restano nascoste).
 function updateLiveReplayUI(){
   const bar=$('liveReplayBar'); if(bar)bar.style.display=liveModeActive?'flex':'none';
@@ -69267,7 +69267,7 @@ $('liveReplayBtn')?.addEventListener('click',async ()=>{
 });
 // ESCI ESCE SEMPRE, anche col replay condiviso (17 novembre 2026). Prima questo pulsante
 // chiamava `esciReplayLive()` senza `esci:true`, quindi con le duplicate armava una PAUSA e
-// bisognava premerlo due volte. Ora la pausa ha il suo pulsante (PLAY, che diventa Â«â¹ STOPÂ») e
+// bisognava premerlo due volte. Ora la pausa ha il suo pulsante (PLAY, che diventa Â«⏹ STOPÂ») e
 // questo fa una cosa sola: quella che dice il suo nome.
 $('liveReplayStopBtn')?.addEventListener('click',()=>{ esciReplayLive({esci:true}); });
 // MODALITÃ€ BACKTEST (27 ottobre 2026): accesa/spenta dalla barra del replay. Attivandola il
@@ -69378,15 +69378,15 @@ function updateLiveModeUI(){
  // SEMPRE NASCOSTA: vedi fblDoppioneFrecceVia(). Qui tornava 'grid' in Storico, quindi il
  // doppione si rivedeva appena si usciva dal Live â€” bastava aprire la pagina.
  fblDoppioneFrecceVia();
- // Le due frecce â—€/â–¶ + "â–¶ PLAY"/moltiplicatore della sezione sotto "ðŸ—‘ Rimuovi tutti" (vedi
+ // Le due frecce â—€/▶ + "▶ PLAY"/moltiplicatore della sezione sotto "ðŸ—‘ Rimuovi tutti" (vedi
  // #pipHistNavSection, stessa riga per tutti e tre) sono nascoste in Live insieme, per lo
- // stesso motivo di â—€ INDIETRO/AVANTI â–¶/PLAY di #replayControlsRow (in Live non si "naviga nel
+ // stesso motivo di â—€ INDIETRO/AVANTI ▶/PLAY di #replayControlsRow (in Live non si "naviga nel
  // tempo", vedi commento sopra): "visualizzabili solo in modalitÃ  storico" come richiesto. "ðŸŽ¯
  // Torna all'ultima candela" invece resta SEMPRE visibile in quella sezione, Live compreso,
  // come giÃ  accadeva prima nella sua vecchia posizione.
  const pipHistArrows=$('pipHistBackBtn')?.parentElement;
  if(pipHistArrows)pipHistArrows.style.display=liveModeActive?'none':'flex';
- if(liveModeActive && timer){clearInterval(timer);timer=null;$('play').textContent='â–¶ PLAY';}
+ if(liveModeActive && timer){clearInterval(timer);timer=null;$('play').textContent='▶ PLAY';}
  // Notizie Forex Factory: la scheda "ðŸ“° Notizie" dentro il popup Impostazioni ha senso SOLO in
  // Live (i pallini non compaiono mai in Storico/replay â€” vedi draw()). Se si esce da Live mentre
  // quella scheda Ã¨ quella attiva, si torna alla scheda Style per non lasciare visibile un
@@ -71165,7 +71165,7 @@ window.fblCronoAvanzamentoAggiorna=avanzamentoAggiorna;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct=v=>v==null||!isFinite(v)?'â€”':v.toFixed(1)+'%';
 function sale(){
- const tg=(typeof tgGruppi!=='undefined'&&Array.isArray(tgGruppi))?tgGruppi.filter(g=>!/^Syntra Â· /.test(g)):[];
+ const tg=(typeof tgGruppi!=='undefined'&&Array.isArray(tgGruppi))?tgGruppi.filter(g=>!/^Syntra · /.test(g)):[];
  const sy=(typeof tgGruppiSyntra!=='undefined'&&Array.isArray(tgGruppiSyntra))?tgGruppiSyntra:[];
  return {tg,sy};
 }
@@ -71246,7 +71246,7 @@ async function disegnaAsset(){
   const tr=document.createElement('tr');
   const ts=g.segnali.map(s=>Number(s.ts)), r=g.sym&&es[sala]&&es[sala][g.sym];
   [g.sym||('non trovato: '+[...g.strumenti].join(', ')),String(g.segnali.length),new Date(Math.min(...ts)).toLocaleDateString('it-IT'),new Date(Math.max(...ts)).toLocaleDateString('it-IT'),
-   r?('win rate '+pct(r.wr)+' su '+r.valutati+' Â· '+new Date(r.at).toLocaleDateString('it-IT')):'â€”'].forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
+   r?('win rate '+pct(r.wr)+' su '+r.valutati+' · '+new Date(r.at).toLocaleDateString('it-IT')):'â€”'].forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
   const td=document.createElement('td');
   if(g.sym){ const b=document.createElement('button'); b.type='button'; b.className='miniBtn'; b.style.width='auto'; b.textContent='ðŸ“Š Analizza e mostra a grafico';
    b.addEventListener('click',()=>analizza(sala,g.sym,g.segnali,b)); td.appendChild(b); }
@@ -71860,7 +71860,7 @@ function stratDisegna(sala,ris){
  // pareggio, e i risultati cambiano: serve a scegliere la strategia giusta per ogni sala.
  h+='<div class="riga" style="flex-wrap:wrap"><label class="eti" style="display:flex;align-items:center;gap:6px;cursor:pointer">'
   +'<input type="checkbox" id="fblStratAvvAttivo"'+(cfg.avv.attivo?' checked':'')+'> <b>Stop a pareggio prima del TP1</b></label>'
-  +'<span class="eti">Â· quando il prezzo percorre il</span>'
+  +'<span class="eti">· quando il prezzo percorre il</span>'
   +'<input type="number" id="fblStratAvvPct" min="10" max="100" step="5" value="'+cfg.avv.pct+'"><span class="eti">%</span>'
   +'<span class="eti">della distanza fra entrata e TP1</span>'
   +'<div class="eti" style="flex:1 1 100%;line-height:1.5;margin:2px 0 8px;color:#8b96a5">'
@@ -71883,10 +71883,10 @@ function stratDisegna(sala,ris){
    let usato=0; for(let j=0;j<=i;j++)usato+=Math.max(0,Number(valori[j])||0);
    const tot=valori.reduce((a,v)=>a+Math.max(0,Number(v)||0),0);
    const resta=tot>0?Math.max(0,100-usato/tot*100):0;
-   h+='<span class="eti">Â· resta aperto il '+resta.toFixed(0)+'%</span>';
+   h+='<span class="eti">· resta aperto il '+resta.toFixed(0)+'%</span>';
   }
   // RICHIESTO (passo 10): lo spostamento dello stop c'e' in tutte e due le metodologie.
-  h+='<span class="eti">Â· lo stop va a</span><select id="fblStratR'+i+'">'
+  h+='<span class="eti">· lo stop va a</span><select id="fblStratR'+i+'">'
    +'<option value="">dov\'Ã¨</option>'
    +'<option value="entrata"'+(cfg.regole[i]==='entrata'?' selected':'')+'>pareggio (entrata)</option>';
   for(let j=1;j<=i;j++)h+='<option value="'+j+'"'+(cfg.regole[i]===String(j)?' selected':'')+'>TP'+j+'</option>';
@@ -72185,7 +72185,7 @@ function fblPropDedicataAggiorna(c,capitale){
   statoHtml='<div class="tgCfgNota" style="margin-top:8px;border-left:3px solid #8b96a5;padding-left:10px">ðŸŸ¢ Nessuna violazione nel periodo, ma l\'obiettivo +10% non Ã¨ stato raggiunto (il conto chiude a '+(profFinale>=0?'+':'')+profFinale.toFixed(2)+'%).</div>';
  }
  box.innerHTML='<div class="fblRendCifre">'
-  +cifra(maxDDGiorno.toFixed(2)+'%','peggior giornata, sul capitale iniziale (limite 5%)'+(maxDDGiornoData?(' Â· '+dataDayIt(maxDDGiornoData)):''),maxDDGiorno>5?'giu':'')
+  +cifra(maxDDGiorno.toFixed(2)+'%','peggior giornata, sul capitale iniziale (limite 5%)'+(maxDDGiornoData?(' · '+dataDayIt(maxDDGiornoData)):''),maxDDGiorno>5?'giu':'')
   +cifra('âˆ’'+maxDDTot.toFixed(2)+'%','massima discesa sotto il capitale iniziale (limite 10%)',maxDDTot>0?'giu':'')
   +cifra((profFinale>=0?'+':'')+profFinale.toFixed(2)+'%','profitto dall\'apertura della prop (obiettivo +10%)',profFinale<0?'giu':'')
   +cifra(String(numGiorni),'giorni controllati dopo l\'apertura')
@@ -72325,7 +72325,7 @@ function rendMostraCifre(){
   // RICHIESTO: accanto al calo dal punto piu' alto, la giornata peggiore. E' il numero che una
   // prop firm guarda per prima (il suo limite e' giornaliero).
   +cifra('âˆ’'+(p.ddGiorno||0).toFixed(1)+'%',   'massimo calo in una sola giornata', (p.ddGiorno||0)>0?'giu':'')
-  +cifra(fine?'fine':quando,                   fine?'stai guardando tutta la cronologia (scorri il grafico per tornare indietro)':('operazione n. '+(p.usate||0)+' Â· '+quando));
+  +cifra(fine?'fine':quando,                   fine?'stai guardando tutta la cronologia (scorri il grafico per tornare indietro)':('operazione n. '+(p.usate||0)+' · '+quando));
  rendDisegnaGrafico(punti,fine?null:i);
 }
 // Scorrere con il mouse o col dito, come su TradingView. Si aggancia una volta sola: il canvas
@@ -72378,7 +72378,7 @@ function rendAggancia(){
    rendTooltipMostra(ultimoEv.clientX,ultimoEv.clientY,[
     {v:'â‚¬'+Math.round(p.cap).toLocaleString('it-IT'),l:'conto in quel momento'},
     {c:resa>=0?'#4ecb83':'#ff7b78',v:(resa>=0?'+':'')+resa.toFixed(1)+'%',l:'resa dal conto iniziale'},
-    {l:(p.t?new Date(p.t).toLocaleString('it-IT',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'')+' Â· operazione n. '+(p.usate||0)}
+    {l:(p.t?new Date(p.t).toLocaleString('it-IT',{weekday:'short',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'')+' · operazione n. '+(p.usate||0)}
    ]);
   });
  };
@@ -72757,7 +72757,7 @@ window.stratQuantiTp=stratQuantiTp;
 function mostraRisultato(sala,sym,ris,r){
  const box=$('fblCronoRisultato'); if(!box)return; box.textContent='';
  const h=document.createElement('div'); h.style.cssText='font-weight:700;font-size:14px;margin-bottom:6px';
- h.textContent=sala+' Â· '+sym+' â€” candele: '+(r.fonte||''); box.appendChild(h);
+ h.textContent=sala+' · '+sym+' â€” candele: '+(r.fonte||''); box.appendChild(h);
  const k=document.createElement('div'); k.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:10px';
  [['Win rate totale',pct(r.wr),'almeno il TP1 prima dello stop'],['Segnali',String(r.n),'nella cronologia'],['Valutati',String(r.valutati),'con stop e risultato'],
   ['Non attivati',String(r.nonAttivati),'entrata mai toccata in 24 h'],['Senza stop',String(r.senzaSl),'non valutabili'],['Ambigui',String(r.ambigui),'stop e TP nella stessa candela']].forEach(([a,b,c])=>{
@@ -72776,7 +72776,7 @@ function mostraRisultato(sala,sym,ris,r){
   const bar=document.createElement('div'); bar.style.cssText='flex:1;height:14px;background:#141b24;border-radius:4px;overflow:hidden';
   const fill=document.createElement('div'); fill.style.cssText='height:100%;width:0;background:#2fbf71;border-radius:0 4px 4px 0;transition:width .8s cubic-bezier(.2,.7,.2,1)'; bar.appendChild(fill);
   requestAnimationFrame(()=>requestAnimationFrame(()=>{ fill.style.width=p.toFixed(1)+'%'; }));
-  const v=document.createElement('span'); v.style.cssText="width:150px;font-family:'JetBrains Mono',monospace;color:#e8edf3"; v.textContent=pct(l.tot?p:null)+' Â· '+l.hit+'/'+l.tot;
+  const v=document.createElement('span'); v.style.cssText="width:150px;font-family:'JetBrains Mono',monospace;color:#e8edf3"; v.textContent=pct(l.tot?p:null)+' · '+l.hit+'/'+l.tot;
   row.appendChild(a); row.appendChild(bar); row.appendChild(v); box.appendChild(row);
  });
  // elenco dei segnali
@@ -73101,7 +73101,7 @@ fblDelega('change',ev=>{
  <div class="fsWrap">
   <div class="fsTop">
    <div>
-    <div class="fsTitle">ðŸ“Š Statistiche <span>Â·</span> dashboard</div>
+    <div class="fsTitle">ðŸ“Š Statistiche <span>·</span> dashboard</div>
     <div class="fsSub" id="fsSub">Tutti i trade del Trade Journal, filtrabili. Si aggiorna da sola quando chiudi un trade.</div>
    </div>
    <div style="display:flex;gap:8px;align-items:center">
@@ -73149,7 +73149,7 @@ const fmtE=v=>{ try{ return (v>=0?'+':'âˆ’')+euro(Math.abs(v)).replace('-','
 const fmtE0=v=>{ try{ return euro(v); }catch(e){ return v.toFixed(2)+' â‚¬'; } };
 const pct=v=>v==null||!isFinite(v)?'â€”':v.toFixed(1)+'%';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SESS={backtest:'Storico',live:'Live',backtest_propfirm:'Storico Â· Prop Firm',live_propfirm:'Live Â· Prop Firm'};
+const SESS={backtest:'Storico',live:'Live',backtest_propfirm:'Storico · Prop Firm',live_propfirm:'Live · Prop Firm'};
 // Il nome del conto di un trade. KRAKEN PER PRIMO: le sue righe hanno `mode:'live'` e nessun
 // ticket MT5, quindi prima finivano sotto "Live" insieme ai trade simulati della sessione Live.
 function contoDi(t){
@@ -73442,7 +73442,7 @@ function graficoAndamento(card,rs){
   const _saldo=Number(r.t&&r.t.account);
   mostraTip(ev,[{v:fmtE(best.y),l:'P/L cumulato'},
    ...(Number.isFinite(_saldo)?[{v:fmtE(_saldo),l:'capitale dopo questa operazione'}]:[]),
-   {c:r.pl>=0?POS:NEG,v:fmtE(r.pl),l:r.side+' '+r.asset},{l:new Date(r.tc).toLocaleString('it-IT')+' Â· '+r.sala}]);
+   {c:r.pl>=0?POS:NEG,v:fmtE(r.pl),l:r.side+' '+r.asset},{l:new Date(r.tc).toLocaleString('it-IT')+' · '+r.sala}]);
  });
  hit.addEventListener('pointerleave',()=>{ cross.setAttribute('opacity',0); dot.setAttribute('opacity',0); nascondiTip(); });
 }
@@ -73562,7 +73562,7 @@ function graficoTorta(card,voci,centro,sottoCentro){
  });
  txt(s,cx,cy+2,centro,{'text-anchor':'middle',class:'num',style:'fill:#e8edf3;font-size:22px;font-weight:700'});
  txt(s,cx,cy+20,sottoCentro,{'text-anchor':'middle'});
- legenda(card.corpo,voci.filter(v=>v.v).map(v=>[v.l+' Â· '+v.v+' ('+(v.v/tot*100).toFixed(0)+'%)',v.c]));
+ legenda(card.corpo,voci.filter(v=>v.v).map(v=>[v.l+' · '+v.v+' ('+(v.v/tot*100).toFixed(0)+'%)',v.c]));
 }
 // 6) calendario: P/L per giorno, divergente verde/rosso con grigio neutro per lo zero
 function graficoCalendario(card,rs){
@@ -73588,7 +73588,7 @@ function graficoCalendario(card,rs){
    if(w===0||mm.getDate()<=7){ let ok=true; if(w-ultimaEt<3&&ultimaEl){ if(ultimaEt===0)ultimaEl.remove(); else ok=false; }
     if(ok){ ultimaEl=txt(s,lab+w*(cell+gap),9,(w===0&&mm.getDate()>7?dd:mm).toLocaleDateString('it-IT',{month:'short'}),{}); ultimaEt=w; } } }
   r.setAttribute('data-tip',tipId(v==null?[{l:dd.toLocaleDateString('it-IT',{weekday:'long',day:'2-digit',month:'long'})},{l:'nessun trade'}]
-   :[{v:fmtE(v),l:dd.toLocaleDateString('it-IT',{weekday:'long',day:'2-digit',month:'long'})},{l:a.length+(a.length===1?' trade':' trade')+' Â· win rate '+pct(stat(a).wr)}]));
+   :[{v:fmtE(v),l:dd.toLocaleDateString('it-IT',{weekday:'long',day:'2-digit',month:'long'})},{l:a.length+(a.length===1?' trade':' trade')+' · win rate '+pct(stat(a).wr)}]));
  }
  legenda(card.corpo,[['Giorno in perdita',NEG],['Pareggio','#4b5563'],['Giorno in profitto',POS],['Nessun trade','#121a23']]);
 }
@@ -73614,14 +73614,14 @@ function disegna(animato){
  const ordStrat=[...raggruppa(tutte,r=>r.strat)].sort((a,b)=>b[1].length-a[1].length).map(x=>x[0]);
  const ordSala=[...raggruppa(tutte,r=>r.sala)].sort((a,b)=>b[1].length-a[1].length).map(x=>x[0]);
  const ordAsset=[...raggruppa(tutte,r=>r.asset)].sort((a,b)=>b[1].length-a[1].length).map(x=>x[0]);
- document.getElementById('fsSub').textContent=rs.length+' trade su '+tutte.length+' nel Trade Journal'+(rs.length!==tutte.length?' (filtrati)':'')+' Â· aggiornato alle '+new Date().toLocaleTimeString('it-IT');
+ document.getElementById('fsSub').textContent=rs.length+' trade su '+tutte.length+' nel Trade Journal'+(rs.length!==tutte.length?' (filtrati)':'')+' · aggiornato alle '+new Date().toLocaleTimeString('it-IT');
  // KPI
  const K=document.getElementById('fsKpis'); K.textContent='';
  const kpi=(k,val,fmt,cls,sub,i)=>{ const d=document.createElement('div'); d.className='fsKpi'; d.style.setProperty('--d',(i*0.04)+'s');
   const a=document.createElement('div'); a.className='k'; a.textContent=k; const b=document.createElement('div'); b.className='v '+(cls||''); const c=document.createElement('div'); c.className='s'; c.textContent=sub||'';
   d.appendChild(a); d.appendChild(b); d.appendChild(c); K.appendChild(d); conta(b,val,fmt); };
  kpi('Profitto netto',st.pl,fmtE,st.pl>=0?'pos':'neg','miglior trade '+(isFinite(st.best)?fmtE(st.best):'â€”'),0);
- kpi('Trade',st.n,v=>String(Math.round(v)),'',st.w+' vinti Â· '+st.l+' persi Â· '+st.be+' BE',1);
+ kpi('Trade',st.n,v=>String(Math.round(v)),'',st.w+' vinti · '+st.l+' persi · '+st.be+' BE',1);
  kpi('Win rate',st.wr==null?NaN:st.wr,v=>isFinite(v)?v.toFixed(1)+'%':'â€”','pos','pareggio = metÃ  vinto e metÃ  perso',2);
  kpi('Loss rate',st.lr==null?NaN:st.lr,v=>isFinite(v)?v.toFixed(1)+'%':'â€”','neg','peggior trade '+(isFinite(st.worst)?fmtE(st.worst):'â€”'),3);
  kpi('Profit factor',st.pf==null?NaN:(st.pf===Infinity?NaN:st.pf),v=>st.pf===Infinity?'âˆž':isFinite(v)?v.toFixed(2):'â€”',st.pf>=1?'pos':'neg','profitti lordi / perdite lorde',4);
@@ -73646,7 +73646,7 @@ function disegna(animato){
   if(K&&K.parentNode)K.parentNode.insertBefore(d,K.nextSibling);
  })();
  const G=document.getElementById('fsGrid'); G.textContent=''; let n=0;
- const plTip=(nome,a)=>{ const x=stat(a); return [{v:fmtE(x.pl),l:nome},{c:POS,l:x.n+' trade Â· win rate '+pct(x.wr)},{c:NEG,l:'loss rate '+pct(x.lr)}]; };
+ const plTip=(nome,a)=>{ const x=stat(a); return [{v:fmtE(x.pl),l:nome},{c:POS,l:x.n+' trade · win rate '+pct(x.wr)},{c:NEG,l:'loss rate '+pct(x.lr)}]; };
  // RICHIESTO ESPLICITAMENTE: passando sopra una sala, oltre al profitto, al numero di trade, al
  // win rate e al loss rate si devono vedere anche la RESA in percentuale, il GUADAGNO MEDIO per
  // operazione, il R/R e il CALO MASSIMO. Sono i quattro numeri che dicono se una sala vale la pena
@@ -73667,7 +73667,7 @@ function disegna(animato){
     ? (x.rMed>=0?'+':'')+x.rMed.toFixed(2)+'R in media (incassati)'
     : ((x.avgL<0)?((x.avgW/Math.abs(x.avgL)).toFixed(2)+' vincita media / perdita media'):'â€”');
   return [{v:fmtE(x.pl),l:nome},
-   {c:POS,l:x.n+' trade Â· win rate '+pct(x.wr)},
+   {c:POS,l:x.n+' trade · win rate '+pct(x.wr)},
    {c:NEG,l:'loss rate '+pct(x.lr)},
    {l:'resa '+(resa>=0?'+':'')+resa.toFixed(2)+'% sul conto'},
    {l:'in media '+fmtE(medio)+' a operazione'},
@@ -73683,7 +73683,7 @@ function disegna(animato){
    graficoTorta(c,[{l:'Vinti',v:st.w,c:POS,tip:[{v:String(st.w),l:'trade vinti'},{l:'win rate '+pct(st.wrNetto)+' (solo profitto e perdita)'}]},
     {l:'Persi',v:st.l,c:NEG,tip:[{v:String(st.l),l:'trade persi'}]},
     {l:'Pareggio',v:st.be,c:BE,tip:[{v:String(st.be),l:'a pareggio: fuori dal win rate'}]}],
-    pct(st.wrNetto),st.be?('win rate Â· '+st.w+' su '+(st.w+st.l)):'win rate'); }
+    pct(st.wrNetto),st.be?('win rate · '+st.w+' su '+(st.w+st.l)):'win rate'); }
  // profitto per periodo
  { const g=F.gran; const m=[...raggruppa(rs,r=>chiavePeriodo(r.tc,g))].sort((a,b)=>a[0]-b[0]);
    const voci=m.map(([k,a])=>({l:etichettaPeriodo(k,g,true),v:a.reduce((x,r)=>x+r.pl,0),tip:plTip(etichettaPeriodo(k,g,false),a)}));
@@ -73711,7 +73711,7 @@ function disegna(animato){
      : Array.from({length:nFasce},(_,i)=>[etFascia(i),perFascia.get(i)||[]]);
     const voci=dati.map(([l,a])=>{ const x=stat(a); return {l,v:a.length,
      tip:[{v:String(a.length),l:(quale==='giorno'?('trade di '+l):('trade chiusi fra le '+l))},
-          {c:POS,l:'win rate '+pct(x.wr)+' Â· P/L '+fmtE(x.pl)}]}; });
+          {c:POS,l:'win rate '+pct(x.wr)+' · P/L '+fmtE(x.pl)}]}; });
     if(!voci.some(v=>v.v)){ vuoto(box); return; }
     graficoBarre({c:card.c,corpo:box,w:card.w},voci,quale==='giorno'?'#3987e5':'#c98500');
     // I numeri leggibili, sotto le barre: win rate e P/L di ogni giorno o fascia.
@@ -73736,7 +73736,7 @@ function disegna(animato){
     for(let v=lo;v<=Math.min(hi,10)+1e-9;v=Math.round((v+0.5)*2)/2)if(!usati.has(v))m.push(['1:'+(Number.isInteger(v)?String(v):v.toFixed(1)),[]]);
    }
    m.sort((a,b)=>num(a[0])-num(b[0]));
-   const voci=m.map(([k,a])=>{ const x=stat(a); return {l:k,v:a.length,c:'#9085e9',etichetta:a.length?(a.length+' Â· '+pct(x.wr)):'0',tip:a.length?[{v:String(a.length),l:'trade con R:R '+k},{c:POS,l:'win rate '+pct(x.wr)},{l:'P/L '+fmtE(x.pl)}]:[{v:'0',l:'trade con R:R '+k}]}; });
+   const voci=m.map(([k,a])=>{ const x=stat(a); return {l:k,v:a.length,c:'#9085e9',etichetta:a.length?(a.length+' · '+pct(x.wr)):'0',tip:a.length?[{v:String(a.length),l:'trade con R:R '+k},{c:POS,l:'win rate '+pct(x.wr)},{l:'P/L '+fmtE(x.pl)}]:[{v:'0',l:'trade con R:R '+k}]}; });
    const c=carta(G,'w6','ðŸªœ Scaletta del rapporto rischio/rendimento','R:R pianificato all\'apertura (stop iniziale e target): quanti trade per gradino e con che win rate.',n++,
     {col:['R:R','Trade','Win rate','P/L'],righe:m.map(([k,a])=>{ const x=stat(a); return [k,String(a.length),pct(x.wr),fmtE(x.pl)]; })});
    graficoOrizz(c,voci); if(!voci.length){} }
@@ -73786,7 +73786,7 @@ function disegna(animato){
   const tipNot=(k,a)=>{
    const x=stat(a), med=x.n?x.pl/x.n:0, mf=medioFuori(k);
    const out=[{v:fmtE(x.pl),l:k+' - sulle notizie rosse'},
-              {c:POS,l:x.n+' trade Â· win rate '+pct(x.wr)},
+              {c:POS,l:x.n+' trade · win rate '+pct(x.wr)},
               {l:'in media '+fmtE(med)+' a operazione'}];
    if(mf!=null){
     out.push({l:'fuori dalle notizie: '+fmtE(mf)+' a operazione'});
@@ -73834,8 +73834,8 @@ function disegna(animato){
     const m=[...raggruppa(rs,r=>chiavePeriodo(r.tc,g))].sort((a,b)=>a[0]-b[0]).slice(-quante[g]);
     if(!m.length){ vuoto(box); return; }
     const voci=m.map(([k,a])=>({l:etichettaPeriodo(k,g,true).replace(/ \d{4}$/,''),v:a.length,
-     tip:[{v:String(a.length),l:'trade Â· '+etichettaPeriodo(k,g,false)},
-          {l:'P/L '+fmtE(stat(a).pl)+' Â· win '+pct(stat(a).wr)}]}));
+     tip:[{v:String(a.length),l:'trade · '+etichettaPeriodo(k,g,false)},
+          {l:'P/L '+fmtE(stat(a).pl)+' · win '+pct(stat(a).wr)}]}));
     graficoBarre({c:card.c,corpo:box,w:card.w},voci,'#199e70');
     const t=document.createElement('div'); t.className='fsScroll'; t.style.marginTop='8px';
     t.appendChild(tabellaHtml([g==='mese'?'Mese':(g==='settimana'?'Settimana':'Giorno'),'Trade','Win rate','P/L'],
@@ -73910,8 +73910,8 @@ function disegna(animato){
      // stesso peso a una sala con dieci segnali e a una con mille.
      const agg=[]; for(let j=0;j<maxTp;j++){ let h=0,t=0; dentro.forEach(v=>{ const l=(v.r.tp||[])[j]; if(l){ h+=l.hit; t+=l.tot; } }); agg.push({h,t}); }
      let vt=0,vv=0; dentro.forEach(v=>{ vt+=v.r.valutati||0; vv+=v.r.vinti||0; });
-     const barre=[{l:'Totale (TP1+)',v:vt?vv/vt*100:0,c:ACC,etichetta:pct(vt?vv/vt*100:null)+' Â· '+vv+'/'+vt,tip:[{v:pct(vt?vv/vt*100:null),l:'segnali con almeno il TP1 prima dello stop'},{l:vv+' su '+vt+' valutati'}]}]
-      .concat(agg.map((a,j)=>({l:'TP'+(j+1),v:a.t?a.h/a.t*100:0,c:POS,etichetta:pct(a.t?a.h/a.t*100:null)+' Â· '+a.h+'/'+a.t,tip:[{v:pct(a.t?a.h/a.t*100:null),l:'TP'+(j+1)+' raggiunto prima dello stop'},{l:a.h+' su '+a.t+' segnali con almeno '+(j+1)+' TP'}]})));
+     const barre=[{l:'Totale (TP1+)',v:vt?vv/vt*100:0,c:ACC,etichetta:pct(vt?vv/vt*100:null)+' · '+vv+'/'+vt,tip:[{v:pct(vt?vv/vt*100:null),l:'segnali con almeno il TP1 prima dello stop'},{l:vv+' su '+vt+' valutati'}]}]
+      .concat(agg.map((a,j)=>({l:'TP'+(j+1),v:a.t?a.h/a.t*100:0,c:POS,etichetta:pct(a.t?a.h/a.t*100:null)+' · '+a.h+'/'+a.t,tip:[{v:pct(a.t?a.h/a.t*100:null),l:'TP'+(j+1)+' raggiunto prima dello stop'},{l:a.h+' su '+a.t+' segnali con almeno '+(j+1)+' TP'}]})));
      graficoOrizz({c:c.c,corpo:box,w:c.w},barre);
      tab.appendChild(tabellaHtml(col,dentro.map(v=>[v.sala,v.asset,String(v.r.n),String(v.r.valutati),pct(v.r.wr)].concat(Array.from({length:maxTp},(_,j)=>{ const l=(v.r.tp||[])[j]; return l&&l.tot?pct(l.hit/l.tot*100)+' ('+l.hit+'/'+l.tot+')':'â€”'; })))));
     };
