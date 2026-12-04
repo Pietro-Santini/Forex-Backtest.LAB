@@ -109,7 +109,8 @@ def test_oggetto_con_livelli_solidi_produce_la_voce_nel_formato_del_monitor():
     assert v["confidenza_analista"] == {"punteggio": 82, "etichetta": "alta"}
 
     # La sessione viene dalle fasce UTC del progetto (stessa funzione del monitor).
-    assert v["sessione"] == "Londra (08-17 UTC)"
+    # Punto 13 (4 dic 2026): formato canonico con minuti e DST-aware.
+    assert v["sessione"] == "Londra (08:00-17:00 UTC)"
     assert v["sessione"] == mon.sessione_utc(
         int(dt.datetime(2026, 12, 1, 10, 15, tzinfo=dt.timezone.utc).timestamp()))
 

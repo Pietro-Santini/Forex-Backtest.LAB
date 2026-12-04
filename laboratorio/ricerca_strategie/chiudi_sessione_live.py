@@ -63,6 +63,7 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 RISULTATI = os.path.join(QUI, "risultati")
 P_JSON = os.path.join(RISULTATI, "OSSERVAZIONI_SESSIONI_LIVE.json")
 P_MD = os.path.join(RISULTATI, "OSSERVAZIONI_SESSIONI_LIVE.md")
+P_SPREAD = os.path.join(RISULTATI, "SPREAD_APERTURA_SESSIONE.json")
 P_MANIFESTO = os.path.join(QUI, "dati", "MANIFESTO-MULTIASSET.json")
 
 # La console di Windows e' spesso cp1252: testi italiani con accenti o frecce
@@ -84,6 +85,10 @@ ABILITATO = os.environ.get("FBL_CHIUDI_SESSIONE") == "1"
 MODALITA = "LIVE" if ABILITATO else "DRY-RUN"
 TIMEOUT_GET = float(os.environ.get("FBL_TIMEOUT_GET", "10"))
 FINESTRA_MIN = float(os.environ.get("FBL_FINESTRA_MINUTI", "5"))
+# Minuti DOPO l'apertura in cui lo spread osservato e' ancora "spread di apertura
+# sessione" (comportamento dichiarato: la registrazione guarda indietro di questi
+# minuti, non la prossima apertura).
+MINUTI_DOPO_APERTURA = float(os.environ.get("FBL_MINUTI_DOPO_APERTURA", "5"))
 CANDLE_M1 = int(os.environ.get("FBL_CANDLE_M1", "90"))
 PL_CHIUDI_MIN = float(os.environ.get("FBL_PL_CHIUDI_MIN", "5.0"))
 PL_BE_MIN = float(os.environ.get("FBL_PL_BE_MIN", "0.5"))
@@ -223,64 +228,74 @@ def zoneinfo_disponibile() -> bool:
 
 # --------------------------------------------------- DST: regole DICHIARATE
 
-def _n_domenica(anno: int, mese: int, n: int) -> dt.date:
-    primo = dt.date(anno, mese, 1)
-    primo_sabato = 1 + (6 - primo.weekday()) % 7
-    return dt.date(anno, mese, primo_sabato + 7 * (n - 1))
+# Fonte canonica: sessioni_mercato.py (punto 13 scaletta). Le definizioni DST e le
+# aperture di borsa restano qui con gli stessi nomi per compatibilita', ma sono
+# importate dalla sorgente unica per evitare divergenze.
+try:
+    from sessioni_mercato import (
+        FUSI as _FUSI_CANONICI,
+        offset_utc as _offset_utc_canonico,
+        locale_a_utc as _locale_a_utc_canonico,
+        SESSIONI_APERTURA as _SESSIONI_APERTURA_CANONICHE,
+        spread_apertura_record as _spread_apertura_record,
+        registra_spread_apertura as _registra_spread_apertura,
+    )
+    FUSI = _FUSI_CANONICI
+    SESSIONI = _SESSIONI_APERTURA_CANONICHE
+    _SESSIONI_FONTE = "sessioni_mercato.py"
+except Exception:
+    _SESSIONI_FONTE = "chiudi_sessione_live.py (fallback locale)"
+    def _n_domenica(anno: int, mese: int, n: int) -> dt.date:
+        primo = dt.date(anno, mese, 1)
+        delta = (6 - primo.weekday()) % 7
+        return primo + dt.timedelta(days=delta + 7 * (n - 1))
 
+    def _ultima_domenica(anno: int, mese: int) -> dt.date:
+        if mese == 12:
+            primo_dopo = dt.date(anno + 1, 1, 1)
+        else:
+            primo_dopo = dt.date(anno, mese + 1, 1)
+        ultimo = primo_dopo - dt.timedelta(days=1)
+        delta = (ultimo.weekday() - 6) % 7
+        return ultimo - dt.timedelta(days=delta)
 
-def _ultima_domenica(anno: int, mese: int) -> dt.date:
-    if mese == 12:
-        ultimo = dt.date(anno, 12, 31)
-    else:
-        ultimo = dt.date(anno, mese + 1, 1) - dt.timedelta(days=1)
-    # weekday: Lun=0 ... Dom=6. I giorni dalla DOMENICA precedente sono
-    # (weekday+1)%7, non (6-weekday)%7 (che darebbe la domenica successiva).
-    return ultimo - dt.timedelta(days=(ultimo.weekday() + 1) % 7)
+    def _transizione(giorno: dt.date, ora: int) -> dt.datetime:
+        return dt.datetime.combine(giorno, dt.time(ora), UTC)
 
-
-def _transizione(giorno: dt.date, ora: int) -> dt.datetime:
-    return dt.datetime.combine(giorno, dt.time(ora), UTC)
-
-
-# Ogni fuso dichiara: offset invernale/estivo e gl'istanti UTC esatti dei cambi.
-# I valori sono le regole ufficiali IANA, scritte a mano perche' zoneinfo qui
-# non ha il database (misurato: TZPATH vuoto, tzdata assente).
-FUSI = {
-    "Europe/Rome": {
-        "etichette": ("CET", "CEST"), "invernale": 1, "estivo": 2,
-        "inizio": lambda a: _transizione(_ultima_domenica(a, 3), 1),
-        "fine": lambda a: _transizione(_ultima_domenica(a, 10), 1),
-        "regola": "ultima domenica di marzo 01:00 UTC -> UTC+2; ultima domenica di ottobre 01:00 UTC -> UTC+1",
-    },
-    "Europe/London": {
-        "etichette": ("GMT", "BST"), "invernale": 0, "estivo": 1,
-        "inizio": lambda a: _transizione(_ultima_domenica(a, 3), 1),
-        "fine": lambda a: _transizione(_ultima_domenica(a, 10), 1),
-        "regola": "ultima domenica di marzo 01:00 UTC -> UTC+1; ultima domenica di ottobre 01:00 UTC -> UTC+0",
-    },
-    "America/New_York": {
-        "etichette": ("EST", "EDT"), "invernale": -5, "estivo": -4,
-        "inizio": lambda a: _transizione(_n_domenica(a, 3, 2), 7),
-        "fine": lambda a: _transizione(_n_domenica(a, 11, 1), 6),
-        "regola": "seconda domenica di marzo 07:00 UTC -> UTC-4; prima domenica di novembre 06:00 UTC -> UTC-5",
-    },
-    "Australia/Sydney": {
-        "etichette": ("AEST", "AEDT"), "invernale": 10, "estivo": 11,
-        "inizio": lambda a: _transizione(_n_domenica(a, 10, 1), 16),
-        "fine": lambda a: _transizione(_n_domenica(a, 4, 1), 16),
-        "regola": "prima domenica di ottobre 16:00 UTC -> UTC+11; prima domenica di aprile 16:00 UTC -> UTC+10 (emisfero sud: attraversa Capodanno)",
-    },
-    "Asia/Tokyo": {
-        "etichette": ("JST", "JST"), "invernale": 9, "estivo": 9,
-        "inizio": None, "fine": None,
-        "regola": "UTC+9 fisso, nessuna ora legale",
-    },
-}
+    FUSI = {
+        "Europe/Rome": {"etichette": ("CET", "CEST"), "invernale": 1, "estivo": 2,
+                        "inizio": lambda a: _transizione(_ultima_domenica(a, 3), 1),
+                        "fine": lambda a: _transizione(_ultima_domenica(a, 10), 1),
+                        "regola": "ultima domenica di marzo 01:00 UTC -> UTC+2; ultima domenica di ottobre 01:00 UTC -> UTC+1"},
+        "Europe/London": {"etichette": ("GMT", "BST"), "invernale": 0, "estivo": 1,
+                          "inizio": lambda a: _transizione(_ultima_domenica(a, 3), 1),
+                          "fine": lambda a: _transizione(_ultima_domenica(a, 10), 1),
+                          "regola": "ultima domenica di marzo 01:00 UTC -> UTC+1; ultima domenica di ottobre 01:00 UTC -> UTC+0"},
+        "America/New_York": {"etichette": ("EST", "EDT"), "invernale": -5, "estivo": -4,
+                             "inizio": lambda a: _transizione(_n_domenica(a, 3, 2), 7),
+                             "fine": lambda a: _transizione(_n_domenica(a, 11, 1), 6),
+                             "regola": "seconda domenica di marzo 07:00 UTC -> UTC-4; prima domenica di novembre 06:00 UTC -> UTC-5"},
+        "Australia/Sydney": {"etichette": ("AEST", "AEDT"), "invernale": 10, "estivo": 11,
+                             "inizio": lambda a: _transizione(_n_domenica(a, 10, 1), 16),
+                             "fine": lambda a: _transizione(_n_domenica(a, 4, 1), 16),
+                             "regola": "prima domenica di ottobre 16:00 UTC -> UTC+11; prima domenica di aprile 16:00 UTC -> UTC+10 (emisfero sud: attraversa Capodanno)"},
+        "Asia/Tokyo": {"etichette": ("JST", "JST"), "invernale": 9, "estivo": 9,
+                       "inizio": None, "fine": None, "regola": "UTC+9 fisso, nessuna ora legale"},
+    }
+    SESSIONI = [
+        {"nome": "Sydney", "fuso": "Australia/Sydney", "ora_locale": "08:00"},
+        {"nome": "Tokyo", "fuso": "Asia/Tokyo", "ora_locale": "09:00"},
+        {"nome": "Londra", "fuso": "Europe/London", "ora_locale": "08:00"},
+        {"nome": "New York", "fuso": "America/New_York", "ora_locale": "08:00"},
+    ]
+    _offset_utc_canonico = None
+    _locale_a_utc_canonico = None
 
 
 def offset_utc(fuso: str, istante: dt.datetime) -> int:
     """Offset del fuso in un dato istante UTC, secondo le regole dichiarate."""
+    if '_offset_utc_canonico' in globals() and _offset_utc_canonico is not None:
+        return _offset_utc_canonico(fuso, istante)
     regola = FUSI[fuso]
     if regola["inizio"] is None:
         return regola["invernale"]
@@ -293,6 +308,8 @@ def offset_utc(fuso: str, istante: dt.datetime) -> int:
 
 def locale_a_utc(fuso: str, data: dt.date, ora: int, minuto: int) -> dt.datetime | None:
     """Converte un orario locale in UTC; None se cadesse nel salto DST."""
+    if '_locale_a_utc_canonico' in globals() and _locale_a_utc_canonico is not None:
+        return _locale_a_utc_canonico(fuso, data, ora, minuto)
     regola = FUSI[fuso]
     naive = dt.datetime.combine(data, dt.time(ora, minuto))
     for off in sorted({regola["invernale"], regola["estivo"]}):
@@ -300,16 +317,6 @@ def locale_a_utc(fuso: str, data: dt.date, ora: int, minuto: int) -> dt.datetime
         if offset_utc(fuso, candidato) == off:
             return candidato
     return None
-
-
-# Orari LOCALI di apertura, dichiarati esplicitamente. Gli orari UTC che ne
-# risultano (inverno/estate) sono calcolati e mostrati nel report.
-SESSIONI = [
-    {"nome": "Sydney", "fuso": "Australia/Sydney", "ora_locale": "08:00"},
-    {"nome": "Tokyo", "fuso": "Asia/Tokyo", "ora_locale": "09:00"},
-    {"nome": "Londra", "fuso": "Europe/London", "ora_locale": "08:00"},
-    {"nome": "New York", "fuso": "America/New_York", "ora_locale": "08:00"},
-]
 
 
 def apertura_utc(sessione: dict, data: dt.date) -> dt.datetime | None:
@@ -351,12 +358,18 @@ def calendario_sessioni(adesso: dt.datetime) -> tuple[list[dict], dt.datetime | 
             (c for c in candidati
              if c - dt.timedelta(minutes=FINESTRA_MIN) <= adesso < c), None
         )
+        passati = [c for c in candidati if c <= adesso]
+        ultima = max(passati) if passati else None
         righe.append({
             "sessione": s["nome"], "fuso": s["fuso"],
             "prossima_apertura_utc": min(futuri).strftime("%Y-%m-%dT%H:%M:%SZ") if futuri else None,
             "secondi_all_apertura": int((min(futuri) - adesso).total_seconds()) if futuri else None,
             "in_finestra_pre_apertura": in_finestra is not None,
             "apertura_in_finestra_utc": in_finestra.strftime("%Y-%m-%dT%H:%M:%SZ") if in_finestra else None,
+            # L'ultima apertura effettiva: serve a dire "la sessione si e' appena
+            # aperta" senza indovinare, e a datare lo spread sull'apertura giusta.
+            "ultima_apertura_utc": ultima.strftime("%Y-%m-%dT%H:%M:%SZ") if ultima else None,
+            "secondi_dall_apertura": int((adesso - ultima).total_seconds()) if ultima else None,
         })
     prossime = [parse_utc(r["prossima_apertura_utc"]) for r in righe if r["prossima_apertura_utc"]]
     return righe, min(prossime) if prossime else None
@@ -947,11 +960,135 @@ def selftest() -> int:
     # Dedup stabile.
     ok(id_osservazione(123, "2026-11-30T13:00:00Z") == "123@2026-11-30T13:00:00Z", "dedup")
 
+    # --- spread di apertura sessione (punto 13 scaletta) ---------------------
+    # Il calendario deve dire anche QUANDO si e' aperta la sessione l'ultima
+    # volta: senza quel numero "appena aperta" si indovina, e il record finiva
+    # datato con l'apertura SUCCESSIVA (misurato prima della cura).
+    righe, _ = calendario_sessioni(dt.datetime(2026, 11, 30, 13, 3, tzinfo=UTC))
+    ny = next(r for r in righe if r["sessione"] == "New York")
+    ok(ny["ultima_apertura_utc"] == "2026-11-30T13:00:00Z", "ultima apertura NY nota")
+    ok(ny["secondi_dall_apertura"] == 180, "minuti dall'apertura NY")
+    righe, _ = calendario_sessioni(dt.datetime(2026, 11, 30, 12, 30, tzinfo=UTC))
+    ny = next(r for r in righe if r["sessione"] == "New York")
+    ok(ny["secondi_dall_apertura"] is None or ny["secondi_dall_apertura"] > 3600,
+       "prima dell'apertura non risulta 'appena aperta'")
+
+    global P_SPREAD
+
+    def lettore_finto(url):
+        simbolo = url.split("symbol=")[-1]
+        return ({"bid": 1.1000 if simbolo == "EURUSD" else 2000.0,
+                 "ask": 1.1004 if simbolo == "EURUSD" else 2002.0}, {}, None)
+
+    def lettore_rotto(url):
+        return (None, {}, "WinError 10061")
+
+    posizioni_prova = [{"symbol": "EURUSD"}, {"symbol": "XAUUSD"}]
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        percorso_prova = os.path.join(tmp, "SPREAD_APERTURA_SESSIONE.json")
+        globale = P_SPREAD
+        P_SPREAD = percorso_prova
+        try:
+            # Tre minuti dopo l'apertura NY: si registra, datato sull'APERTURA GIUSTA.
+            istante = dt.datetime(2026, 11, 30, 13, 3, tzinfo=UTC)
+            righe, _ = calendario_sessioni(istante)
+            esiti = registra_spread_sessioni(righe, posizioni_prova, istante,
+                                             lettore_quote=lettore_finto)
+            ok(len(esiti) >= 2 and all(e["aggiunto"] for e in esiti), "spread registrato dopo apertura")
+            dati = json.loads(open(percorso_prova, encoding="utf-8").read())
+            ny_rec = [d for d in dati if d["sessione"] == "New York"]
+            ok(ny_rec and ny_rec[0]["apertura_sessione_utc"] == "2026-11-30T13:00:00Z",
+               "lo spread e' datato sull'apertura effettiva, non sulla prossima")
+            ok(any(abs((d["spread"] or 0) - 0.0004) < 1e-9 for d in dati if d["simbolo"] == "EURUSD"),
+               "spread EURUSD = ask - bid")
+            # Sei minuti dopo l'apertura: fuori dalla finestra dichiarata, non si
+            # scrive niente (nessun valore inventato).
+            prima = len(dati)
+            istante = dt.datetime(2026, 11, 30, 13, 6, tzinfo=UTC)
+            righe, _ = calendario_sessioni(istante)
+            esiti = registra_spread_sessioni(righe, posizioni_prova, istante,
+                                             lettore_quote=lettore_finto)
+            dati = json.loads(open(percorso_prova, encoding="utf-8").read())
+            ok(len(dati) == prima and not esiti, "fuori dalla finestra: nessuna scrittura")
+            # Quotazione illeggibile: si registra il motivo, non un valore inventato.
+            # Apertura DIVERSA (il giorno dopo), cosi' la dedup non la scambia per
+            # il record buono di sopra: senza un'aperura nuova il test passerebbe
+            # senza misurare niente.
+            istante = dt.datetime(2026, 12, 1, 13, 1, tzinfo=UTC)
+            righe, _ = calendario_sessioni(istante)
+            esiti = registra_spread_sessioni(righe, posizioni_prova, istante,
+                                             lettore_quote=lettore_rotto)
+            dati = json.loads(open(percorso_prova, encoding="utf-8").read())
+            rec = [d for d in dati
+                   if d["sessione"] == "New York" and d["simbolo"] == "EURUSD"
+                   and d["apertura_sessione_utc"] == "2026-12-01T13:00:00Z"][-1]
+            ok(rec["spread"] is None and rec["motivo_assente"], "quotazione assente: motivo scritto")
+            ok(all(e["aggiunto"] for e in esiti), "record con motivo assente viene comunque scritto")
+            # Il secondo passaggio sullo STESSO istante non riscrive il record.
+            n_prima = len(dati)
+            registra_spread_sessioni(righe, posizioni_prova, istante, lettore_quote=lettore_rotto)
+            dati = json.loads(open(percorso_prova, encoding="utf-8").read())
+            ok(len(dati) == n_prima, "dedup per (sessione, apertura, simbolo)")
+        finally:
+            P_SPREAD = globale
+
     print(f"SELFTEST: {controlli}/{controlli} controlli verdi (nessuna rete, nessuna POST).")
     return 0
 
 
 # ----------------------------------------------------------------------- main
+
+def registra_spread_sessioni(sessioni: list[dict], posizioni: list[dict], adesso: dt.datetime,
+                             lettore_quote=None) -> list[dict]:
+    """Registra lo spread all'apertura sessione (comportamento dichiarato).
+
+    Quando una sessione e' nella finestra pre-apertura o si e' appena aperta
+    (entro MINUTI_DOPO_APERTURA minuti, misurati sull'ULTIMA apertura effettiva),
+    legge /quote per i simboli delle posizioni aperte e salva un record in
+    P_SPREAD. Deduplica per (sessione, apertura_utc, simbolo).
+    Solo GET in lettura; nessun ordine, nessuna modifica.
+
+    `lettore_quote` si inietta per le prove locali (nessuna rete): deve avere la
+    stessa forma di `get_json(url) -> (corpo, header, errore)`.
+    """
+    risultati: list[dict] = []
+    if '_registra_spread_apertura' not in globals() or _registra_spread_apertura is None:
+        return risultati
+    simboli = sorted({str(p.get("symbol") or "") for p in posizioni if p.get("symbol")})
+    if not simboli:
+        return risultati
+    legge = lettore_quote or get_json
+    for s in sessioni:
+        in_finestra = bool(s.get("in_finestra_pre_apertura"))
+        sec_da = s.get("secondi_dall_apertura")
+        appena_aperta = isinstance(sec_da, (int, float)) and sec_da <= MINUTI_DOPO_APERTURA * 60
+        if not (in_finestra or appena_aperta):
+            continue
+        # L'istante dell'APERTURA a cui si riferisce l'osservazione: se la
+        # sessione si e' appena aperta e' l'ultima apertura effettiva, non la
+        # prossima (scriverla qui produrrebbe un record con data futura).
+        if appena_aperta and s.get("ultima_apertura_utc"):
+            apertura = s["ultima_apertura_utc"]
+        else:
+            apertura = s.get("apertura_in_finestra_utc") or s.get("prossima_apertura_utc")
+        if not apertura:
+            continue
+        for sym in simboli:
+            q, _, err = legge(f"{BRIDGE}/quote?symbol={sym}")
+            bid = ask = None
+            fonte = "bridge:/quote"
+            if isinstance(q, dict) and not err:
+                bid, ask = q.get("bid"), q.get("ask")
+            else:
+                fonte = f"bridge:/quote errore: {err or 'risposta non valida'}"
+            rec = _spread_apertura_record(
+                s.get("sessione") or "n/d", str(apertura), sym, bid, ask, ora_utc(), fonte
+            )
+            esito = _registra_spread_apertura(P_SPREAD, rec)
+            risultati.append({"simbolo": sym, **esito, "spread": rec.get("spread"), "sessione": s.get("sessione")})
+    return risultati
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1004,6 +1141,11 @@ def main() -> int:
     adesso = dt.datetime.now(UTC)
     sessioni, prossima = calendario_sessioni(adesso)
     fine = next((s for s in sessioni if s["in_finestra_pre_apertura"]), None)
+    spread_registrati = []
+    try:
+        spread_registrati = registra_spread_sessioni(sessioni, posizioni, adesso)
+    except Exception:
+        spread_registrati = []
     sessione_attiva = fine["sessione"] if fine else (
         min(sessioni, key=lambda x: x["secondi_all_apertura"])["sessione"] if sessioni else "n/d"
     )

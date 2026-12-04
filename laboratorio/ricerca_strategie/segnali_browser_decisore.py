@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import os
 import sys
 import urllib.error
@@ -538,10 +539,20 @@ def invia_ordine_reale_se_abilitato(decisione: dict) -> dict | None:
 
     indicatore = str(decisione.get("indicatore") or "").strip() or "decisore"
     commento = f"FBL-Py-{indicatore}"[:31]
+    # CAPITOLO 0A (4 dic 2026): mai fallback muto a 0.01. Se il sizing non è presente/valido,
+    # l'ordine NON parte: meglio scartare che aprire con rischio non dichiarato.
+    lots_raw = decisione.get("lots")
+    try:
+        volume = float(lots_raw)
+    except (TypeError, ValueError):
+        volume = None
+    if volume is None or not math.isfinite(volume) or volume <= 0:
+        print(f"[segnali_browser_decisore] invio bloccato: lots mancante/non valido ({lots_raw!r}); nessun fallback a 0.01")
+        return None
     corpo = {
         "symbol": decisione.get("asset"),
         "side": "BUY" if direzione == "buy" else "SELL",
-        "volume": decisione.get("lots") or 0.01,
+        "volume": volume,
         "sl": decisione.get("sl"),
         "tp": decisione.get("tp"),
         "comment": commento,

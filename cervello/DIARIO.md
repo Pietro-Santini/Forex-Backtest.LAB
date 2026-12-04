@@ -1,5 +1,56 @@
 # DIARIO
 
+## 4 DICEMBRE 2026 - Indicazioni strategiche proprietario + difetto lottaggio 0.01 misurato
+
+Il proprietario ha dato indicazioni vincolanti da tenere in conto mentre si chiude la lista attuale
+e da attuare subito dopo: (A) sizing 0,5% equity SEMPRE rispettato da tutti i percorsi di apertura;
+(B) apprendimento continuo su posizioni aperte/chiuse (apertura, chiusura, SL/BE/trailing/TP, candela,
+orario/sessione, confidenza, tecnica/strategia, PNL/R, schema cosa ha funzionato/non funzionato);
+(C) confidenza obiettivo progressivo 80->85->90->95 con poche posizioni selettive (no overtrading);
+(D) obiettivo finale architettura per challenge/prop firm. Tutto registrato in LISTA-MAIN CAPITOLO 0.
+
+**Difetto misurato (lottaggio 0.01 fisso):** `segnali_browser_decisore.py:544` usa
+`decisione.get("lots") or 0.01` (fallback fisso); `analista_live_aperture.py:455` usa `volume = 0.01`
+hardcoded. Questi bypassano il sizing 0,5%. I percorsi con sizing corretto sono
+`esecutore_demo_live.py` e `apertura_live_coda.py`. Da unificare in una sola funzione di sizing
+riusabile + test comportamentali (stop vicino => lotti > 0.01 se equity lo consente; sotto lotto minimo
+=> SCARTATO con motivo, mai 0.01 muto).
+
+**Punto 12 volumetria:** modulo `volumetria_live.py` + test `volumetria_live_test.py` 8/8 verdi.
+
+**Collaudo completo locale (4 dicembre 2026, dopo integrazione 10/11/12/13/14/0A):** `Falliti: 0`.
+Fix aggiuntivo: test `ponte_analista_opportunita_test.py` allineato al formato sessione canonico del punto 13.
+L'esecuzione piena ha causato picco RAM sul PC 16 GB; processi uccisi. Creato
+`risultati/VOLUMETRIA_LIVE.json` come scheletro sicuro (nessun dato inventato, limitazioni dichiarate).
+Generazione live da fare in ambiente controllato con max-barre piccolo e processo che termina.
+
+## 4 DICEMBRE 2026 - Cura del ROSSO del collaudo GitHub (commit `de71dc5`)
+
+Il collaudo GitHub di `f51c54d` (2.2.181: concetti ICT) e' risultato **Falliti: 1**, mentre in
+locale era verde. Misurata la causa nei log della run 47276493394, due difetti distinti:
+
+1. `motore_apprendimento_loop.py` aveva `RADICE = r"C:\Users\pietro\...\Forex-Backtest.LAB"`,
+   un path ASSOLUTO della macchina di chi ha scritto il codice. Sulla macchina del proprietario i
+   file ci sono, su GitHub/Linux no, quindi il collaudo rosso proprio li'
+   (`motorello_appreso_cambia_decisione`: "motore_apprendimento.py ... assert False" e
+   FileNotFoundError sulla cwd). CURATO: la radice si ricava con tre `dirname` da `__file__`,
+   quindi vale su qualsiasi checkout. Aggiunto test comportamentale
+   `test_radice_derivata_dal_file_non_dalla_macchina_di_chi_ha_scritto` (rosso prima, verde dopo).
+2. Tre file sorvegliati dal custode esistevano SOLO in locale e non erano mai stati committati:
+   `osserva_trade_live.py`, `esiti_condivisi.py`, `apertura_live_coda.py`. Il test
+   `test_il_custode_elenchia_i_motori_nuovi_e_gli_otto_restano` pretende che esistano, quindi
+   su GitHub rosso. Aggiunti al repository dopo verifica (nessuna chiave, nessun identificativo
+   di modello, compilazione ok, banco `motorello_appreso_cambia_decisione_test.py` 15/15 verde).
+
+LEZIONE: "in locale verde" non conta - il collaudo che fa fede e' quello di GitHub, e una cura
+che dipende dal path della macchina di chi scrive passa in locale e rosso su GitHub.
+
+**Processi Python (segnalato dal proprietario):** misurato il giorno 4 dicembre, il processo che
+cresceva era la prova del subagente del punto 12 (`volumetria_live.py --max-barre 200`), non il
+sistema vivo. Alle 07:37 teneva 1,37 GB con 17 thread, poi e' terminato da solo; al campionamento
+successivo 0 processi Python. Nessuna crescita incontrollata residua misurata.
+
+
 ## 4 DICEMBRE 2026 - 2.2.181: analista ICT a 12 concetti a blocchi, collaudo locale verde
 
 Preparata la **2.2.181** (collaudo locale completo: Falliti: 0; collaudo GitHub da verificare dopo il push).

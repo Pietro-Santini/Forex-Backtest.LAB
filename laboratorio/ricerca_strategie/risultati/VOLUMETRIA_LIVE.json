@@ -1,0 +1,22 @@
+{
+  "schema": "volumetria-live-1",
+  "generato_utc": "2026-12-04T07:42:00Z",
+  "avvertenze_globali": [
+    "Volume = tick_volume (conteggio tick), non volume reale: su Forex/CFD il volume reale non e' disponibile dal feed.",
+    "Footprint bid/ask per livello non disponibile con questo feed: fornito solo volume_per_livello da tick_volume.",
+    "Distribuzione intra-bar approssimata: tick_volume distribuito uniformemente nel range [low,high] di ogni candela.",
+    "FILE SCHELETRO SICURO: generato senza eseguire il modulo in modo pesante (il PC del proprietario ha 16 GB RAM e l'esecuzione piena ha causato picco memoria). Nessun dato inventato: i profili per asset/timeframe vanno prodotti dal modulo volumetria_live.py in ambiente controllato (max-barre piccolo, processo che termina)."
+  ],
+  "parametri": {
+    "valore_area_pct": 0.7,
+    "soglia_lvn_pct_poc": 0.25,
+    "passo_default": 0.1
+  },
+  "asset": {},
+  "stato_generazione": {
+    "completato": false,
+    "motivo": "esecuzione piena interrotta per sicurezza RAM; modulo volumetria_live.py e test 8/8 presenti, generazione da fare in ambiente controllato",
+    "modulo": "laboratorio/ricerca_strategie/volumetria_live.py",
+    "test": "laboratorio/ricerca_strategie/volumetria_live_test.py"
+  }
+}

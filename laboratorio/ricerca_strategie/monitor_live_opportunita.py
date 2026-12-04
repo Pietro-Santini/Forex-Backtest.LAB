@@ -276,9 +276,41 @@ def prezzo(valore) -> float | None:
     return n
 
 
+try:
+    from sessioni_mercato import (
+        fasce_dichiarate as _fasce_dichiarate_canoniche,
+        sessione_trading_utc as _sessione_trading_utc_canonica,
+    )
+except Exception:
+    _fasce_dichiarate_canoniche = None
+    _sessione_trading_utc_canonica = None
+
+
 def sessione_utc(ts: int) -> str:
-    """Fasce UTC della checklist: Sydney 22-07, Tokyo 00-09, Londra 08-17, NY 13-22."""
+    """Fasce di sessione (DST-aware, fonte canonica sessioni_mercato.py).
+
+    Le finestre sono dichiarate in ora di Roma e convertite in UTC per l'istante,
+    eliminando lo scarto di 1 ora CET/CEST. In inverno coincidono con le fasce
+    storiche 22-07/00-09/08-17/13-22 UTC.
+    """
+    if _sessione_trading_utc_canonica is not None:
+        return _sessione_trading_utc_canonica(ts)
     ora = dt.datetime.fromtimestamp(int(ts), dt.timezone.utc).hour
+
+
+def fasce_dichiarate_ora(ts: int | None) -> tuple[str, ...]:
+    """Le fasce contro cui controllare l'opportunita' (passo 3 della checklist).
+
+    DST-aware (fonte canonica sessioni_mercato.py): in estate le finestre UTC
+    sono un'ora prima di quelle invernali. Senza istante resta l'elenco storico.
+    MISURATO il difetto che questa funzione cura: l'elenco fisso
+    "Londra (08-17 UTC)" non combaciava con l'etichetta prodotta
+    "Londra (08:00-17:00 UTC)", quindi il controllo «dentro la fascia
+    dichiarata» non era MAI vero.
+    """
+    if ts is not None and _fasce_dichiarate_canoniche is not None:
+        return _fasce_dichiarate_canoniche(dt.datetime.fromtimestamp(int(ts), dt.timezone.utc))
+    return tuple(SESSIONI_DICHIARATE)
     if 13 <= ora < 17:
         return "Londra/New York (overlap 13-17 UTC)"
     if 8 <= ora < 13:

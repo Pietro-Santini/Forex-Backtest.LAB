@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 import time
@@ -75,6 +76,19 @@ MIN_RR = 1.5
 MIN_RR_COSTI = 1.2
 COSTO_PIP = 0.2       # 2 pip totali andata/ritorno
 COSTO_EUR_LOTTO = 1.5
+# CAPITOLO 0A (4 dic 2026): sizing 0,5% sempre calcolato, mai 0.01 muto.
+RISCHIO_FRAZIONE = 0.005
+PASSO_LOTTO = {
+    "XAUUSD": 0.01, "XAGUSD": 0.01, "EURUSD": 0.01, "GBPUSD": 0.01,
+    "USDJPY": 0.01, "US30": 0.1, "US500": 0.1,
+}
+PASSO_LOTTO_DEFAULT = 0.01
+VALORE_UNITA_DEFAULT = 100.0
+VALORE_UNITA_PER_LOTTO = {
+    "XAUUSD": 100.0, "XAGUSD": 5000.0, "EURUSD": 100000.0, "GBPUSD": 100000.0,
+    "USDJPY": 100000.0, "US30": 1.0, "US500": 1.0,
+}
+MAX_LOTTI = 5.0
 NON_DISP = "dato non disponibile"
 SCHEMA = "analista-apertura-1"
 
@@ -448,11 +462,39 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
             evento(asset, TIMEFRAME, "proposta", struttura["motivo"], "nessun ordine (dry-run)", candidato, struttura)
             continue
         # Seconda verifica demo subito prima dell'unica chiamata che scrive.
-        ok2, m2 = demo_ok(fetch(BRIDGE + "/health"), fetch(BRIDGE + "/account"))
+        account2 = fetch(BRIDGE + "/account")
+        ok2, m2 = demo_ok(fetch(BRIDGE + "/health"), account2)
         if not ok2:
             evento(asset, TIMEFRAME, "rifiutato", "; ".join(m2), "nessun ordine", candidato, struttura)
             continue
-        volume = 0.01
+        # CAPITOLO 0A: sizing 0,5% equity, mai 0.01 muto.
+        try:
+            from sizing_rischio import calcola_lotti_per_rischio
+        except Exception:
+            from laboratorio.ricerca_strategie.sizing_rischio import calcola_lotti_per_rischio
+        equity = None
+        if isinstance(account2, dict):
+            equity = account2.get("equity")
+            if equity is None:
+                equity = account2.get("balance")
+        entry = candidato.get("entry") or candidato.get("prezzo")
+        stop = candidato.get("stop")
+        try:
+            distanza = abs(float(entry) - float(stop))
+        except Exception:
+            distanza = None
+        passo_lotto = PASSO_LOTTO.get(asset, PASSO_LOTTO_DEFAULT)
+        valore_unita = VALORE_UNITA_PER_LOTTO.get(asset, VALORE_UNITA_DEFAULT)
+        sr = calcola_lotti_per_rischio(equity, distanza, valore_unita,
+                                       frazione_rischio=RISCHIO_FRAZIONE,
+                                       passo_lotto=passo_lotto, lotto_minimo=passo_lotto,
+                                       lotto_massimo=MAX_LOTTI)
+        if sr["scartato"]:
+            motivo = f"{struttura['motivo']}; SCARTATO sizing: {sr['motivo']}"
+            report["riepilogo"][asset] = motivo
+            evento(asset, TIMEFRAME, "scartato", motivo, "nessun ordine", candidato, struttura)
+            continue
+        volume = sr["lotti"]
         corpo = {"symbol": asset, "side": candidato["direzione"], "volume": volume,
                  "sl": round(candidato["stop"], 8), "tp": round(candidato["target"], 8),
                  "comment": "FBL-ANA-" + str(int(ora_ts))[-6:]}

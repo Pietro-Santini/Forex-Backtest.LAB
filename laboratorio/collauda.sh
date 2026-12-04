@@ -107,6 +107,12 @@ if [ "$VELOCE" -eq 0 ]; then
   passo motorello_appreso_cambia_decisione "$PY" -m pytest -q laboratorio/ricerca_strategie/motorello_appreso_cambia_decisione_test.py
   passo dxy_conferma "$PY" -m pytest -q laboratorio/ricerca_strategie/dxy_conferma_test.py
   passo magazzino_candele "$PY" -m pytest -q laboratorio/ricerca_strategie/magazzino_candele_test.py
+  # Punto 13 della scaletta: sessioni e orari. La fonte unica (sessioni_mercato.py)
+  # sostituisce quattro definizioni divergenti e la conversione Roma/UTC fissa
+  # (sfasata di un'ora in estate). Il banco misura il comportamento: le stesse ore
+  # di Roma danno finestre UTC diverse in CET e CEST, il pannello viene convertito
+  # DST-aware, i quattro agenti di ricerca leggono la stessa tavola.
+  passo sessioni_mercato "$PY" -m pytest -q laboratorio/ricerca_strategie/sessioni_mercato_test.py
 else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"

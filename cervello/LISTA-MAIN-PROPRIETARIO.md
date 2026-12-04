@@ -18,6 +18,61 @@ serve un'azione o decisione del proprietario.
 
 ---
 
+## CAPITOLO 0 — DIREZIONE STRATEGICA E VINCOLI (4 dicembre 2026, indicazioni del proprietario)
+
+**Regola:** queste indicazioni valgono ORA come vincolo mentre si chiudono i punti in corso, e
+diventano la scaletta di lavoro subito dopo la lista attuale. Nessuna modifica deve andare in
+direzione opposta. Si registrano qui per non perdere il filo (anche passando il lavoro a un'altra
+sessione/agente).
+
+### A. Lottaggio / rischio 0,5% SEMPRE rispettato (URGENTE, difetto misurato)
+- **Stato: APERTO.** Misurato il 4 dicembre 2026: alcuni percorsi di apertura fissano 0.01 lotti
+  invece di calcolare il sizing sul rischio 0,5% dell'equity.
+- **Prove (codice):** `laboratorio/ricerca_strategie/segnali_browser_decisore.py:544`
+  `"volume": decisione.get("lots") or 0.01` (fallback fisso 0.01 se la decisione non porta lots);
+  `laboratorio/ricerca_strategie/analista_live_aperture.py:455` `volume = 0.01` hardcoded.
+- **Percorsi con sizing corretto (da non rompere):** `esecutore_demo_live.py` (rischio_euro =
+  equity*RISCHIO_FRAZIONE, floor al passo) e `apertura_live_coda.py` (stesso schema).
+- **Effetto segnalato dal proprietario:** stop vicino ma posizione aperta a 0.01 fisso => rischio
+  reale diverso dal 0,5% (esempio: perdita 16,10 EUR su capitale 5.140 EUR = 0,31%, non 0,5%).
+  Con stop vicino il lotto dovrebbe salire per rispettare lo 0,5%; con stop lontano non può andare
+  sotto il lotto minimo (va dichiarato/scartato, non forzato a 0.01 in silenzio).
+- **Da fare:** una sola funzione di sizing riusabile (equity, distanza stop, valore unità, passo,
+  lotto min/max, frazione rischio) usata da TUTTI i percorsi di apertura (esecutore, apertura_live_coda,
+  segnali_browser_decisore, analista_live_aperture, eventuali altri). Test comportamentali: stop
+  vicino => lotti > 0.01 quando l'equity lo consente; stop lontano sotto lotto minimo => SCARTATO
+  con motivo, mai 0.01 muto; rischio effettivo tracciato nel registro.
+
+### B. Apprendimento continuo su posizioni aperte e chiuse (OBBLIGATORIO)
+- L'analista/bot deve valutare in background, in modo continuo, le posizioni: come aperte, come
+  chiuse, come sono stati spostati SL/BE/trailing/take profit, motivo apertura/chiusura, candela,
+  orario/sessione, confidenza, tecnica/strategia, PNL, R. Deve analizzare sia posizioni aperte sia
+  chiuse e calcolare una strategia migliore da applicare.
+- **Stato attuale misurato (4 dicembre 2026, da verificare in dettaglio prima di dichiarare FATTO):**
+  esistono `ml_post_trade.py`/loop (analisi post-trade, scrive ML_POST_TRADE.json), `osserva_trade_live.py`
+  (osserva aperture/chiusure), `esiti_condivisi.py`, `motore_apprendimento.py`, `apprendimento_ict.py`.
+  Ma va misurato se coprono TUTTI i campi richiesti (prezzo candela apertura, orario/sessione,
+  motivo, confidenza, tecnica, spostamenti SL/BE/TP, schema cosa ha funzionato/non funzionato) e se
+  il ciclo è davvero continuo e usato per migliorare le decisioni. Nessun "sembra" senza misura.
+- **Obiettivo:** dati precisi per ogni trade -> schema preciso di cosa ha funzionato/non funzionato ->
+  miglioramento parametri/strategia. Il ciclo di apprendimento deve essere dimostrabile.
+
+### C. Confidenza e qualità (obiettivo progressivo)
+- Ora confidenza minima operativa 70 (ricalibrata sui dati). Obiettivo progressivo del proprietario:
+  80 -> 85 -> 90 -> 95, fino a quasi 100, con trade selettivi e profittevoli. Poche posizioni buone
+  battono l'overtrading. Questo è obiettivo di calibrazione futura, da fare solo con dati misurati.
+
+### D. Obiettivo finale prop firm / challenge
+- Dopo la lista attuale: architettura strategia per challenge/prop firm (numero aperture, stesso
+  asset su più time frame, limiti giornalieri/drawdown, regole challenge). Applicare solo strategie
+  confermate dai risultati; i concetti Instagram sono spunto, non strategia definitiva.
+
+### E. Regola di memoria (ribadita)
+- Ogni richiesta/modifica/decisione va registrata in `cervello/` (LISTA-MAIN, DIARIO, file di
+  consegna/passaggio) per non perdere il filo tra sessioni/agenti.
+
+---
+
 ## CAPITOLO 1 — Stabilità del sistema (priorità massima)
 
 0-quinquies. **IN CORSO — 2.2.178 (3 dicembre 2026, sera): gli ordini di grafico e bot non

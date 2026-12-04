@@ -404,10 +404,23 @@ SOGLIA_PROGRESSO_SESSIONE = 0.6
 # (il pannello la cambia, il codice la legge da qui): 1 minuto è il valore salvato oggi dal
 # proprietario. La regola è "N minuti PRIMA" del cambio, non dopo.
 FINESTRA_MINUTI_SESSIONE_DEFAULT = 1
-SOGLIE_SESSIONI_UTC_DEFAULT = {
-    "sydney": "22:00-07:00", "tokyo": "00:00-09:00",
-    "londra": "08:00-17:00", "newyork": "13:00-22:00",
-}
+# Fonte canonica: sessioni_mercato.py (DST-aware, ora Roma). Le costanti UTC qui sotto
+# restano SOLO come riferimento invernale/compatibilita'; la decisione usa la conversione
+# DST-aware per l'istante, eliminando lo scarto di 1 ora Roma/UTC in CEST.
+try:
+    from sessioni_mercato import (
+        SESSIONI_TRADING_UTC_INVERNALE as _SESSIONI_CANONICHE_INVERNALI,
+        vicino_cambio_sessione as _vicino_cambio_sessione_canonico,
+    )
+    SOGLIE_SESSIONI_UTC_DEFAULT = {
+        k: f"{v['start']}-{v['end']}" for k, v in _SESSIONI_CANONICHE_INVERNALI.items()
+    }
+except Exception:
+    SOGLIE_SESSIONI_UTC_DEFAULT = {
+        "sydney": "22:00-07:00", "tokyo": "00:00-09:00",
+        "londra": "08:00-17:00", "newyork": "13:00-22:00",
+    }
+    _vicino_cambio_sessione_canonico = None
 
 
 def progresso_verso_target(pos: dict) -> float | None:
@@ -436,30 +449,29 @@ def _minuti_da_mezzanotte_utc(hhmm: str) -> int | None:
 def vicino_cambio_sessione(ora_ts: int, sessioni: dict | None = None,
                            finestra_minuti: int = 15) -> tuple[bool, str]:
     """True se adesso (UTC) cade nei `finestra_minuti` PRIMA dell'apertura O della chiusura di
-    una sessione dichiarata. La regola del proprietario e' "N minuti PRIMA del cambio", non
-    dopo: un confine gia' passato NON è più un segnale (misurato il 4 dicembre: alle 17:05 la
-    chiusura di Londra delle 17:00 con finestra 15 rispondeva True anche dopo). Le sessioni
-    arrivano dal pannello (stessa forma di FBL_BOT_SESSIONI: {"sydney": "HH:MM-HH:MM", ...},
-    gia' in UTC); senza pannello salvato si usano le fasce standard dichiarate sopra. Un
-    orario scritto male per una sessione non blocca le altre: si segnala e si passa oltre."""
+    una sessione dichiarata. La regola e' "N minuti PRIMA" del cambio, non dopo. Le finestre
+    canoniche sono dichiarate in ora di Roma e convertite in UTC per l'istante (DST-aware),
+    eliminando lo scarto CET/CEST di 1 ora. Se il pannello passa sessioni con `dst` che indica
+    Roma, i valori HH:MM sono interpretati come ora locale Roma; altrimenti come UTC (compat)."""
+    if _vicino_cambio_sessione_canonico is not None:
+        return _vicino_cambio_sessione_canonico(ora_ts, sessioni=sessioni,
+                                                finestra_minuti=finestra_minuti)
     sessioni = sessioni or SOGLIE_SESSIONI_UTC_DEFAULT
     adesso = datetime.fromtimestamp(ora_ts, tz=timezone.utc)
     adesso_min = adesso.hour * 60 + adesso.minute
     for nome, fascia in sessioni.items():
-        if nome == "finestraMinuti" or not isinstance(fascia, str) or "-" not in fascia:
+        if nome in ("finestraMinuti", "dst") or not isinstance(fascia, str) or "-" not in fascia:
             continue
         inizio_s, fine_s = fascia.split("-", 1)
         for confine, etichetta in ((inizio_s, "apertura"), (fine_s, "chiusura")):
             confine_min = _minuti_da_mezzanotte_utc(confine)
             if confine_min is None:
                 continue
-            # distanza prima del confine (0..finestra); se il confine è già passato non conta
             mancano = (confine_min - adesso_min) % 1440
             if mancano <= finestra_minuti:
                 return True, (f"{etichetta} sessione {nome} tra {mancano} minuti "
                               "(UTC, prima del cambio)")
     return False, "nessun cambio sessione entro la finestra prima del cambio"
-
 
 def leggi_finestra_sessione(dati_pannello: dict | None) -> int:
     """La finestra in minuti PRIMA del cambio sessione, letta dal pannello se c'è

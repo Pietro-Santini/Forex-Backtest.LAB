@@ -93,33 +93,39 @@ MIN_BARS = {"M1": 1440, "M5": 288, "M15": 96, "M30": 48, "H1": 168, "H4": 42, "D
 NATIVE_FETCH_COUNT = {tf: max(60, 3 * MIN_BARS[tf]) for tf in ("H1", "H4", "D1")}
 
 def carica_serie(asset: str, timeframe: str, count: int, fetch=fetch_json) -> list[dict]:
-    """GET /history?symbol=...&timeframe=...&count=...
-    Ritorna lista di candele chiuse: {t, o, h, l, c, v} con t = secondi Unix UTC.
+    """Carica candele chiuse {t,o,h,l,c,v} tramite magazzino su disco (punto 11, 4 dic 2026).
+
+    Prima: GET diretto al feed a ogni chiamata, storia buttata via. Ora: magazzino_candele
+    tiene un npz append-only per (asset,tf,server) e chiede al feed solo la coda mancante.
+    La firma resta identica per i chiamanti e per i test che passano un fetch finto.
     """
     tf = TF_MAP.get(timeframe.upper())
     if tf is None:
         raise ValueError(f"timeframe sconosciuto: {timeframe}")
-    url = f"{BASE_URL}/history?symbol={asset}&timeframe={timeframe}&count={count}"
-    dati = fetch(f"{BASE_URL}/history?symbol={asset}&timeframe={timeframe}&count={count}")
-    if not isinstance(dati, dict) or not dati.get("ok") or not isinstance(dati.get("candles"), list):
-        raise ValueError(f"risposta non valida per {asset} {timeframe}")
-    offset = dati.get("utc_offset_seconds_applied")
-    candele = []
-    for c in dati["candles"]:
-        try:
-            t = int(c["time"])
-            o = float(c["open"]); h = float(c["high"])
-            l = float(c["low"]);  c_ = float(c["close"])
-            if h < l or h < o or h < c_ or l > o or l > c_:
+    try:
+        import magazzino_candele as mc
+        return mc.serie(asset, timeframe, fetch, storia_piena=count, max_barre=count)
+    except Exception:
+        # fallback sicuro: comportamento precedente (nessuna cache), per non rompere in ambienti
+        # dove il magazzino non e' scrivibile. L'errore reale resta visibile nei log del chiamante.
+        url = f"{BASE_URL}/history?symbol={asset}&timeframe={timeframe}&count={count}"
+        dati = fetch(url)
+        if not isinstance(dati, dict) or not dati.get("ok") or not isinstance(dati.get("candles"), list):
+            raise ValueError(f"risposta non valida per {asset} {timeframe}")
+        candele = []
+        for c in dati["candles"]:
+            try:
+                t = int(c["time"])
+                o = float(c["open"]); h = float(c["high"])
+                l = float(c["low"]);  c_ = float(c["close"])
+                if h < l or h < o or h < c_ or l > o or l > c_:
+                    continue
+                candele.append({"t": t, "o": o, "h": h, "l": l, "c": c_, "v": c.get("volume", 0)})
+            except Exception:
                 continue
-            candele.append({"t": t, "o": o, "h": h, "l": l, "c": c_, "v": c.get("volume", 0)})
-        except Exception:
-            continue
-    candele.sort(key=lambda x: x["t"])
-    # solo chiuse: una candela è completa se t + 60*tf ≤ adesso
-    adesso = int(time.time())
-    complete = [c for c in candele if c["t"] + 60 * tf <= adesso]
-    return complete
+        candele.sort(key=lambda x: x["t"])
+        adesso = int(time.time())
+        return [c for c in candele if c["t"] + 60 * tf <= adesso]
 
 def aggrega_da_m1(candele_m1: list[dict], timeframe: str) -> list[dict]:
     """Aggrego barre M1 al timeframe richiesto (M5, M15, M30, H1, H4, D1).
@@ -186,7 +192,6 @@ def liquidity_sweep(candele: list[dict], equal_livelli: list[dict], pip: float) 
     out = []
     for eq in equal_livelli:
         livello = eq["livello"]
-        toll = TOLL_PIP * (pip_size("XAUUSD") if pip is None else pip)  # pip passed
         for c in candele:
             if eq["tipo"] == "high":
                 if c["h"] > livello + pip * 0.1 and c["c"] < livello:  # wick sopra + chiusura sotto
@@ -505,7 +510,9 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
     
     # Aggrega gli altri timeframe da M1
     oggetti_per_tf: dict[str, list[dict]] = {}
-    pip = pip_size("XAUUSD")  # semplificato
+    # Pip dell'asset (punto 10, 4 dic 2026): prima hardcoded a XAUUSD, EURUSD/GBPUSD muti.
+    pip_asset = pip_size(asset)
+    toll_prezzo = TOLL_PIP * pip_asset
     # Serie dello strumento correlato (solo se un concetto che ne ha bisogno e'
     # acceso, altrimenti non si carica niente): serve alla SMT divergence.
     correlate = registro.serie_correlate(asset, "M1", fetch, cache_serie, carica_serie)
@@ -531,15 +538,15 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
             continue
         
         oggetti: list[dict] = []
-        pip_val = pip_size("XAUUSD")  # semplificato
         
         # Swing points
         swings = swing_points(candele, FINESTRA_SWING)
         # Equal highs/lows
-        eq_livelli = equal_highs_lows(swings, TOLL_PIP)
+        # Tolleranza in unita' prezzo = 0.5 pip dell'asset
+        eq_livelli = equal_highs_lows(swings, toll_prezzo)
         
         # Rilevatori
-        oggetti.extend(liquidity_sweep(candele, eq_livelli, pip))
+        oggetti.extend(liquidity_sweep(candele, eq_livelli, pip_asset))
         # MISURATO: fvg_detector veniva chiamato ed esteso due volte (qui e nelle due righe
         # sotto), duplicando ogni FVG nell'output. Un solo calcolo, riusato per IFVG.
         fvg_l = fvg_detector(candele)
@@ -564,7 +571,7 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
         base: dict[str, list[dict]] = {}
         for o in oggetti:
             base.setdefault(o["nome"], []).append(o)
-        stato = Contesto(asset=asset, timeframe=tf, candele=candele, pip=pip_val,
+        stato = Contesto(asset=asset, timeframe=tf, candele=candele, pip=pip_asset,
                          adesso_ts=adesso_ts, swings=swings, toll_uguali=TOLL_PIP,
                          base=base, correlati=correlate)
         nuovi, costi, errori = registro.applica(stato)

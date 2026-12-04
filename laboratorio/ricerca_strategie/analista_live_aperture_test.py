@@ -161,7 +161,11 @@ def test_demo_confermata_invia_un_ordine(monkeypatch, tmp_path):
     corpo = chiamate[0][1]
     assert chiamate[0][0] == ala.URL_OPEN
     assert corpo["symbol"] == "XAUUSD" and corpo["side"] == "BUY"
-    assert corpo["volume"] == 0.01
+    # CAPITOLO 0A: volume calcolato da sizing 0.5% equity, non fisso 0.01
+    assert corpo["volume"] > 0
+    assert corpo["volume"] == round(corpo["volume"] / 0.01) * 0.01  # multiplo del passo
+    # equity 10000 * 0.5% = 50 EUR; distanza 0.101; valore_unita XAUUSD 100 => 4.95 lotti
+    assert corpo["volume"] == pytest.approx(4.95, abs=1e-6)
     assert round(corpo["sl"], 4) == 102.599 and round(corpo["tp"], 4) == 102.902
     assert r["ordini_inviati"] == 1
     assert any(e["azione"] == "aperto" for e in r["eventi"])

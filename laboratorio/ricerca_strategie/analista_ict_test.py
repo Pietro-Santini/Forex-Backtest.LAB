@@ -21,6 +21,14 @@ from pathlib import Path
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
 import analista_ict as ai  # noqa: E402
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _isola_magazzino(tmp_path, monkeypatch):
+    """Ogni test usa un magazzino temporaneo: nessuna contaminazione tra test né con il disco reale."""
+    import magazzino_candele as mc
+    monkeypatch.setattr(mc, "MAGAZZINO", mc.MagazzinoCandele(tmp_path / "magazzino"))
 
 
 def _fetch_zigzag(count_per_tf: dict[str, int] | None = None, offset: int = 0):
@@ -238,3 +246,97 @@ def test_dimensione_totale_dei_file_figli_non_esplode(tmp_path, monkeypatch):
         f"i file figli ({totale_figli} byte) pesano molto piu' dei dati di riferimento "
         f"({riferimento_bytes} byte): sembra scritto due volte")
     assert riassunto_bytes < totale_figli, "il riassunto non deve pesare piu' dei file figli"
+
+# --- Parte C: tolleranza/pip per asset (punto 10, 4 dicembre 2026) ---
+
+def _fetch_eurusd_sweep_piccolo():
+    """EURUSD con due swing high quasi uguali (diff 0.00002, entro 0.5 pip EURUSD=0.00005)
+    e uno sweep che buca di 0.00002 sopra il livello: rilevabile solo con pip EURUSD
+    (margine 0.1*pip=0.00001), NON con il pip XAUUSD hardcoded (0.01, margine 0.001)."""
+    import urllib.parse as up
+
+    def fetch(url):
+        qs = up.urlparse(url).query
+        params = up.parse_qs(qs)
+        tf = params.get("timeframe", ["M1"])[0]
+        count = int(params.get("count", ["1500"])[0])
+        passo = ai.TF_MAP.get(tf, 1) * 60
+        adesso = int(time.time())
+        base_t = adesso - (count + 5) * passo
+        candele = []
+        for i in range(count):
+            # base piatta EURUSD
+            o = 1.08000
+            h = 1.08010
+            l = 1.07990
+            c = 1.08000
+            # swing high A a idx 1000 (richiede 2 barre prima/dopo piu basse in high)
+            if i == 998:  h = 1.08020
+            if i == 999:  h = 1.08020
+            if i == 1000: o, h, l, c = 1.08080, 1.08100, 1.08070, 1.08080  # swing high
+            if i == 1001: h = 1.08020
+            if i == 1002: h = 1.08020
+            # swing high B a idx 1010, quasi uguale (diff 0.00002)
+            if i == 1008: h = 1.08020
+            if i == 1009: h = 1.08020
+            if i == 1010: o, h, l, c = 1.08080, 1.08102, 1.08070, 1.08080  # equal high
+            if i == 1011: h = 1.08020
+            if i == 1012: h = 1.08020
+            # sweep: livello medio ~1.08101, wick 1.08103 (>1.08101+0.00001), close 1.08090 (<1.08101)
+            if i == 1015: o, h, l, c = 1.08095, 1.08103, 1.08085, 1.08090
+            candele.append({
+                "time": base_t + i * passo,
+                "open": o, "high": h, "low": l, "close": c, "volume": 100,
+            })
+        return {"ok": True, "candles": candele, "utc_offset_seconds_applied": 0}
+    return fetch
+
+
+def test_eurusd_usa_pip_proprio_non_xauusd(tmp_path, monkeypatch):
+    """Comportamento: su EURUSD un equal-high + liquidity sweep di 0.2 pip deve essere rilevato.
+    Prima della cura il pip era hardcoded a XAUUSD (0.01), margine 0.001: lo sweep non veniva visto."""
+    import magazzino_candele as mc
+    monkeypatch.setattr(mc, "MAGAZZINO", mc.MagazzinoCandele(tmp_path / "magazzino"))
+    r = ai.analizza_asset("EURUSD", fetch=_fetch_eurusd_sweep_piccolo())
+    m1 = r["oggetti"].get("M1", [])
+    sweep = [o for o in m1 if o.get("nome") == "liquidity_sweep"]
+    assert sweep, (
+        "EURUSD: atteso almeno un liquidity_sweep da 0.2 pip (tolleranza/pip EURUSD), "
+        f"trovati 0. Oggetti M1: {[o.get('nome') for o in m1[:20]]}")
+
+
+# --- Parte D: innesto magazzino candele (punto 11, 4 dicembre 2026) ---
+
+def test_carica_serie_usa_magazzino_e_chiede_solo_coda(tmp_path, monkeypatch):
+    """Comportamento: la seconda lettura della stessa serie non richiede di nuovo tutta la storia,
+    ma solo la coda; il magazzino su disco evita il ricalcolo/richiesta piena."""
+    import magazzino_candele as mc
+    mag = mc.MagazzinoCandele(tmp_path / "magazzino")
+    monkeypatch.setattr(mc, "MAGAZZINO", mag)
+    richieste = []
+
+    import urllib.parse as up
+    def fetch(url):
+        params = up.parse_qs(up.urlparse(url).query)
+        richieste.append(int(params.get("count", ["0"])[0]))
+        tf = params.get("timeframe", ["M1"])[0]
+        count = int(params.get("count", ["300"])[0])
+        passo = ai.TF_MAP.get(tf, 1) * 60
+        adesso = int(time.time())
+        base_t = adesso - (count + 5) * passo
+        candele = []
+        for i in range(count):
+            prezzo = 4000.0 + (i % 10) * 0.1
+            candele.append({"time": base_t + i * passo, "open": prezzo, "high": prezzo + 1,
+                            "low": prezzo - 1, "close": prezzo + 0.5, "volume": 100})
+        return {"ok": True, "candles": candele, "utc_offset_seconds_applied": 0}
+
+    c1 = ai.carica_serie("XAUUSD", "M1", 2000, fetch=fetch)
+    assert len(c1) >= 100
+    c2 = ai.carica_serie("XAUUSD", "M1", 2000, fetch=fetch)
+    assert len(c2) >= len(c1)
+    # seconda richiesta: deve chiedere la coda (molto meno di 2000), non di nuovo tutta la storia
+    assert len(richieste) >= 2
+    assert richieste[-1] < richieste[0], (
+        f"la seconda lettura ha chiesto count={richieste[-1]} come la prima {richieste[0]}: "
+        "il magazzino non e' stato usato")
