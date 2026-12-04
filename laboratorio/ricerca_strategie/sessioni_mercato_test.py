@@ -73,6 +73,21 @@ def test_agenti_di_ricerca_usano_la_tavola_canonica():
     # agenti che prima avevano ciascuno la sua copia, le loro fasce devono
     # essere IDENTICHE alla tavola canonica. Se una copia locale torna a
     # divergere (o viene corretta in un posto solo), questo test cade.
+    # Stub minimi per dipendenze pesanti non presenti in CI: il test verifica
+    # solo la tavola sessioni, non il motore di backtest.
+    import sys, types
+    class _Stub(types.ModuleType):
+        def __getattr__(self, name):
+            if name.startswith("_"): raise AttributeError(name)
+            val = lambda *a, **k: None
+            setattr(self, name, val)
+            return val
+    for mod, attrs in [("motore_comune_backtest", {"CAPITALE_INIZIALE": 10000, "ParametriUscita": type("ParametriUscita", (), {})}),
+                       ("motore_multi_asset", {"CAPITALE_INIZIALE": 10000})]:
+        if mod not in sys.modules:
+            s = _Stub(mod)
+            for k, v in attrs.items(): setattr(s, k, v)
+            sys.modules[mod] = s
     import agente10_ricerca
     import agente11_segnali
     import agente2_motore
