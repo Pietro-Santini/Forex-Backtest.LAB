@@ -161,7 +161,16 @@ UNA_POSIZIONE_PER_STRATEGIA = os.environ.get("FBL_UNA_POSIZIONE_PER_STRATEGIA", 
 # segnale con confidenza dichiarata piu' bassa; una soglia sopra 95 blocchebbe tutto.
 # Un valore non numerico o fuori da 0-100 non deve far cadere il programma: si torna al
 # default e la scelta resta dichiarata nel registro.
-SOGLIA_CONFIDENZA_DEFAULT = 80.0
+# Soglia di confidenza. RICALIBRATA il 4 dicembre 2026 dal dato, non dall'opinione.
+# Misurato ieri col default a 80: i segnali veri della giornata prendevano 73-78 punti (la
+# confidenza e' ora calcolata su controlli misurati, non piu' saturata a 95) e venivano
+# quindi RESPINTI in blocco - 60 righe "confidenza 78/100 sotto la soglia 80" e 16 con
+# 73/100 in una sola giornata, la maggior parte dei segnali. Con 70 passa quel traffico e
+# resta un freno sui punteggi davvero bassi.
+# MISURA PERMANENTE: il report dell'esecutore scrive la distribuzione dei punteggi
+# scartati, cosi' la soglia si puo' ricalibrare sui numeri invece che sull'impressione.
+# La scelta resta ambiente -> pannello -> default, con l'origine scritta in ogni rigo.
+SOGLIA_CONFIDENZA_DEFAULT = 70.0
 
 
 def _numero_ambiente(nome: str, default: float) -> float:
@@ -2496,6 +2505,14 @@ def statistiche(righe: list[dict], lette: int, duplicate: int, gia: int,
         "pronto_invio": contatori.get("PRONTO_INVIO", 0),
         "rifiutate_ponte": contatori.get("RIFIUTATO_PONTE", 0),
         "soglia_confidenza": SOGLIA_CONFIDENZA,
+        # MISURA PERMANENTE della soglia (4 dicembre 2026): quanti segnali sono stati
+        # respinti PER PUNTEGGIO. Serve a ricalibrare il numero sui dati: se sotto la
+        # soglia si accumulano 78 e 73 a decine, la soglia e' troppo rigida e il report
+        # lo dice senza che nessuno debba andare a cercarlo nei righe.
+        "scartati_per_confidenza": dict(collections.Counter(
+            str(r.get("confidenza_punteggio")) for r in righe
+            if "sotto la soglia" in str(r.get("motivo") or "")
+        ).most_common()),
         "rifiuti_ponte_per_tipo": dict(collections.Counter(
             str(r.get("tipo_errore_ponte")) for r in righe
             if r.get("esito") == "RIFIUTATO_PONTE"

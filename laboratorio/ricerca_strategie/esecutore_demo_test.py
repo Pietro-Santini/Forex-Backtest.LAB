@@ -153,13 +153,35 @@ def test_soglia_dalla_variabile_d_ambiente(monkeypatch):
 
 
 def test_soglia_illeggibile_torna_al_default(monkeypatch):
+    """Valore illeggibile -> default del modulo, mai un'invenzione: la scelta resta
+    dichiarata e la prova misura il NUMERO del default (70 dal 4 dicembre 2026,
+    ricalibrato sui segnali che prendevano 73-78 e venivano respinti con 80)."""
     monkeypatch.setenv("FBL_SOGLIA_CONFIDENZA", "sessanta")
     edl = ricarica_modulo()
     try:
-        assert edl.SOGLIA_CONFIDENZA == edl.SOGLIA_CONFIDENZA_DEFAULT == 80.0
+        assert edl.SOGLIA_CONFIDENZA == edl.SOGLIA_CONFIDENZA_DEFAULT == 70.0
     finally:
         monkeypatch.delenv("FBL_SOGLIA_CONFIDENZA", raising=False)
         ricarica_modulo()
+
+
+def test_report_dice_quanti_segnali_respinge_la_soglia_per_punteggio(tmp_path, monkeypatch):
+    """La misura permanente della soglia (4 dicembre 2026): il report conta quanti segnali
+    sono stati respinti, per punteggio. Serve a ricalibrare il numero sui dati, non
+    sull'impressione: con il default di ieri erano 60 righe a 78 e 16 a 73."""
+    monkeypatch.setattr(mod, "P_RIFIUTI_JSON", str(tmp_path / "RIFIUTI_PONTE.json"))
+    monkeypatch.setattr(mod, "P_RIFIUTI_MD", str(tmp_path / "RIFIUTI_PONTE.md"))
+    righe = [
+        {"esito": "SCARTATO", "confidenza_punteggio": 78,
+         "motivo": "confidenza 78/100 sotto la soglia 80"},
+        {"esito": "SCARTATO", "confidenza_punteggio": 73,
+         "motivo": "confidenza 73/100 sotto la soglia 80"},
+        {"esito": "INVIATO", "confidenza_punteggio": 95, "motivo": "ticket", "ticket": 1},
+    ]
+    s = mod.statistiche(righe, lette=3, duplicate=0, gia=0, posizioni_aperte=0, slot=10,
+                        conto={}, validazioni={})
+    assert s["scartati_per_confidenza"] == {"78": 1, "73": 1}, s["scartati_per_confidenza"]
+    assert "95" not in s["scartati_per_confidenza"], "i segnali passati non sono respinti"
 
 
 def test_soglia_letta_dal_pannello_impostazioni_bot(monkeypatch):
