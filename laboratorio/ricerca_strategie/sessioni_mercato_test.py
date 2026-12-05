@@ -83,7 +83,8 @@ def test_agenti_di_ricerca_usano_la_tavola_canonica():
             setattr(self, name, val)
             return val
     for mod, attrs in [("motore_comune_backtest", {"CAPITALE_INIZIALE": 10000, "ParametriUscita": type("ParametriUscita", (), {})}),
-                       ("motore_multi_asset", {"CAPITALE_INIZIALE": 10000})]:
+                       ("motore_multi_asset", {"CAPITALE_INIZIALE": 10000, "backtest_asset": None, "carica_asset": None, "carica_manifesto": None, "pip_size": None}),
+                       ("motore_scalato", {"backtest_scalato": None, "ConfigurazioneScalata": type("ConfigurazioneScalata", (), {})})]:
         if mod not in sys.modules:
             s = _Stub(mod)
             for k, v in attrs.items(): setattr(s, k, v)

@@ -169,19 +169,25 @@ test('il grafico non si congela se gli orari veri dicono aperto', async () => {
   // liveSessionFreezeMt5 viene chiamata: a mercato aperto, zero.
   const {browser, pagina, errori} = await apriApp();
   try{
-    const r = await pagina.evaluate(async ({fonte, asset}) => {
+    // L'OROLOGIO E' DETERMINISTICO (5 dicembre 2026). La prova misura "se gli orari veri
+    // dello strumento dicono APERTO, il grafico non si congela": senza un istante fisto
+    // dipendeva da QUANDO gira la CI, e su GitHub cadeva alle 23:00 UTC con il mercato
+    // chiuso (in locale passava perche' il mercato era aperto in quel momento). Ora
+    // Date.now torna l'istante della segnalazione, dentro l'orario vero dello strumento.
+    const r = await pagina.evaluate(async ({fonte, asset, istante}) => {
       eval('(' + fonte + ')("oreAperte")');
       let congelato = 0;
-      const veroFreeze = liveSessionFreezeMt5, veroPhase = liveSessionPhaseNow;
+      const veroFreeze = liveSessionFreezeMt5, veroPhase = liveSessionPhaseNow, veroNow = Date.now;
       try{
+        Date.now = () => istante;
         liveSessionFreezeMt5 = async () => { congelato++; };
         liveSessionPhaseNow = () => 'closed';     // l'orologio propone la chiusura
         liveSessionPhase = 'mt5';
         liveSessionBusy = false;
         await liveSessionTick();
         return {congelato, fase: liveSessionPhase};
-      } finally { liveSessionFreezeMt5 = veroFreeze; liveSessionPhaseNow = veroPhase; }
-    }, {fonte: PREPARA.toString(), asset: ASSET});
+      } finally { Date.now = veroNow; liveSessionFreezeMt5 = veroFreeze; liveSessionPhaseNow = veroPhase; }
+    }, {fonte: PREPARA.toString(), asset: ASSET, istante: ISTANTE});
     assert.equal(r.congelato, 0,
       'con lo strumento dentro il suo orario vero il grafico non va congelato');
     assert.equal(r.fase, 'mt5', 'e la fase resta quella di prima, per rivalutare al giro dopo');
