@@ -4,6 +4,24 @@ Fonte: post Instagram pubblico **@ict**, ID `DSh3iiNkpXh`, 21 dicembre 2025.
 URL: https://www.instagram.com/p/DSh3iiNkpXh/
 Metodo: **OCR su screenshot delle slide** (6 slide, carousel completo). Nessuna immagine nel repo.
 
+**Ri-verifica del 5 dicembre 2026**: tutte e 6 le slide rilette una a una dalla griglia del
+profilo (avanzando con "Avanti", navigazione diretta bloccata con HTTP 429). Testo
+**confermato identico** alla trascrizione. Aggiunte di questa rilettura:
+
+- **Caption completa**: *"London Open Model"* — *"Follow @ict for real trading knowledge"* —
+  hashtag `#ict #trading #icttrading #xauusd #bitcoin`.
+- **Domande nei commenti** (limiti del post che restano aperti):
+  - *"for which time frame"* (piyush_warke) e *"TF"* (harishjoshi1804) — richiesta di
+    timeframe, mai chiarita: il modello è presentato senza TF di esecuzione.
+  - *"It's working in ny session too ?"* (cueva_cam) — domanda se il modello valga anche in
+    sessione NY; le slide parlano solo della killzone di Londra. Da verificare in
+    laboratorio (è un test naturale: rieseguire il modello su NY open).
+- **Osservazione confermata**: anche nel setup **bearish** il target è la *"next Buy Side
+  Liquidity 2RR"* (slide 3): il target non segue la direzione del setup, ma è il liquidity
+  pool opposto più vicino — coerente con la logica "il prezzo cerca liquidità", ma va
+  esplicitato nella regola.
+- 11.100 like al momento della rilettura.
+
 ## Testo delle slide (trascrizione)
 
 ### Slide 1 — Copertina

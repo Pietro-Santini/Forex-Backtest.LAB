@@ -1,25 +1,24 @@
 # Mastering Liquidity Sweeps — Complete Guide (le 4 forme dello sweep)
 
-Appunti originali (parole mie), letti il 4 dicembre 2026 dal post della pagina Instagram pubblica
-**@ict** ("Inner Circle Trader" — didattica, non il trader originale ICT), ID `DTkaethjOPv`,
-pubblicato **16 gennaio 2026** (data letta nel pannello del post: "16 gennaio").
-**Estrazione per scansione immagine**: screenshot di ogni slide + lettura diretta dell'immagine.
-Nessuna immagine salvata nel repo, nessun caption copiato.
+Fonte: post Instagram pubblico **@ict** ("Inner Circle Trader" — didattica, non il trader
+originale ICT), ID `DTkaethjOPv`, pubblicato il **16 gennaio 2026** (data letta nel
+pannello laterale del post).
+URL: https://www.instagram.com/p/DTkaethjOPv/
+Caption (solo per identificare il post): *"Complete guide Mastering Liquidity sweep"*.
 
-Fonte: https://www.instagram.com/p/DTkaethjOPv/
-Titolo del post (caption): *"Complete guide Mastering Liquidity sweep"* — hashtag
-`#trading #ict #charts #forex fx xauusd bitcoin trader icttrading ictconcepts`.
-Carousel: **7 slide**, lette tutte il 4 dicembre 2026.
+Metodo: **screenshot di ogni slide e lettura diretta dell'immagine**. 7 slide,
+carousel completo (la slide 8 è identica alla 7: Instagram resta sull'ultima).
+Nessuna immagine salvata nel repo.
 
-## Testo delle slide (come appare nelle immagini)
+## Testo delle slide (trascrizione letterale dalle immagini)
 
 ### Slide 1 — Copertina
 "COMPLETE GUIDE / MASTERING / LIQUIDITY SWEEPS" — firma `@ICT`.
 
-### Slide 2 — Ricerca (nessun testo, solo grafico)
-Quattro candele verdi e tre rosse dentro una **zona grigia orizzontale** con una linea tratteggiata
-sotto: è lo schema base del livello di liquidità che viene preso. Nessuna etichetta, nessuna
-scritta. Serve come esempio visivo introduttivo di "liquidità attaccata".
+### Slide 2 — Ricerca (nessun testo scritto, solo grafico)
+Quattro candele verdi e tre rosse dentro una **zona grigia orizzontale** con una linea
+tratteggiata sotto: è lo schema base del livello di liquidità che viene preso. Nessuna
+etichetta, nessuna scritta. Serve come esempio visivo introduttivo di "liquidità attaccata".
 
 ### Slide 3 — "LIQUIDITY SWEEP"
 > "A liquidity sweep occurs when we trade to a swing point and then immediately reverse in the

@@ -47,6 +47,7 @@ MODULI: tuple[str, ...] = (
     "bpr",              # Balanced Price Range: FVG opposti sovrapposti
     "unicorn",          # FVG + Breaker Block sovrapposti
     "smt_divergence",   # uno strumento spazza, l'altro non ci riesce
+    "filtro_a1_a2_sweep",  # A1 sweep BSL/SSL obbligatorio; A2 blocca BOS senza hunt
 )
 
 # ─── interruttori senza toccare il codice ───

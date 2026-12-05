@@ -4,6 +4,21 @@ Fonte: post Instagram pubblico **@ict**, ID `DS-kABOkqMO`, 1 gennaio 2026.
 URL: https://www.instagram.com/p/DS-kABOkqMO/
 Metodo: **OCR su screenshot delle slide** (9 slide, carousel completo). Nessuna immagine nel repo.
 
+**Ri-verifica del 5 dicembre 2026**: tutte e 9 le slide rilette una a una dalla griglia del
+profilo (avanzando con "Avanti", navigazione diretta bloccata con HTTP 429). Testo
+**confermato identico** alla trascrizione. Aggiunte di questa rilettura:
+
+- **Caption completa**: *"How to use Fair Value Gap"* — *"Follow @ict for real and raw
+  trading knowledge"* — hashtag `#ict #icttrading #xauusd #bitcoin` (strumenti nominati:
+  **XAUUSD e bitcoin**, coerenti con gli altri post del gruppo).
+- **Slide 8, grafico**: l'FVG-PD Array è etichettato esplicitamente **"4H FVG"** — il TF del
+  PD Array usato negli esempi è H4 (conferma del riferimento HTF = 4H, oltre al "HTF FVG"
+  generico della slide 7).
+- **Domanda nei commenti** (f_619_18_25): *"what's the best way for forex trading "instant
+  ac" vs "funded ac" .....?"* — il post non risponde; la distinzione fra conto istantaneo e
+  conto finanziato è fuori scope dai contenuti.
+- 8.033 like al momento della rilettura.
+
 ## Testo delle slide (trascrizione)
 
 ### Slide 1 — Copertina

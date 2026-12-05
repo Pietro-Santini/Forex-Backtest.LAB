@@ -4,6 +4,18 @@ Fonte: post Instagram pubblico **@ict**, ID `DTDF6dVEui2`, 3 gennaio 2026.
 URL: https://www.instagram.com/p/DTDF6dVEui2/
 Metodo: **OCR su screenshot delle slide** (10 slide, carousel completo). Nessuna immagine nel repo.
 
+**Ri-verifica del 5 dicembre 2026**: tutte e 10 le slide rilette una a una (dalla griglia del
+profilo, avanzando con il pulsante "Avanti" perché la navigazione diretta era bloccata con
+HTTP 429). Testo **confermato identico** alla trascrizione: nessuna correzione necessaria.
+Aggiunte di questa rilettura: la caption completa e gli hashtag (sotto), e il dettaglio
+esplicito "high impact news **(NFP)**" nella slide 7, già riportato.
+
+Caption originale: *"ICT Weekly Profiles"* — *"Follow @ict For Real Trading knowledge"* —
+hashtag `#trading #ict #icttrading #ictconcepts #smc #forex #XAUUSD #bitcoin`.
+Gli hashtag nominano gli strumenti su cui il post è pensato: **forex, XAUUSD, bitcoin**
+(conferma che i profili settimanali sono presentati come applicabili a FX, oro e crypto,
+non a un singolo strumento).
+
 ## Testo delle slide (trascrizione)
 
 ### Slide 1 — Copertina

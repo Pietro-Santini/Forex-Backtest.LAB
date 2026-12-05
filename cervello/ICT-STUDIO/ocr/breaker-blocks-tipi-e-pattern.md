@@ -4,6 +4,21 @@ Fonte: post Instagram pubblico **@ict**, ID `DTA85FUCmFj`, 2 gennaio 2026.
 URL: https://www.instagram.com/p/DTA85FUCmFj/
 Metodo: **OCR su screenshot delle slide** (7 slide, carousel completo). Nessuna immagine nel repo.
 
+**Ri-verifica del 5 dicembre 2026**: tutte e 7 le slide rilette una a una dalla griglia del
+profilo (avanzando con "Avanti", navigazione diretta bloccata con HTTP 429). Testo
+**confermato identico** alla trascrizione. Aggiunte di questa rilettura:
+
+- **Refuso originale slide 6**: "Fair Value **Gab**" (il post scrive *Gab*, non *Gap*) —
+  refuso del post, non della trascrizione.
+- **Domande/obbiezioni nei commenti** (utili come limite del post):
+  - *"How do I distinguish bb mitigation from idm?"* (bio.evanase) — il post non spiega la
+    differenza fra **mitigation del breaker** e **inducement**: resta un punto aperto.
+  - *"Sounds like supply and demand break and retest"* (its_dru_) — un follower legge il
+    breaker come classico break-and-retest di zona domanda/offerta: il post non dice cosa
+    distingua il breaker da una qualsiasi continuation.
+  - *"Time frame"* (_ayub_20_01) — ennesima richiesta di timeframe, senza risposta.
+- 5.064 like al momento della rilettura.
+
 ## Testo delle slide (trascrizione)
 
 ### Slide 1 — Copertina
