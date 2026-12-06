@@ -88,3 +88,65 @@ def test_costruisci_record_collega_spostamenti_da_journal_controllo(monkeypatch)
     assert len(rec["be_spostamenti"]) == 1
     assert len(rec["trailing_spostamenti"]) == 1
     assert rec["be_spostamenti"][0]["sl_dopo"] == 2000.1
+
+
+def test_attribuisci_strategia_ticket_mancante_match_unico_senza_inventare():
+    # ticket posizione non trovato nel registro, ma esiste UN solo tentativo coerente
+    # (asset/direzione/tempo/prezzo vicini) senza ticket: attribuzione unica = sicura.
+    pos = {
+        "ticket": 999001,
+        "asset": "XAUUSD",
+        "lato": "SELL",
+        "ingresso": 3783.25,
+        "sl": 3790.0,
+        "tp": 3760.0,
+        "apertura_ts": 1796419828,  # 2026-12-04T21:30:28Z
+    }
+    sorgenti = {"fonti": {"registro": {"tentativi": [
+        {"ticket": None, "asset": "XAUUSD", "direzione_testo": "SELL", "nome_formazione": "premium_discount",
+         "timestamp_opportunita_utc": "2026-12-04T21:30:17Z", "prezzo_eseguito": 3786.31},
+    ]}, "opportunita": []}}
+    nome, dettaglio, fonte = m.attribuisci_strategia(pos, sorgenti)
+    assert nome == "premium_discount"
+    assert fonte.startswith("REGISTRO_TRADE_LIVE.json (match unico senza ticket")
+    assert dettaglio["candidati_coerenti"] == 1
+    assert dettaglio["nomi_candidati"] == ["premium_discount"]
+
+
+def test_attribuisci_strategia_ticket_mancante_ambiguo_non_inventa():
+    # Due formazioni coerenti nello stesso momento: NON attribuire (caso reale XAUUSD).
+    pos = {
+        "ticket": 999002,
+        "asset": "XAUUSD",
+        "lato": "SELL",
+        "ingresso": 3783.25,
+        "sl": 3790.0,
+        "tp": 3760.0,
+        "apertura_ts": 1796419828,
+    }
+    sorgenti = {"fonti": {"registro": {"tentativi": [
+        {"ticket": None, "asset": "XAUUSD", "direzione_testo": "SELL", "nome_formazione": "premium_discount",
+         "timestamp_opportunita_utc": "2026-12-04T21:30:17Z", "prezzo_eseguito": 3786.31},
+        {"ticket": None, "asset": "XAUUSD", "direzione_testo": "SELL", "nome_formazione": "sweep_liquidita",
+         "timestamp_opportunita_utc": "2026-12-04T21:29:23Z", "prezzo_eseguito": 3786.31},
+    ]}, "opportunita": []}}
+    nome, dettaglio, fonte = m.attribuisci_strategia(pos, sorgenti)
+    assert nome == m.NON_DISP
+    assert fonte == m.NON_DISP
+    assert "ambiguit" in dettaglio["motivo"].lower()
+    assert set(dettaglio["nomi_candidati"]) == {"premium_discount", "sweep_liquidita"}
+
+
+def test_attribuisci_strategia_ticket_esatto_vince_su_fallback():
+    # Se il ticket esatto esiste, va usato (nessun fallback).
+    pos = {"ticket": 555, "asset": "EURUSD", "lato": "BUY", "ingresso": 1.1, "sl": 1.09, "tp": 1.12,
+           "apertura_ts": 1764883828}
+    sorgenti = {"fonti": {"registro": {"tentativi": [
+        {"ticket": 555, "asset": "EURUSD", "direzione_testo": "BUY", "nome_formazione": "choch_mss",
+         "timestamp_opportunita_utc": "2026-12-04T21:30:17Z", "prezzo_segnale": 1.1},
+        {"ticket": None, "asset": "EURUSD", "direzione_testo": "BUY", "nome_formazione": "altro",
+         "timestamp_opportunita_utc": "2026-12-04T21:30:17Z", "prezzo_eseguito": 1.1},
+    ]}, "opportunita": []}}
+    nome, dettaglio, fonte = m.attribuisci_strategia(pos, sorgenti)
+    assert nome == "choch_mss"
+    assert "ticket esatto" in fonte

@@ -589,6 +589,22 @@ def normalizza_posizioni(sorgenti, giorni=7, now_ts=None):
 # attribuzione della strategia
 # ---------------------------------------------------------------------------
 
+def _norm_nome_formazione(v):
+    s = str(v).strip() if v is not None else ""
+    if s.lower() in ("", "dato non disponibile", "n/d", "none", "null", "nan", "sconosciuta", "unknown", "-"):
+        return ""
+    return s
+
+
+def _dir_testo(v):
+    s = str(v).strip().upper()
+    if s in ("BUY", "LONG", "1", "+1"):
+        return "BUY"
+    if s in ("SELL", "SHORT", "-1"):
+        return "SELL"
+    return ""
+
+
 def attribuisci_strategia(pos, sorgenti, max_minuti=180):
     """Restituisce (nome_formazione, dettaglio, fonte). Mai inventa un trigger."""
     ticket = str(pos.get("ticket"))
@@ -611,6 +627,76 @@ def attribuisci_strategia(pos, sorgenti, max_minuti=180):
                     "target_segnale": t.get("target_segnale") or t.get("tp"),
                     "motivo": t.get("motivazione") or t.get("motivo") or t.get("motivo_apertura"),
                 }, "REGISTRO_TRADE_LIVE.json (ticket esatto, %s)" % chiave_lista
+
+    # Fallback prudente: ticket mancante/non trovato nel registro ma tentativo unico
+    # coerente per asset+direzione+tempo+prezzo eseguito. NON attribuisce se i candidati
+    # coerenti puntano a formazioni diverse (ambiguità reale: meglio NON_DISP che inventare).
+    ap = num(pos.get("apertura_ts"))
+    ingresso = num(pos.get("ingresso"), positivo=True)
+    lato = pos.get("lato")
+    dir_pos = "BUY" if lato == "BUY" else "SELL" if lato == "SELL" else _dir_testo(pos.get("direzione"))
+    asset = str(pos.get("asset") or "").strip().upper()
+    candidati_registro = []
+    if ap is not None and ingresso is not None and dir_pos and asset:
+        for chiave_lista in ("tentativi", "aperture"):
+            for t in (registro.get(chiave_lista) or []):
+                if not isinstance(t, dict):
+                    continue
+                # solo candidati senza ticket o con ticket diverso: qui il ticket esatto è già fallito
+                nome = _norm_nome_formazione(t.get("nome_formazione") or t.get("strategia"))
+                if not nome:
+                    continue
+                asset_t = str(t.get("asset") or t.get("simbolo") or "").strip().upper()
+                if asset_t != asset:
+                    continue
+                dir_t = _dir_testo(t.get("direzione_testo") or t.get("direzione"))
+                if dir_t != dir_pos:
+                    continue
+                tseg = ts_iso(t.get("timestamp_opportunita_utc") or t.get("timestamp_segnale_utc") or t.get("barra_utc"))
+                if tseg is None:
+                    continue
+                minuti = (ap - tseg) / 60.0
+                if minuti < -5 or minuti > min(max_minuti, 15):
+                    continue
+                prezzo_t = num(t.get("prezzo_eseguito") or t.get("entry_riprezzato") or t.get("prezzo_segnale") or t.get("entry"), positivo=True)
+                if prezzo_t is None:
+                    continue
+                err = abs(prezzo_t - ingresso) / ingresso
+                if err > 0.0015:
+                    continue
+                candidati_registro.append({
+                    "chiave_lista": chiave_lista,
+                    "nome": nome,
+                    "minuti": round(minuti, 3),
+                    "err_prezzo": round(err, 6),
+                    "timestamp": t.get("timestamp_opportunita_utc") or t.get("timestamp_segnale_utc") or t.get("barra_utc"),
+                    "prezzo": prezzo_t,
+                    "ticket_registro": t.get("ticket"),
+                })
+    dettaglio_ambig = None
+    if candidati_registro:
+        nomi = sorted({c["nome"] for c in candidati_registro})
+        candidati_registro.sort(key=lambda x: (abs(x["minuti"]), x["err_prezzo"]))
+        if len(nomi) == 1:
+            scelto = candidati_registro[0]
+            return nomi[0], {
+                "motivo": "ticket posizione non trovato nel registro; match unico per asset/direzione/tempo/prezzo",
+                "ticket_posizione": pos.get("ticket"),
+                "ticket_registro": scelto.get("ticket_registro"),
+                "timestamp_opportunita_utc": scelto.get("timestamp"),
+                "distanza_dall_apertura_minuti": scelto.get("minuti"),
+                "err_prezzo": scelto.get("err_prezzo"),
+                "candidati_coerenti": len(candidati_registro),
+                "nomi_candidati": nomi,
+            }, "REGISTRO_TRADE_LIVE.json (match unico senza ticket, %s)" % scelto["chiave_lista"]
+        # ambiguità reale: più formazioni possibili
+        dettaglio_ambig = {
+            "motivo": "ticket posizione non trovato nel registro; candidati coerenti ma formazioni diverse (ambiguità)",
+            "ticket_posizione": pos.get("ticket"),
+            "candidati_coerenti": len(candidati_registro),
+            "nomi_candidati": nomi,
+            "candidati_top": candidati_registro[:5],
+        }
 
     ap = num(pos.get("apertura_ts"))
     ingresso, sl, tp = (num(pos.get(k), positivo=True) for k in ("ingresso", "sl", "tp"))
@@ -643,9 +729,13 @@ def attribuisci_strategia(pos, sorgenti, max_minuti=180):
         migliori.append((punteggio, minuti, o))
 
     if not migliori:
+        if dettaglio_ambig:
+            return NON_DISP, dettaglio_ambig, NON_DISP
         return NON_DISP, {
             "motivo": "nessuna opportunità con asset/direzione/prezzi coerenti nei %d minuti precedenti l'apertura" % max_minuti,
             "opportunita_esaminate": len(sorgenti["fonti"].get("opportunita") or []),
+            "ticket_posizione": pos.get("ticket"),
+            "ticket_trovato_in_registro": False,
         }, NON_DISP
 
     migliori.sort(key=lambda x: x[0])
