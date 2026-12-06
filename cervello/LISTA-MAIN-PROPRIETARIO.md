@@ -326,22 +326,13 @@ sessione/agente).
     completo. RIMEDIO VERO (non ancora fatto): cache delle barre e dei pattern già calcolati,
     aggiungendo solo le candele nuove e invalidando solo la finestra toccata.
 
-60. **APERTO, CAUSA TROVATA** (3 dicembre 2026, notte) — SEGNALATO dal proprietario: un setup
-    "Valid BOS Pullback" perfetto su XAU/USD (confermato, con RR e struttura a posto) NON si è
-    aperto da solo, né su M5 né su M1. Trovato nel codice (`app.html`): i 9 indicatori del
-    "motore" (`FBL_MOTORE_REGOLE`, righe ~24698+: sweep, ifvg_sweep, ifvg_inv, trendline, hs,
-    hs_retest, triangoli, sweep15_c, ifvg_spike_c) girano in sottofondo su una copia invisibile
-    delle candele, indipendentemente dal grafico aperto (RICHIESTO esplicitamente dal
-    proprietario il 27 novembre: «le posizioni si devono aprire indifferentemente dal time
-    frame che si sta guardando»). **`valid_bos_pullback` e `no_wick_retest` non sono MAI stati
-    portati in quel motore**: il loro `compute()` (riga ~30377) gira solo sulle candele `rows`
-    del grafico che l'utente ha davanti in quel momento, sul timeframe che sta guardando — non
-    su quello impostato nel pannello Bot automatico. Se il setup si forma mentre il proprietario
-    guarda un altro asset/timeframe (o l'app è chiusa), per questi due indicatori non scatta
-    nessuna apertura automatica, a differenza degli altri 9. RIMEDIO (non ancora fatto):
-    migrare `valid_bos_pullback` e `no_wick_retest` dentro `FBL_MOTORE_REGOLE` (o un motore
-    gemello con la stessa logica di candele invisibili), cosi' tutti e 11 gli indicatori
-    automatici abbiano la stessa indipendenza dal grafico in primo piano.
+60. **PARZIALE, IN CORSO** (causa 3 dic 2026; fix minimo 6 dic 2026) - SEGNALATO dal proprietario: un setup
+    "Valid BOS Pullback" perfetto su XAU/USD (confermato, con RR e struttura a posto) NON si e'
+    aperto da solo, ne' su M5 ne' su M1. Causa 3 dic: `valid_bos_pullback` e `no_wick_retest` non erano
+    nel motore `FBL_MOTORE_REGOLE` (giravano solo sul grafico in primo piano). Fix minimo applicato in `app.html`:
+    - `FBL_MOTORE_REGOLE`: aggiunte regole `bos_pullback_obs` e `nowick_obs` in `soloOsserva:true` (indipendenti dal grafico) + segnali `bos_pullback`/`nowick` in `fblMotoreSegnale()`.
+    - Tentativo gate "struttura 3 livelli" nel compute/analista revertato perché rompeva test comportamentali esistenti (scaletta/R42).
+    Resta aperto: allineare completamente la detection BOS del motore regole all'albero swing completo del grafico (senza rompere casi legittimi) e collaudare su dati reali XAUUSD prima di togliere `soloOsserva`.
 
 ---
 

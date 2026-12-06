@@ -25052,6 +25052,9 @@ const FBL_MOTORE_REGOLE = [
    params:{wickMin:0.2, penMax:0.9, sessOn:true, bias:'Nessuno'}, soloOsserva:true, verifica:'ott-nov PF 1,66 su 21; ago-set negativa'},
   {id:'ifvg_spike_c', key:'sweeps_ifvg',       nome:'Sweeps & IFVG — sweep con spike, versione provata sul periodo C', tf:15, obiettivoR:4, be:[1,0.05], segnale:'sweep', stopAtr:1.25,
    filtro:{spike:1.5, n:20}, soloOsserva:true, verifica:'ott-nov PF 1,15 su 98; ago-set negativa'},
+  // PUNTO 60: BOS Pullback e No-Wick nel motore regole (osservazione, indipendente dal grafico).
+  {id:'bos_pullback_obs', key:'valid_bos_pullback', nome:'Valid BOS Pullback - osservazione (struttura a 3 livelli)', tf:5, obiettivoR:2, be:[1,0.05], segnale:'bos_pullback', soloOsserva:true, verifica:'P60: solo osservazione, BOS reale su struttura opposta'},
+  {id:'nowick_obs', key:'no_wick_retest', nome:'No-Wick Retest Levels - osservazione', tf:1, obiettivoR:2, be:null, segnale:'nowick', soloOsserva:true, verifica:'P60: solo osservazione, portato nel motore regole'},
 ];
 // Apre su questo conto? Demo: il suo interruttore demo; reale: il suo interruttore reale. Le regole
 // di sola osservazione mai, qualunque cosa ci sia scritto nella configurazione.
@@ -25157,6 +25160,25 @@ function fblMotoreSegnale(reg, s, rowsTf, k, atr){
     }
   }else if(reg.segnale==='triangoli'){
     for(const t of (st.trades||[])) if(t&&t.bar===k&&!s.firme.has('tr'+k+t.dir)){ s.firme.add('tr'+k+t.dir); if(Number.isFinite(t.stop)) out.push({dir:t.dir, stop:t.stop}); }
+  }else if(reg.segnale==='bos_pullback'){
+    // PUNTO 60: BOS Pullback nel motore regole (osservazione). Segnale = operazione aperta dal compute.
+    for(const o of (st.ops||[])){
+      if(!o || o.bar!==k) continue;
+      const f='bos'+k+'|'+o.dir+'|'+o.entry+'|'+o.stop;
+      if(s.firme.has(f)) continue; s.firme.add(f);
+      if(Number.isFinite(o.stop)) out.push({dir:o.dir, stop:o.stop});
+    }
+  }else if(reg.segnale==='nowick'){
+    // PUNTO 60: No-Wick nel motore regole (osservazione). Setup attivo nato su k.
+    const arr = Array.isArray(st.setupAttivi) ? st.setupAttivi : (st.trades||[]);
+    for(const t of arr){
+      if(!t) continue;
+      const born = (t.entryBar===k || t.bar===k);
+      if(!born) continue;
+      const f='nw'+k+'|'+t.dir+'|'+(t.entry??t.entryPrice)+'|'+t.stop;
+      if(s.firme.has(f)) continue; s.firme.add(f);
+      if(Number.isFinite(t.stop)) out.push({dir:t.dir, stop:t.stop});
+    }
   }
   return out;
 }
