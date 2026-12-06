@@ -472,6 +472,16 @@ Nota comune: sono tre modifiche a `app.html`; ognuna richiede il suo banco in `l
 il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo verde e un nuovo
 `CACHE_NAME`. Vanno fatte dopo la pubblicazione della 2.2.178, non dentro quella versione.
 
+
+## Punto 50 - Performance grafico dopo pannelli analisi/decisioni (6 dicembre 2026)
+
+- **Stato: IN CORSO (fix minimo applicato in repo, da collaudo GitHub/publish).**
+- **Segnale/profilo (riportato, 6 dic 2026, Playwright):** ogni `draw()` ricalcolava `fblAnalistaCalcola()` (JSON.stringify ~10k punti) e poi sempre `fblAnalistaDisegna()` che faceva merge/persist/dispatch evento anche a input invariato; `fblOppInfoGeoApplica()` poteva fare lavoro DOM/persist ridondante. Profilo riportato: 1 draw reale mousemove (4s), 9.8s scripting, ~794 chiamate getItem/localStorage/setItem. `moveViewport()` chiama `draw()` per pixel.
+- **Cura minima (app.html):** cache memoizzata per `fblAnalistaCalcola` su chiave reale input (`asset + n candele + indice fine + finestra + firma prima/ultima candela finestra + voci analista`). `fblAnalistaDisegna` mantiene il ridisegno canvas ma fa merge/persist (`fblDisegniPersistentiAggiungi`) e dispatch `fbl-analista-aggiornato` solo quando la chiave input/focus cambia (niente localStorage/evento a input invariato). `fblOppInfoGeoSalva`/`fblOppInfoGeoApplica` resi idempotenti (no scrittura localStorage / no update DOM se stato identico).
+- **Test comportamentale:** `laboratorio/app/analista_perf_memo.test.mjs` (4/4 PASS) verifica: stesso input => nessun evento/persistenza extra su 2?/3? draw; input cambiato => chiave cambia e notifica consentita; `fblOppInfoGeoSalva` scrive solo su cambio reale; `fblOppInfoGeoApplica` idempotente.
+- **Regressione mirata:** `analista_automatico.test.mjs` + `analista_punti_ab.test.mjs` + `analista_storia_lunga.test.mjs` = 26/26 PASS.
+- **Non fatto:** nessun commit/push; nessun tocco a installazione/ponte in uso; non eseguito collaudo completo (da fare su GitHub). Resta da misurare sul caso reale mousemove/moveViewport dopo publish.
+
 ## Come si aggiorna questo file
 
 1. Prima di lavorare su un punto: leggere la riga, capire cosa manca davvero (non supporre).

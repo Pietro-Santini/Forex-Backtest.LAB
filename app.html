@@ -28208,12 +28208,27 @@ let fblOppInfoGeo=(function(){
   }catch(e){}
   return base;
 })();
-function fblOppInfoGeoSalva(){ try{ localStorage.setItem(FBL_OPP_INFO_CHIAVE,JSON.stringify(fblOppInfoGeo)); }catch(e){} }
+let _fblOppInfoGeoUltimaSalva='';
+function fblOppInfoGeoFirma(){
+  return [!!fblOppInfoGeo.visibile,Math.round(fblOppInfoGeo.left),Math.round(fblOppInfoGeo.top),Math.round(fblOppInfoGeo.width),Math.round(fblOppInfoGeo.height)].join('|');
+}
+function fblOppInfoGeoSalva(){
+  try{
+    const firma=fblOppInfoGeoFirma();
+    if(firma===_fblOppInfoGeoUltimaSalva) return;
+    localStorage.setItem(FBL_OPP_INFO_CHIAVE,JSON.stringify(fblOppInfoGeo));
+    _fblOppInfoGeoUltimaSalva=firma;
+  }catch(e){}
+}
 function fblOppInfoGeoApplica(){
   const p=document.getElementById('fblOppInfoPanel'); if(!p)return;
-  p.style.display=fblOppInfoGeo.visibile?'block':'none';
-  p.style.left=Math.round(fblOppInfoGeo.left)+'px'; p.style.top=Math.round(fblOppInfoGeo.top)+'px';
-  p.style.width=Math.round(fblOppInfoGeo.width)+'px'; p.style.height=Math.round(fblOppInfoGeo.height)+'px';
+  const display=fblOppInfoGeo.visibile?'block':'none';
+  const left=Math.round(fblOppInfoGeo.left)+'px';
+  const top=Math.round(fblOppInfoGeo.top)+'px';
+  const width=Math.round(fblOppInfoGeo.width)+'px';
+  const height=Math.round(fblOppInfoGeo.height)+'px';
+  if(p.style.display===display && p.style.left===left && p.style.top===top && p.style.width===width && p.style.height===height) return;
+  p.style.display=display; p.style.left=left; p.style.top=top; p.style.width=width; p.style.height=height;
 }
 function fblOppInfoMostra(){ fblOppInfoGeo.visibile=true; fblOppInfoGeoApplica(); fblOppInfoGeoSalva(); }
 function fblOppInfoNascondi(){
@@ -28437,6 +28452,22 @@ let fblAnalistaVoci=(function(){
   return base;
 })();
 let fblAnalistaUltimo={oggetti:[],sufficienti:false,motivo:'dato non disponibile'};
+let _fblAnalistaCacheKey='';
+let _fblAnalistaCacheVal=null;
+let _fblAnalistaDisegnoKey='';
+function fblAnalistaChiave(serie,indice,opzioni){
+  const opz=opzioni||{};
+  const finestra=Math.max(6,Math.floor(fblAnalistaNumero(opz.finestra)||20));
+  const fine=(indice==null||!Array.isArray(serie)||indice>=serie.length)?((Array.isArray(serie)?serie.length:0)-1):Math.max(0,Math.floor(indice));
+  const n=Array.isArray(serie)?serie.length:0;
+  const start=Math.max(0,fine-finestra+1);
+  const a=Array.isArray(serie)&&serie[start]?serie[start]:null;
+  const b=Array.isArray(serie)&&serie[fine]?serie[fine]:null;
+  const sig=r=>{ if(!r||typeof r!=='object')return 'x'; return [r.date,r.t,r.time,r.open,r.high,r.low,r.close,r.volume].join(','); };
+  const asset=(typeof currentAssetKey!=='undefined'?String(currentAssetKey||''):'');
+  const voci=JSON.stringify(typeof fblAnalistaVoci!=='undefined'?fblAnalistaVoci:null);
+  return [asset,n,fine,finestra,sig(a),sig(b),voci].join('|');
+}
 function fblAnalistaNumero(v){
   const n=Number(v);
   return (v!=null&&Number.isFinite(n))?n:null;
@@ -28449,9 +28480,11 @@ function fblAnalistaTempo(r){
 }
 function fblAnalistaCalcola(serie,indice,opzioni){
   const opz=opzioni||{};
+  const _k=fblAnalistaChiave(serie,indice,opz);
+  if(_k && _k===_fblAnalistaCacheKey && _fblAnalistaCacheVal) return _fblAnalistaCacheVal;
   const finestra=Math.max(6,Math.floor(fblAnalistaNumero(opz.finestra)||20));
   const minBarre=Math.max(20,Math.floor(fblAnalistaNumero(opz.minimo)||40));
-  const vuoto=function(motivo){ return {oggetti:[],sufficienti:false,motivo:motivo}; };
+  const vuoto=function(motivo){ const r={oggetti:[],sufficienti:false,motivo:motivo}; _fblAnalistaCacheKey=_k; _fblAnalistaCacheVal=r; return r; };
   if(!Array.isArray(serie))return vuoto('dati insufficienti: serie di candele assente');
   if(serie.length<minBarre)return vuoto('dati insufficienti: '+serie.length+' candele, ne servono '+minBarre);
   const fine=(indice==null||indice>=serie.length)?serie.length-1:Math.max(0,Math.floor(indice));
@@ -28606,7 +28639,9 @@ function fblAnalistaCalcola(serie,indice,opzioni){
         'Order Block: ultima candela opposta prima dell\'impulso, zona di probabile rimbalzo '+fmtPrice(ob.prezzoA)+'-'+fmtPrice(ob.prezzoB));
     }
   }
-  return {oggetti:oggetti,sufficienti:true,motivo:'analisi calcolata su '+chiuse.length+' candele complete'};
+  const _ris={oggetti:oggetti,sufficienti:true,motivo:'analisi calcolata su '+chiuse.length+' candele complete'};
+  _fblAnalistaCacheKey=_k; _fblAnalistaCacheVal=_ris;
+  return _ris;
 }
 // Istante leggibile di un punto chiave (UTC, senza secondi): la stessa forma ovunque, così il
 // dettaglio di un analisi dice DOVE e QUANDO, non solo a che prezzo.
@@ -28637,13 +28672,16 @@ function fblPassoBarraMs(serie){
   return diff[Math.floor(diff.length/2)]||60000;
 }
 function fblAnalistaDisegna(ctx,g,serie,indice){
+  const _chiaveDisegno=fblAnalistaChiave(serie,indice,{finestra:20})+'|'+(fblDisegniFoco==null?'':String(fblDisegniFoco));
   let analisi;
   try{ analisi=fblAnalistaCalcola(serie,indice,{finestra:20}); }
   catch(e){ analisi={oggetti:[],sufficienti:false,motivo:'analisi non calcolabile: '+String(e&&e.message||e)}; }
-  // L'analisi Calcolata da rows e' solo l'ULTIMO giro: senza deposito i disegni delle candele
-  // precedenti sparivano a ogni draw. Si conservano per famiglia + tempo assoluto e si
-  // riuniscono al calcolo fresco, senza duplicare la stessa struttura.
-  try{ fblDisegniPersistentiAggiungi('analista',analisi.oggetti); }catch(e){}
+  const _stessoInput=_chiaveDisegno===_fblAnalistaDisegnoKey;
+  // Merge/persist/evento solo quando l'input cambia: ogni draw ridipinge il canvas, ma non deve
+  // riscrivere localStorage ne' notificare senza variazioni (causa lentezza punto 50).
+  if(!_stessoInput){
+    try{ fblDisegniPersistentiAggiungi('analista',analisi.oggetti); }catch(e){}
+  }
   const vistiDisegni=new Set(), oggettiUniti=[];
   for(const x of fblDisegniPersistentiVoci('analista').concat(analisi.oggetti||[])){
     if(!x||typeof x!=='object')continue;
@@ -28653,8 +28691,12 @@ function fblAnalistaDisegna(ctx,g,serie,indice){
   }
   analisi=Object.assign({},analisi,{oggetti:oggettiUniti,
     sufficienti:!!(analisi.sufficienti||oggettiUniti.length)});
+  const _cambiatoUltimo=!fblAnalistaUltimo||fblAnalistaUltimo.sufficienti!==analisi.sufficienti||fblAnalistaUltimo.motivo!==analisi.motivo||(fblAnalistaUltimo.oggetti||[]).length!==oggettiUniti.length||_fblAnalistaDisegnoKey!==_chiaveDisegno;
   fblAnalistaUltimo=analisi;
-  try{ document.dispatchEvent(new Event('fbl-analista-aggiornato')); }catch(e){}
+  _fblAnalistaDisegnoKey=_chiaveDisegno;
+  if(!_stessoInput || _cambiatoUltimo){
+    try{ document.dispatchEvent(new Event('fbl-analista-aggiornato')); }catch(e){}
+  }
   const attive={};
   FBL_ANALISTA_FAMIGLIE.forEach(function(f){ attive[f.id]=(fblAnalistaVoci[f.id]!==false); });
   const colore=function(famiglia){
