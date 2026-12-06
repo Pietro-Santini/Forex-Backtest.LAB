@@ -22,10 +22,19 @@ COLONNE = [
     "direzione",
     "orario_apertura_utc",
     "orario_chiusura_utc",
+    "durata_minuti",
     "sessione",
     "confidenza",
     "tecnica",
     "motivo_apertura",
+    "entry",
+    "sl",
+    "tp",
+    "prezzo_chiusura",
+    "lotti",
+    "motivo_chiusura",
+    "stop_toccato",
+    "target_toccato",
     "rr_realizzato",
     "pnl_eur",
     "esito",
@@ -88,16 +97,44 @@ def riga_csv(pos: dict[str, Any]) -> dict[str, Any]:
         pnl = pos.get("pnl")
     pnl = _nd(pnl)
 
+    # strategia: non fidarsi di "dato non disponibile" come stringa truthy; scendi nel dict.
+    tecnica = pos.get("tecnica")
+    if tecnica in (None, "", ND):
+        strat = pos.get("strategia")
+        if isinstance(strat, dict):
+            tecnica = strat.get("nome_formazione") or strat.get("tecnica") or strat.get("name")
+        elif isinstance(strat, str):
+            tecnica = strat
+    tecnica = _nd(tecnica)
+
+    motivo_chiusura = pos.get("motivo_chiusura")
+    if motivo_chiusura in (None, "", ND):
+        er = pos.get("esito_reale")
+        if isinstance(er, dict):
+            motivo_chiusura = er.get("motivo_chiusura") or er.get("motivo_broker")
+        elif isinstance(er, str):
+            motivo_chiusura = er
+    motivo_chiusura = _nd(motivo_chiusura)
+
     return {
         "ticket": _nd(pos.get("ticket")),
         "asset": _nd(pos.get("asset") or pos.get("simbolo")),
         "direzione": _nd(pos.get("direzione") or pos.get("direction")),
         "orario_apertura_utc": orario_apertura,
         "orario_chiusura_utc": orario_chiusura,
+        "durata_minuti": _nd(pos.get("durata_minuti") or (pos.get("esito_reale") or {}).get("durata_minuti") if isinstance(pos.get("esito_reale"), dict) else pos.get("durata_minuti")),
         "sessione": _nd(pos.get("sessione")),
         "confidenza": _nd(pos.get("confidenza")),
-        "tecnica": _nd(pos.get("tecnica") or pos.get("strategia")),
+        "tecnica": tecnica,
         "motivo_apertura": motivo,
+        "entry": _nd(pos.get("entry") or pos.get("ingresso") or pos.get("prezzo_apertura")),
+        "sl": _nd(pos.get("sl")),
+        "tp": _nd(pos.get("tp")),
+        "prezzo_chiusura": _nd(pos.get("prezzo_chiusura") or pos.get("uscita") or (pos.get("esito_reale") or {}).get("uscita") if isinstance(pos.get("esito_reale"), dict) else None),
+        "lotti": _nd(pos.get("lotti") or pos.get("volume")),
+        "motivo_chiusura": motivo_chiusura,
+        "stop_toccato": _nd(pos.get("stop_toccato") if pos.get("stop_toccato") is not None else ((pos.get("esito_reale") or {}).get("stop_toccato") if isinstance(pos.get("esito_reale"), dict) else None)),
+        "target_toccato": _nd(pos.get("target_toccato") if pos.get("target_toccato") is not None else ((pos.get("esito_reale") or {}).get("target_toccato") if isinstance(pos.get("esito_reale"), dict) else None)),
         "rr_realizzato": rr,
         "pnl_eur": pnl,
         "esito": _nd(pos.get("esito") or pos.get("esito_reale")),

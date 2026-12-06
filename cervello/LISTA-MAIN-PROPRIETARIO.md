@@ -383,6 +383,18 @@ sessione/agente).
     (eccezione rischio piccolo, e solo sopra pavimento 0.10%); P3 blocco duro RR<1.0 (RR minimo
     operativo resta 1.5) e NESSUN blocco target<10 pip. P4: guardia no-loss/profit-protection in
     demo già presente nel controllo posizioni; BE aggressivo 0.5R NON applicato (tensione dati).
+    **Punto 17 (compito misura BE 0.5R vs 1R) - MISURATO 6 dic 2026, repo-only:** confronto
+    backtest reale replay M1 (stesso motore/parametri, cambia solo `break_even_dopo_r`) su
+    Confluence C (`C_base_piu_sweep_a1`) + A base controllo, XAUUSD M15/M30/H1, modo libero +
+    prop_firm_prudente. Risultato: su 12/12 confronti vince 1.0R sia su PnL sia su PF
+    (0.5R vince 0/12 PnL, 0/12 PF; DD meglio 0.5R solo 4/12). Delta medio 0.5R-1.0R: PnL -475.78 EUR,
+    PF -0.087. 0.5R taglia troppo presto (molti BE, R medio crolla; es. H1 base PF 0.976 vs 1.126,
+    M30 base PF 0.983 vs 1.079). **Decisione:** mantenere default/regola unica BE a 1.0R
+    (`SOGLIA_R_BREAKEVEN` default 1.0 in `controllo_posizioni_live.py`; `break_even_dopo_r=1.0`
+    nei backtest confluence). NON applicare 0.5R. Resta APERTO solo validazione live/forward
+    (nessun dato live/ponte usato) e conferma su altri asset/setup. Report:
+    `laboratorio/ricerca_strategie/risultati/misura_be_05r_vs_1r_confluence.md` (+json),
+    script: `laboratorio/ricerca_strategie/misura_be_05r_vs_1r_confluence.py`.
     Test: laboratorio/ricerca_strategie/guardie_stop_rr_test.py (28) + sizing/esecutore/decisore/analista verdi.
     Resta APERTO: P4 stop-profit su invalidazione demo da completare con metrica per-strategia;
     attribuzione esito/chiusura completa (ML_POST_TRADE ha motivo_chiusura assente 170/170).
@@ -542,14 +554,11 @@ equestFullscreen() veniva bloccato, ma non spostava le barre laterali né gestiv
     `app.html`, `laboratorio/**`, `cervello/*.md`); il punto 46 in lista/blame punta invece al test
     `un_file_troppo_piccolo_non_viene_lanciato`. Se il flaky "disco 100%" ricompare, serve il nome
     esatto del test o il log GitHub.
-46-bis. **APERTO** (osservato 2 volte il 2 dicembre 2026, notte, durante i collaudi della cura
-    sulle credenziali MT5) — `ombra_multi_asset.test.mjs` → "11. carico misurato: compute per
-    coppia e costo per compute, non incrementabilita finta": fallisce quando il collaudo
-    completo gira con 10 banchi browser in parallelo (misura un tempo/rapporto di carico con
-    una soglia fissa), ma passa sempre isolato (12/12 due volte di seguito). Sospetto: soglia
-    troppo stretta per la contesa di CPU con 10 Chromium in parallelo. Non indagato a fondo né
-    corretto: se continua a far cadere i collaudi, allargare la tolleranza o spostarlo fuori
-    dal giro parallelo.
+46-bis. **FATTO (fix minimo misurato, 6 dicembre 2026; conferma finale = collaudo GitHub)** ? `ombra_multi_asset.test.mjs` caso "11. carico misurato: compute per coppia e costo per compute, non incrementabilita finta".
+    **Misura (prima della cura):** eseguito il test isolato 10 volte (`node --test --test-name-pattern="11\. carico misurato" app/ombra_multi_asset.test.mjs`, da `laboratorio/`). Tutti 10/10 pass. Numeri raccolti (min di 3 giri per misura, come nel test): `deltaUno` 8.4..42.8 ms, `deltaDue` 35.4..73.1 ms, `rapporto deltaDue/deltaUno` 0.946..4.906 (run: 2.198, 1.035, 4.738, 1.563, 4.906, 1.933, 2.812, 2.000, 0.946, 1.226). I conti di compute sono stabili in ogni run: 70/70/140/140 (1 regola x 7 asset x 5 tf x 2 compute; 2 regole = doppio).
+    **Lettura:** il rapporto di tempo ? molto disperso per jitter/GC/contesa CPU (min 0.95, max 4.91 nello stesso test isolato) pur con conteggi identici; sotto collaudo parallelo (20 browser) pu? peggiorare/invertire, quindi una soglia temporale ? non deterministica. La prova comportamentale reale ? il conteggio lineare dei compute.
+    **Fix:** rimosso l'assert temporale residuo `deltaUno > 0 && deltaDue > 0` (unico residuo fragile dopo la rimozione delle vecchie soglie 1.2..3.5/0.5..2). Lasciate come asserzioni dure le verifiche deterministiche: 70 compute (1 regola), 140 (2 regole), rapporto compute == 2, pi? `assert.deepEqual(errori, [])`. I tempi/delta/rapporto restano stampati come diagnostico nel log (`carico ombra:`).
+    **Prova dopo fix:** test mirato verde (1/1 pass). I 10 run misurati sopra sono la base di dispersione. Non eseguito collaudo browser completo (costoso/conteso); fa fede GitHub. File: `laboratorio/app/ombra_multi_asset.test.mjs`.
 47. **APERTO** — Riarmare un Monitor di sorveglianza su ponte/MT5 se necessario.
 48. **REGOLA PERMANENTE** — Dopo ogni nuova cura: aggiornare SIA questo file SIA
     `RICHIESTE-SESSIONE-30-NOVEMBRE.md` con stato e prova, mai riscrivere lo storico.
@@ -577,12 +586,16 @@ equestFullscreen() veniva bloccato, ma non spostava le barre laterali né gestiv
     che chiama sempre `fblLiveOppAggiorna()` (rotta `/live/opportunita`) prima di rileggere,
     sia all'apertura che a ogni giro del timer. Versione 2.2.167. Resta da verificare dal vivo
     con il pannello aperto senza l'overlay sul grafico.
-53. **APERTO** — Posizioni chiuse aperte dal bot (non quelle aperte a mano dal proprietario né
-    quelle delle sale segnali Telegram): per ciascuna va scritto il risultato COMPLETO (non solo
-    SL/TP/BE) E la strategia che l'ha aperta (uno dei 9 indicatori o l'analisi ICT), mai "dato non
-    disponibile" per queste. Oggi risulta "dato non disponibile" per le posizioni vecchie (vedi
-    [[attribuzione-strategia]] in memoria) — capire se il campo esiste già nel registro e non
-    viene scritto, o manca del tutto, prima di proporre una cura.
+53. **PARZIALE (6 dicembre 2026, misura+fix codice)** - Posizioni bot chiuse: strategia/risultato completo.
+    Misura (ML_POST_TRADE 117 chiusi bot): strategia presente 117/117 (fonte REGISTRO_TRADE_LIVE ticket/tentativi)
+    ma risultato incompleto 117/117 (durata/motivo/rr/prezzo_chiusura/stop-target persi nel ramo normalizzazione registro).
+    Causa: `ml_post_trade.normalizza_posizioni()` (ramo REGISTRO_TRADE_LIVE) + `esito_e_lezione()`/`costruisci_record()` non
+    propagavano quei campi; `export_posizioni_chiuse_csv.riga_csv()` poteva nascondere strategia quando `tecnica="dato non disponibile"`.
+    Fix (generazione futura): propagazione motivo/durata/prezzo_chiusura/stop-target/rr_realizzato + export CSV completo.
+    Test: `laboratorio/ricerca_strategie/export_posizioni_chiuse_csv_test.py` 3/3, `ml_post_trade_record_test.py` 3/3,
+    `python -m laboratorio.ricerca_strategie.ml_post_trade --selftest` 21/21.
+    Resta: rigenerare `ML_POST_TRADE.json`/CSV storici quando vuoi (no live) e verificare UI su dati aggiornati; `orario_chiusura_utc`
+    resta non disponibile se la fonte non lo fornisce.
 54. **FATTO E TESTATO** — Il custode (`custode_processi.py`, tiene vivi i 7 loop) partiva SOLO
     da un'attivita' pianificata "al login": morto alle 19:18 del 2 dicembre, nessuno lo rialzava
     fino alle 21:12 (quasi 3 ore senza analisi ne' aperture). SEGNALATO dal proprietario: «non

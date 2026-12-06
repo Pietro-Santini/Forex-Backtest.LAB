@@ -181,7 +181,10 @@ def _opportunita_reali() -> list[dict]:
         pytest.skip("opportunita reali non presenti in questa copia del repository")
     grezzo = json.loads(percorso.read_text(encoding="utf-8"))
     lista = grezzo if isinstance(grezzo, list) else (grezzo.get("opportunita") or [])
-    return [o for o in lista if isinstance(o, dict)]
+    opportunita = [o for o in lista if isinstance(o, dict)]
+    if not opportunita:
+        pytest.skip("opportunita reali vuote in questa copia del repository")
+    return opportunita
 
 
 def test_chiave_strategia_del_motore_e_quella_dell_esecutore_si_incontrano():

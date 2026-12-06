@@ -507,19 +507,42 @@ def normalizza_posizioni(sorgenti, giorni=7, now_ts=None):
     for t in ((sorgenti["fonti"].get("registro") or {}).get("tentativi") or []):
         if not isinstance(t, dict) or not t.get("ticket") or str(t["ticket"]) in visti:
             continue
-        ap = ts_iso(t.get("timestamp_riprezzo_utc") or t.get("timestamp_rilevamento_utc"))
+        ap = ts_iso(t.get("timestamp_riprezzo_utc") or t.get("timestamp_rilevamento_utc") or t.get("orario_apertura_utc") or t.get("apertura_utc"))
         if ap is None or ap < soglia:
             continue
+        esito_finale = str(t.get("esito_finale") or "")
+        stato_finale = esito_finale.upper().strip()
+        stato = "CHIUSA" if stato_finale and stato_finale not in ("APERTO", "OPEN", "NESSUNO", "NONE") else "APERTA"
+        stop_toccato = t.get("stop_toccato")
+        target_toccato = t.get("target_toccato")
+        motivo_esito = t.get("motivo_esito")
+        # Motivo broker specifico: preferisci SL/TP misurato, poi il testo del registro, poi lo stato generico.
+        if stop_toccato is True:
+            esito_broker = "SL"
+        elif target_toccato is True:
+            esito_broker = "TP"
+        elif motivo_esito not in (None, "", NON_DISP):
+            esito_broker = str(motivo_esito)
+        else:
+            esito_broker = esito_finale or NON_DISP
+        durata_secondi = num(t.get("durata_secondi"), positivo=True)
+        durata_minuti = round(durata_secondi / 60.0, 2) if durata_secondi is not None else None
+        prezzo_chiusura = num(t.get("prezzo_chiusura"), positivo=True)
+        chiusura_ts = ts_iso(t.get("chiusura_utc") or t.get("orario_chiusura_utc") or t.get("timestamp_chiusura_utc"))
+        chiusura_utc = iso_utc(chiusura_ts) if chiusura_ts is not None else NON_DISP
+        pnl = num(t.get("pl"))
+        rischio = num(t.get("rischio_euro_effettivo"), positivo=True) or num(t.get("rischio_euro"), positivo=True)
+        rr_realizzato = round(pnl / rischio, 4) if (pnl is not None and rischio) else None
         out.append({
             "ticket": t["ticket"],
             "asset": t.get("asset") or NON_DISP,
             "lato": normalizza_lato(t.get("direzione_testo")),
             "lotti": num(t.get("lotti"), positivo=True),
-            "ingresso": num(t.get("entry_riprezzato") or t.get("prezzo_segnale"), positivo=True),
+            "ingresso": num(t.get("prezzo_eseguito") or t.get("entry_riprezzato") or t.get("prezzo_segnale"), positivo=True),
             "sl": num(t.get("stop_riprezzato") or t.get("stop_segnale"), positivo=True),
             "tp": num(t.get("tp_riprezzato") or t.get("target_segnale"), positivo=True),
             "prezzo_corrente": num(t.get("prezzo_vivo"), positivo=True),
-            "profitto_eur": None,
+            "profitto_eur": pnl,
             "swap_eur": None,
             "commissioni_eur": None,
             "valore_unita_eur": num(t.get("valore_unita_euro"), positivo=True),
@@ -527,20 +550,34 @@ def normalizza_posizioni(sorgenti, giorni=7, now_ts=None):
             "point": None,
             "apertura_ts": ap,
             "apertura_utc": iso_utc(ap),
-            "chiusura_ts": None,
-            "chiusura_utc": NON_DISP,
-            "uscita": num(t.get("pl")) if False else None,
-            "stato": "CHIUSA" if t.get("esito_finale") else "APERTA",
-            "esito_broker": str(t.get("esito_finale") or NON_DISP),
+            "chiusura_ts": chiusura_ts,
+            "chiusura_utc": chiusura_utc,
+            "uscita": prezzo_chiusura,
+            "stato": stato,
+            "esito_broker": esito_broker,
             # 4 dicembre 2026: il motivo della chiusura (stop colpito / target raggiunto /
             # stop out del broker) e i due flag erano solo nel registro dell'esecutore: chi
             # imparava dall'esito non vedeva PERCHE' era chiusa. Ora viaggiano qui accanto.
-            "perche_chiusa": t.get("motivo_esito"),
-            "stop_toccato": t.get("stop_toccato"),
-            "target_toccato": t.get("target_toccato"),
-            "pnl_netto_eur": num(t.get("pl")),
+            "perche_chiusa": motivo_esito,
+            "stop_toccato": stop_toccato,
+            "target_toccato": target_toccato,
+            "durata_secondi": durata_secondi,
+            "pnl_netto_eur": pnl,
             "fonte": "REGISTRO_TRADE_LIVE.json",
-            "extra": {"nome_formazione": t.get("nome_formazione"), "motivo_esito": t.get("motivo_esito")},
+            "extra": {
+                "nome_formazione": t.get("nome_formazione"),
+                "motivo_esito": motivo_esito,
+                "durata_minuti": durata_minuti,
+                "durata_secondi": durata_secondi,
+                "prezzo_eseguito": num(t.get("prezzo_eseguito"), positivo=True),
+                "prezzo_chiusura": prezzo_chiusura,
+                "stop_toccato": stop_toccato,
+                "target_toccato": target_toccato,
+                "rr_realizzato": rr_realizzato,
+                "rischio_euro": rischio,
+                "confidenza": t.get("confidenza_etichetta") or t.get("confidenza"),
+                "strategia": t.get("strategia"),
+            },
         })
         visti.add(str(t["ticket"]))
 
@@ -1195,21 +1232,51 @@ def esito_e_lezione(pos, analisi, stats):
     sint = analisi["sintesi"]
     lezione = []
     if chiusa:
+        durata_minuti = extra.get("durata_minuti")
+        if durata_minuti in (None, "", NON_DISP):
+            durata_sec = num(pos.get("durata_secondi"), positivo=True)
+            if durata_sec is not None:
+                durata_minuti = round(durata_sec / 60.0, 2)
+        r_realizzato = (extra.get("uscita2") or {}).get("r_realizzato")
+        if r_realizzato in (None, "", NON_DISP):
+            r_realizzato = extra.get("rr_realizzato")
+        if r_realizzato in (None, "", NON_DISP):
+            pnl = num(pos.get("pnl_netto_eur"))
+            rischio = num(extra.get("rischio_euro"), positivo=True) or num(pos.get("rischio_euro"), positivo=True)
+            if pnl is not None and rischio:
+                r_realizzato = round(pnl / rischio, 4)
+        motivo_broker = pos.get("esito_broker")
+        # se il broker e' generico ("CHIUSO") ma abbiamo un motivo specifico, usa quello
+        if str(motivo_broker).upper() in ("CHIUSO", "CLOSED", "DONE", NON_DISP.upper()):
+            for candidato in (pos.get("perche_chiusa"), extra.get("motivo_esito")):
+                if candidato not in (None, "", NON_DISP):
+                    motivo_broker = candidato
+                    break
+        stop_toccato = pos.get("stop_toccato") if pos.get("stop_toccato") is not None else extra.get("stop_toccato")
+        target_toccato = pos.get("target_toccato") if pos.get("target_toccato") is not None else extra.get("target_toccato")
         esito = {
             "stato": "CHIUSA",
             "uscita": pos.get("uscita"),
             "pnl_netto_eur": pos.get("pnl_netto_eur"),
-            "motivo_broker": pos.get("esito_broker"),
+            "motivo_broker": motivo_broker,
+            "motivo_chiusura": pos.get("perche_chiusa") or extra.get("motivo_esito") or motivo_broker,
             "esito_dichiarato": extra.get("esito"),
-            "rr_affidabilita": extra.get("rr_affidabilita") or NON_DISP,
-            "durata_minuti": extra.get("durata_minuti"),
-            "r_realizzato": (extra.get("uscita2") or {}).get("r_realizzato"),
+            "rr_affidabilita": extra.get("rr_affidabilita") or ("calcolato da P/L e rischio dichiarato" if r_realizzato not in (None, "", NON_DISP) and extra.get("rr_affidabilita") in (None, "", NON_DISP) else NON_DISP),
+            "durata_minuti": durata_minuti,
+            "r_realizzato": r_realizzato,
+            "stop_toccato": stop_toccato,
+            "target_toccato": target_toccato,
             "classifica_validazione": extra.get("classifica_validazione"),
             "ragioni": extra.get("ragioni"),
         }
-        if str(pos.get("esito_broker")) == "SL":
+        if str(motivo_broker) == "SL" or stop_toccato is True:
             lezione.append("chiusura a SL: il livello registro %s e' stato toccato" %
                            (n(pos.get("sl"), int(num(pos.get("digits")) or 2))))
+        if str(motivo_broker) == "TP" or target_toccato is True:
+            lezione.append("chiusura a TP: il target %s e' stato raggiunto" %
+                           (n(pos.get("tp"), int(num(pos.get("digits")) or 2))))
+        if stop_toccato is False and target_toccato is False and pos.get("perche_chiusa"):
+            lezione.append("chiusura manuale/broker: %s" % pos.get("perche_chiusa"))
         if sint["choch_avverso"]:
             lezione.append("rottura di struttura avversa misurata su %s" % ", ".join(sint["choch_avverso"]))
         if isinstance(sint["mae_r_prima_chiusura_massimo"], (int, float)):
@@ -1428,6 +1495,15 @@ def costruisci_record(pos, sorgenti, stats):
             storico_sl = estratti.get("sl_spostamenti", []) or storico_sl
             storico_be = estratti.get("be_spostamenti", []) or storico_be
             storico_trailing = estratti.get("trailing_spostamenti", []) or storico_trailing
+    durata_minuti = None
+    if isinstance(esito, dict):
+        durata_minuti = esito.get("durata_minuti")
+    if durata_minuti in (None, "", NON_DISP):
+        ds = num(pos.get("durata_secondi"), positivo=True)
+        if ds is not None:
+            durata_minuti = round(ds / 60.0, 2)
+    stop_toccato = pos.get("stop_toccato") if pos.get("stop_toccato") is not None else (esito.get("stop_toccato") if isinstance(esito, dict) else None)
+    target_toccato = pos.get("target_toccato") if pos.get("target_toccato") is not None else (esito.get("target_toccato") if isinstance(esito, dict) else None)
     record = {
         "ticket": pos.get("ticket"),
         "asset": pos.get("asset"),
@@ -1436,6 +1512,7 @@ def costruisci_record(pos, sorgenti, stats):
         "entry": pos.get("ingresso"),
         "sl": pos.get("sl"),
         "tp": pos.get("tp"),
+        "prezzo_chiusura": pos.get("uscita"),
         "pnl_eur": pos.get("pnl_netto_eur"),
         "r_multiple": r_multiple,
         "r": r_multiple,
@@ -1446,6 +1523,7 @@ def costruisci_record(pos, sorgenti, stats):
         "chiusura_utc": pos.get("chiusura_utc"),
         "orario_apertura_utc": pos.get("apertura_utc"),
         "orario": pos.get("apertura_utc"),
+        "durata_minuti": durata_minuti,
         "sessione": sessione,
         "confidenza": confidenza,
         "tecnica": tecnica,
@@ -1453,6 +1531,8 @@ def costruisci_record(pos, sorgenti, stats):
         "motivo_apertura": motivo_apertura(pos_eff, formazione, dettaglio, fonte),
         "motivo_chiusura": motivo_chiusura,
         "motivo_chiusura_normalizzato": motivo_chiusura_normalizzato or NON_DISP,
+        "stop_toccato": stop_toccato,
+        "target_toccato": target_toccato,
         "sl_spostamenti": storico_sl,
         "be_spostamenti": storico_be,
         "trailing_spostamenti": storico_trailing,

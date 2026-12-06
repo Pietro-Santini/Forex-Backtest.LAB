@@ -1,126 +1,125 @@
-import csv
-import json
+﻿"""Punto 53: export/record posizioni bot chiuse deve mostrare strategia e risultato completo."""
+import importlib.util, os, json, csv, io
 
-from export_posizioni_chiuse_csv import (
-    COLONNE,
-    ND,
-    carica_posizioni_da_ml_post_trade,
-    esporta_csv,
-    estrai_posizioni_chiuse,
-    riga_csv,
-)
+QUI = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("ml_post_trade", os.path.join(QUI, "ml_post_trade.py"))
+ml = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ml)
+
+spec2 = importlib.util.spec_from_file_location("export_posizioni_chiuse_csv", os.path.join(QUI, "export_posizioni_chiuse_csv.py"))
+ex = importlib.util.module_from_spec(spec2)
+spec2.loader.exec_module(ex)
 
 
-def _campione():
-    return [
-        {
-            "ticket": 111,
-            "asset": "XAUUSD",
-            "direzione": "SELL",
-            "orario_apertura_utc": "2026-12-05T22:31:47Z",
-            "orario_chiusura_utc": "2026-12-05T23:10:00Z",
-            "sessione": "Sydney (22-23 UTC)",
-            "confidenza": "media",
-            "tecnica": "choch_mss",
-            "motivo_apertura": "segnale registrato: choch_mss",
-            "rr_realizzato": -1.0,
-            "pnl_eur": -13.44,
-            "esito": "LOSS",
-            "stato": "CHIUSA",
-            "fonte_posizione": "REGISTRO_TRADE_LIVE",
+def _sorgenti_registro_chiuso():
+    # record reale misurato da REGISTRO_TRADE_LIVE.json (ticket 153014903520)
+    return {
+        "posizioni_raw": [],
+        "fonti": {
+            "esiti": {"trade": []},
+            "registro": {
+                "tentativi": [
+                    {
+                        "ticket": 153014903520,
+                        "asset": "XAUUSD",
+                        "direzione_testo": "LONG",
+                        "nome_formazione": "sweep_liquidita",
+                        "strategia": "sweep_liquidita|XAUUSD",
+                        "esito_finale": "CHIUSO",
+                        "pl": -23.11,
+                        "durata_secondi": 45,
+                        "stop_toccato": True,
+                        "target_toccato": False,
+                        "motivo_esito": "fallimento: stop colpito, il deal di chiusura riporta il motivo SL",
+                        "prezzo_eseguito": 3761.54,
+                        "prezzo_chiusura": 3758.76,
+                        "prezzo_segnale": 3761.93,
+                        "stop_segnale": 3758.76,
+                        "target_segnale": 3768.27,
+                        "rischio_euro": 24.21,
+                        "lotti": 0.09,
+                        "timestamp_rilevamento_utc": "2026-12-04T18:03:07Z",
+                        "timestamp_opportunita_utc": "2026-12-04T18:02:51Z",
+                        "sessione": "New York (13:00-22:00 UTC)",
+                        "confidenza_etichetta": "alta",
+                        "confidenza_punteggio": 78,
+                        "rr_segnale": 2.0,
+                    }
+                ]
+            },
+            "uscita2": {"trade": []},
         },
-        {
-            "ticket": 222,
-            "asset": "EURUSD",
-            "direzione": "BUY",
-            "apertura_utc": "2026-12-05T10:00:00Z",
-            "chiusura_utc": "2026-12-05T11:00:00Z",
-            "sessione": "Londra",
-            "confidenza": "alta",
-            "tecnica": "",  # mancante -> ND
-            "perche_aperta": {"motivazione": "breakout confermato"},
-            # motivo_apertura assente -> fallback perche_aperta.motivazione
-            "rr_realizzato": None,  # mancante -> ND
-            "pnl_eur": 5.0,
-            "esito": "WIN",
-            "stato": "CHIUSA",
-            "fonte_posizione": "REGISTRO_TRADE_LIVE",
-        },
-        {
-            "ticket": 333,
-            "asset": "GBPUSD",
-            "direzione": "BUY",
-            "stato": "APERTA",
-            "esito": "OPEN",
-            "sessione": "NY",
-            "confidenza": "bassa",
-            "tecnica": "ict",
-            "motivo_apertura": "test",
-            "rr_realizzato": 0,
-            "pnl_eur": 0,
-        },
-    ]
+        "candele": {},
+    }
 
 
-def test_estrai_solo_chiuse():
-    pos = _campione()
-    chiuse = estrai_posizioni_chiuse(pos)
-    assert len(chiuse) == 2
-    assert all(p["stato"] == "CHIUSA" for p in chiuse)
-    assert {p["ticket"] for p in chiuse} == {111, 222}
+def test_registro_chiuso_mostra_strategia_e_risultato_completo():
+    sorgenti = _sorgenti_registro_chiuso()
+    pos = ml.normalizza_posizioni(sorgenti, giorni=9999, now_ts=ml.ts_iso("2026-12-06T00:00:00Z"))
+    assert len(pos) == 1
+    p = pos[0]
+    assert p["stato"] == "CHIUSA"
+    assert p["esito_broker"] == "SL"
+    assert p["perche_chiusa"] == "fallimento: stop colpito, il deal di chiusura riporta il motivo SL"
+    assert p["uscita"] == 3758.76
+    assert p["durata_secondi"] == 45.0
+    assert p["stop_toccato"] is True
+    assert p["target_toccato"] is False
+    assert p["pnl_netto_eur"] == -23.11
+    assert p["extra"]["rr_realizzato"] == -0.9546
+    assert p["extra"]["durata_minuti"] == 0.75
+
+    sorgenti_full = {"fonti": sorgenti["fonti"], "candele": {}}
+    stats = ml.statistiche_apprese(sorgenti_full)
+    rec = ml.costruisci_record(p, sorgenti_full, stats)
+
+    assert rec["tecnica"] == "sweep_liquidita"
+    assert rec["strategia"]["nome_formazione"] == "sweep_liquidita"
+    assert rec["motivo_chiusura"] == "fallimento: stop colpito, il deal di chiusura riporta il motivo SL"
+    assert rec["motivo_chiusura_normalizzato"] == "SL"
+    assert rec["rr_realizzato"] == -0.9546
+    assert rec["durata_minuti"] == 0.75
+    assert rec["prezzo_chiusura"] == 3758.76
+    assert rec["stop_toccato"] is True
+    assert rec["target_toccato"] is False
+    assert rec["esito"] == "LOSS"
+    assert rec["esito_reale"]["motivo_broker"] == "SL"
+    assert rec["esito_reale"]["durata_minuti"] == 0.75
+    assert rec["esito_reale"]["r_realizzato"] == -0.9546
 
 
-def test_riga_csv_mappa_campi_e_fallback_nd():
-    pos = _campione()[1]  # manca tecnica, manca rr_realizzato, motivo in perche_aperta
-    r = riga_csv(pos)
-    # colonne richieste presenti
-    for k in ["motivo_apertura", "sessione", "confidenza", "tecnica", "rr_realizzato", "esito"]:
-        assert k in r
-    assert r["motivo_apertura"] == "breakout confermato"
-    assert r["tecnica"] == ND
-    assert r["rr_realizzato"] == ND
-    assert r["sessione"] == "Londra"
-    assert r["confidenza"] == "alta"
-    assert r["esito"] == "WIN"
-    assert r["ticket"] == 222
-    assert r["asset"] == "EURUSD"
-    assert r["direzione"] == "BUY"
-    assert r["orario_apertura_utc"] == "2026-12-05T10:00:00Z"
-    assert r["pnl_eur"] == 5.0
+def test_export_csv_mostra_strategia_e_risultato_completo(tmp_path):
+    sorgenti = _sorgenti_registro_chiuso()
+    pos = ml.normalizza_posizioni(sorgenti, giorni=9999, now_ts=ml.ts_iso("2026-12-06T00:00:00Z"))
+    p = pos[0]
+    sorgenti_full = {"fonti": sorgenti["fonti"], "candele": {}}
+    stats = ml.statistiche_apprese(sorgenti_full)
+    rec = ml.costruisci_record(p, sorgenti_full, stats)
+
+    out = tmp_path / "chiuse.csv"
+    n = ex.esporta_csv([rec], out)
+    assert n == 1
+    righe = list(csv.DictReader(out.open(encoding="utf-8")))
+    assert len(righe) == 1
+    r = righe[0]
+    assert r["tecnica"] == "sweep_liquidita"
+    assert r["motivo_chiusura"] == "fallimento: stop colpito, il deal di chiusura riporta il motivo SL"
+    assert r["prezzo_chiusura"] == "3758.76"
+    assert r["durata_minuti"] == "0.75"
+    assert r["stop_toccato"] == "True"
+    assert r["target_toccato"] == "False"
+    assert r["rr_realizzato"] == "-0.9546"
+    assert r["pnl_eur"] == "-23.11"
+    assert r["esito"] == "LOSS"
 
 
-def test_esporta_csv_crea_file_con_colonne_e_righe(tmp_path):
-    src = tmp_path / "ml.json"
-    src.write_text(json.dumps({"posizioni": _campione()}), encoding="utf-8")
-    posizioni = carica_posizioni_da_ml_post_trade(src)
-    chiuse = estrai_posizioni_chiuse(posizioni)
-
-    out = tmp_path / "out" / "posizioni_chiuse_export.csv"
-    n = esporta_csv(chiuse, out)
-
-    assert n == 2
-    assert out.exists()
-
-    with out.open("r", encoding="utf-8", newline="") as f:
-        rows = list(csv.DictReader(f))
-
-    assert list(rows[0].keys()) == COLONNE
-    assert len(rows) == 2
-    # riga 1
-    assert rows[0]["ticket"] == "111"
-    assert rows[0]["motivo_apertura"] == "segnale registrato: choch_mss"
-    assert rows[0]["rr_realizzato"] == "-1.0"
-    assert rows[0]["esito"] == "LOSS"
-    # riga 2: fallback/ND
-    assert rows[1]["ticket"] == "222"
-    assert rows[1]["motivo_apertura"] == "breakout confermato"
-    assert rows[1]["tecnica"] == ND
-    assert rows[1]["rr_realizzato"] == ND
-    assert rows[1]["esito"] == "WIN"
-
-
-def test_carica_accetta_lista_top_level(tmp_path):
-    src = tmp_path / "list.json"
-    src.write_text(json.dumps(_campione()), encoding="utf-8")
-    pos = carica_posizioni_da_ml_post_trade(src)
-    assert len(pos) == 3
+def test_export_csv_non_nasconde_strategia_quando_tecnica_nd_ma_nome_presente():
+    pos = {
+        "ticket": 1, "asset": "XAUUSD", "direzione": "BUY", "stato": "CHIUSA",
+        "tecnica": "dato non disponibile",
+        "strategia": {"nome_formazione": "order_block", "fonte_attribuzione": "x"},
+        "orario_apertura_utc": "2026-01-01T00:00:00Z", "orario_chiusura_utc": "2026-01-01T01:00:00Z",
+        "pnl_eur": 10, "esito": "WIN", "rr_realizzato": 1.2,
+    }
+    r = ex.riga_csv(pos)
+    assert r["tecnica"] == "order_block"
