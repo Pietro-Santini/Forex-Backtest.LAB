@@ -482,6 +482,14 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Regressione mirata:** `analista_automatico.test.mjs` + `analista_punti_ab.test.mjs` + `analista_storia_lunga.test.mjs` = 26/26 PASS.
 - **Non fatto:** nessun commit/push; nessun tocco a installazione/ponte in uso; non eseguito collaudo completo (da fare su GitHub). Resta da misurare sul caso reale mousemove/moveViewport dopo publish.
 
+## Punto 34A - Sfarfallio pannello posizioni aperte (6 dicembre 2026)
+
+- **Stato: FIX MINIMO APPLICATO (da collaudo GitHub/publish).**
+- **Causa misurata:** `update()` rigenera HTML completo e `fblMorphHtml()` lo applica; il morph era posizionale (niente chiave riga). Con dati invariati non ricreava i nodi TR (0 remove/insert misurati), ma con rimozione/inserimento in mezzo poteva riciclare righe per indice.
+- **Fix:** morph keyed quando i figli hanno `data-pk` (riuso/move per chiave, nessuna ricreazione a chiave uguale); aggiunto `data-pk` stabile a righe posizioni MT5 (`mt5-<ticket>`), forex (`pos-<id>`) e gruppi (`grp-<chiave>`). Path posizionale invariato per altre tabelle.
+- **Test:** `laboratorio/app/posizioni_sfarfallio.test.mjs` 3/3 PASS (forex no-change, MT5 no-change, forex prezzo cambia ma stesse identità DOM). Sintassi app OK.
+- **Non fatto:** collaudo completo/GitHub in corso o da fare; nessun tocco a installazione/ponte in uso.
+
 ## Come si aggiorna questo file
 
 1. Prima di lavorare su un punto: leggere la riga, capire cosa manca davvero (non supporre).

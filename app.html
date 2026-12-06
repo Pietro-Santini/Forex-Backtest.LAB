@@ -15568,19 +15568,42 @@ function fblMorphAttributi(a,b){
  if(a.tagName==='BUTTON'||a.tagName==='INPUT')a.disabled=b.hasAttribute('disabled');
 }
 function fblMorphFigli(a,b){
- const ac=Array.from(a.childNodes), bc=Array.from(b.childNodes);
- const n=Math.min(ac.length,bc.length);
- for(let i=0;i<n;i++){
-  const x=ac[i], y=bc[i];
-  if(x.nodeType!==y.nodeType||(x.nodeType===1&&x.tagName!==y.tagName)){ a.replaceChild(y,x); continue; }
-  if(x.nodeType===3||x.nodeType===8){ if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue; continue; }
-  if(x.nodeType!==1)continue;
-  if(x.outerHTML===y.outerHTML)continue;
-  fblMorphAttributi(x,y);
-  fblMorphFigli(x,y);
- }
- for(let i=ac.length-1;i>=n;i--)a.removeChild(ac[i]);          // righe/nodi in meno: via dal fondo
- for(let i=n;i<bc.length;i++)a.appendChild(bc[i]);              // righe/nodi in piu': aggiunti in fondo
+  const ac=Array.from(a.childNodes), bc=Array.from(b.childNodes);
+  // Righe con chiave stabile (data-pk): si abbinano per chiave, non per posizione.
+  // Cosi' un refresh che cambia solo prezzo/P/L aggiorna la riga giusta in place, senza
+  // smontare e ricreare righe identiche (sfarfallio pannello posizioni, punto 34A).
+  const keyed = ac.length>0 && bc.length>0 && ac.every(n=>n.nodeType===1&&n.getAttribute&&n.getAttribute('data-pk'))
+    && bc.every(n=>n.nodeType===1&&n.getAttribute&&n.getAttribute('data-pk'));
+  if(keyed){
+   const map=new Map();
+   for(const x of ac){ const k=x.getAttribute('data-pk'); if(k!=null) map.set(k,x); }
+   const used=new Set();
+   let ref=a.firstChild;
+   for(const y of bc){
+    const k=y.getAttribute('data-pk');
+    let x=map.get(k);
+    if(!x || x.tagName!==y.tagName){ x=y; }
+    else {
+     used.add(x);
+     if(x.outerHTML!==y.outerHTML){ fblMorphAttributi(x,y); fblMorphFigli(x,y); }
+    }
+    if(x!==ref){ a.insertBefore(x,ref); } else { ref=ref.nextSibling; }
+   }
+   for(const x of ac){ if(!used.has(x) && !bc.includes(x)) a.removeChild(x); }
+   return;
+  }
+  const n=Math.min(ac.length,bc.length);
+  for(let i=0;i<n;i++){
+   const x=ac[i], y=bc[i];
+   if(x.nodeType!==y.nodeType||(x.nodeType===1&&x.tagName!==y.tagName)){ a.replaceChild(y,x); continue; }
+   if(x.nodeType===3||x.nodeType===8){ if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue; continue; }
+   if(x.nodeType!==1)continue;
+   if(x.outerHTML===y.outerHTML)continue;
+   fblMorphAttributi(x,y);
+   fblMorphFigli(x,y);
+  }
+  for(let i=ac.length-1;i>=n;i--)a.removeChild(ac[i]);          // righe/nodi in meno: via dal fondo
+  for(let i=n;i<bc.length;i++)a.appendChild(bc[i]);              // righe/nodi in piu': aggiunti in fondo
 }
 function fblMorphHtml(el,html){
  if(!el)return;
@@ -16874,7 +16897,7 @@ function update(){
    const origineMt5=(()=>{ try{ const tracciata=positions.find(x=>x&&String(x.mt5Ticket)===String(p.ticket));
      return (tracciata?fblOrigineBadgeHtml(tracciata):'<span title="Posizione aperta direttamente su MT5, non da un segnale" style="color:#9ca3af">Manuale</span>')
        +fblTipoBadgeHtml(p.symbol); }catch(e){ return ''; } })();
-   return `<tr><td>${i+1}</td><td>#${p.ticket}</td><td>${p.symbol}</td><td>${origineMt5}</td><td title="${escapeHtmlLite(fblOrarioEsecuzioneTitolo(p.time))}">${escapeHtmlLite(fblOrarioEsecuzione(p.time))}</td><td>${p.side}</td><td>${fmtPriceA(p.price_open,p.symbol)}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitleMt5}">${p.sl!=null?fmtPriceA(p.sl,p.symbol):'—'}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitleMt5}">${p.tp!=null?fmtPriceA(p.tp,p.symbol):'—'}</td><td>${rr}</td><td>${Number(p.volume).toFixed(2)}</td><td title="Non disponibile via bridge per la singola posizione">—</td><td>${fmtPriceA(p.price_current,p.symbol)}</td>`+plCell+
+   return `<tr data-pk="mt5-${escapeHtmlLite(String(p.ticket))}"><td>${i+1}</td><td>#${p.ticket}</td><td>${p.symbol}</td><td>${origineMt5}</td><td title="${escapeHtmlLite(fblOrarioEsecuzioneTitolo(p.time))}">${escapeHtmlLite(fblOrarioEsecuzione(p.time))}</td><td>${p.side}</td><td>${fmtPriceA(p.price_open,p.symbol)}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitleMt5}">${p.sl!=null?fmtPriceA(p.sl,p.symbol):'—'}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitleMt5}">${p.tp!=null?fmtPriceA(p.tp,p.symbol):'—'}</td><td>${rr}</td><td>${Number(p.volume).toFixed(2)}</td><td title="Non disponibile via bridge per la singola posizione">—</td><td>${fmtPriceA(p.price_current,p.symbol)}</td>`+plCell+
    // Richiesto esplicitamente: rimosso il pulsante "✏️ SL/TP" (non serve più) — restano solo
    // BE e Chiudi. modifyMt5TicketFromTable() più sotto resta definita ma non più agganciata a
    // nessun pulsante qui.
@@ -16980,7 +17003,7 @@ function update(){
      const zoneToggleTitle='Clicca per mostrare/nascondere il colore delle caselle TP/SL sul grafico (le linee restano visibili)';
      // RICHIESTO: la sala (o l'utente Syntra) scritta nella riga. Sta nella colonna "Sessione",
      // accanto all'etichetta della sessione: e' l'unica colonna che parla di provenienza.
-     const html=`<tr class="${isCurrentRow&&p===active?'focused':''}${figlia?' fblPosFiglia':''}"><td>${figlia?'↳ ':''}${numero}</td><td>${modeTag}${fblOrigineBadgeHtml(p)}${fblFamigliaBadgeHtml(posAsset)}</td><td>${posAsset}</td><td title="${escapeHtmlLite(fblOrarioEsecuzioneTitolo(p.openTime||p.startTime))}">${escapeHtmlLite(fblOrarioEsecuzione(p.openTime||p.startTime))}</td><td>${p.side}</td><td>${fmtPriceA(p.entry,posAsset)}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitle}">${slCellTxt}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitle}">${fmtPriceA(p.tp,posAsset)}</td><td>${riskRewardLabel(p.entry,p.rrSl??p.sl,p.tp)}</td><td>${p.lots.toFixed(2)}</td><td>${Number.isFinite(Number(p.marginUsed))&&Number(p.marginUsed)>0?euro(Number(p.marginUsed)):'–'}</td>`+curPriceCell+plCell+
+     const html=`<tr data-pk="pos-${escapeHtmlLite(String(p.id))}" class="${isCurrentRow&&p===active?'focused':''}${figlia?' fblPosFiglia':''}"><td>${figlia?'↳ ':''}${numero}</td><td>${modeTag}${fblOrigineBadgeHtml(p)}${fblFamigliaBadgeHtml(posAsset)}</td><td>${posAsset}</td><td title="${escapeHtmlLite(fblOrarioEsecuzioneTitolo(p.openTime||p.startTime))}">${escapeHtmlLite(fblOrarioEsecuzione(p.openTime||p.startTime))}</td><td>${p.side}</td><td>${fmtPriceA(p.entry,posAsset)}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitle}">${slCellTxt}</td><td class="slTpZoneToggleCell" title="${zoneToggleTitle}">${fmtPriceA(p.tp,posAsset)}</td><td>${riskRewardLabel(p.entry,p.rrSl??p.sl,p.tp)}</td><td>${p.lots.toFixed(2)}</td><td>${Number.isFinite(Number(p.marginUsed))&&Number(p.marginUsed)>0?euro(Number(p.marginUsed)):'–'}</td>`+curPriceCell+plCell+
      `<td><button class="miniBtn" data-gotoasset-pos-session="${sessionKey}" data-gotoasset-pos="${p.id}" title="Passa a ${modeTagPlain} / ${posAsset} e mostra questa posizione a grafico">${p.mt5Ticket!=null?'Vai a Grafico':'📍 Vai a grafico'}</button>${actionsCell}</td>`
      // LA STRISCIA DI VICINANZA, ultima colonna a destra: vedi fblStrisciaPosizione. Il prezzo
      // e' quello gia' calcolato per la riga (posPrice), cosi' striscia e numeri raccontano lo
@@ -17027,7 +17050,7 @@ function update(){
        ?`<button class="miniBtn" data-posgruppo-be="${escapeHtmlLite(g.chiave)}" title="Porta a pareggio lo stop di tutte e ${dati.length} le posizioni di questo gruppo">⚖️ BE</button>`
         +`<button class="miniBtn danger" data-posgruppo-chiudi="${escapeHtmlLite(g.chiave)}" title="Chiudi tutte e ${dati.length} le posizioni di questo gruppo in un colpo, con il risultato">Chiudi tutte</button>`
        :'';
-     return `<tr class="fblPosGruppo"><td><button class="miniBtn" data-posgruppo="${escapeHtmlLite(g.chiave)}" title="${titoloBtn}" style="padding:0 6px;min-width:0">${etichetta}</button> ${++posNum}</td>`
+     return `<tr data-pk="grp-${escapeHtmlLite(g.chiave)}" class="fblPosGruppo"><td><button class="miniBtn" data-posgruppo="${escapeHtmlLite(g.chiave)}" title="${titoloBtn}" style="padding:0 6px;min-width:0">${etichetta}</button> ${++posNum}</td>`
        +`<td>${primo.modeTag}${fblOrigineBadgeHtml(p0)}${fblFamigliaBadgeHtml(a0)} <span style="color:#8b96a5;font-size:10px;white-space:nowrap">${dati.length} posizioni</span></td>`
        +`<td>${a0}</td>`
       +`<td title="${escapeHtmlLite(fblOrarioEsecuzioneTitolo(p0.openTime||p0.startTime))}">${escapeHtmlLite(fblOrarioEsecuzione(p0.openTime||p0.startTime))}</td>`
