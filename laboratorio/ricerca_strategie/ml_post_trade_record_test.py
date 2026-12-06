@@ -150,3 +150,77 @@ def test_attribuisci_strategia_ticket_esatto_vince_su_fallback():
     nome, dettaglio, fonte = m.attribuisci_strategia(pos, sorgenti)
     assert nome == "choch_mss"
     assert "ticket esatto" in fonte
+
+
+def test_estrai_spostamenti_formato_reale_http200_senza_prima_dopo():
+    # formato journal reale (controllo_posizioni_live storico): niente prima/dopo,
+    # ma esito "HTTP 200: SL spostato a ..." conferma il movimento.
+    eventi = [
+        {"ticket": 10, "azione": "trailing_stop", "at": "2026-12-04T11:28:01Z",
+         "esito": "HTTP 200: SL spostato a 3750.5", "motivo": "trailing stop ...", "chiave": "k1"},
+        {"ticket": 10, "azione": "break_even", "at": "2026-12-04T11:20:00Z",
+         "esito": "HTTP 200: SL spostato a 46.154", "motivo": "break-even ...", "chiave": "k2"},
+        # rifiutato/proposta non devono contare come movimento reale
+        {"ticket": 10, "azione": "trailing_stop", "at": "2026-12-04T11:30:00Z",
+         "esito": "HTTP 500: errore", "motivo": "trailing...", "chiave": "k3"},
+        {"ticket": 10, "azione": "break_even", "at": "2026-12-04T11:31:00Z",
+         "esito": "proposta; non inviato perche' FBL_STOP_AUTOMATICO non e' 1", "motivo": "be...", "chiave": "k4"},
+        {"ticket": 11, "azione": "trailing_stop", "at": "2026-12-04T11:28:01Z",
+         "esito": "HTTP 200: SL spostato a 99.0", "motivo": "altro ticket", "chiave": "k5"},
+    ]
+    out = m.estrai_spostamenti_da_eventi_controllo(eventi, 10)
+    assert [v["chiave"] for v in out["sl_spostamenti"]] == ["k1", "k2"]
+    assert out["trailing_spostamenti"][0]["sl_dopo"] == 3750.5
+    assert out["trailing_spostamenti"][0]["sl_prima"] is None
+    assert out["be_spostamenti"][0]["sl_dopo"] == 46.154
+    # altro ticket isolato
+    out11 = m.estrai_spostamenti_da_eventi_controllo(eventi, 11)
+    assert len(out11["sl_spostamenti"]) == 1 and out11["sl_spostamenti"][0]["sl_dopo"] == 99.0
+
+
+def test_carica_sorgenti_cabla_journal_controllo_posizioni_end_to_end(tmp_path, monkeypatch):
+    # prepara risultati minimi + journal controllo_posizioni reale (formato HTTP 200)
+    risultati = tmp_path / "risultati"
+    risultati.mkdir()
+    # file sorgenti minimi (mancanti => carica_json_file gestisce stato mancante, ma qui creiamo vuoti)
+    for nome in m.FILE_SORGENTI.values():
+        (risultati / nome).write_text("{}", encoding="utf-8")
+    eventi = [
+        {"ticket": 777, "azione": "break_even", "at": "2026-12-04T11:20:00Z",
+         "esito": "HTTP 200: SL spostato a 2000.1", "motivo": "be", "chiave": "kbe"},
+        {"ticket": 777, "azione": "trailing_stop", "at": "2026-12-04T11:28:01Z",
+         "esito": "HTTP 200: SL spostato a 2005.5", "motivo": "trail", "chiave": "ktr"},
+    ]
+    (risultati / "controllo_posizioni_eventi_2026-12-04.json").write_text(
+        __import__("json").dumps(eventi), encoding="utf-8")
+
+    # no rete: opener che fallisce sempre
+    class _NoNet:
+        def open(self, *a, **k):
+            raise OSError("no net in test")
+    sorgenti = m.carica_sorgenti(base=str(tmp_path), opener=_NoNet(), giorni=7, includi_controllo_posizioni=True)
+    assert isinstance(sorgenti.get("controllo_posizioni_eventi"), list)
+    assert len(sorgenti["controllo_posizioni_eventi"]) == 2
+    assert sorgenti.get("controllo_posizioni_risultati_dir") == str(risultati)
+
+    # end-to-end: costruisci_record popola i contatori dal journal cablato
+    monkeypatch.setattr(m, "attribuisci_strategia", lambda pos, sorgenti: ("breakout", {"tecnica":"ICT_FVG","confidenza":0.8,"sessione":"Londra"}, "registro"))
+    monkeypatch.setattr(m, "sessione_da_utc", lambda ts, s1=None, s2=None: ("Londra", "stimata"))
+    monkeypatch.setattr(m, "analisi_post_apertura", lambda pos, sorgenti: {"per_timeframe":{}, "sintesi":{}})
+    monkeypatch.setattr(m, "costo_round_trip", lambda pos, sorgenti: {"costo_price":0.1})
+    monkeypatch.setattr(m, "proposte_miglioramento", lambda *a, **k: [])
+    monkeypatch.setattr(m, "esito_e_lezione", lambda *a, **k: ({"esito":"WIN","r_multiple":1.5,"motivo_chiusura":"TP"}, "ok"))
+    monkeypatch.setattr(m, "concetti_da_formazione", lambda f: ["FVG"])
+    pos = {"ticket":777,"asset":"XAUUSD","lato":"BUY","lotti":0.1,"ingresso":2000,"sl":1990,"tp":2020,
+           "pnl_netto_eur":50,"stato":"CHIUSA","apertura_utc":"2026-01-01T08:00:00Z","chiusura_utc":"2026-01-01T09:00:00Z",
+           "apertura_ts":1000,"chiusura_ts":2000,"extra":{},"fonte":"broker"}
+    rec = m.costruisci_record(pos, sorgenti, {})
+    assert rec["storico_sl_be_trailing_disponibile"] is True
+    assert len(rec["sl_spostamenti"]) == 2
+    assert len(rec["be_spostamenti"]) == 1
+    assert len(rec["trailing_spostamenti"]) == 1
+    assert {v["sl_dopo"] for v in rec["sl_spostamenti"]} == {2000.1, 2005.5}
+
+    # opt-out: nessun cablaggio quando disabilitato
+    sorgenti_off = m.carica_sorgenti(base=str(tmp_path), opener=_NoNet(), giorni=7, includi_controllo_posizioni=False)
+    assert sorgenti_off.get("controllo_posizioni_eventi") == []

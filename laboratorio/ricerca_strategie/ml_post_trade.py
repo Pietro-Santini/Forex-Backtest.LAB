@@ -32,6 +32,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import statistics
 import sys
 import urllib.parse
@@ -259,7 +260,7 @@ def normalizza_lato(valore):
 # Caricamento sorgenti (sola lettura) e firma di idempotenza
 # ---------------------------------------------------------------------------
 
-def carica_sorgenti(base=None, opener=None, giorni=7):
+def carica_sorgenti(base=None, opener=None, giorni=7, includi_controllo_posizioni=True):
     base = base or BASE_DIR
     risultati = os.path.join(base, "risultati")
     fonti = {}
@@ -269,6 +270,21 @@ def carica_sorgenti(base=None, opener=None, giorni=7):
         obj, digest, byte, stato = carica_json_file(os.path.join(risultati, nome))
         fonti[chiave] = obj if isinstance(obj, (dict, list)) else ({} if chiave != "opportunita" else [])
         dettaglio.append({"fonte": nome, "tipo": "file", "stato": stato, "byte": byte, "sha256": digest})
+
+    # Punto 13: journal controllo_posizioni_* (sola lettura). Serve al flusso reale
+    # per popolare sl_spostamenti/be_spostamenti/trailing_spostamenti nei record.
+    eventi_controllo_posizioni = []
+    if includi_controllo_posizioni:
+        try:
+            nomi_ctrl = sorted(n for n in os.listdir(risultati)
+                               if n.startswith("controllo_posizioni_eventi_") and n.endswith(".json"))
+        except OSError:
+            nomi_ctrl = []
+        for nome in nomi_ctrl:
+            obj, digest, byte, stato = carica_json_file(os.path.join(risultati, nome))
+            dettaglio.append({"fonte": nome, "tipo": "file", "stato": stato, "byte": byte, "sha256": digest})
+            if stato == "ok" and isinstance(obj, list):
+                eventi_controllo_posizioni.extend(e for e in obj if isinstance(e, dict))
 
     try:
         nomi_mercato = sorted(n for n in os.listdir(risultati)
@@ -385,6 +401,10 @@ def carica_sorgenti(base=None, opener=None, giorni=7):
         "account_history": account_history,
         "fonti": fonti,
         "candele": candele,
+        # Punto 13 (cablaggio end-to-end): eventi controllo posizioni disponibili al
+        # costruttore record; risultati_dir espone anche il percorso per fallback esplicito.
+        "controllo_posizioni_eventi": eventi_controllo_posizioni,
+        "controllo_posizioni_risultati_dir": risultati,
     }
 
 
@@ -1399,10 +1419,28 @@ def esito_e_lezione(pos, analisi, stats):
 # costruzione_record e report
 # ---------------------------------------------------------------------------
 
+def _numero_da_testo_sl(testo):
+    """Estrae un numero dopo 'SL spostato a ...' / 'spostato ... a ...' (formato journal reale)."""
+    if not isinstance(testo, str) or not testo:
+        return None
+    m = re.search(r"SL\s+spostato\s+a\s+(-?\d+(?:[.,]\d+)?)", testo, re.IGNORECASE)
+    if not m:
+        m = re.search(r"spostato\s+(?:allo\s+sl\s+del\s+gruppo\s*)?(?:a|\()\s*(-?\d+(?:[.,]\d+)?)", testo, re.IGNORECASE)
+    if not m:
+        return None
+    try:
+        return float(m.group(1).replace(",", "."))
+    except Exception:
+        return None
+
+
 def estrai_spostamenti_da_eventi_controllo(eventi, ticket):
     """Estrae storico SL/BE/trailing per ticket dai journal di controllo_posizioni.
-    Puro (no I/O). Registra solo eventi che portano un movimento SL dichiarato
-    (sl_dopo numerico e diverso da sl_prima). Deduplica per chiave evento."""
+    Puro (no I/O). Registra solo eventi che portano un movimento SL dichiarato.
+    Formati supportati (compatibilità flusso reale):
+    - nuovo: `prima.sl`/`dopo.sl` numerici espliciti (journal live corrente);
+    - reale storico: esito `HTTP 200: SL spostato a <prezzo>` (journal senza prima/dopo).
+    Deduplica per chiave evento."""
     out = {"sl_spostamenti": [], "be_spostamenti": [], "trailing_spostamenti": []}
     if not isinstance(eventi, list):
         return out
@@ -1417,11 +1455,19 @@ def estrai_spostamenti_da_eventi_controllo(eventi, ticket):
             continue
         prima = ev.get("prima") if isinstance(ev.get("prima"), dict) else {}
         dopo = ev.get("dopo") if isinstance(ev.get("dopo"), dict) else {}
-        sl_prima = prima.get("sl")
-        sl_dopo = dopo.get("sl")
+        sl_prima = prima.get("sl") if isinstance(prima.get("sl"), (int, float)) else None
+        sl_dopo = dopo.get("sl") if isinstance(dopo.get("sl"), (int, float)) else None
+        esito = ev.get("esito")
+        # Fallback formato reale: movimento confermato da HTTP 200 + numero SL nel testo.
+        if sl_dopo is None:
+            esito_s = str(esito or "")
+            if esito_s.startswith("HTTP 200"):
+                sl_dopo = _numero_da_testo_sl(esito_s)
+                if sl_dopo is None:
+                    sl_dopo = _numero_da_testo_sl(str(ev.get("motivo") or ""))
         if not isinstance(sl_dopo, (int, float)):
             continue
-        if sl_prima == sl_dopo:
+        if sl_prima is not None and sl_prima == sl_dopo:
             continue
         voce = {
             "at": ev.get("at"),
@@ -2258,8 +2304,9 @@ def deve_scrivere(firma, out_json=OUT_JSON, out_md=OUT_MD):
     return True, "fonti cambiate"
 
 
-def esegui(base=None, giorni=7, opener=None):
-    sorgenti = carica_sorgenti(base=base, giorni=giorni, opener=opener)
+def esegui(base=None, giorni=7, opener=None, includi_controllo_posizioni=True):
+    sorgenti = carica_sorgenti(base=base, giorni=giorni, opener=opener,
+                               includi_controllo_posizioni=includi_controllo_posizioni)
     snap = sorgenti["snapshot"]
     if not snap["verifica_demo"]:
         return {"stato": "BLOCCATO", "motivo": snap["motivo_verifica_demo"],
@@ -2608,10 +2655,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--selftest", action="store_true", help="esegue i casi di prova, senza rete e senza scritture")
     ap.add_argument("--giorni", type=int, default=7, help="finestra delle posizioni chiuse recenti (default 7)")
+    ap.add_argument("--no-controllo-posizioni", action="store_true",
+                    help="non caricare i journal controllo_posizioni_* (default: li carica)")
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()
-    esito = esegui(giorni=args.giorni)
+    esito = esegui(giorni=args.giorni, includi_controllo_posizioni=not args.no_controllo_posizioni)
     if esito.get("stato") == "BLOCCATO":
         print("BLOCCO: %s. Nessuna analisi, nessun ordine." % esito["motivo"])
         return 2
