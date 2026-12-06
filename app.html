@@ -39129,7 +39129,7 @@ async function fblAzioniSuPosizione(e){ // RICHIESTO ESPLICITAMENTE: click dentr
    return;
  }
  if(gotoId){
-   scrollToChart();
+   scrollToChart(true);
    // La tabella mostra ora le posizioni di TUTTE E 4 le sessioni: passiamo prima a quella
    // giusta (se diversa dall'attuale) con ensureSessionActive(), poi ci si sposta sul grafico.
    await jumpToPositionInSessionOnChart(gotoSession||currentMode(),gotoId);
@@ -39202,7 +39202,7 @@ $('journal').addEventListener('click',async e=>{
  // Come i pulsanti BUY/SELL e SET SL/TP/ENTRY, anche "Vai a grafico" porta subito la vista
  // sul grafico (utile soprattutto su mobile, dove il Trade Journal è più in basso nella
  // pagina e altrimenti bisognerebbe scorrere su a mano per vedere il risultato del click).
- scrollToChart();
+ scrollToChart(true);
  await jumpToTradeOnChart(Number(jumpIdx));
 });
 $('next').onclick=()=>forward(false);
@@ -39915,8 +39915,18 @@ $('randomBtn').addEventListener('click',async()=>{
 // Porta la vista sul grafico senza che l'utente debba scorrere manualmente: usata dai
 // pulsanti BUY/SELL e SET SL/TP/ENTRY, così dopo il click si vede subito cosa succede sul
 // grafico. Se il grafico è staccato in finestra flottante non c'è nulla da scorrere qui.
-function scrollToChart(){
- document.querySelector('.chartWrap')?.scrollIntoView({behavior:'smooth',block:'center'});
+function scrollToChart(explicit){
+ const wrap=document.querySelector('.chartWrap');
+ if(!wrap) return;
+ if(explicit !== true) return;
+ const r=wrap.getBoundingClientRect();
+ const vh=window.innerHeight||document.documentElement.clientHeight||0;
+ const vw=window.innerWidth||document.documentElement.clientWidth||0;
+ const visH=Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+ const visW=Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0));
+ // Gia in zona: almeno meta del grafico e visibile -> non spostare la pagina.
+ if(visH >= r.height * 0.5 && visW >= r.width * 0.5) return;
+ wrap.scrollIntoView({behavior:'smooth',block:'center'});
 }
 function panBy(amount){
  if(!rows.length)return;
@@ -43131,7 +43141,7 @@ const fblClicOrdinePendente=async e=>{
  const mt5CancelTicket=e.target.getAttribute('data-mt5-cancelpending');
  const gotoMt5Ticket=e.target.getAttribute('data-gotoasset-mt5pending');
  if(gotoMt5Ticket){
-   scrollToChart();
+   scrollToChart(true);
    // Nessun cambio sessione qui (a differenza di jumpToPendingInSessionOnChart): un ordine
    // pendente reale piazzato direttamente su MT5 non appartiene a nessuna delle 4 sessioni
    // simulate, è visibile qualunque sia quella a schermo — vedi jumpToMt5PendingOnChart.
@@ -43156,7 +43166,7 @@ const fblClicOrdinePendente=async e=>{
    return;
  }
  if(gotoId){
-   scrollToChart();
+   scrollToChart(true);
    // Come per le posizioni aperte: la tabella mostra ora gli ordini di TUTTE E 4 le sessioni,
    // quindi si passa prima a quella giusta se diversa dall'attuale.
    await jumpToPendingInSessionOnChart(gotoSession||currentMode(),gotoId);
@@ -64827,7 +64837,7 @@ async function krakenVaiAGrafico(simbolo){
  if(!trovato){ $('status').textContent='Non trovo a grafico un asset per '+simbolo+'.'; return; }
  krakenSelezionata=simbolo;
  try{ if($('market').value!==trovato){ $('market').value=trovato; $('market').dispatchEvent(new Event('change')); } }catch(e){}
- try{ scrollToChart(); }catch(e){}
+ try{ scrollToChart(true); }catch(e){}
  try{ krakenPosPannello(); draw(); }catch(e){}
 }
 // SPOSTARE LO STOP DI UNA POSIZIONE KRAKEN.

@@ -490,6 +490,14 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Test:** `laboratorio/app/posizioni_sfarfallio.test.mjs` 3/3 PASS (forex no-change, MT5 no-change, forex prezzo cambia ma stesse identità DOM). Sintassi app OK.
 - **Non fatto:** collaudo completo/GitHub in corso o da fare; nessun tocco a installazione/ponte in uso.
 
+## Punto 34C - Scroll indesiderato dopo ingresso (6 dicembre 2026)
+
+- **Stato: FIX MINIMO APPLICATO (da collaudo GitHub/publish).**
+- **Causa misurata:** `scrollToChart()` scrollava sempre (`scrollIntoView smooth/center`) anche con grafico già visibile e per chiamate non esplicite (es. BUY/SELL, arm SL/TP).
+- **Fix:** `scrollToChart(explicit)` non scrolla se chiamata non esplicita; per chiamate esplicite scrolla solo se il grafico è fuori zona. Flag `true` solo sui “Vai a grafico” espliciti (posizioni/journal/pending/Kraken).
+- **Test:** `laboratorio/app/scroll_chart_guardia.test.mjs` 3/3 PASS (ingresso non scrolla, non esplicito non scrolla, goto esplicito scrolla solo se fuori vista). Sintassi app OK.
+- **Non fatto:** collaudo completo/GitHub in corso o da fare; nessun tocco a installazione/ponte in uso.
+
 ## Come si aggiorna questo file
 
 1. Prima di lavorare su un punto: leggere la riga, capire cosa manca davvero (non supporre).
