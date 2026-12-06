@@ -500,9 +500,24 @@ equestFullscreen() veniva bloccato, ma non spostava le barre laterali né gestiv
 
 ## CAPITOLO 10 — Sicurezza
 
-44. **APERTO** — Spostare fuori dal repository/specchio le chiavi API trovate nella cartella
-    Desktop (`API KEY ANTHROPIC.txt`, `API_KEY_GENERALE-OMNIROUTE.txt`, `API_KEY_ORACLE.txt`,
-    `API_KEY_TOKEN_ACCESSO.txt`, `github-recovery-codes.txt`).
+44. **MISURATO / PARZIALE** (6 dicembre 2026) - Misura (senza leggere/stampare valori): nel repo
+    `Forex-Backtest.LAB` nessuno dei 5 file nominati e' presente/tracciato. Trovato
+    `installer_build/build/segnali_telegram/configurazione.json` (locale, NON tracciato, gia'
+    ignorato da `.gitignore`) con campi sensibili Telegram valorizzati (`api_id`, `api_hash`,
+    `telefono`, `chat`); l'esempio `installer_build/build/segnali_telegram/configurazione.esempio.json`
+    e' gia' presente e tracciato (valori finti/placeholder). Nello specchio Desktop
+    `C:\Users\pietro\Desktop\trading\backtest app\applicazione` i 5 file nominati esistono tutti
+    (untracked, NON ignorati dal `.gitignore` dello specchio): `API KEY ANTHROPIC.txt` (106 B),
+    `API_KEY_GENERALE-OMNIROUTE.txt` (35 B), `API_KEY_ORACLE.txt` (196 B),
+    `API_KEY_TOKEN_ACCESSO.txt` (52 B), `github-recovery-codes.txt` (206 B); risultano untracked anche
+    `capital-config.json` e `API Provider/` (da valutare). Fix applicato nel repo: `.gitignore`
+    rafforzato con `*API*KEY*.txt`, `*API KEY*.txt`, `*api*key*.txt`, `github-recovery-codes*.txt`,
+    `*recovery-codes*.txt` (verificato con `git check-ignore`). Nessun `git rm --cached` necessario
+    (nessun segreto tracciato). **Resta manuale (proprietario):** spostare i 5 file fuori dallo
+    specchio Desktop (destinazione sicura fuori repo, es. cartella credenziali gia' usata) e allineare
+    lo stesso `.gitignore` nello specchio; valutare/spostare anche `configurazione.json` reale del
+    ponte segnali fuori dal repo aggiornando il percorso usato dal ponte; verificare che
+    `capital-config.json` / `API Provider/` nello specchio non contengano segreti.
 45. **MISURATO / PARZIALE** (19 giugno 2026) — Verifica fatta: `guardia_git.py` girava solo come
     hook Claude Code (`.claude/settings.json`, PreToolUse Bash) nel repo vero. **NON girava** nello
     specchio Desktop (`C:\Users\pietro\Desktop\trading\backtest app\applicazione`): lì niente

@@ -36,6 +36,11 @@ utenti_server.json
 API Github.txt
 *token*.txt
 *TOKEN*.txt
+*API*KEY*.txt
+*API KEY*.txt
+*api*key*.txt
+github-recovery-codes*.txt
+*recovery-codes*.txt
 *.pem
 *.p12
 *.jks

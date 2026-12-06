@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "your-project-id",
+    "storage_bucket": "your-project-id"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+        "android_client_info": {
+          "package_name": "INSERISCI_VALORE"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "INSERISCI_VALORE",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "INSERISCI_VALORE",
+            "certificate_hash": "INSERISCI_VALORE"
+          }
+        },
+        {
+          "client_id": "INSERISCI_VALORE",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "INSERISCI_VALORE",
+            "certificate_hash": "INSERISCI_VALORE"
+          }
+        },
+        {
+          "client_id": "INSERISCI_VALORE",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "INSERISCI_API_KEY_FIREBASE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "INSERISCI_VALORE",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "INSERISCI_VALORE"
+}
