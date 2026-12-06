@@ -16,6 +16,8 @@ GARANZIE (come da SPEC):
 
 from __future__ import annotations
 
+import copy
+
 import argparse
 import json
 import os
@@ -487,6 +489,70 @@ def confluenze(oggetti_per_tf: dict[str, list[dict]], min_tf: int = MIN_TF_CONFL
 
 # ─── analisi completa multi-timeframe ──────────────────────────────────
 
+
+# Cache incrementale per (asset, tf): evita di ricalcolare i detector su TF la cui
+# serie non e' cambiata (caso tipico: polling ogni 3s / loop con solo ultima candela M1 nuova,
+# mentre H1/H4/D1 restano identici). Chiave = impronta della serie (len + t/ohlcv estremi).
+# La cache conserva SOLO gli oggetti "base" (detector puri, senza adesso_ts); il registro
+# concetti_ict viene sempre applicato dopo, perche' puo' dipendere da adesso_ts/correlati.
+_CACHE_TF_BASE = {}
+_CACHE_STATS = {"hit": 0, "miss": 0}
+
+
+def _impronta_candele(candele):
+    if not candele:
+        return (0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0)
+    c0 = candele[0]
+    c1 = candele[-1]
+    return (len(candele), c0["t"], c1["t"], c1["o"], c1["h"], c1["l"], c1["c"], c1.get("v", 0))
+
+
+def cache_analista_reset():
+    """Svuota la cache (usata dai test e da chi vuole forzare un recompute pieno)."""
+    _CACHE_TF_BASE.clear()
+    _CACHE_STATS["hit"] = 0
+    _CACHE_STATS["miss"] = 0
+
+
+def cache_analista_stats():
+    return dict(_CACHE_STATS)
+
+
+def _carica_base_tf(asset, tf, candele, pip_asset, toll_prezzo):
+    """Ritorna (oggetti_base, swings) per un TF, da cache o ricalcolati.
+
+    Cache per (asset,tf): se l'impronta della serie e' identica, riusa i pattern
+    senza ricalcolare. Se cambia solo la coda (nuova candela) l'impronta cambia e
+    quel TF viene ricalcolato; gli altri TF dello stesso asset restano in cache.
+    """
+    key = (asset, tf)
+    fp = _impronta_candele(candele)
+    entry = _CACHE_TF_BASE.get(key)
+    if entry is not None and entry["fp"] == fp:
+        _CACHE_STATS["hit"] += 1
+        return copy.deepcopy(entry["oggetti"]), copy.deepcopy(entry["swings"])
+
+    _CACHE_STATS["miss"] += 1
+    swings = swing_points(candele, FINESTRA_SWING)
+    eq_livelli = equal_highs_lows(swings, toll_prezzo)
+    oggetti = []
+    oggetti.extend(liquidity_sweep(candele, eq_livelli, pip_asset))
+    fvg_l = fvg_detector(candele)
+    oggetti.extend(fvg_l)
+    oggetti.extend(ifvg_detector(candele, fvg_l))
+    displacement_l = displacement_detector(candele)
+    oggetti.extend(order_block_detector(candele, displacement_l))
+    bos_l = bos_detector(candele, swings)
+    oggetti.extend(bos_l)
+    oggetti.extend(choch_detector(candele, swings, bos_l))
+    oggetti.extend(displacement_l)
+    oggetti.extend(premium_discount_detector(candele))
+    oggetti.extend(session_high_low(candele))
+    oggetti.extend(prev_day_high_low(candele))
+    _CACHE_TF_BASE[key] = {"fp": fp, "oggetti": copy.deepcopy(oggetti), "swings": copy.deepcopy(swings)}
+    return oggetti, swings
+
+
 def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json,
                    cache_serie: Optional[dict] = None) -> dict:
     """Analisi completa multi-timeframe per un asset.
@@ -537,32 +603,10 @@ def analizza_asset(asset: str, adesso_ts: Optional[int] = None, fetch=fetch_json
         if len(candele) < 50:
             continue
         
-        oggetti: list[dict] = []
-        
-        # Swing points
-        swings = swing_points(candele, FINESTRA_SWING)
-        # Equal highs/lows
-        # Tolleranza in unita' prezzo = 0.5 pip dell'asset
-        eq_livelli = equal_highs_lows(swings, toll_prezzo)
-        
-        # Rilevatori
-        oggetti.extend(liquidity_sweep(candele, eq_livelli, pip_asset))
-        # MISURATO: fvg_detector veniva chiamato ed esteso due volte (qui e nelle due righe
-        # sotto), duplicando ogni FVG nell'output. Un solo calcolo, riusato per IFVG.
-        fvg_l = fvg_detector(candele)
-        oggetti.extend(fvg_l)
-        oggetti.extend(ifvg_detector(candele, fvg_l))
-        displacement_l = displacement_detector(candele)
-        oggetti.extend(order_block_detector(candele, displacement_l))
-        bos_l = bos_detector(candele, swings)
-        oggetti.extend(bos_l)
-        # CHoCH non era mai richiamato: il cambio di carattere (primo BOS in direzione
-        # opposta al trend) non veniva mai rilevato.
-        oggetti.extend(choch_detector(candele, swings, bos_l))
-        oggetti.extend(displacement_l)
-        oggetti.extend(premium_discount_detector(candele))
-        oggetti.extend(session_high_low(candele))
-        oggetti.extend(prev_day_high_low(candele))
+        # Detector puri (costosi): riusati da cache quando la serie TF non cambia.
+        # La cache e' per (asset, tf) con impronta della serie: un polling identico o un TF
+        # non cambiato (es. H4/D1 mentre arriva solo una nuova M1) non viene ricalcolato.
+        oggetti, swings = _carica_base_tf(asset, tf, candele, pip_asset, toll_prezzo)
 
         # ─── concetti ICT a blocchi (registro dinamico in concetti_ict/) ───
         # Aggiungere un concetto = un file nuovo + una riga nel registro: qui non
