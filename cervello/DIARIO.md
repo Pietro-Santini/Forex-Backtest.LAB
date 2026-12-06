@@ -1,5 +1,12 @@
 # DIARIO
 
+## 2026-12-06 — Replay/backtest: interruttore auto-aperture bot/indicatori
+- Aggiunto in Impostazioni REPLAY il toggle `fbl_replay_auto_bot` (default ON, comportamento attuale): controlla se in replay/backtest bot e indicatori possono aprire posizioni automatiche.
+- OFF: in replay live e nel backtest storico CSV nessuna auto-apertura (BOS/indicatori/motore storico); restano solo le posizioni manuali. Live reale non influenzato.
+- Guardia applicata in `bosAutoApriOpsSetup()`, `bosPuoAutoAprireDemo/Storico()`, `fblMotorePuoiAprireStorico()`.
+- Test: `laboratorio/app/replay_auto_bot_toggle.test.mjs` (2 casi: guardie + simulazione apertura reale storico/replay). Sintassi `sintassi_app.mjs` OK.
+- Bump `sw.js` cache `v2.2.190`.
+
 ## 4 DICEMBRE 2026 - Indicazioni strategiche proprietario + difetto lottaggio 0.01 misurato
 
 Il proprietario ha dato indicazioni vincolanti da tenere in conto mentre si chiude la lista attuale

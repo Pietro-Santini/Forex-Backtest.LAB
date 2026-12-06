@@ -3424,7 +3424,15 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
              </label>
            </div>
            <div class="hint" style="margin:-2px 0 10px">Spento, in modalità backtest spariscono dal grafico <b>tutte</b> le righe dell'account MT5: posizioni aperte, storico, linee di entrata, target e stop. È il senso della modalità &mdash; un backtest pulito, come su un file CSV. Accendilo solo se vuoi confrontare quello che stai provando con quello che il conto ha già fatto.</div>
-           <div class="fbOptRow">
+                       <div class="fbOptRow">
+              <label style="flex:none;min-width:110px" title="Acceso: in replay/backtest gli indicatori e il bot possono aprire operazioni automatiche (come adesso). Spento: in replay/backtest non si apre NIENTE in automatico, nemmeno gli indicatori/bot; puoi aprire solo posizioni manuali. Non influisce sul live reale.">Auto bot/indicatori</label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer">
+                <input type="checkbox" id="fblReplayAutoBotChk">
+                in replay/backtest apri automaticamente le operazioni del bot
+              </label>
+            </div>
+            <div class="hint" style="margin:-2px 0 10px">Spento, in <b>replay</b> e nel <b>backtest storico</b> nessun indicatore e nessun bot apre operazioni in automatico: restano solo le posizioni che apri a mano (con stop valido). Il conto live reale non viene toccato da questa impostazione.</div>
+<div class="fbOptRow">
              <label style="flex:none;min-width:110px" title="Stesso interruttore, dal vivo: si accende e si spegne anche con il pulsante «🧪 Modalità backtest» nella barra del replay.">Stato attuale</label>
              <span id="fblBacktestModeStato" class="sub">spento</span>
            </div>
@@ -5471,6 +5479,25 @@ function fblBacktestModeImposta(v){ fblBacktestModeSalva(v); try{ fblBacktestMod
 // Vero solo quando la modalità backtest sta davvero facendo il suo mestiere: dentro il replay.
 // Fuori dal replay la modalità resta accesa come preferenza ma non cambia niente.
 function fblBacktestModeInUso(){ return fblBacktestModeAttivoOra()&&!!liveReplayActive; }
+
+ // REPLAY/BACKTEST: auto-aperture del bot/indicatori.
+ // Richiesta: interruttore in Impostazioni REPLAY che decide se, in replay/backtest, gli indicatori
+ // e il bot possono aprire operazioni automatiche. Default ON (comportamento attuale).
+ // OFF = in replay live e nel backtest storico CSV non si apre NIENTE in automatico (nemmeno gli
+ // indicatori/bot); restano possibili solo le posizioni manuali. NON tocca il live reale.
+ const FBL_REPLAY_AUTO_BOT_KEY='fbl_replay_auto_bot';
+ function fblReplayAutoBotLeggi(){ try{ const v=localStorage.getItem(FBL_REPLAY_AUTO_BOT_KEY); return v==null?true:v==='1'; }catch(e){ return true; } }
+ function fblReplayAutoBotSalva(v){ try{ localStorage.setItem(FBL_REPLAY_AUTO_BOT_KEY,v?'1':'0'); }catch(e){} }
+ function fblReplayAutoBotImposta(v){ fblReplayAutoBotSalva(v); try{ fblBacktestModeUi(); }catch(e){} }
+ function fblReplayAutoBotBloccato(){
+   try{
+     if(fblReplayAutoBotLeggi()) return false;
+     // live reale (MT5 live, non replay): mai bloccare
+     if(liveModeActive && !liveReplayActive) return false;
+     // replay live o backtest storico CSV: blocca auto-aperture bot/indicatori
+     return true;
+   }catch(e){ return false; }
+ }
 // SI VOGLIONO VEDERE LE POSIZIONI MT5 ANCHE IN MODALITA' BACKTEST?
 //
 // RICHIESTO dal proprietario (28 ottobre 2026): «quando attiviamo la modalita' backtest non deve
@@ -22300,6 +22327,7 @@ function bosStopPullback(s, p, r, i, cuscinetto) {
 function bosPuoAutoAprireDemo(p){
   try{
     if(fblAutoEmergenzaAttiva()) return false;
+    if(fblReplayAutoBotBloccato()) return false;
     if(!p || !p.autoOpenDemo) return false;
     if(!liveModeActive && !liveReplayActive) return false;
     if(!mt5Connected) return false;
@@ -22315,6 +22343,7 @@ function bosPuoAutoAprireDemo(p){
 function bosPuoAutoAprireStorico(p){
   try{
     if(fblAutoEmergenzaAttiva()) return false;
+    if(fblReplayAutoBotBloccato()) return false;
     if(!p || !p.autoOpenDemo) return false;
     if(liveModeActive || liveReplayActive) return false;
     return true;
@@ -22646,6 +22675,7 @@ function fblAutoInviaOrdineDemo(p, asset, op, o){
 }
 function bosAutoApriOpsSetup(st, p, setupId, i){
   try{
+    if(fblReplayAutoBotBloccato()) return; // impostazione REPLAY: blocca auto-aperture bot/indicatori in replay/backtest (non live reale)
     if(fblAutoEmergenzaAttiva()) return;   // vale anche per il ramo Storico e per il replay live
     const _idInd=(st&&st.ops&&st.ops[0]&&st.ops[0].indicatore)||'pullback';
     if(!bosPuoAutoAprireDemo(p) && !fblPuoAprireSulConto(p, _idInd) && !bosPuoAutoAprireStorico(p)) return;
@@ -25691,7 +25721,7 @@ setInterval(()=>{ try{ fblOmbraMultiGiro(false); }catch(e){} }, 180000);
 // =====================================================================================
 const FBL_MOTORE_STORICO_CANDELE=3000;
 const fblMotoreStatiS={};        // per regola: stato del calcolo in Storico (mai condiviso col Live)
-function fblMotorePuoiAprireStorico(){ return !fblAutoEmergenzaAttiva() && !liveModeActive && !liveReplayActive; }
+function fblMotorePuoiAprireStorico(){ return !fblAutoEmergenzaAttiva() && !fblReplayAutoBotBloccato() && !liveModeActive && !liveReplayActive; }
 function fblMotoreStatoStorico(reg){
   let s=fblMotoreStatiS[reg.id];
   if(!s){
@@ -69663,14 +69693,27 @@ fblBacktestModeAttivo=fblBacktestModeLeggi();
 setTimeout(()=>{ try{ fblBacktestModeUi(); }catch(e){} },500);
 // Interruttore nelle Impostazioni → Replay: è lo STESSO interruttore del pulsante nella barra
 // del replay, scritto nell'altro verso (dalle impostazioni verso il grafico).
-(function fblBacktestModeImpostazioni(){
-  function rifletti(){
-    const chk=document.getElementById('fblBacktestModeChk'); if(chk)chk.checked=fblBacktestModeAttivoOra();
-    const mt5=document.getElementById('fblBacktestMt5Chk'); if(mt5)mt5.checked=fblBacktestMostraMt5();
-    const st=document.getElementById('fblBacktestModeStato');
-    if(st)st.textContent=fblBacktestModeAttivoOra()?'acceso — nel replay vedi solo ciò che apri tu':'spento — nel replay si rivedono anche le posizioni dello storico';
-  }
-  function init(){
+  (function fblBacktestModeImpostazioni(){
+   function rifletti(){
+     const chk=document.getElementById('fblBacktestModeChk'); if(chk)chk.checked=fblBacktestModeAttivoOra();
+     const mt5=document.getElementById('fblBacktestMt5Chk'); if(mt5)mt5.checked=fblBacktestMostraMt5();
+     const autoBot=document.getElementById('fblReplayAutoBotChk'); if(autoBot)autoBot.checked=fblReplayAutoBotLeggi();
+     const st=document.getElementById('fblBacktestModeStato');
+     if(st)st.textContent=fblBacktestModeAttivoOra()?'acceso - nel replay vedi solo cio che apri tu':'spento - nel replay si rivedono anche le posizioni dello storico';
+   }
+function init(){
+     // Auto bot/indicatori in replay/backtest: default ON. OFF blocca auto-aperture solo in replay/backtest.
+     const autoBot=document.getElementById('fblReplayAutoBotChk');
+     if(autoBot&&!autoBot.dataset.collegato){
+       autoBot.dataset.collegato='1';
+       autoBot.addEventListener('change',()=>{
+         fblReplayAutoBotImposta(autoBot.checked);
+         rifletti();
+         try{ $('status').textContent=autoBot.checked
+           ?'Auto bot/indicatori in replay/backtest: ATTIVO.'
+           :'Auto bot/indicatori in replay/backtest: DISATTIVATO (solo posizioni manuali).'; }catch(e){}
+       });
+     }
     // L'interruttore delle posizioni MT5 si collega PRIMA, e per conto suo: vale anche quando
     // la modalità backtest è spenta (è una preferenza, non uno stato), e se si agganciasse
     // dentro il blocco qui sotto non esisterebbe finché la casella principale non c'è.
