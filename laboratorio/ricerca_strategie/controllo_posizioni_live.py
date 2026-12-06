@@ -1330,12 +1330,17 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
                     azione, esito = "rifiutato", f"{type(exc).__name__}: {exc}"
             chiavi.add(chiave)
             nome_formazione = strategia_per_ticket(ticket)
+            pos_ticket = next((d["pos"] for d in gruppo_d if d["ticket"] == ticket), {})
+            sl_prima = pos_ticket.get("sl") if isinstance(pos_ticket, dict) else None
             eventi_sl.append({
                 "at": rapporto["at"], "ticket": ticket, "asset": asset, "lato": lato,
                 "azione": azione, "pl_netto_eur": next(
                     (d["pl"] for d in gruppo_d if d["ticket"] == ticket), None),
                 "strategia": nome_formazione, "nome_formazione": nome_formazione,
                 "motivo": azione_sl["motivo"], "esito": esito, "struttura": None, "chiave": chiave,
+                "prima": {"sl": sl_prima},
+                "dopo": {"sl": nuovo_sl},
+                "perche": azione_sl["motivo"],
             })
 
     # PASSO 2ter: BREAK-EVEN E TRAILING AUTOMATICI (RICHIESTO dal proprietario, 3 dicembre

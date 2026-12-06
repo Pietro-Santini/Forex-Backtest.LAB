@@ -49,12 +49,14 @@ sessione/agente).
   chiuse, come sono stati spostati SL/BE/trailing/take profit, motivo apertura/chiusura, candela,
   orario/sessione, confidenza, tecnica/strategia, PNL, R. Deve analizzare sia posizioni aperte sia
   chiuse e calcolare una strategia migliore da applicare.
-- **Stato: IN CORSO (misura 4 dicembre 2026).** Misurati `ML_POST_TRADE.json` (153 posizioni campione) e `osserva_trade_eventi.json`:
-  - presenti: `strategia` 153/153, `sessione` annidata 153/153, `confidenza` annidata 88/153, `pnl_eur`/RR in osserva (`rr_nominale`/`rr_realizzato`), `sl/tp` snapshot.
-  - mancanti/da rendere espliciti: candela apertura, orario esplicito, motivo_apertura/motivo_chiusura top-level normalizzati, confidenza top-level sempre presente, spostamenti SL/BE/trailing/TP (storico), tecnica, R/r_multiple normalizzato ovunque, schema "funzionato/non funzionato" per ogni trade.
+- **Stato: IN CORSO (misura 4 dicembre 2026; normalizzazione schema 5 dicembre 2026).** Misurati `ML_POST_TRADE.json` (153 posizioni campione il 4 dic; 170 record presenti nel file repo al 5 dic) e `osserva_trade_eventi.json`.
+  - presenti (misura 5 dic): `strategia` 170/170, `sessione` 170/170, `confidenza` 170/170, `candela_apertura` 170/170, `motivo_apertura` 170/170, `motivo_chiusura` 170/170, `r_multiple` 170/170, `pnl_eur` 169/170.
+  - mancanti/da completare: storico reale `sl_spostamenti/be_spostamenti/trailing` (ora espliciti ma vuoti se non disponibili), `tecnica` valorizzata in tutti i casi reali, schema "funzionato/non funzionato" per ogni trade, ciclo continuo dimostrato con test end-to-end e uso nelle decisioni.
   - esistono ml_post_trade/osserva_trade/esiti_condivisi/motore_apprendimento/apprendimento_ict; va dimostrato il ciclo continuo e l'uso nelle decisioni.
-- **Obiettivo:** dati precisi per ogni trade -> schema preciso di cosa ha funzionato/non funzionato ->
-  miglioramento parametri/strategia. Ciclo dimostrabile con test.
+- **Cura repo 5 dic 2026:** `ml_post_trade.py` normalizza alias/campi espliciti (`orario`, `r`, `rr_realizzato`, `esito`, `tecnica`, `sl_spostamenti/be_spostamenti/trailing_spostamenti`, `storico_sl_be_trailing_disponibile`). Test: `laboratorio/ricerca_strategie/ml_post_trade_record_test.py` PASS (1/1).
+- **Cura repo 5 dic 2026 (ciclo end-to-end dimostrabile, lato repo):** `ml_post_trade.py` ora legge anche fallback grezzi `motivo_broker/perche_chiusa/motivo_esito` per normalizzare `motivo_chiusura`/`motivo_chiusura_normalizzato` e accetta `r_realizzato` (chiave singola, quella prodotta da `esito_e_lezione`) oltre a `rr_realizzato`. Test comportamentale end-to-end `laboratorio/ricerca_strategie/ciclo_apprendimento_end_to_end_test.py` PASS (1/1): record posizione chiusa -> `costruisci_record` produce campi chiave 0.B (orario, motivo_apertura, motivo_chiusura_normalizzato=SL, strategia/tecnica, esito, r/rr, sessione, confidenza) -> `normalizza_struttura_file` idempotente (0 modifiche al secondo passaggio) -> stesso record consumato da `motore_apprendimento.costruisci_report` (trade contato, chiave strategia allineata, nessun parametro sotto soglia/tetto prudenza) e da `apprendimento_ict.analizza` (attribuito, P/L e trade misurati). Regressione mirata verde: ml_post_trade_record + normalizza_record_apprendimento + apprendimento_ict + nuovo e2e = 36 PASS. `motore_apprendimento_test.py`: 24 PASS + 2 FAIL pre-esistenti dipendenti da dati reali `risultati/OPPORTUNITA_LIVE.json` assenti/vuoti nell'ambiente (non toccati).
+- **FATTO (repo, 6 dic 2026, export CSV posizioni chiuse — richiesta "Cap 0.C punto 36"):** creato `laboratorio/ricerca_strategie/export_posizioni_chiuse_csv.py` che legge `risultati/ML_POST_TRADE.json` (`posizioni`), filtra solo stato `CHIUSA` e scrive `risultati/posizioni_chiuse_export.csv`. Colonne: `ticket,asset,direzione,orario_apertura_utc,orario_chiusura_utc,sessione,confidenza,tecnica,motivo_apertura,rr_realizzato,pnl_eur,esito,stato,fonte` (copre i campi richiesti + utili). Dati mancanti -> `dato non disponibile` (nessun valore inventato); `motivo_apertura` ha fallback da `perche_aperta.motivazione`. Misura reale: 163 posizioni CHIUSE esportate su 173 totali (10 APERTA escluse). Test comportamentale: `laboratorio/ricerca_strategie/export_posizioni_chiuse_csv_test.py` 4/4 PASS (dati sintetici/tmp: filtro CHIUSE, mapping/fallback ND, CSV con colonne richieste e righe corrette). Nota: il "punto 36" numerico globale in lista è R2 tunnel inverso (cap. 8) — contenuto diverso; questo export è tracciato qui in 0.B perché riguarda le posizioni chiuse.
+- **Ancora bloccato/non dimostrato live:** produzione reale nuova che riempia `candela_apertura` nei record vecchi/live, storico reale `sl_spostamenti/be_spostamenti/trailing`, schema esplicito "funzionato/non funzionato" per ogni trade nei report decisionali, ciclo continuo H24 dimostrato sul PC proprietario (osservatore->ML->parametri) e uso effettivo nelle decisioni live. Nessun tocco a app/ponte/installer.
 
 ### C. Confidenza e qualità (obiettivo progressivo)
 - **Stato: FATTO (4 dicembre 2026, modulo misurato; soglia sale solo con dati).** Creato
@@ -97,19 +99,17 @@ sessione/agente).
    invii: 10 posizioni GBPUSD reali aperte dalla pipeline browser, 0 `INVIATO`/0 ticket nel
    registro Python e 825 tentativi `SCARTATO` con 502 (vedi DIARIO 3 dicembre sera).
 
-0-sexies. **APERTO, indagato il 3 dicembre 2026 — il registro dei trade non segna gli invii
-   riusciti.** MISURATO: `REGISTRO_TRADE_LIVE.json` ha 7364 tentativi, **0 `INVIATO`, 0 ticket**;
-   825 hanno `invio_tentato` (521 col 502 e 304 col 400, tutti `SCARTATO`). Nelle stessa finestra
-   il ponte ha registrato 20 aperture in `ordini_ponte.json` con commento `FBL-Demo-*`, e
-   `GET /positions` mostra 10 posizioni GBPUSD reali: 48 dei 53 commenti eseguiti non compaiono
-   affatto nel registro. Causa: `esecutore_demo_live.py` scrive il file intero SOLO a fine corsa
-   (`:2011`); le 18 corse che hanno fatto POST non sono arrivate alla scrittura, e corse successive
-   hanno riscritto il file con la propria fotografia. Difetto separato nel ponte:
-   `ponte_registra_ordine` salva `result.deal` mentre `/order/market` restituisce `result.order`,
-   quindi i due file non si ricongiungono per ticket. Da NON fare in questa release: toccare la
-   catena ordini mentre si pubblica la cura dei kwargs. Lavoro autonomo con tre test comportamentali
-   (persistenza subito dopo la POST; identificatore unico deal+order; riconciliazione delle quattro
-   fonti usando il commento `FBL-Demo-*` come chiave di join). Vedi DIARIO 3 dicembre, ultima voce.
+0-sexies. **IN CORSO (fix repo 5 dicembre 2026, da collaudare/pubblicare)** - il registro dei trade non segna gli invii
+   riusciti. MISURATO (3 dic): `REGISTRO_TRADE_LIVE.json` 0 INVIATO/0 ticket; 20 aperture in
+   `ordini_ponte.json` non riconciliate; causa = scrittura a fine corsa + `result.deal` vs `result.order`.
+   **Cura in repo (5 dic 2026):** (1) `installer_build/build/bridge.py`: `ticket_da_risultato_ordine()`
+   preferisce `order` poi `deal`; `ponte_registra_ordine()` salva ticket+deal+order e indicizza alias
+   (riconciliazione). (2) `esecutore_demo_live.py` aveva gia' giornale `ESITI_POST.jsonl` immediato +
+   `ripara_registro_da_giornale()` + `risolvi_pronto_invio()` (verificati).
+   **Test comportamentali verdi (4):** `laboratorio/ponte/test_0sexies_riconciliazione_ordini.py`
+   (preferenza order>deal; registrazione order+deal+alias; riparazione da giornale; reinserimento riga mancante).
+   **Resta da fare:** prova su collaudo completo/GitHub, poi Setup nuovo per effetto live; verificare
+   riconciliazione reale a 4 fonti su PC (commento `FBL-Demo-*`). Non toccata catena ordini live.
 
 0-quater. **CAUSA VERA MISURATA E CURATA NELLA 2.2.177 (3 dicembre 2026, sera).** Il primo
    `mt5.initialize()` di ogni processo dura 58-97 s con il terminale build 6368 (2 dic 2026) e la
@@ -329,8 +329,17 @@ sessione/agente).
     verificato già più rigido del necessario; §12 non si applica a questo modulo per
     costruzione (non apre mai posizioni, solo chiude/sposta SL — documentato nel file, non
     inventato un controllo a vuoto). 62/62 prove verdi (52 vecchie + 10 nuove).
-11. **APERTO** — Test su test prima di ogni nuova regola buy/sell: almeno 30 operazioni per
-    indicatore/strategia prima di qualsiasi miglioramento.
+11. **FATTO E TESTATO (6 dicembre 2026, test mirati verdi)** - Guardia minima campione prima di
+    qualsiasi miglioramento (correzione parametro / variante per sessione): costante testabile
+    `MINIMO_OPERAZIONI_PRIMA_DI_MIGLIORARE = 30` in `laboratorio/ricerca_strategie/motore_apprendimento.py`,
+    con `SOGLIA_CAMPIONE` e `SOGLIA_CAMPIONE_VARIANTE` vincolate a un pavimento fisso di 30 (anche via env non
+    si puo' scendere sotto). Il motore gia' bloccava sotto soglia; la soglia era 25 e la variante 15: allineate
+    alla regola 11. Integrazione coerente con il cervello (`cervello_decisioni`, default campione minimo 30).
+    Prove comportamentali: 29 trade = nessun parametro (solo lezione), 30 trade = miglioramento applicabile;
+    variante sessione bloccata con 18 trade e applicabile con 30. Test mirati verdi:
+    `motore_apprendimento.py --selftest` 41/41, `motore_apprendimento_test.py` 20 pass,
+    `motorello_appreso_cambia_decisione_test.py` + `ciclo_apprendimento_end_to_end_test.py` 15 pass/1 skip,
+    `cervello_esecutore_integrazione_test.py` + `cervello_decisioni_test.py` 17 pass. 
 12. **FATTO E TESTATO (2 dicembre 2026)** — Il decisore Python legge `/impostazioni-bot` ogni
     giro (`segnali_browser_decisore_loop.py`): RR minimo e tetto posizioni per asset del
     pannello sostituiscono i default fissi, e `master=false` blocca SEMPRE l'invio reale del
@@ -340,15 +349,21 @@ sessione/agente).
 
 ## CAPITOLO 3 — Gestione intelligente delle posizioni in tempo reale
 
-13. **APERTO** — Spostamenti di SL in tempo reale, break-even, stop-profit, chiusure anticipate,
-    validati sulla struttura di mercato, non a tempo fisso.
-14. **APERTO** — Regola "chiudi in una direzione per aprire nell'altra" (es. chiudi BUY in
-    profitto per aprire SELL) — solo con validazioni, da costruire con calma e test.
-15. **IN CORSO** — Motivo di chiusura (TP/SL/manuale/struttura invalidata) su ogni trade nel
-    Trade Journal (R26, R28 fatti); resta da decidere la parte in replay (§8.1.4).
-16. **APERTO** — Attribuzione strategia su ogni posizione aperta: oggi molte posizioni chiuse
-    restano "dato non disponibile" (R58, R59); verificare che ora si attribuisca davvero dopo il
-    riavvio del monitor.
+13. **IN CORSO (misurato repo 6 dic 2026, test mirati verdi; prova live/ponte reale mancante)** - Spostamenti di SL in tempo reale, break-even, stop-profit, chiusure anticipate, validati sulla struttura: logica presente e fail-closed ma collegamento record-trade/produzione non completo.
+    - **C'è (misurato in `laboratorio/ricerca_strategie/controllo_posizioni_live.py`):** `valuta_struttura()` (M1 feed `/history`, candele complete, riferimento min/max ultime N, soglia rumore 0.1 pip; dati insufficienti => `invalidata=None`, mai numero inventato). `decidi()`: chiusura solo demo verificato + invalidazione misurata + interruttore + cap; perdita chiusa solo con invalidazione misurata (regola proprietario), altrimenti fail-safe/proposta; chiusura anticipata pre-cambio sessione solo se P/L>0 e progresso TP >=60% (mai in perdita). `decidi_breakeven()` (soglia 1R, struttura confermata valida `invalidata is False`, SL a entry+0.1pip margine, mai arretra). `decidi_trailing()` (segue riferimento struttura/swing, solo se gia in pari/oltre, ratchet solo in avanti). `decidi_stop_profit()` (vicino TP >=60% + struttura rotta con misura: porta SL almeno a BE/livello struttura, mai peggio, mai oltre prezzo). `decidi_allinea_stop()` gruppo stesso asset/lato. Gating: `FBL_CHIUSURA_AUTOMATICA` / `FBL_STOP_AUTOMATICO`; senza interruttore => `proposta`, nessun modify/close inviato.
+    - **Storico spostamenti (misurato):** journal per-giorno `controllo_posizioni_eventi_YYYY-MM-DD.json` registra eventi con `azione/motivo/esito/chiave/prima/dopo/perche/decisione_cervello/livelli_precedenti` (BE/trailing/stop-profit e, fix 6 dic 2026, anche `sl_allineato` ora porta `prima/dopo`). Questo e registro storico degli spostamenti nel journal.
+    - **Collegamento Cap 0.B / record trade (gap parzialmente colmato, repo-side):** `ml_post_trade.py` esponeva campi `sl_spostamenti/be_spostamenti/trailing_spostamenti` ma nessun produttore li popolava. Aggiunto ponte puro `estrai_spostamenti_da_eventi_controllo()` + `carica_spostamenti_sl_da_controllo()` e arricchimento in `costruisci_record()` quando `sorgenti` passa `controllo_posizioni_eventi` o `controllo_posizioni_risultati_dir` (nessun cambio default rischioso). Test: `ml_post_trade_record_test.py` 3/3 verdi (estrazione per ticket, no-op/dedup, collegamento record).
+    - **Prove verdi (locale 6 dic 2026):** `controllo_posizioni_test.py` 86/86, `controllo_posizioni_chiusura_automatica_test.py` 14/14, `ml_post_trade_record_test.py` 3/3.
+    - **Resta APERTO:** cablaggio end-to-end produzione (`ml_post_trade.main/carica_sorgenti` non passa ancora i journal controllo -> campi storici restano vuoti nel flusso reale); prova live su PC proprietario (modify/close reali su ponte/MT5 + verifica esiti); "validato sulla struttura" qui e swing M1 locale (non conferma ICT multi-timeframe completa Cap.5); definire/validare policy stop-profit quando struttura rotta ma non vicino TP; conferma campo reale progresso_tp/dati prezzo su tutti i broker feed.
+
+14. **IN CORSO (opzione prudente implementata, default OFF – prova demo ancora da fare, 6 maggio 2026)** – Regola "chiudi in una direzione per aprire nell'altra" (es. chiudi BUY in perdita per aprire SELL).
+    **Misura:** non esisteva logica di chiusura automatica opposta. Comportamento attuale misurato: `esecutore_demo_live.py` (1b2) consente apertura opposta ma NON chiude la posizione opposta (la registra solo in `posizione_opposta_aperta` per valutazione successiva del controllo); `controllo_posizioni_live.py` può chiudere l'opposta solo dopo, se la struttura è rotta; `segnali_browser_decisore.py` blocca solo stessa direzione/§12, non chiude opposte. Stessa strategia+asset resta bloccata da §12 (chiave senza direzione) salvo scaletta TP.
+    **Decisione prudente (non attivata):** implementata come opzione configurabile FAIL-CLOSED, default spento. Flag `FBL_CHIUDI_OPPOSTA_IN_PERDITA_PER_APRIRE=1` (default 0). Chiude opposta solo se: conto demo verificato, ticket opposto noto, profit opposto noto e < 0, perdita <= `FBL_CHIUDI_OPPOSTA_MAX_PERDITA_EUR` (default 10 EUR). Se chiusura fallisce il nuovo ordine è bloccato (fail-closed). Mai per profitto/pareggio/dati mancanti. Rischio residuo noto: se chiusura opposta riesce ma apertura nuova fallisce, la perdita è realizzata senza nuova posizione (motivo del default OFF).
+    **Codice:** `laboratorio/ricerca_strategie/regola_inversione_opposta.py` (decisione pura) + hook in `esecutore_demo_live.py` (`chiudi_opposta_se_richiesto`, `chiudi_posizione_ponte`, passo 8b in `riprezza_riga`).
+    **Test comportamentali verdi:** `laboratorio/ricerca_strategie/regola_inversione_opposta_test.py` (7/7) + regressione `esecutore_demo_test.py` (47/47). Prova campo demo reale ancora da fare prima di attivare.
+15. **IN CORSO (fix repo 5 dicembre 2026, test mirati verdi)** - Motivo di chiusura normalizzato esplicito (TP/SL/manuale/struttura invalidata/altro) in `normalizza_record_apprendimento.py`, `osserva_trade_live.py`, `apertura_live_coda.py`, `ml_post_trade.py`. Test: `test_motivo_chiusura_attribuzione.py` + regressione mirata (30 pass). Resta: riscrittura record storici/validazione live su dati reali.
+
+16. **IN CORSO (fix repo 5 dicembre 2026, test mirati verdi)** - Attribuzione strategia: `osserva_trade_live.mappa_attribuzione()` e `ml_post_trade.attribuisci_strategia()` leggono anche schema registro `aperture[]` (oltre `tentativi[]`) e accettano `strategia`/`nome_formazione`; `apertura_live_coda` salva `nome_formazione/fonte_attribuzione`. Resta: casi senza match reale (nessun ticket/coerenza prezzi) e validazione live.
 
 ## CAPITOLO 4 — Stop/TP e qualità dei livelli
 
@@ -357,15 +372,28 @@ sessione/agente).
     non è calcolabile (poche candele, serie vuota, asset diverso da quello a vista) ricade sul
     pavimento di sempre, mai un errore. Firma esterna invariata. 24/24 prove verdi (6 nuove +
     18 delle guardie vicine rilanciate senza regressioni).
-18. **APERTO** — Decidere e applicare (o scartare con motivo) le 5 regole proposte in
-    `ERRORI-E-AUTONOMIA-LIVELLI.md` (R61): tetto rischio 1%/trade, stop stretto solo con rischio
-    ≤0,25%, rifiuto bloccante per RR<1,0 o target<10 pip, BE/stop-profit a 0,5R, attribuzione
-    obbligatoria prima di aprire.
-19. **APERTO** — Applicare le 5 migliorie di `MIGLIORAMENTI-STRATEGIE.md` (R62): stop minimo 5
-    pip, RR minimo 1,5 netto costi, BE/trailing spenti in automatico (misurato: peggiorano
-    sempre), attribuzione+anti-doppioni su ogni ticket, promozione in demo solo in ordine di
-    coda (30 trade/strategia).
-
+18. **PARZIALE (misurato 5 dic 2026, codice+test locali; non collaudato GitHub)** - Misura:
+    laboratorio/ricerca_strategie/risultati/CAP4_18_19_MISURA_PROPOSTA.md.
+    Applicato nel codice (Gruppo A/B, misura prima): P1 backstop rischio 0.5% esplicito in
+    sizing_rischio/esecutore (aluta_backstop_rischio); P5 attribuzione obbligatoria
+    (strategia+timeframe+sessione+motivo numerico) prima dell'apertura in esecutore_demo_live;
+    P6 coerenza simbolo/prezzo fail-closed; 19.1 stop minimo per-asset (XAUUSD 30, XAGUSD 20,
+    GBPUSD 17, USDJPY 15, EURUSD 8, default 5); 19.2 pavimento distanza stop 0.10% (NO tetto
+    0.80% globale: misura contraria); P2 stop sotto minimo bloccato solo se rischio >0.25%
+    (eccezione rischio piccolo, e solo sopra pavimento 0.10%); P3 blocco duro RR<1.0 (RR minimo
+    operativo resta 1.5) e NESSUN blocco target<10 pip. P4: guardia no-loss/profit-protection in
+    demo già presente nel controllo posizioni; BE aggressivo 0.5R NON applicato (tensione dati).
+    Test: laboratorio/ricerca_strategie/guardie_stop_rr_test.py (28) + sizing/esecutore/decisore/analista verdi.
+    Resta APERTO: P4 stop-profit su invalidazione demo da completare con metrica per-strategia;
+    attribuzione esito/chiusura completa (ML_POST_TRADE ha motivo_chiusura assente 170/170).
+19. **PARZIALE (misurato 5 dic 2026, codice+test locali; non collaudato GitHub)** - Misura:
+    laboratorio/ricerca_strategie/risultati/CAP4_18_19_MISURA_PROPOSTA.md.
+    Applicato: stop minimo per-asset (non unico cieco) + pavimento 0.10% distanza stop; RR<1.0
+    bloccato; NO tetto 0.80% globale; NO blocco target<10 pip. Gruppo C (19.3 spread, 19.4/19.5
+    anti-chase BUY/SELL) NON bloccante: aggiunto solo shadow/logging nel record esecutore
+    (shadow_spread, shadow_anti_chase) perché misura insufficiente (spread quasi nullo nei
+    registri, campi candela/ATR mancanti). Resta APERTO: misura spread reale per tentativo,
+    definizione proxy anti-chase + test shadow, promozione in demo solo con coda 30 trade/strategia.
 ## CAPITOLO 5 — Obiettivo primario H24: analisi ICT multi-timeframe con apprendimento
 
 20. **FATTO E TESTATO (2 dicembre 2026)** (R37) — Tutti i 7 timeframe (M1/M5/M15/M30/H1/H4/D1)
@@ -380,18 +408,13 @@ sessione/agente).
     (1,5 KB invece di 40 MB). La rotta del ponte che serve l'app (`/live/analisi-ict`)
     ricompone l'analisi intera rileggendo il file figlio: 7/7 prove verdi, nessuna rottura per
     chi legge quella rotta oggi.
-21. **APERTO** (R38) — Banco `analista_storia_lunga.test.mjs`: misura la finestra temporale e la
-    candela più vecchia usata.
-22. **APERTO** (R39) — Banco `analista_concetti_ict_pagina.test.mjs`: concetti ICT della pagina
-    applicati nel live.
-23. **APERTO** (R40) — Banco `indicatori_background_analisi.test.mjs`: uso degli indicatori
-    esistenti come strumento in tempo reale.
-24. **APERTO** (R41) — Banco `analista_ml_apprendimento.test.mjs`: apprendimento continuo.
-25. **APERTO** (R42) — Banco `zone_chiave_opportunita_live.test.mjs`: zone disegnate con motivo.
-26. **APERTO** (R43) — Banco `analisi_h24_background.test.mjs`: analisi H24 senza fermare le
-    operazioni.
-27. **APERTO** — Riprendere la squadra multi-agente ICT (analista_ict.py, apprendimento_ict.py,
-    ponte_analista_opportunita.py) interrotta per la stabilità.
+21. **FATTO E TESTATO (5 dicembre 2026, banco locale)** (R38) - Banco laboratorio/app/analista_storia_lunga.test.mjs (4/4 verde). Misura comportamentale: su 200 candele M1 con finestra default 20 l'analista usa solo le ultime 20 (candela piu' vecchia = indice 180 = 03:00:00Z, non 00:00:00Z), motivo "19 candele complete"; finestra 100 arretra l'estremo a indice 400 su 500; <40 candele => rifiuto "dati insufficienti", zero oggetti; output deterministico. Limite misurato lato JS: finestra corta (20 barre, hardcoded nel disegno). Lato Python nalista_ict.py storia lunga dichiarata/misurata da codice: M1 2000 barre (min 1440), H1/H4/D1 nativi NATIVE_FETCH_COUNT = max(60,3*MIN_BARS) (H1 504, H4 126, D1 60), soglia scarto <50 barre.
+22. **FATTO E TESTATO (5 dicembre 2026, banco locale)** (R39) - Banco laboratorio/app/analista_concetti_ict_pagina.test.mjs (6/6 verde). Comportamento misurato su candele note: FVG rialzista (gap 3 candele, A<B, motivo gap), BOS rialzista (chiusura oltre massimo, confidenza), Order Block (candela opposta prima del BOS, zona con estensione), Tunnel (due bordi inferiore/superiore con A/B), zone chiave (resistenza/supporto/equilibrio coerenti), nessun concetto inventato su serie laterale piatta (no FVG/BOS/OB/tunnel). Ogni oggetto porta famiglia/etichetta/prezzoA-B/tA-tB/confidenza/motivo.
+23. **FATTO E TESTATO (5 dicembre 2026, banco locale)** (R40) - Banco laboratorio/app/indicatori_background_analisi.test.mjs (3/3 verde). Comportamento misurato: `mssEma`/`mssAtr` producono valori numerici reali (EMA/ATR finali finiti, ATR>0, warmup NaN poi valori); reagiscono al cambio serie (EMA trend rialzista > EMA trend ribassista); coesistono con `fblAnalistaCalcola` sulla stessa serie senza mutarla (snapshot close identico prima/dopo).
+24. **FATTO E TESTATO (5 dicembre 2026, banco locale)** (R41) - Banco laboratorio/app/analista_ml_apprendimento.test.mjs (3/3 verde). Comportamento misurato lato JS: analista deterministico/stateless (stesso input => stesso output ripetuto), confidenza dichiarata per regola e stabile (non derivata da storico), cambiare serie cambia output e tornare alla serie originale ridà lo stesso risultato (nessuna memoria nascosta). Nota: apprendimento reale lato Python esiste (pprendimento_ict.py, pprendimento_ict_test.py verde nella suite ICT).
+25. **FATTO E TESTATO (5 dicembre 2026, banco locale)** (R42) - Banco laboratorio/app/zone_chiave_opportunita_live.test.mjs (4/4 verde). Comportamento misurato: ogni zona ha motivo/coordinate A-B/tA-tB/confidenza; presenti resistenza/supporto/equilibrio con motivo specifico; FVG genera zona Imbalance/IFVG con gap nel motivo ed estensione prezzo; BOS+OB genera zone "Rottura struttura" e "Order Block / Rimbalzo" con motivo.
+26. **FATTO E TESTATO (5 dicembre 2026, banco locale)** (R43) - Banco laboratorio/app/analisi_h24_background.test.mjs (3/3 verde). Comportamento misurato lato JS: calcolo ripetuto su serie che cresce (60/120/240/500) resta deterministico, <2s, stesso output a parita' input; nessun fetch/POST durante 10 analisi; aggiornamento ultima candela (tick live) cambia/ricalcola senza rompere. Lato Python il loop H24 esiste (nalista_ict_loop.py, nalista_ict.py --loop/un_ciclo_loop, intervallo 60s) ed e' coperto da test.
+27. **IN CORSO (misura 5 dicembre 2026)** - Squadra multi-agente ICT ripresa a livello codice/test: nalista_ict.py, nalista_ict_loop.py, pprendimento_ict.py, ponte_analista_opportunita.py, monitor_live_opportunita.py presenti e collegati (punto 27-bis). Suite mirata verde: nalista_ict_test.py analista_ict_loop_test.py apprendimento_ict_test.py ponte_analista_opportunita_test.py monitor_live_opportunita_test.py = **122 passed** (10.60s). Resta da chiudere la parte operativa/live: dimostrare ciclo continuo end-to-end con dati/feed reali e uso apprendimento nelle decisioni (collegato a Cap.0 punto B).
 27-bis. **FATTO E TESTATO (2 dicembre 2026)** — Collegata l'analisi ICT alla pipeline che apre
     davvero in demo, come richiesto esplicitamente: «implementiamo il collegamento dell'analisi
     ICT che fa le aperture vere». Nuova funzione `opportunita_da_analista_ict()` dentro
@@ -415,18 +438,47 @@ sessione/agente).
 
 ## CAPITOLO 7 — Difetti di interfaccia ancora aperti
 
-30. **APERTO** (R09) — Tasto "Nascondi" del pannello dettagli: race condition fra chiusura e
-    riapertura.
-31. **APERTO** (B1, 8/11) — Click sul grafico che porta in una "zona morta" senza dati.
-32. **APERTO** (B2, 8/11) — Linee entry/TP/SL degli ordini pendenti non visibili a mercato
-    chiuso, né in replay né live.
-33. **APERTO** (B3, 8/11) — Finestra duplicata: elenco asset e watchlist non ereditati dalla
-    madre.
-34. **APERTO** (Capitolo C, 9 voci, 8/11) — finestre duplicate: sfarfallio posizioni aperte;
+30. **FATTO** (R09) ? Tasto "Nascondi" del pannello dettagli: race condition fra chiusura e
+    riapertura. Causa misurata: `ripristinaOppAttivo()` (boot, overlay attivo) chiamava sempre
+    `fblOppInfoMostra()` sovrascrivendo `fblOppInfoGeo.visibile=false` salvato dal tasto Nascondi;
+    misura: con stato salvato nascosto, la sequenza di ripristino riportava display=block e
+    visibile=true. Fix: ripristino usa `fblOppInfoGeoApplica()` (rispetta stato salvato), il click
+    manuale ON continua a usare `fblOppInfoMostra()`. Test: `laboratorio/app/pannello_dettagli_nascondi.test.mjs`
+    (2 test, verdi).
+31. **RISOLTO (misura 6 dicembre 2026, da confermare su GitHub)** (B1, 8/11) - Click sul grafico che porta in una "zona morta" senza dati.
+    Causa misurata: con followLatest acceso e vista trattenuta (mercato chiuso/confine), viewEnd restava alla fine dei dati mentre la finestra visiva era al confine; freezeViewIfNeeded() riallineava solo se fblConfineAutosegui()>0. In caso di divergenza tra fonti (confine autosegui 0 ma vista comunque trattenuta da maxViewEnd()), il click spegneva followLatest senza riallineare: la vista saltava dalla candela visibile alla fine dati (zona morta). Misurato col test: prima=120, dopo click=167, idx=167.
+    Fix: in freezeViewIfNeeded() riallineo viewEnd al bordo visivo reale quando _fineVisiva < viewEnd - 0.5 (solo se la vista e trattenuta, non quando il margine futuro la spinge avanti).
+    Test comportamentale: laboratorio/app/zona_morta_click_divergenza.test.mjs (rosso prima, verde dopo) + regressione laboratorio/app/zona_morta.test.mjs (4 verdi).
+32. **FATTO** (B2, 8/11, fix 16/10/2026) - Linee entry/TP/SL degli ordini pendenti non visibili a mercato
+    chiuso, ne in replay ne live.
+    Causa misurata: `positionBelongsToCurrentView()` in replay live (`liveReplayActive=true`) restituiva `false`
+    per gli ordini pendenti non nati nel replay e senza `mt5Ticket` (ramo MT5 connesso: riga ~16582; ramo senza MT5:
+    riga ~16587), quindi `drawableOnCurrentChart()` li escludeva e il blocco di disegno non tracciava entry/SL/TP.
+    Stesso blocco in live con MT5 collegato (`if(conn && pos.mt5Ticket==null) return false`) nascondeva i pending
+    simulati. In piu il filtro temporale del replay in `draw()` scartava i pending senza `createdAt` e quelli con
+    `createdAt` reale successivo al `masterTime` quando il replay era fermo sull'ultima candela (mercato chiuso).
+    Misura rossa: scenario Playwright dava 0 linee tratteggiate pending (entry/SL/TP) nonostante ordine nel range.
+    Fix minimo: in `positionBelongsToCurrentView()` eccezione per ordini pendenti (`kind` LIMIT/STOP, incluse varianti
+    MT5) nei tre rami che li scartavano; in `draw()` se manca `createdAt` si mostra, e se il `createdAt` e' dopo il
+    punto replay si mostra comunque quando il replay e' fermo sull'ultima candela disponibile (fine dati/mercato chiuso),
+    mantenendo il nascondimento nel mezzo del passato.
+    Test comportamentale: `laboratorio/app/ordini_pendenti_mercato_chiuso.test.mjs` (3 casi: replay live + createdAt
+    futuro rispetto al replay; live con MT5 collegato; replay live senza createdAt) - verde. Sintassi `app.html` OK.
+33. **FATTO** (B3, 8/11 — curato 6/12/2026) — Finestra duplicata: elenco asset e watchlist non ereditati dalla
+    madre. Causa: `pip_clone_request`/`pip_clone_snapshot` rispondevano e venivano accettati solo da
+    slot 0; con madre slot 0 assente (solo PIP aperte) nessuno rispondeva e la nuova finestra restava
+    coi 5 default e watchlist vuota. Fix: accetta snapshot da qualunque altra finestra e una PIP con
+    stato (asset/custom/watchlist) puo' rispondere; una PIP vuota non risponde. Test:
+    `laboratorio/app/elenco_asset_duplicata.test.mjs` (3 casi, compreso "senza slot 0") - verde.
+34. **APERTO / PARZIALE** (Capitolo C, bundle 9 voci) — finestre duplicate: sfarfallio posizioni aperte;
     schermo intero bloccato con duplicate aperte; scroll indesiderato; collegamento conto tra
-    sessioni (MT5↔CSV↔Kraken); replay sincronizzato e trasporto posizioni; disegni sincronizzati
+    sessioni (MT5—CSV—Kraken); replay sincronizzato e trasporto posizioni; disegni sincronizzati
     tra pagine; modello barra strumenti su disegno salvato; prestazioni (chiusure lente,
     duplicate che rallentano tutto).
+    - Misurato nel codice (6 dic 2026, solo pp.html, senza toccare ponte/installer): (A) sfarfallio posizioni aperte = update() ricostruisce ogni tick le tabelle posizioni (ggiornaTbody/morph, righe ~16879-17015) e i timer/reload da 1s possono ridisegnare spesso; (B) schermo intero bloccato con duplicate aperte = il ripiego CSS (blEntraSchermoInteroCss/blEsciSchermoInteroCss) si attivava quando 
+equestFullscreen() veniva bloccato, ma non spostava le barre laterali né gestiva Esc (lo faceva solo il gestore ullscreenchange nativo); (C) scroll indesiderato = scrollToChart() fa sempre scrollIntoView({behavior:'smooth',block:'center'}) (riga ~39802) ed è chiamato dalle azioni BUY/SELL/SL/TP.
+    - Fix minimo fatto (B): il ripiego CSS ora applica/ripristina le stesse mosse di layout del fullscreen nativo (blSistemaSchermoInteroCss) e Esc chiude il ripiego. Test comportamentale: laboratorio/app/schermo_intero_ripiego.test.mjs (PASS).
+    - Restano aperti: A sfarfallio posizioni aperte, C scroll indesiderato, collegamento conto tra sessioni, replay sincronizzato/trasporto posizioni, disegni sincronizzati tra pagine, modello barra strumenti su disegno salvato, prestazioni/chiusure lente.
 
 ## CAPITOLO 8 — Server e infrastruttura
 
@@ -451,13 +503,30 @@ sessione/agente).
 44. **APERTO** — Spostare fuori dal repository/specchio le chiavi API trovate nella cartella
     Desktop (`API KEY ANTHROPIC.txt`, `API_KEY_GENERALE-OMNIROUTE.txt`, `API_KEY_ORACLE.txt`,
     `API_KEY_TOKEN_ACCESSO.txt`, `github-recovery-codes.txt`).
-45. **APERTO** — Verificare che i ganci di sicurezza (`guardia_git.py`) girino davvero quando si
-    lavora dalla cartella sullo specchio Desktop.
+45. **MISURATO / PARZIALE** (19 giugno 2026) — Verifica fatta: `guardia_git.py` girava solo come
+    hook Claude Code (`.claude/settings.json`, PreToolUse Bash) nel repo vero. **NON girava** nello
+    specchio Desktop (`C:\Users\pietro\Desktop\trading\backtest app\applicazione`): lì niente
+    `.claude/settings.json` con hook, niente `core.hooksPath`, solo hook `.sample` in `.git/hooks`,
+    nessuna `.githooks`. Non girava neanche come hook git nativo nel repo vero e non gira in CI.
+    Fix minimo applicato nel repo vero (senza rompere il modo Claude): `guardia_git.py` ora supporta
+    anche la modalità git `pre-push` nativa; aggiunta `.githooks/pre-push`; attivato
+    `git config core.hooksPath .githooks` nel repo vero. Test comportamento: `laboratorio/ponte/test_guardia_git.py`
+    (7/7 verdi). **Resta:** lo specchio Desktop non ha i file hook e non è attivato (config locale
+    fuori dal repo) — e per regola non va usato per pubblicare; se va tenuto, va allineato/attivato
+    lì a mano. Conta comunque il collaudo GitHub.
 
 ## CAPITOLO 11 — Test e collaudo residui
 
-46. **APERTO** — Test flaky non indagato:
-    `test_aggiorna_programma.py::test_un_file_troppo_piccolo_non_viene_lanciato`.
+46. **MISURATO / NON RIPRODOTTO (19 giugno 2026, locale)** — Il flaky citato in lista
+    (`laboratorio/ponte/test_aggiorna_programma.py::test_un_file_troppo_piccolo_non_viene_lanciato`)
+    è stato eseguito 10 volte di fila in locale: **10/10 pass** (singolo ~0,56s; file intero 15/15 pass
+    in 3,10s). Nessuna dipendenza da tempo/rete/disco: il test è tutto mockato (`_finge_windows`,
+    `monkeypatch` su `urlopen`/`Popen`/versione). **Nessuna causa riproducibile trovata, nessun fix al
+    codice.** Nota: la consegna parlava anche di "Sezione del disco in 'altre analisi' mostra 100%"
+    (2 novembre 2026, 1 test su 316) ma questa stringa/sintomo non esiste nel repo (cercata in
+    `app.html`, `laboratorio/**`, `cervello/*.md`); il punto 46 in lista/blame punta invece al test
+    `un_file_troppo_piccolo_non_viene_lanciato`. Se il flaky "disco 100%" ricompare, serve il nome
+    esatto del test o il log GitHub.
 46-bis. **APERTO** (osservato 2 volte il 2 dicembre 2026, notte, durante i collaudi della cura
     sulle credenziali MT5) — `ombra_multi_asset.test.mjs` → "11. carico misurato: compute per
     coppia e costo per compute, non incrementabilita finta": fallisce quando il collaudo
@@ -480,13 +549,7 @@ sessione/agente).
     Banco: `laboratorio/ponte/test_health_non_bloccante.py` (2 prove, verdi). Versione 2.2.165.
     Resta da fare: collaudo completo verde, pubblicazione su main, nuovo Setup Windows, e
     verificare dal vivo che le disconnessioni "manuali" spontanee smettano davvero.
-50. **APERTO** — Pannelli "Visualizza opportunità grafico", "Decisioni live" e "Dettagli analisi
-    sul grafico" rallentano moltissimo l'app fino a bloccarla (pagina che non scorre più), quando
-    l'analista disegna 287-400 strutture insieme. Sospetto (da verificare, NON confermato):
-    `fblAnalistaDisegna`/`fblAnalistaCalcola` ([app.html:28291](app.html:28291)) potrebbero
-    ricalcolare le strutture ad ogni ridisegno del grafico (ogni frame/pan/zoom) invece che una
-    volta sola per ciclo, e il posizionamento etichette (`ySenzaSovrapposizione`) è O(n²) sul
-    numero di oggetti. Da profilare prima di toccare codice.
+50. **APERTO (profilato 2026-12-06, read-only + misura Playwright)** - Pannelli "Visualizza opportunità grafico", "Decisioni live" e "Dettagli analisi sul grafico" rallentano/bloccano con 287-400 strutture. Evidenza codice: `draw()` chiama `fblOppGraficoDisegna()` ([app.html:32223](app.html:32223)) a ogni ridisegno; quella chiama `fblAnalistaDisegna()` ([app.html:28738](app.html:28738)) che ricalcola SEMPRE `fblAnalistaCalcola()` ([app.html:28641](app.html:28641), nessuna cache/dirty-check). A ogni draw fa anche: `fblDisegniPersistentiAggiungi('analista',...)` + merge/dedup su tutto lo store persistente ([app.html:28646-28656](app.html:28646-28656), max 300 voci in localStorage, chiave `fbl_disegni_persistenti`) e dispatch `fbl-analista-aggiornato` ([app.html:28657](app.html:28657)). Misura (Playwright, 500 candele, Chromium headless): `fblAnalistaCalcola` ~0,046 ms/chiamata (5 oggetti) da sola; pattern persist+merge+JSON+localStorage con store 300 ~0,804 ms/draw; quindi ~0,85 ms/draw di solo overhead analista, moltiplicato per ogni pan/zoom/frame + costo render canvas di 300-400 oggetti (testo/rect/stroke per oggetto). Il sospetto `ySenzaSovrapposizione` O(n²) è **smentito**: la funzione non esiste; il commento [app.html:28710-28715](app.html:28710-28715) dice che l'anti-sovrapposizione è stata rimossa. Causa confermata: ricalcolo+merge+evento per frame, nessun memo per (symbol/tf/idx/rows fingerprint) e store persistente non filtrato per simbolo/TF (accumula fino a 300). Prossimo fix minimo consigliato: in `fblAnalistaDisegna` saltare calcolo se input invariati (stessa serie/idx/finestra/attive) e riusare `fblAnalistaUltimo`; non dispatchare evento se risultato invariato; evitare `aggiungi`/scrittura localStorage nel path draw (fare persistenza solo su cambio dati reale).
 51. **APERTO** — Verificare che l'analisi stia davvero trovando opportunità e che quelle trovate
     aprano per davvero le posizioni (non solo osservazione) — da dimostrare con un banco o un log
     dal vivo, non supporre.
@@ -776,17 +839,18 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 **Fonte:** https://www.instagram.com/ict/ (pagina pubblica). **Regola:** non copiare caption/immagini nel repo; scrivere solo appunti originali riformulati in `cervello/ICT-STUDIO/`. Nessuna chiave/credenziale.
 
 ### Stato mappatura (misurato su `cervello/ICT-STUDIO/INDICE-COMPLETO-GRIGLIA.md`)
-- Post totali dichiarati profilo: **139** (136 flusso + 3 pinned).
-- **COPERTI:** 57 (appunti in `cervello/ICT-STUDIO/*.md`).
-- **DA LEGGERE:** 81 (ID noti nell'indice, righe #56-#136 con buchi/titoli parziali da verificare aprendo il post).
-- **SALTATO:** 1 (#55 post amministrativo).
-- **NUOVI (non ancora in indice, trovati il 4 dic 2026):** `DgiB69CkgXe` (4 dic 2026), `DgfPZpoko3D` (3 dic 2026) — da leggere/estrarre e poi aggiungere all'indice.
+- Post totali dichiarati profilo: **139** (136 flusso + 3 pinned). Righe tabella indice: 141 (3 pinned + 138 flusso #1-#138 contigui). ID unici: 141.
+- **Misura 5 dicembre 2026 (riga-per-riga indice):** COPERTO 57, PARZIALE 2, DA LEGGERE 81, SALTATO 1 (coerente con intestazione indice).
+- **Confronto OCR (misura 5 dic, aggiornato):** batch 1 = 10 PARZIALE (caption/metadati, slide non leggibili). Batch 2 = 1 riuscito (DVvvMv-Eu1f), 11 soft-block/shell JS dopo primo fetch. Restano **11 ID senza OCR/caption utile** nel batch residuo (DVgSZn1Ev0y, DVQ2K62Eg_A, DVOJ9pUkseC, DU8PO_UElU8, DU5qdiPkmh4, DTDF6dVEui2, DTA85FUCmFj, DS-kABOkqMO, DSqWSAKkjd7, DSh3iiNkpXh, DRUqWYKkjMZ). Totale DA LEGGERE reale da riverificare riga-per-riga.
+- **NUOVI (erano #1 #2):** `DgiB69CkgXe` (4 dic, #1) e `DgfPZpoko3D` (3 dic, #2) = PARZIALE in indice ma **OCR completo presente** + note studio; da aggiornare stato indice.
+- **Anomalie:** titoli invertiti #135/#137; ID trattino finale #78 (`DWoYrqjEtR-`) ha OCR ma match ambiguo; duplicati OCR (DXb-uYtErv3, DT0I-mLkuoI, DTP2QO4kk66, DTNSFK2ivSN, DTKhm6eElzR, DSAXQ7tkk0W, DR4TigNkjkr, DRy2WwDkrKh, DQ_LtPwjGGj, DQ2gi9-kgOG); file OCR non-ID di supporto.
 
 ### Cose da fare (in ordine)
 1. **Mappatura completa aggiornata**: verificare griglia completa profilo (compresi post nuovi dopo 01 dic 2026) e aggiornare `INDICE-COMPLETO-GRIGLIA.md` con ID/data/titolo/stato; segnare duplicati.
 2. **Estrazione post nuovi/prioritari**: leggere prima i 2 post nuovi (4 dic, 3 dic) + post DA LEGGERE non coperti; per ogni post creare/aggiornare file studio in `ICT-STUDIO/` con: concetto, regole operative, condizioni invalidazione, time frame/sessione, cosa misurare, come si collega ai moduli esistenti.
 3. **Consolidamento regole**: aggiornare `cervello/ICT-STUDIO/REGOLE-OPERATIVE.md` e `INDICE-COMPLETO-GRIGLIA.md` dopo ogni blocco estratto.
-4. **Istruire analista ICT (codice)**: tradurre concetti nuovi in moduli/blocchi separati (stessa interfaccia, tracciabilità `fonte_post`), registro unico on/off, costo misurato; non blocco unico lento. Collegare a `analista_ict.py`/registry esistente.
+4. **Istruire analista ICT (codice)**: IN CORSO (5 dic 2026, passo 4). Implementati 2 moduli minimi compatibili col registro: `concetti_ict/ob_mean_threshold.py` (Mean Threshold 50% OB: retest rispettato/violato/nessuno, fonte DTP2QO4kk66-order-blocks) e `concetti_ict/fvg_fill_levels.py` (IOFED25/CE50/FULL100 + primo tocco/reazione/riempimento%). Registrati in `concetti_ict/registro.py`. Test comportamentali sintetici verdi in locale: `laboratorio/ricerca_strategie/concetti_ict_ob_mean_fvg_fill_test.py` (8/8) + regressione `concetti_ict_test.py` + `concetti_ict_filtro_a1_a2_test.py` (36/36). Non toccati app/ponte/installer. Da fare: altri concetti prioritari dal gap analysis, poi misura costi/collaudo GitHub.
+   - **(5 dic 2026, passo 4b, locale)** Aggiunti 3 moduli ICT minimi (solo concetti_ict + test, no app/ponte/installer): `body_close_rejection.py` (`body_close_rejection`, fam. zone/filtro) rejection/fakeout vs body_break su PDH/PDL, session high/low, equal_high_low; `mss_quality.py` (`mss_quality`, fam. struttura) score 0-4 BOS/CHoCH (sweep precedente, close oltre swing, displacement/FVG associato, livello HTF vicino) -> valido/debole; `daily_bias_pdh_pdl.py` (`daily_bias`, fam. contesto) bias long/short/neutro da struttura recente + PDH/PDL + premium_discount/dealing_range. Registrati in `registro.py` (dopo `fvg_fill_levels`, indipendenti). Test comportamentali: `concetti_ict_body_mss_bias_test.py` (7/7) verde. Regressione verde: `concetti_ict_test.py` + `concetti_ict_ob_mean_fvg_fill_test.py` + `concetti_ict_filtro_a1_a2_test.py` (totale suite lanciata 51/51). Nessun commit/push.
 5. **ML/apprendimento**: ogni decisione/posizione deve portare concetto ICT, setup, timeframe, sessione, esito, motivo; aggiornare normalizzazione record e ciclo apprendimento.
 6. **Backtest completo** (tutti concetti/strategie/indicatori/automazioni): storico multi-timeframe, breve e lungo termine; **due scene**: (A) conto libero, (B) conto prop firm prudente/preciso (regole DD/daily/limiti). Report per concetto+strategia+timeframe con win rate, PF, expectancy R, DD, numero trade, periodo.
 7. **Solo dopo misura**: promuovere solo concetti con evidenza; disattivare/limitare quelli senza campione o con aspettativa negativa.

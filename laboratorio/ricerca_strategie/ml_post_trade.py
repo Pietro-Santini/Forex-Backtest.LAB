@@ -85,6 +85,12 @@ except Exception:  # pragma: no cover - ripiego coi valori MISURATI sugli stessi
         (22, "Sydney (22-23 UTC)"),
     )
 
+try:
+    from normalizza_record_apprendimento import normalizza_motivo_chiusura as _normalizza_motivo_chiusura
+except Exception:
+    def _normalizza_motivo_chiusura(valore):
+        return None
+
 # Traduzione dichiarata dei trigger del progetto in concetti ICT/strutture.
 FORMAZIONI_ICT = {
     "sweep_liquidita": ["sweep di liquidità", "zona toccata", "liquidità pari/pregressa"],
@@ -549,21 +555,25 @@ def normalizza_posizioni(sorgenti, giorni=7, now_ts=None):
 def attribuisci_strategia(pos, sorgenti, max_minuti=180):
     """Restituisce (nome_formazione, dettaglio, fonte). Mai inventa un trigger."""
     ticket = str(pos.get("ticket"))
-    for t in ((sorgenti["fonti"].get("registro") or {}).get("tentativi") or []):
-        if isinstance(t, dict) and t.get("ticket") and str(t["ticket"]) == ticket:
-            nome = t.get("nome_formazione")
+    registro = (sorgenti["fonti"].get("registro") or {})
+    # supporta entrambi gli schemi reali del registro: tentativi e aperture
+    for chiave_lista in ("tentativi", "aperture"):
+        for t in (registro.get(chiave_lista) or []):
+            if not isinstance(t, dict) or not t.get("ticket") or str(t["ticket"]) != ticket:
+                continue
+            nome = t.get("nome_formazione") or t.get("strategia")
             if nome:
                 return str(nome), {
                     "ticket": t["ticket"],
-                    "timestamp_opportunita_utc": t.get("timestamp_opportunita_utc"),
+                    "timestamp_opportunita_utc": t.get("timestamp_opportunita_utc") or t.get("timestamp_segnale_utc"),
                     "rr_segnale": t.get("rr_segnale"),
-                    "confidenza": t.get("confidenza_etichetta"),
-                    "direzione": t.get("direzione_testo"),
-                    "prezzo_segnale": t.get("prezzo_segnale"),
-                    "stop_segnale": t.get("stop_segnale"),
-                    "target_segnale": t.get("target_segnale"),
-                    "motivo": t.get("motivazione") or t.get("motivo"),
-                }, "REGISTRO_TRADE_LIVE.json (ticket esatto)"
+                    "confidenza": t.get("confidenza_etichetta") or t.get("confidenza"),
+                    "direzione": t.get("direzione_testo") or t.get("direzione"),
+                    "prezzo_segnale": t.get("prezzo_segnale") or t.get("entry"),
+                    "stop_segnale": t.get("stop_segnale") or t.get("sl"),
+                    "target_segnale": t.get("target_segnale") or t.get("tp"),
+                    "motivo": t.get("motivazione") or t.get("motivo") or t.get("motivo_apertura"),
+                }, "REGISTRO_TRADE_LIVE.json (ticket esatto, %s)" % chiave_lista
 
     ap = num(pos.get("apertura_ts"))
     ingresso, sl, tp = (num(pos.get(k), positivo=True) for k in ("ingresso", "sl", "tp"))
@@ -1232,6 +1242,80 @@ def esito_e_lezione(pos, analisi, stats):
 # costruzione_record e report
 # ---------------------------------------------------------------------------
 
+def estrai_spostamenti_da_eventi_controllo(eventi, ticket):
+    """Estrae storico SL/BE/trailing per ticket dai journal di controllo_posizioni.
+    Puro (no I/O). Registra solo eventi che portano un movimento SL dichiarato
+    (sl_dopo numerico e diverso da sl_prima). Deduplica per chiave evento."""
+    out = {"sl_spostamenti": [], "be_spostamenti": [], "trailing_spostamenti": []}
+    if not isinstance(eventi, list):
+        return out
+    azioni_be = {"break_even"}
+    azioni_trailing = {"trailing_stop"}
+    azioni_sl = {"sl_allineato", "break_even", "trailing_stop", "stop_profit"}
+    for ev in eventi:
+        if not isinstance(ev, dict) or ev.get("ticket") != ticket:
+            continue
+        azione = str(ev.get("azione") or "")
+        if azione not in azioni_sl:
+            continue
+        prima = ev.get("prima") if isinstance(ev.get("prima"), dict) else {}
+        dopo = ev.get("dopo") if isinstance(ev.get("dopo"), dict) else {}
+        sl_prima = prima.get("sl")
+        sl_dopo = dopo.get("sl")
+        if not isinstance(sl_dopo, (int, float)):
+            continue
+        if sl_prima == sl_dopo:
+            continue
+        voce = {
+            "at": ev.get("at"),
+            "azione": azione,
+            "sl_prima": sl_prima,
+            "sl_dopo": sl_dopo,
+            "motivo": ev.get("motivo"),
+            "esito": ev.get("esito"),
+        }
+        if ev.get("chiave"):
+            voce["chiave"] = ev.get("chiave")
+        out["sl_spostamenti"].append(voce)
+        if azione in azioni_be:
+            out["be_spostamenti"].append(dict(voce))
+        if azione in azioni_trailing:
+            out["trailing_spostamenti"].append(dict(voce))
+    for k in ("sl_spostamenti", "be_spostamenti", "trailing_spostamenti"):
+        viste = set()
+        dedup = []
+        for v in out[k]:
+            ck = v.get("chiave") or (v.get("at"), v.get("azione"), v.get("sl_dopo"), v.get("sl_prima"))
+            if ck in viste:
+                continue
+            viste.add(ck)
+            dedup.append(v)
+        out[k] = dedup
+    return out
+
+
+def carica_spostamenti_sl_da_controllo(ticket, risultati_dir=None):
+    """Carica spostamenti SL/BE/trailing per ticket dai journal controllo_posizioni_*.
+    Fail-safe: file assenti/illeggibili => liste vuote, mai eccezione."""
+    base = risultati_dir or RISULTATI
+    out = {"sl_spostamenti": [], "be_spostamenti": [], "trailing_spostamenti": []}
+    try:
+        nomi = sorted(n for n in os.listdir(base)
+                      if n.startswith("controllo_posizioni_eventi_") and n.endswith(".json"))
+    except Exception:
+        return out
+    eventi = []
+    for nome in nomi:
+        obj, _, _, stato = carica_json_file(os.path.join(base, nome))
+        if stato != "ok" or not isinstance(obj, list):
+            continue
+        eventi.extend(obj)
+    estratti = estrai_spostamenti_da_eventi_controllo(eventi, ticket)
+    for k in out:
+        out[k] = estratti.get(k, [])
+    return out
+
+
 def costruisci_record(pos, sorgenti, stats):
     formazione, dettaglio, fonte = attribuisci_strategia(pos, sorgenti)
     sessione, sessione_fonte = sessione_da_utc(
@@ -1252,12 +1336,98 @@ def costruisci_record(pos, sorgenti, stats):
         confidenza = formazione.get("confidenza") or NON_DISP
     motivo_chiusura = NON_DISP
     if isinstance(esito, dict):
-        motivo_chiusura = esito.get("motivo_chiusura") or esito.get("motivo") or esito.get("esito") or NON_DISP
+        motivo_chiusura = (
+            esito.get("motivo_chiusura")
+            or esito.get("motivo")
+            or esito.get("motivo_broker")
+            or esito.get("esito")
+            or NON_DISP
+        )
     elif isinstance(esito, str):
         motivo_chiusura = esito
+    # fallback campi grezzi della posizione (registro/storico): non inventa, usa solo valori presenti
+    if motivo_chiusura == NON_DISP:
+        for candidato in (
+            pos.get("esito_broker"),
+            pos.get("perche_chiusa"),
+            (pos.get("extra") or {}).get("motivo_esito"),
+            (pos.get("extra") or {}).get("motivo_broker"),
+        ):
+            if candidato not in (None, "", NON_DISP):
+                motivo_chiusura = candidato
+                break
+    motivo_chiusura_normalizzato = _normalizza_motivo_chiusura(motivo_chiusura)
+    # evidenza da esito strutturato quando il testo e' assente/ambiguo
+    if not motivo_chiusura_normalizzato and isinstance(esito, dict):
+        if esito.get("sl_toccato") is True or esito.get("stop_toccato") is True:
+            motivo_chiusura_normalizzato = "SL"
+        elif esito.get("tp_toccato") is True or esito.get("target_toccato") is True:
+            motivo_chiusura_normalizzato = "TP"
+        elif str(esito.get("motivo_broker") or "").upper() == "SL":
+            motivo_chiusura_normalizzato = "SL"
+        elif str(esito.get("motivo_broker") or "").upper() == "TP":
+            motivo_chiusura_normalizzato = "TP"
+    # fallback finale dal broker/registro grezzo
+    if not motivo_chiusura_normalizzato:
+        for candidato in (
+            pos.get("esito_broker"),
+            pos.get("perche_chiusa"),
+            (pos.get("extra") or {}).get("motivo_esito"),
+        ):
+            motivo_chiusura_normalizzato = _normalizza_motivo_chiusura(candidato)
+            if motivo_chiusura_normalizzato:
+                if motivo_chiusura == NON_DISP:
+                    motivo_chiusura = candidato
+                break
     r_multiple = NON_DISP
     if isinstance(esito, dict):
-        r_multiple = esito.get("r_multiple", esito.get("R", esito.get("rr_realizzato", NON_DISP)))
+        for _k in ("r_multiple", "R", "rr_realizzato", "r_realizzato"):
+            _v = esito.get(_k)
+            if _v is not None and _v != NON_DISP:
+                r_multiple = _v
+                break
+        if r_multiple == NON_DISP:
+            # ultimo fallback: valore esplicito ma nullo/non presente -> resta NON_DISP
+            pass
+    # normalizzazione esplicita (0.B / Cap.3.15-16): alias e campi sempre presenti
+    tecnica = NON_DISP
+    if isinstance(dettaglio, dict):
+        tecnica = dettaglio.get("tecnica") or dettaglio.get("tipo") or dettaglio.get("setup") or NON_DISP
+    if tecnica == NON_DISP and isinstance(formazione, str) and formazione != NON_DISP:
+        tecnica = formazione
+    esito_norm = NON_DISP
+    if isinstance(esito, dict):
+        esito_norm = esito.get("esito") or esito.get("risultato") or esito.get("outcome") or NON_DISP
+        if esito_norm == NON_DISP:
+            pnl = pos.get("pnl_netto_eur")
+            if pnl is None:
+                esito_norm = "OPEN" if pos.get("stato") == "APERTA" else NON_DISP
+            else:
+                try:
+                    pnl_f = float(pnl)
+                    esito_norm = "WIN" if pnl_f > 0 else ("LOSS" if pnl_f < 0 else "BE")
+                except Exception:
+                    esito_norm = NON_DISP
+    elif isinstance(esito, str) and esito:
+        esito_norm = esito
+    rr_realizzato = r_multiple
+    storico_sl = pos.get("sl_spostamenti") if isinstance(pos.get("sl_spostamenti"), list) else []
+    storico_be = pos.get("be_spostamenti") if isinstance(pos.get("be_spostamenti"), list) else []
+    storico_trailing = pos.get("trailing_spostamenti") if isinstance(pos.get("trailing_spostamenti"), list) else []
+    # Collegamento Cap 0.B / punto 13: se il record trade non porta già lo storico,
+    # arricchisci dai journal controllo_posizioni (sorgente esplicita o dir esplicita).
+    if not (storico_sl or storico_be or storico_trailing):
+        eventi_ctrl = sorgenti.get("controllo_posizioni_eventi") if isinstance(sorgenti, dict) else None
+        risultati_ctrl = sorgenti.get("controllo_posizioni_risultati_dir") if isinstance(sorgenti, dict) else None
+        estratti = None
+        if isinstance(eventi_ctrl, list):
+            estratti = estrai_spostamenti_da_eventi_controllo(eventi_ctrl, pos.get("ticket"))
+        elif isinstance(risultati_ctrl, str) and risultati_ctrl:
+            estratti = carica_spostamenti_sl_da_controllo(pos.get("ticket"), risultati_ctrl)
+        if isinstance(estratti, dict):
+            storico_sl = estratti.get("sl_spostamenti", []) or storico_sl
+            storico_be = estratti.get("be_spostamenti", []) or storico_be
+            storico_trailing = estratti.get("trailing_spostamenti", []) or storico_trailing
     record = {
         "ticket": pos.get("ticket"),
         "asset": pos.get("asset"),
@@ -1268,16 +1438,27 @@ def costruisci_record(pos, sorgenti, stats):
         "tp": pos.get("tp"),
         "pnl_eur": pos.get("pnl_netto_eur"),
         "r_multiple": r_multiple,
+        "r": r_multiple,
+        "rr_realizzato": rr_realizzato,
         "stato": pos.get("stato"),
+        "esito": esito_norm,
         "apertura_utc": pos.get("apertura_utc"),
         "chiusura_utc": pos.get("chiusura_utc"),
         "orario_apertura_utc": pos.get("apertura_utc"),
+        "orario": pos.get("apertura_utc"),
         "sessione": sessione,
         "confidenza": confidenza,
-        "candela_apertura": NON_DISP,
+        "tecnica": tecnica,
+        "candela_apertura": pos.get("candela_apertura") or NON_DISP,
         "motivo_apertura": motivo_apertura(pos_eff, formazione, dettaglio, fonte),
         "motivo_chiusura": motivo_chiusura,
+        "motivo_chiusura_normalizzato": motivo_chiusura_normalizzato or NON_DISP,
+        "sl_spostamenti": storico_sl,
+        "be_spostamenti": storico_be,
+        "trailing_spostamenti": storico_trailing,
+        "storico_sl_be_trailing_disponibile": bool(storico_sl or storico_be or storico_trailing),
         "strategia": {"nome_formazione": formazione, "fonte_attribuzione": fonte,
+                      "tecnica": tecnica,
                       "dettaglio": dettaglio, "affidabilita": ("coerente con prezzi" if formazione != NON_DISP
                                                               else NON_DISP)},
         "perche_aperta": {"motivazione": motivo_apertura(pos_eff, formazione, dettaglio, fonte),

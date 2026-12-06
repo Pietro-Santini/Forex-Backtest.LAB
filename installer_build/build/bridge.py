@@ -5105,16 +5105,57 @@ def _ponte_ordini_salva():
         pass
 
 
-def ponte_registra_ordine(ticket, tipo, motivo=None):
+def ticket_da_risultato_ordine(result):
+    """Ticket posizione da usare come chiave di riconciliazione.
+
+    MISURATO (0-sexies, 3 dicembre 2026): il ponte registrava result.deal ma il sistema
+    usa result.order come ticket (restituito da /order/market e usato dal Journal/chiusura).
+    Deal e order sono identificativi diversi in MT5: salvare il deal rompe la riconciliazione.
+    Regola: preferisci order (ticket posizione/ordine), poi deal come fallback.
+    """
+    if result is None:
+        return None
+    for nome in ("order", "deal"):
+        valore = getattr(result, nome, None)
+        try:
+            intero = int(valore)
+        except Exception:
+            continue
+        if intero:
+            return intero
+    return None
+
+
+def ponte_registra_ordine(ticket, tipo, motivo=None, *, deal=None, order=None):
     """Ricorda un ordine INVIATO da questo ponte: ticket posizione, tipo (apertura/chiusura),
-    motivo dichiarato dal chiamante. Senza motivo resta il fatto che l'ordine è nostro."""
+    motivo dichiarato dal chiamante. Senza motivo resta il fatto che l'ordine e' nostro.
+    Salva anche deal/order quando disponibili per riconciliazione (0-sexies)."""
     try:
         ticket = int(ticket)
     except Exception:
         return
+    voce = {"tipo": tipo, "motivo": (motivo or None),
+            "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    if deal is not None:
+        try:
+            voce["deal"] = int(deal)
+        except Exception:
+            pass
+    if order is not None:
+        try:
+            voce["order"] = int(order)
+        except Exception:
+            pass
     with _ORDINI_PONTE_LOCK:
-        _ORDINI_PONTE[str(ticket)] = {"tipo": tipo, "motivo": (motivo or None),
-                                      "at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        _ORDINI_PONTE[str(ticket)] = voce
+        # indicizza anche deal/order secondari verso la stessa voce (riconciliazione)
+        for extra in (deal, order):
+            try:
+                extra_i = int(extra)
+            except Exception:
+                continue
+            if extra_i and str(extra_i) != str(ticket):
+                _ORDINI_PONTE.setdefault(str(extra_i), {"alias_di": str(ticket), **voce})
         if len(_ORDINI_PONTE) > _ORDINI_PONTE_MAX:
             for k in list(_ORDINI_PONTE.keys())[:-_ORDINI_PONTE_MAX]:
                 _ORDINI_PONTE.pop(k, None)
@@ -6279,7 +6320,8 @@ def order_market(body: OrderRequest):
 
     with _mt5_order_lock:
      result = _send_trying_fillings(request)
-    ponte_registra_ordine(getattr(result, "deal", None), "apertura", body.comment)
+    ponte_registra_ordine(ticket_da_risultato_ordine(result), "apertura", body.comment,
+                          deal=getattr(result, "deal", None), order=getattr(result, "order", None))
     return {"ticket": result.order, "deal": result.deal, "price": result.price, "volume": result.volume}
 
 
@@ -6350,7 +6392,8 @@ def order_market_batch(body: dict):
         if result is None:
             rifiutato = True
             break
-        ponte_registra_ordine(getattr(result, "deal", None), "apertura", comment)
+        ponte_registra_ordine(ticket_da_risultato_ordine(result), "apertura", comment,
+                              deal=getattr(result, "deal", None), order=getattr(result, "order", None))
         tickets.append(result.order)
         aperti += 1
 

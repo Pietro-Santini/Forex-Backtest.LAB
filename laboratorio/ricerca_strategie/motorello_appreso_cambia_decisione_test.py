@@ -184,10 +184,10 @@ def test_parametri_generati_cambiano_la_valutazione_della_candidata(tmp_path, mo
     _salta_se_manca(RISULTATI / "ML_POST_TRADE.json", "ML_POST_TRADE.json reale")
     if candidata is None:
         pytest.skip("nessuna opportunita premium_discount su XAUUSD in OPPORTUNITA_LIVE.json oggi")
-    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=26)
+    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=motore.SOGLIA_CAMPIONE)
     generati = json.loads(percorso.read_text(encoding="utf-8"))["parametri"]
     assert motore.chiave("premium_discount", "XAUUSD") in generati, (
-        "con 26 posizioni chiuse attribuite a premium_discount/XAUUSD tutte a stop loss il "
+        "con il campione alla soglia (regola 11: 30) attribuito a premium_discount/XAUUSD tutte a stop loss il "
         f"motore deve generare la chiave premium_discount::XAUUSD: {list(generati)}")
     voce = esecutore.parametri_strategia("premium_discount", "XAUUSD", percorso=str(percorso))
     assert voce.get("attiva") is False
@@ -202,7 +202,7 @@ def test_parametri_generati_non_toccano_le_altre_formazioni(tmp_path, monkeypatc
     _salta_se_manca(RISULTATI / "ML_POST_TRADE.json", "ML_POST_TRADE.json reale")
     if candidata is None:
         pytest.skip("nessuna opportunita rejection_wick su XAUUSD in OPPORTUNITA_LIVE.json oggi")
-    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=26)
+    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=motore.SOGLIA_CAMPIONE)
     assert esecutore.parametri_strategia("rejection_wick", "XAUUSD",
                                          percorso=str(percorso)) == {}
     riga = _valuta(candidata, percorso)
@@ -236,10 +236,11 @@ def test_senza_il_file_dei_parametri_il_comportamento_e_identico_a_prima(tmp_pat
 
 
 def test_campione_sotto_soglia_non_genera_nessun_parametro(tmp_path, monkeypatch):
-    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=24)
+    sotto = motore.SOGLIA_CAMPIONE - 1
+    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=sotto)
     generati = json.loads(percorso.read_text(encoding="utf-8"))["parametri"]
     assert generati == {}, (
-        "24 posizioni chiuse sono sotto la soglia dichiarata di 25: nessun parametro, "
+        f"{sotto} posizioni chiuse sono sotto la soglia dichiarata di {motore.SOGLIA_CAMPIONE} (regola 11): nessun parametro, "
         f"non si corregge nulla sul rumore di pochi trade. Generati: {generati}")
     bloccati = json.loads((tmp_path / "APPRENDIMENTO_STRATEGIE.json").read_text(
         encoding="utf-8"))["parametri_non_generati"]
@@ -248,7 +249,7 @@ def test_campione_sotto_soglia_non_genera_nessun_parametro(tmp_path, monkeypatch
 
 
 def test_campione_al_limite_della_soglia_genera_il_parametro(tmp_path, monkeypatch):
-    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=25)
+    percorso = _monta_parametri(tmp_path, monkeypatch, n_trade=motore.SOGLIA_CAMPIONE)
     generati = json.loads(percorso.read_text(encoding="utf-8"))["parametri"]
     assert motore.chiave("premium_discount", "XAUUSD") in generati
 

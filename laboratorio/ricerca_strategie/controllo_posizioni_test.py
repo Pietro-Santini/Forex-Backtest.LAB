@@ -817,6 +817,44 @@ def test_corsa_allinea_gli_stop_del_gruppo_in_profitto(monkeypatch, tmp_path):
     assert len(be_eventi) == 1 and be_eventi[0]["ticket"] == 902
 
 
+
+def test_corsa_allinea_sl_evento_porta_prima_dopo(monkeypatch, tmp_path):
+    # Punto 13: lo spostamento SL (allineamento gruppo) deve essere registrato con prima/dopo
+    # per rendere ricostruibile lo storico movimenti (collegamento Cap 0B).
+    monkeypatch.setattr(cpl, "STATO", tmp_path / "stato.json")
+    monkeypatch.setattr(cpl, "EVENTI_JSON", tmp_path / "eventi.json")
+    monkeypatch.setattr(cpl, "EVENTI_MD", tmp_path / "eventi.md")
+    monkeypatch.setattr(cpl, "RISULTATI", tmp_path)
+    monkeypatch.setattr(cpl, "ABILITATO", True)
+    _interruttore_stop(monkeypatch, True)
+    monkeypatch.setattr(cpl, "MAX_CHIUSURE", 20)
+    monkeypatch.setattr(cpl, "FINESTRA", 20)
+
+    posizioni_multi = [_buy(901, sl=2040.0, price_open=2050.0, price_current=2056.0, tp=2060.0),
+                       _buy(902, sl=2045.0, price_open=2050.0, price_current=2056.0, tp=2060.0)]
+    monkeypatch.setattr(cpl, "leggi_posizioni", lambda login: (posizioni_multi, None, {}))
+    monkeypatch.setattr(cpl, "carica_convenzioni", lambda: {"pip_size_dichiarati": {"XAUUSD": 0.1}})
+    monkeypatch.setattr(cpl, "leggi_m1",
+                        lambda asset, conv: ({"candele": candele(True), "utc_offset_seconds_applied": 7200}, None))
+    monkeypatch.setattr(cpl, "valuta_struttura",
+                        lambda *a, **k: {"invalidata": False, "lato": "buy", "motivo": "struttura regge: prova"})
+
+    def fetch(url):
+        if url.endswith("/health"): return HEALTH
+        if url.endswith("/account"): return ACCOUNT
+        raise AssertionError(url)
+    def fetch_post(url, corpo):
+        return {"http": 200, "corpo": {"ticket": corpo.get("ticket")}}
+
+    r = cpl.corsa(fetch, fetch_post, ORA)
+    sl_eventi = [e for e in r["eventi"] if e["azione"] == "sl_allineato"]
+    assert len(sl_eventi) == 1
+    ev = sl_eventi[0]
+    assert ev["prima"] == {"sl": 2040.0}
+    assert ev["dopo"] == {"sl": 2045.0}
+    assert ev["prima"]["sl"] != ev["dopo"]["sl"]
+    assert isinstance(ev.get("perche"), str) and ev["perche"]
+
 # ===================== ATTRIBUZIONE STRATEGIA PER L'APPRENDIMENTO (R48) =====================
 # RICHIESTO dal proprietario (R48, 2 dicembre 2026): il registro di questo script deve
 # lasciare gli stessi campi che ml_post_trade.py/apprendimento_ict.py si aspettano per

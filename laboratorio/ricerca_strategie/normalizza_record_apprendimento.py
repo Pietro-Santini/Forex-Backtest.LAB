@@ -22,6 +22,93 @@ from typing import Any
 
 NON_DISP = "dato non disponibile"
 
+# mappatura esplicita motivo chiusura (Cap. 3.15): categorie stabili per apprendimento
+_MOTIVO_CHIUSURA_CATEGORIE = ("TP", "SL", "manuale", "struttura invalidata", "altro")
+
+
+def normalizza_motivo_chiusura(valore: Any) -> str | None:
+    """Mappa un motivo di chiusura grezzo in una categoria esplicita.
+
+    Ritorna una delle categorie TP/SL/manuale/struttura invalidata/altro,
+    oppure None se il valore non è derivabile (assente / dato non disponibile).
+    Non inventa: usa solo pattern testuali presenti nel valore.
+    """
+    if valore is None:
+        return None
+    if not isinstance(valore, str):
+        valore = str(valore)
+    t = valore.strip()
+    if not t:
+        return None
+    tl = t.lower()
+    if tl == NON_DISP.lower() or tl in {"none", "null", "n/d", "nd", "nan"}:
+        return None
+    # struttura invalidata prima di SL/TP generici (può contenere "stop" in testi futuri)
+    if "invalidat" in tl or "struttura rotta" in tl or "struttura non valida" in tl:
+        return "struttura invalidata"
+    # TP / target
+    if (
+        tl == "tp"
+        or "take profit" in tl
+        or "target raggiunto" in tl
+        or "target struttura raggiunto" in tl
+        or "toccato tp" in tl
+        or "hit tp" in tl
+        or tl.startswith("tp ")
+        or tl.endswith(" tp")
+    ):
+        return "TP"
+    # SL / stop (escluso stop-profit che è gestione, non motivo di chiusura broker)
+    if (
+        tl == "sl"
+        or "stop loss" in tl
+        or "stop struttura colpito" in tl
+        or "stop out" in tl
+        or "stopped out" in tl
+        or "toccato sl" in tl
+        or "hit sl" in tl
+        or tl.startswith("sl ")
+        or tl.endswith(" sl")
+    ) and "stop-profit" not in tl and "stop profit" not in tl:
+        return "SL"
+    # manuale / chiusura da utente
+    if (
+        "manual" in tl
+        or ("chius" in tl and "utente" in tl)
+        or "closed by client" in tl
+        or "close by client" in tl
+        or "closed_by_client" in tl
+        or "client" in tl and "clos" in tl
+        or ("disattivato" in tl and "manual" in tl)
+    ):
+        return "manuale"
+    # broker reason noti MT5
+    if tl in {"so", "stopout"}:
+        return "SL"
+    return "altro"
+
+
+def motivo_chiusura_derivato(record: dict) -> tuple[Any, str | None]:
+    """Restituisce (categoria, fonte) o (None, None) se non derivabile."""
+    # se già normalizzato valido
+    esistente = record.get("motivo_chiusura_normalizzato")
+    if _valore_presente(esistente) and str(esistente) in _MOTIVO_CHIUSURA_CATEGORIE:
+        return str(esistente), "top-level"
+
+    for chiave in ("motivo_chiusura", "reason", "motivo", "perche_chiusa", "motivo_esito"):
+        v = record.get(chiave)
+        cat = normalizza_motivo_chiusura(v)
+        if cat is not None:
+            return cat, chiave
+    # nested comuni
+    er = record.get("esito_reale")
+    if isinstance(er, dict):
+        for chiave in ("motivo_chiusura", "motivo", "esito"):
+            cat = normalizza_motivo_chiusura(er.get(chiave))
+            if cat is not None:
+                return cat, f"esito_reale.{chiave}"
+    return None, None
+
 # campi noti da cui la confidenza top-level puo' essere derivata con certezza
 _CONFIDENZA_ALTERNATIVE = (
     "confidenza",
@@ -148,6 +235,9 @@ def normalizza_record(record: dict) -> tuple[dict, dict]:
         "candela_prima_mancante": False,
         "candela_ora_popolata": False,
         "candela_fonte": None,
+        "motivo_chiusura_prima_mancante": False,
+        "motivo_chiusura_ora_popolato": False,
+        "motivo_chiusura_fonte": None,
     }
 
     conf_val, conf_fonte = confidenza_derivata(out)
@@ -174,6 +264,18 @@ def normalizza_record(record: dict) -> tuple[dict, dict]:
         info["candela_ora_popolata"] = True
         info["candela_fonte"] = cand_fonte
 
+    mot_val, mot_fonte = motivo_chiusura_derivato(out)
+    mot_manca = not _valore_presente(out.get("motivo_chiusura_normalizzato"))
+    info["motivo_chiusura_prima_mancante"] = mot_manca
+    if mot_manca and mot_val is not None:
+        out["motivo_chiusura_normalizzato"] = mot_val
+        info["modificato"] = True
+        info["motivo_chiusura_ora_popolato"] = True
+        info["motivo_chiusura_fonte"] = mot_fonte
+    elif not mot_manca:
+        info["motivo_chiusura_ora_popolato"] = True
+        info["motivo_chiusura_fonte"] = mot_fonte
+
     return out, info
 
 
@@ -186,6 +288,9 @@ def _stats_vuote() -> dict:
         "candela_mancante_prima": 0,
         "candela_derivata": 0,
         "candela_non_derivabile": 0,
+        "motivo_chiusura_mancante_prima": 0,
+        "motivo_chiusura_derivato": 0,
+        "motivo_chiusura_non_derivabile": 0,
         "record_modificati": 0,
     }
 
@@ -204,6 +309,12 @@ def _aggiorna_stats(stats: dict, info: dict) -> None:
             stats["candela_derivata"] += 1
         else:
             stats["candela_non_derivabile"] += 1
+    if info.get("motivo_chiusura_prima_mancante"):
+        stats["motivo_chiusura_mancante_prima"] += 1
+        if info.get("motivo_chiusura_ora_popolato"):
+            stats["motivo_chiusura_derivato"] += 1
+        else:
+            stats["motivo_chiusura_non_derivabile"] += 1
     if info.get("modificato"):
         stats["record_modificati"] += 1
 

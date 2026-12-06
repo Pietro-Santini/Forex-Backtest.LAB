@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="UTF-8">
@@ -10559,13 +10559,16 @@ if(tradingChannel){
      if(msg.storico && !liveModeActive)applyRemoteChartTimeSync(msg.masterTime);
    }else if(msg.type==='pip_clone_request'){
      // RICHIESTO ESPLICITAMENTE ("le pagine 2-3-4 devono essere sostanzialmente un clone della
-     // madre... trasporti anche tutti quei parametri legati a style"): risponde SOLO la pagina
-     // madre (slot 0) — una finestra PIP appena aperta la interroga qui sotto, subito dopo aver
-     // agganciato tradingChannel. Vedi collectStyleCloneFields()/STYLE_CLONE_FIELD_IDS più sopra
-     // nel file per l'elenco esatto dei campi trasportati (solo aspetto visivo + decimali, MAI
-     // asset/timeframe/capitale — quelli restano rispettivamente indipendenti o già sincronizzati
-     // per conto proprio, vedi i commenti su applyRemoteAssetSwitch()).
-     if(PIP_SLOT===0){
+     // madre... trasporti anche tutti quei parametri legati a style"): risponde la pagina madre
+     // (slot 0). Se la madre non c'e' (solo finestre PIP aperte), risponde una PIP che abbia gia'
+     // lo stato (asset/custom/watchlist) per non lasciare la nuova finestra coi 5 default.
+     // Una finestra appena nata e vuota NON risponde: manderebbe una watchlist vuota.
+     // Vedi collectStyleCloneFields()/STYLE_CLONE_FIELD_IDS piu' sopra nel file per l'elenco esatto
+     // dei campi trasportati (solo aspetto visivo + decimali, MAI asset/timeframe/capitale).
+     const _haStatoAsset = (Array.isArray(customAssets) && customAssets.length>0)
+       || (Array.isArray(favoriteAssets) && favoriteAssets.length>0)
+       || (typeof availableAssets==='function' && availableAssets().length>5);
+     if(PIP_SLOT===0 || (PIP_SLOT>0 && _haStatoAsset)){
        captureCurrentAssetChartView(currentMode()); // fotografa la vista ATTUALE prima di leggerla
        const mode=currentMode();
        const chartView=currentAssetKey?((assetChartViews[mode]||{})[currentAssetKey]||null):null;
@@ -10646,7 +10649,7 @@ if(tradingChannel){
      // vedi pip_clone_request qui sopra. Gli stili si applicano SEMPRE (utili anche in Live);
      // l'asset+posizione SOLO in Storico da entrambe le parti, stesso identico criterio già usato
      // per asset_announce/applyRemoteAssetSwitch più sopra nel file.
-     if(PIP_SLOT>0 && msg.slot===0){
+     if(PIP_SLOT>0 && typeof msg.slot==='number' && msg.slot!==PIP_SLOT){
        applyStyleCloneFields(msg.styleFields);
        // L'ELENCO DEGLI ASSET E LA WATCHLIST: quelli della madre, non i cinque di default.
        // SEGNALATO dallo screenshot del proprietario (8 novembre 2026): «gli asset disponibili
@@ -16577,13 +16580,22 @@ function positionBelongsToCurrentView(pos){
     try{
       if(mt5Connected){
         // CONTO NOTO: solo posizioni reali del conto attivo. Conto ignoto: solo senza login.
-        // 8.4.12: mt5Login==null non passa più quando il conto è noto (ponte condiviso/multi-conto).
+        // 8.4.12: mt5Login==null non passa piï¿½ quando il conto ï¿½ï¿½ noto (ponte condiviso/multi-conto).
         const login=currentMt5AccountTag().mt5Login;
-        if(pos.mt5Ticket==null) return false;
+        if(pos.mt5Ticket==null){
+          const _kPend2=String(pos.kind||'').toUpperCase();
+          if(_kPend2.includes('LIMIT')||_kPend2.includes('STOP')) return true; // pending simulato: visibile in replay (punto 32)
+          return false;
+        }
         if(login) return pos.mt5Login!=null && String(pos.mt5Login)===String(login);
         return pos.mt5Login==null;
       }
     }catch(e){}
+    // Senza MT5 collegato: in replay si mostra solo cio' che e' nato nel replay. Eccezione:
+    // gli ordini pendenti (kind LIMIT/STOP) restano visibili a grafico anche in replay e a
+    // mercato chiuso; il "non prima della creazione" e' gia' filtrato in draw() (riga pending).
+    const _kPend=String(pos.kind||'').toUpperCase();
+    if(_kPend.includes('LIMIT')||_kPend.includes('STOP')) return true;
     return false;   // senza MT5 collegato: solo cio' che e' nato nel replay, come prima
  }
  let conn=false; try{ conn=!!mt5Connected; }catch(e){}
@@ -16592,7 +16604,11 @@ function positionBelongsToCurrentView(pos){
     // 8.4.12: con conto noto, SOLO posizioni reali con mt5Login uguale. Prima passava anche
     // mt5Login==null, ma con ponte condiviso/multi-conto poteva mostrare posizioni di altri conti.
     // Con conto ignoto: solo posizioni senza login esplicito.
-    if(pos.mt5Ticket==null) return false;
+    if(pos.mt5Ticket==null){
+      const _kPend3=String(pos.kind||'').toUpperCase();
+      if(_kPend3.includes('LIMIT')||_kPend3.includes('STOP')) return true; // ordine pendente simulato: visibile anche con MT5 collegato (punto 32)
+      return false;
+    }
     if(login) return pos.mt5Login!=null && String(pos.mt5Login)===String(login);
     return pos.mt5Login==null;
   }
@@ -17906,14 +17922,20 @@ function freezeViewIfNeeded(){
    // (il bordo destro della finestra di adesso), cosi' il grafico non si muove di un pixel.
    // Lo spostamento a mano resta libero: da qui in poi il tetto e' quello di sempre e si puo'
    // andare fino in fondo ai dati e oltre, ma CI SI ARRIVA SPOSTANDO, non al primo tocco.
-   // E SOLO SE L'AUTOSEGUI STAVA DAVVERO TRATTENENDO. MISURATO dal collaudo completo: con
-   // questo riallineamento fatto sempre, le prove del footprint (footprint_tocco_stile, 5
-   // verdi prima) diventavano rosse - perche' a mercato APERTO il bordo visibile e' viewEnd
-   // PIU' lo spazio futuro (26 candele su 150), e "riallineare" spostava il grafico in avanti
-   // al primo tocco: le fasce toccabili calcolate prima non corrispondevano piu'. Il
-   // confine dell'autosegui c'e' solo quando l'autosegui ha qualcosa da trattenere (a
-   // mercato chiuso, coi dati che sforano la chiusura): se non c'e', non si tocca viewEnd.
-   try{ if(fblConfineAutosegui()>0) viewEnd=getViewWindow().end; }catch(e){}
+   // E SOLO SE L'AUTOSEGUI STAVA DAVVERO TRATTENENDO. Misurato dal collaudo completo: un
+   // riallineamento fatto sempre spostava il grafico in avanti al primo tocco a mercato APERTO,
+   // perche' il bordo visibile e' viewEnd PIU' lo spazio futuro (margine). Quindi si riallinea
+   // solo quando la finestra visibile e' DAVANTI-INDIETRO rispetto a viewEnd (trattenuta da un
+   // confine), non quando e' spinta avanti dal margine futuro.
+   // Punto 31 LISTA MAIN (B1): il riallineamento non puo' dipendere solo da
+   // fblConfineAutosegui()>0, perche' esistono casi in cui la vista e' trattenuta da maxViewEnd()
+   // (mercato chiuso secondo calendario/orario) ma fblConfineAutosegui() ritorna 0 per
+   // divergenza di fonte. In quel caso viewEnd restava "alla fine dati" e al click saltava.
+   // La condizione robusta e': se il bordo visibile reale e' dietro viewEnd, congelalo li'.
+   try{
+     const _fineVisiva=getViewWindow().end;
+     if(Number.isFinite(_fineVisiva) && _fineVisiva < viewEnd - 0.5) viewEnd=_fineVisiva;
+   }catch(e){}
    followLatest=false;
  }
 }
@@ -31953,7 +31975,15 @@ function draw(){
    // lo nascondeva e l'ordine restava invisibile a grafico pur essendo in elenco.
    if(fblNatoInReplay(p))return true;
    const ct=Number(p.createdAt??p.mt5AddedAt);
-   return Number.isFinite(ct)&&ct<=masterTime+((currentTF||1)*60000);
+   if(!Number.isFinite(ct))return true;
+   const fineReplay=masterTime+((currentTF||1)*60000);
+   if(ct<=fineReplay)return true;
+   // Mercato chiuso / replay fermo sull'ultima candela: l'ordine esiste adesso ma il suo
+   // createdAt (orologio reale) e' dopo l'ultima candela. A fine dati va mostrato comunque;
+   // nel mezzo del passato resta nascosto (non filtrare nel passato cose create dopo).
+   const ultimaR=rows.length?rows[rows.length-1]:null;
+   const fineUltima=ultimaR?closeTimeOf(ultimaR):NaN;
+   return Number.isFinite(fineUltima)&&masterTime>=fineUltima-((currentTF||1)*60000);
  }).forEach(p=>{
    // L'ordine scelto con "📍 Vai a grafico" (highlightedPendingOrderId) ottiene sotto la sua
    // casella Target/Stop in evidenza (stessa identica resa delle posizioni aperte): quando è
@@ -40652,19 +40682,45 @@ if(!document.getElementById('fbCssFullscreenStyle')){
  document.head.appendChild(st);
 }
 function fblSchermoInteroCssAttivo(){ const w=document.getElementById('chartWrap'); return !!w&&w.classList.contains('fbCssFullscreen'); }
+function fblSistemaSchermoInteroCss(){
+ // Stesse mosse del gestore fullscreenchange: col ripiego CSS (usato quando il fullscreen nativo
+ // viene bloccato, tipico con finestre duplicate aperte) l'evento fullscreenchange non parte, quindi
+ // vanno fatte qui, altrimenti la barra resta fuori posto e i popup si nascondono.
+ const attivo=fblSchermoInteroCssAttivo();
+ try{
+  if(attivo){
+   moveDrawToolbarIntoSidebar(document); moveQuickTradeClusterIntoSidebar(document); moveResetViewIntoSidebar(document); movePipHistNavIntoSidebar(document); moveLiveReplayBarIntoSidebar(document); moveIndicatorsToolbarIntoSidebar(document);
+  }else if(!floatingChartActive()){
+   restoreDrawToolbarHome(); restoreQuickTradeClusterHome(); restoreResetViewHome(); restorePipHistNavHome(); restoreLiveReplayBarHome(); restoreIndicatorsToolbarHome();
+  }
+ }catch(e){}
+ try{
+  document.querySelectorAll('.fbModalOverlay').forEach(ov=>{ if(isOverlayShown(ov))routeModalToHostDoc(ov); });
+  if(floatingDoc)floatingDoc.querySelectorAll('.fbModalOverlay').forEach(ov=>{ if(isOverlayShown(ov))routeModalToHostDoc(ov); });
+  if(typeof tgPannelloAperto==='function'&&tgPannelloAperto())routeModalToHostDoc(tgPanel);
+ }catch(e){}
+}
 function fblEntraSchermoInteroCss(){
  const wrap=document.getElementById('chartWrap'); if(!wrap)return;
  wrap.classList.add('fbCssFullscreen');
- try{ $('status').textContent='Schermo intero. Premi di nuovo ⛶ (o Esc) per tornare.'; }catch(e){}
+ try{ status.textContent='Schermo intero. Premi di nuovo il pulsante schermo intero (o Esc) per tornare.'; }catch(e){}
  try{ if(typeof resizeCanvas==='function')resizeCanvas(); }catch(e){}
+ fblSistemaSchermoInteroCss();
  draw();
 }
 function fblEsciSchermoInteroCss(){
  const wrap=document.getElementById('chartWrap'); if(!wrap)return;
  wrap.classList.remove('fbCssFullscreen');
+ fblSistemaSchermoInteroCss();
  try{ if(typeof resizeCanvas==='function')resizeCanvas(); }catch(e){}
  draw();
 }
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||!fblSchermoInteroCssAttivo()||e.defaultPrevented)return;
+ const t=e.target, tag=((t&&t.tagName)||'').toLowerCase();
+ if(tag==='input'||tag==='textarea'||tag==='select'||(t&&t.isContentEditable))return;
+ fblEsciSchermoInteroCss();
+});
 function toggleMainChartFullscreen(){
  const wrap=document.getElementById('chartWrap');
  if(!wrap)return;
@@ -52919,7 +52975,10 @@ fblPannelloDecisioniInizializza();
   fblOppGraficoAttivo=true;
   fblOppGraficoPulsanteAggiorna();
   try{ fblConfrontoMostra(); }catch(e){}
-  try{ fblOppInfoMostra(); }catch(e){}
+  // Race condition (punto 30 LISTA MAIN): il ripristino all'avvio non deve
+  // riaprire il pannello dettagli se l'utente lo aveva nascosto. Rispetta
+  // lo stato salvato (fblOppInfoGeo.visibile) invece di forzare mostra.
+  try{ fblOppInfoGeoApplica(); }catch(e){}
   fblLiveOppTimerAvvia();
 })();
 $('fblOppGraficoBtn')?.addEventListener('click',()=>{

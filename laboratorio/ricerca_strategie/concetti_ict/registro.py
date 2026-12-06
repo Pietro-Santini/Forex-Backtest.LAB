@@ -1,6 +1,6 @@
-"""Registro unico dei concetti ICT a blocchi.
+﻿"""Registro unico dei concetti ICT a blocchi.
 
-È l'unico posto che sa quali concetti esistono. Aggiungere un concetto vuol dire:
+Ãˆ l'unico posto che sa quali concetti esistono. Aggiungere un concetto vuol dire:
 un file nuovo in questa cartella + una riga in `MODULI`. Il motore
 (analista_ict.py) non si tocca: chiama `applica(stato)` e basta.
 
@@ -30,12 +30,12 @@ from ._base import CHIAVI_METADATO, Contesto, iso
 
 CARTELLA = Path(__file__).resolve().parent
 
-# ─── ordine dei concetti ───
+# â”€â”€â”€ ordine dei concetti â”€â”€â”€
 # L'ordine conta: un concetto puo' leggere nello stato condiviso gli oggetti
 # prodotti da quelli che lo precedono (es. unicorn cerca il breaker_block).
 # Aggiungere un concetto = una riga qui.
 MODULI: tuple[str, ...] = (
-    "equal_high_low",   # livelli di liquidità (equal highs/lows)
+    "equal_high_low",   # livelli di liquiditÃ  (equal highs/lows)
     "killzone",         # finestre orarie ICT (Londra, Silver Bullet)
     "dealing_range",    # range di riferimento e sua regola di rinnovo
     "judas_swing",      # primo movimento di sessione che inganna
@@ -44,13 +44,18 @@ MODULI: tuple[str, ...] = (
     "silver_bullet",    # sweep + FVG dentro le tre finestre orarie
     "turtle_soup",      # falso breakout senza prosecuzione + inversione
     "breaker_block",    # Order Block fallito che capovolge il ruolo
+    "ob_mean_threshold", # Mean Threshold 50% OB e esito retest
+    "fvg_fill_levels",   # CE/IOFED/FULL del FVG e primo tocco
+    "body_close_rejection", # wick oltre livello ma corpo dentro (rejection) vs body break
+    "mss_quality",       # qualita' MSS (BOS/CHoCH) con score 0-4
+    "daily_bias_pdh_pdl" , # bias giornaliero operativo da struttura + PDH/PDL + premium/discount
     "bpr",              # Balanced Price Range: FVG opposti sovrapposti
     "unicorn",          # FVG + Breaker Block sovrapposti
     "smt_divergence",   # uno strumento spazza, l'altro non ci riesce
     "filtro_a1_a2_sweep",  # A1 sweep BSL/SSL obbligatorio; A2 blocca BOS senza hunt
 )
 
-# ─── interruttori senza toccare il codice ───
+# â”€â”€â”€ interruttori senza toccare il codice â”€â”€â”€
 ENV_OFF = "FBL_CONCETTI_ICT_OFF"      # elenco separato da virgole da spegnere
 ENV_SOLO = "FBL_CONCETTI_ICT_SOLO"    # elenco separato da virgole da tenere accesi
 
@@ -117,7 +122,7 @@ def _scheda(nome: str) -> "Scheda":
     return Scheda(
         nome=nome,
         attivo=bool(getattr(modulo, "ATTIVO", True)),
-        famiglia=str(getattr(modulo, "FAMIGLIA", "—")),
+        famiglia=str(getattr(modulo, "FAMIGLIA", "â€”")),
         descrizione=str(getattr(modulo, "DESCRIZIONE", "")),
         fonte_post=str(getattr(modulo, "FONTE_POST", "")),
         tetto_ms=float(getattr(modulo, "TETTO_MS", 0.0) or 0.0),

@@ -106,6 +106,18 @@ try:
     from sizing_rischio import calcola_lotti_per_rischio
 except Exception:
     from laboratorio.ricerca_strategie.sizing_rischio import calcola_lotti_per_rischio
+try:
+    from guardie_stop_rr import (
+        valuta_distanza_stop, valuta_backstop_rischio, valuta_rr,
+        valuta_attribuzione, valuta_coerenza_simbolo_prezzo,
+        shadow_anti_chase, shadow_spread,
+    )
+except Exception:
+    from laboratorio.ricerca_strategie.guardie_stop_rr import (
+        valuta_distanza_stop, valuta_backstop_rischio, valuta_rr,
+        valuta_attribuzione, valuta_coerenza_simbolo_prezzo,
+        shadow_anti_chase, shadow_spread,
+    )
 
 try:
     from regole_challenge import (
@@ -1259,6 +1271,35 @@ def posizione_opposta_aperta(asset: str, direzione: int, posizioni: list) -> dic
             }
     return None
 
+def chiudi_opposta_se_richiesto(opposta: dict | None, conto_demo_verificato: bool) -> dict:
+    """Punto 14 LISTA MAIN: decisione prudente (default OFF, fail-closed).
+    Non chiude nulla da sola: restituisce solo la decisione tracciabile."""
+    try:
+        from regola_inversione_opposta import valuta_chiusura_opposta, regola_attiva, max_perdita_eur
+    except Exception as e:
+        return {
+            "azione": "NON_CHIUDERE",
+            "motivo": f"modulo regola_inversione_opposta non disponibile: fail-closed ({e})",
+            "ticket": None,
+            "perdita_eur": None,
+            "flag_abilitata": False,
+        }
+    return valuta_chiusura_opposta(
+        opposta=opposta,
+        conto_demo_verificato=conto_demo_verificato,
+        abilitata=regola_attiva(),
+        max_perdita_eur=max_perdita_eur(),
+    )
+
+
+def chiudi_posizione_ponte(ticket, commento: str = "") -> tuple[dict | None, str | None]:
+    """Chiude una posizione per ticket via ponte (SOLO se chiamata dopo verifica demo+decisione)."""
+    corpo = {"ticket": ticket}
+    if commento:
+        corpo["comment"] = commento
+    return post_json(f"{BRIDGE}/order/close", corpo)
+
+
 
 def stop_reattivo(asset: str, direzione: int, reg: dict | None,
                   pausa_minuti: float | None = None) -> dict | None:
@@ -1612,13 +1653,54 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         return scarta(f"livelli non coerenti per LONG: stop {sl} deve essere sotto e target {tp} sopra l'entrata {entry}")
     if direzione == -1 and not (sl > entry > tp):
         return scarta(f"livelli non coerenti per SHORT: stop {sl} deve essere sopra e target {tp} sotto l'entrata {entry}")
+
+    # P5 (Cap 4.18): attribuzione completa obbligatoria prima di aprire.
+    # Contesto opp + riga: strategia/timeframe/sessione/motivo numerico.
+    _opp_attr = dict(opp)
+    _opp_attr.setdefault("strategia", riga.get("nome_formazione"))
+    _opp_attr.setdefault("timeframe", riga.get("timeframe"))
+    _opp_attr.setdefault("sessione", riga.get("sessione") or opp.get("sessione") or opp.get("session"))
+    if _opp_attr.get("confidenza_punteggio") is None and riga.get("confidenza_punteggio") is not None:
+        _opp_attr["confidenza_punteggio"] = riga.get("confidenza_punteggio")
+    if not _opp_attr.get("motivo_numerico") and riga.get("distanza_segnale") is not None:
+        _opp_attr["motivo_numerico"] = f"dist_stop={riga.get('distanza_segnale')} pip_size={pip}"
+    attr = valuta_attribuzione(_opp_attr)
+    riga["attribuzione_ok"] = attr["ok"]
+    riga["attribuzione_mancanti"] = attr["mancanti"]
+    riga["attribuzione_motivo"] = attr["motivo"]
+    if not attr["ok"]:
+        return scarta("ATTRIBUZIONE INCOMPLETA - " + (attr["motivo"] or "campi mancanti"))
+
+    # 19.1/19.2/P2: distanza stop per-asset, pavimento 0.10%, minimo pip per-asset.
+    # P2: stop sotto minimo consentito solo se rischio obiettivo <=0.25% equity.
+    # Nessun tetto 0.80% globale (misura: controproducente).
+    guardia_stop = valuta_distanza_stop(
+        asset=asset,
+        entry=entry,
+        stop=sl,
+        pip_size=pip,
+        equity=equity,
+        valore_unita_per_lotto=valore_unita,
+        frazione_rischio=rischio_frazione,
+    )
+    riga["guardia_stop"] = guardia_stop
+    if not guardia_stop["ok"]:
+        return scarta(guardia_stop["motivo"] or "stop non valido")
+
+    # compatibilita con vecchio parametro appreso distanza_min_pip (se piu restrittivo)
     distanza_min_pip_effettiva = appreso.get("distanza_min_pip", DISTANZA_MIN_PIP)
     if distanza_segnale / pip < distanza_min_pip_effettiva:
         return scarta(f"distanza entry-stop {distanza_segnale:.6g} sotto il minimo di "
-                      f"{distanza_min_pip_effettiva} pip")
+                      f"{distanza_min_pip_effettiva} pip (parametro effettivo)")
 
     rr_min_effettivo = appreso.get("rr_min", RR_MIN)
     rr = abs(tp - entry) / distanza_segnale
+    riga["rr_segnale"] = rr
+    # P3: blocco duro RR < 1.0 (mai target < 10 pip). rr_min_effettivo default 1.5 resta piu stretto.
+    guardia_rr = valuta_rr(rr, minimo_bloccante=1.0)
+    riga["guardia_rr"] = guardia_rr
+    if not guardia_rr["ok"]:
+        return scarta(guardia_rr["motivo"] or f"RR {rr:.2f} sotto 1.0")
     if rr < rr_min_effettivo:
         return scarta(f"RR {rr:.2f} sotto la soglia {rr_min_effettivo}")
 
@@ -1666,6 +1748,30 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     if direzione == -1 and not (sl > prezzo_vivo > tp):
         return scarta(f"stop/target non piu' coerenti col prezzo vivo {prezzo_vivo:.6g} per un SHORT")
 
+    # P6 (Cap 4.18): coerenza simbolo/prezzo fail-closed.
+    coerenza = valuta_coerenza_simbolo_prezzo(
+        asset_atteso=asset,
+        asset_tick=asset,
+        prezzo_vivo=prezzo_vivo,
+        entry=entry,
+        stop=sl,
+        direzione="buy" if direzione == 1 else "sell",
+    )
+    riga["coerenza_simbolo_prezzo_ok"] = coerenza["ok"]
+    riga["coerenza_simbolo_prezzo_motivo"] = coerenza["motivo"]
+    if not coerenza["ok"]:
+        return scarta(coerenza["motivo"] or "coerenza simbolo/prezzo fallita")
+
+    # Gruppo C (shadow only, no blocco): anti-chase / spread.
+    riga["shadow_spread"] = shadow_spread(spread=riga.get("spread"), asset=asset)
+    riga["shadow_anti_chase"] = shadow_anti_chase(
+        direzione="buy" if direzione == 1 else "sell",
+        prezzo_vivo=prezzo_vivo,
+        entry=entry,
+        distanza_stop=distanza_segnale,
+        spread=riga.get("spread"),
+    )
+
     # 5) Sizing: 0,50% dell'equity sulla distanza PREZZO VIVO -> STOP.
     #    La distanza dal segnale resta registrata, ma il rischio reale si calcola
     #    da dove l'ordine verrebbe eseguito davvero.
@@ -1683,6 +1789,16 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     riga["rischio_euro"] = sr["rischio_euro_effettivo"]
     if sr["scartato"]:
         return scarta(sr["motivo"] or "sizing scartato")
+
+    # P1 (Cap 4.18): backstop rischio 0.5% (coerente con sizing unico 0A).
+    backstop = valuta_backstop_rischio(
+        equity=equity,
+        rischio_euro_effettivo=sr.get("rischio_euro_effettivo"),
+        frazione_massima=rischio_frazione,
+    )
+    riga["backstop_rischio"] = backstop
+    if not backstop["ok"]:
+        return scarta(backstop["motivo"] or "backstop rischio superato")
 
     # 6) Freni di sicurezza: posizioni aperte e tetto giornaliero.
     if slot <= 0:
@@ -2141,8 +2257,27 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
             })
             if sr["scartato"]:
                 blocchi.append(sr["motivo"] or "sizing scartato")
-            elif lotti is not None and lotti > MAX_LOTTI_RIPREZZO:
-                blocchi.append(f"lotti {lotti} oltre il tetto di {MAX_LOTTI_RIPREZZO}")
+            else:
+                # P1 backstop rischio 0.5% anche sul percorso riprezzo.
+                backstop = valuta_backstop_rischio(
+                    equity=saldo,
+                    rischio_euro_effettivo=sr.get("rischio_euro_effettivo"),
+                    frazione_massima=rischio_frazione,
+                )
+                out["backstop_rischio"] = backstop
+                if not backstop["ok"]:
+                    blocchi.append(backstop["motivo"] or "backstop rischio superato")
+                # 19.2 pavimento 0.10% distanza stop (no tetto 0.80%).
+                guardia_stop = valuta_distanza_stop(
+                    asset=asset, entry=entry, stop=sl_finale, pip_size=pip,
+                    equity=saldo, valore_unita_per_lotto=valore_unita,
+                    frazione_rischio=rischio_frazione,
+                )
+                out["guardia_stop"] = guardia_stop
+                if not guardia_stop["ok"]:
+                    blocchi.append(guardia_stop["motivo"] or "stop non valido")
+                if lotti is not None and lotti > MAX_LOTTI_RIPREZZO:
+                    blocchi.append(f"lotti {lotti} oltre il tetto di {MAX_LOTTI_RIPREZZO}")
 
     # 7) freni: abilitazione esplicita, posizioni aperte e tetto giornaliero.
     if MODALITA != "LIVE":
@@ -2190,6 +2325,30 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
         out["esito"] = "NON INVIATO"
         out["motivo"] = "verifica DEMO rifatta subito prima della POST fallita: " + "; ".join(verifica["motivi"])
         return out
+
+    # 8b) Punto 14 LISTA MAIN: opzionale chiusura opposta in perdita prima di aprire nuovo verso.
+    #     Default OFF / fail-closed. Si attiva solo con FBL_CHIUDI_OPPOSTA_IN_PERDITA_PER_APRIRE=1.
+    #     Rischio residuo (noto): se chiusura opposta riesce ma apertura nuova fallisce, la perdita
+    #     resta realizzata senza nuova posizione. Per questo default e' OFF e serve prova demo.
+    opposta_corrente = riga.get("posizione_opposta_aperta") if isinstance(riga.get("posizione_opposta_aperta"), dict) else posizione_opposta_aperta(asset, direzione, posizioni)
+    decisione_opposta = chiudi_opposta_se_richiesto(opposta_corrente, conto_demo_verificato=True)
+    out["inversione_opposta"] = decisione_opposta
+    if decisione_opposta.get("azione") == "CHIUDI_OPPOSTA":
+        risposta_close, errore_close = chiudi_posizione_ponte(
+            decisione_opposta.get("ticket"),
+            commento=f"FBL-InvOpp-{str(riga.get('id_opportunita'))[:8]}",
+        )
+        out["inversione_opposta"]["close_risposta"] = risposta_close
+        out["inversione_opposta"]["close_errore"] = errore_close
+        chiusa = (not errore_close) and isinstance(risposta_close, dict) and (risposta_close.get("ok") is True or risposta_close.get("result") == "ok" or risposta_close.get("closed") is True)
+        if not chiusa:
+            out["esito"] = "NON INVIATO"
+            out["motivo"] = (
+                f"NON INVIATO - inversione opposta richiesta ma chiusura ticket {decisione_opposta.get('ticket')} "
+                f"fallita: {errore_close or risposta_close}; nuovo ordine bloccato (fail-closed)"
+            )
+            return out
+        out["motivo_inversione_opposta"] = decisione_opposta.get("motivo")
 
     # 9) invio, una sola volta, sul conto demo verificato.
     commento = f"FBL-Rip-{str(riga.get('id_opportunita'))[:8]}"
@@ -3307,7 +3466,7 @@ def prova_interna_tetto_asset() -> dict:
            "entry": 3690.0, "sl": 3680.0, "tp": 3710.0, "rr": 2.0,
            "pip_size": 0.01, "valore_unita_euro": 100.0}
     eur = {**base, "asset": "EURUSD", "direzione": 1,
-           "entry": 1.1000, "sl": 1.0990, "tp": 1.1020, "rr": 2.0,
+           "entry": 1.1000, "sl": 1.0988, "tp": 1.1024, "rr": 2.0,
            "pip_size": 0.0001, "valore_unita_euro": 92000.0}
     prezzi = {
         "XAUUSD": {"prezzo": 3690.0, "timestamp_utc": adesso, "fonte": "prova interna"},

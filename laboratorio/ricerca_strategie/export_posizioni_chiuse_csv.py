@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Esporta le posizioni CHIUSE in CSV (punto 0.B / lista main: export posizioni chiuse).
+
+Fonte predefinita: risultati/ML_POST_TRADE.json (campo ``posizioni``).
+Gestisce dati mancanti con "dato non disponibile" senza inventare valori.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from pathlib import Path
+from typing import Any
+
+ND = "dato non disponibile"
+
+# Colonne richieste dal punto + colonne utili per audit.
+COLONNE = [
+    "ticket",
+    "asset",
+    "direzione",
+    "orario_apertura_utc",
+    "orario_chiusura_utc",
+    "sessione",
+    "confidenza",
+    "tecnica",
+    "motivo_apertura",
+    "rr_realizzato",
+    "pnl_eur",
+    "esito",
+    "stato",
+    "fonte",
+]
+
+
+def _nd(valore: Any) -> Any:
+    if valore is None:
+        return ND
+    if isinstance(valore, str) and not valore.strip():
+        return ND
+    return valore
+
+
+def carica_posizioni_da_ml_post_trade(percorso: Path) -> list[dict[str, Any]]:
+    dati = json.loads(percorso.read_text(encoding="utf-8"))
+    if isinstance(dati, dict):
+        pos = dati.get("posizioni", [])
+    elif isinstance(dati, list):
+        pos = dati
+    else:
+        raise ValueError(f"Formato ML_POST_TRADE non riconosciuto: {type(dati)!r}")
+    if not isinstance(pos, list):
+        raise ValueError("Campo 'posizioni' non è una lista")
+    return [p for p in pos if isinstance(p, dict)]
+
+
+def estrai_posizioni_chiuse(posizioni: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    chiuse: list[dict[str, Any]] = []
+    for p in posizioni:
+        stato = str(p.get("stato", "")).upper().strip()
+        if stato == "CHIUSA":
+            chiuse.append(p)
+    return chiuse
+
+
+def riga_csv(pos: dict[str, Any]) -> dict[str, Any]:
+    # motivo apertura: preferisci stringa diretta, poi perche_aperta.motivazione
+    motivo = pos.get("motivo_apertura")
+    if not motivo or (isinstance(motivo, str) and not motivo.strip()):
+        perche = pos.get("perche_aperta")
+        if isinstance(perche, dict):
+            motivo = perche.get("motivazione") or perche.get("motivo")
+        elif isinstance(perche, str):
+            motivo = perche
+    motivo = _nd(motivo)
+
+    orario_apertura = _nd(pos.get("orario_apertura_utc") or pos.get("apertura_utc") or pos.get("orario"))
+    orario_chiusura = _nd(pos.get("orario_chiusura_utc") or pos.get("chiusura_utc"))
+
+    rr = pos.get("rr_realizzato")
+    if rr in (None, ""):
+        rr = pos.get("r_multiple")
+    rr = _nd(rr)
+
+    pnl = pos.get("pnl_eur")
+    if pnl is None:
+        pnl = pos.get("pnl")
+    pnl = _nd(pnl)
+
+    return {
+        "ticket": _nd(pos.get("ticket")),
+        "asset": _nd(pos.get("asset") or pos.get("simbolo")),
+        "direzione": _nd(pos.get("direzione") or pos.get("direction")),
+        "orario_apertura_utc": orario_apertura,
+        "orario_chiusura_utc": orario_chiusura,
+        "sessione": _nd(pos.get("sessione")),
+        "confidenza": _nd(pos.get("confidenza")),
+        "tecnica": _nd(pos.get("tecnica") or pos.get("strategia")),
+        "motivo_apertura": motivo,
+        "rr_realizzato": rr,
+        "pnl_eur": pnl,
+        "esito": _nd(pos.get("esito") or pos.get("esito_reale")),
+        "stato": _nd(pos.get("stato")),
+        "fonte": _nd(pos.get("fonte_posizione") or pos.get("fonte")),
+    }
+
+
+def esporta_csv(posizioni: list[dict[str, Any]], percorso_output: Path) -> int:
+    percorso_output.parent.mkdir(parents=True, exist_ok=True)
+    righe = [riga_csv(p) for p in posizioni]
+    with percorso_output.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=COLONNE, extrasaction="ignore")
+        writer.writeheader()
+        for r in righe:
+            writer.writerow(r)
+    return len(righe)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Esporta posizioni chiuse in CSV")
+    parser.add_argument(
+        "--input",
+        default="laboratorio/ricerca_strategie/risultati/ML_POST_TRADE.json",
+        help="Percorso JSON sorgente (ML_POST_TRADE.json)",
+    )
+    parser.add_argument(
+        "--output",
+        default="laboratorio/ricerca_strategie/risultati/posizioni_chiuse_export.csv",
+        help="Percorso CSV di output",
+    )
+    parser.add_argument(
+        "--tutte",
+        action="store_true",
+        help="Esporta tutte le posizioni (non solo CHIUSA)",
+    )
+    args = parser.parse_args()
+
+    inp = Path(args.input)
+    out = Path(args.output)
+    posizioni = carica_posizioni_da_ml_post_trade(inp)
+    selezionate = posizioni if args.tutte else estrai_posizioni_chiuse(posizioni)
+    n = esporta_csv(selezionate, out)
+    print(f"OK esportate {n} posizioni su {len(posizioni)} (chiuse={len(estrai_posizioni_chiuse(posizioni))}) -> {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -23,10 +23,10 @@ campione lo mostra (es. condizionata alla sessione), MAI a inventare indicatori 
 pattern dal nulla: ogni variante resta un sottoinsieme misurato di una strategia che
 esiste gia' e che ha generato il campione.
 
-Soglia di campione: 25 posizioni chiuse per (strategia, asset) prima di qualunque
-correzione automatica (deciso dal proprietario: "almeno 20-30 trade", preso il centro).
-Sotto soglia il motore scrive solo la lezione misurata, MAI un parametro: non si
-corregge nulla sul rumore di pochi trade.
+Soglia di campione (regola 11, LISTA MAIN): almeno 30 operazioni per indicatore/strategia
+prima di qualsiasi miglioramento (correzione, parametro, variante). Sotto soglia il motore
+scrive solo la lezione misurata, MAI un parametro: non si corregge nulla sul rumore di
+pochi trade. Il valore e' configurabile via env ma ha un pavimento fisso (mai sotto 30).
 
 Uscite (scritte SOLO qui):
   risultati/APPRENDIMENTO_STRATEGIE.json   (tutti i gruppi, misurati, anche sotto soglia)
@@ -94,8 +94,17 @@ OUT_JSON = os.path.join(RISULTATI, "APPRENDIMENTO_STRATEGIE.json")
 OUT_MD = os.path.join(RISULTATI, "APPRENDIMENTO_STRATEGIE.md")
 OUT_PARAMETRI = os.path.join(RISULTATI, "PARAMETRI_STRATEGIA.json")
 
-SOGLIA_CAMPIONE = int(os.environ.get("FBL_SOGLIA_APPRENDIMENTO", "25"))
-SOGLIA_CAMPIONE_VARIANTE = int(os.environ.get("FBL_SOGLIA_APPRENDIMENTO_VARIANTE", "15"))
+# Regola 11 (LISTA MAIN): guardia minima per qualsiasi miglioramento.
+# La soglia vale per (indicatore/strategia, asset) e anche per le varianti per sessione.
+MINIMO_OPERAZIONI_PRIMA_DI_MIGLIORARE = 30
+SOGLIA_CAMPIONE = max(
+    MINIMO_OPERAZIONI_PRIMA_DI_MIGLIORARE,
+    int(os.environ.get("FBL_SOGLIA_APPRENDIMENTO", str(MINIMO_OPERAZIONI_PRIMA_DI_MIGLIORARE))),
+)
+SOGLIA_CAMPIONE_VARIANTE = max(
+    MINIMO_OPERAZIONI_PRIMA_DI_MIGLIORARE,
+    int(os.environ.get("FBL_SOGLIA_APPRENDIMENTO_VARIANTE", str(MINIMO_OPERAZIONI_PRIMA_DI_MIGLIORARE))),
+)
 DIFFERENZA_WINRATE_VARIANTE = 0.15   # 15 punti percentuali, per creare una variante per sessione
 RR_MIN_BASE = float(os.environ.get("FBL_RR_MIN", "1.5"))
 RR_MIN_TETTO = 3.0
@@ -465,8 +474,8 @@ def motivo_blocco_prudenza(strategia: str, stat: dict, nomi_reali: set[str],
       1. chiave NON_ATTRIBUITA (nome mancante o 'dato non disponibile'): un gruppo senza
          strategia non PUO' decidere niente su una strategia — ed e' il caso in cui una
          decisione automatica spegnerebbe una strategia reale per sbaglio;
-      2. campione sotto SOGLIA_CAMPIONE (25): non si corregge nulla sul rumore di pochi
-         trade (richiesta del proprietario);
+      2. campione sotto SOGLIA_CAMPIONE (regola 11: almeno 30 operazioni): non si corregge
+         nulla sul rumore di pochi trade (richiesta del proprietario);
       3. nome che non corrisponde a nessuna formazione reale nota: la chiave non
          incontrerebbe mai quella cercata dall'esecutore, quindi il parametro sarebbe
          lettera morta. Se NON si conosce nessun nome reale (file delle opportunita' e
@@ -869,7 +878,8 @@ def _selftest() -> int:
           decidi_parametro({"n_chiuse": 30, "r_medio": NON_DISP, "sl_rate": 0.5}) is None)
 
     # 13) variante per sessione: una sessione molto migliore -> variante creata
-    molti = ([_trade("WIN", "TP", 2.0, sessione="Londra (08-13)") for _ in range(18)]
+    # (regola 11: la sessione deve avere almeno SOGLIA_CAMPIONE_VARIANTE operazioni)
+    molti = ([_trade("WIN", "TP", 2.0, sessione="Londra (08-13)") for _ in range(SOGLIA_CAMPIONE_VARIANTE)]
              + [_trade("LOSS", "SL", -1.0, sessione="Tokyo (00-08)") for _ in range(12)]
              + [_trade("WIN", "TP", 2.0, sessione="Tokyo (00-08)") for _ in range(3)])
     stat_molti = statistiche(molti)
@@ -909,7 +919,7 @@ def _selftest() -> int:
     prova("21 sotto soglia -> nessun parametro", report_sotto["parametri_generati"] == {})
 
     # 22) TETTO DI PRUDENZA: sopra soglia ma chiave NON_ATTRIBUITA -> nessun parametro
-    persi = [_trade("LOSS", "SL", -1.0, asset="GBPUSD") for _ in range(26)]
+    persi = [_trade("LOSS", "SL", -1.0, asset="GBPUSD") for _ in range(SOGLIA_CAMPIONE)]
     report_sopra = costruisci_report({"posizioni": persi}, registro={}, opportunita=[])
     prova("22 sopra soglia ma NON_ATTRIBUITA -> nessun parametro",
           report_sopra["parametri_generati"] == {})
@@ -923,21 +933,21 @@ def _selftest() -> int:
           report_sopra["nomi_formazione_reali"] == [])
 
     # 26) con il registro che collega i ticket, il parametro ha la chiave della strategia VERA
-    collegati = [_trade("LOSS", "SL", -1.0, asset="GBPUSD", ticket=f"P{i}") for i in range(26)]
+    collegati = [_trade("LOSS", "SL", -1.0, asset="GBPUSD", ticket=f"P{i}") for i in range(SOGLIA_CAMPIONE)]
     registro_collegato = {"tentativi": [_tentativo(f"P{i}", "choch_mss", asset="GBPUSD",
-                                                   direzione="SELL") for i in range(26)]}
+                                                   direzione="SELL") for i in range(SOGLIA_CAMPIONE)]}
     report_collegato = costruisci_report({"posizioni": collegati}, registro=registro_collegato)
     prova("26 ticket collegato -> gruppo con il nome vero",
           any(g["strategia"] == "choch_mss" for g in report_collegato["gruppi"]))
     prova("27 posizioni collegate contate",
-          report_collegato["n_posizioni_collegate_al_segnale"] == 26)
+          report_collegato["n_posizioni_collegate_al_segnale"] == SOGLIA_CAMPIONE)
     prova("28 con il nome vero e nomi noti il parametro nasce",
           "choch_mss" in report_collegato["nomi_formazione_reali"] and
           report_collegato["parametri_generati"])
 
     # 29) nome che non corrisponde a nessuna formazione reale -> lettera morta, bloccato
     sconosciuto = [_trade("LOSS", "SL", -1.0, asset="GBPUSD", strategia="fantasia")
-                   for _ in range(26)]
+                   for _ in range(SOGLIA_CAMPIONE)]
     report_fantasia = costruisci_report({"posizioni": sconosciuto}, registro={},
                                     opportunita=[{"nome_formazione": "choch_mss"}])
     prova("29 nome sconosciuto -> nessun parametro", report_fantasia["parametri_generati"] == {})

@@ -37,6 +37,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+try:
+    from normalizza_record_apprendimento import normalizza_motivo_chiusura as _normalizza_motivo_chiusura
+except Exception:
+    def _normalizza_motivo_chiusura(valore):
+        return None
+
 QUI = os.path.dirname(os.path.abspath(__file__))
 RISULTATI = os.path.join(QUI, "risultati")
 if QUI not in sys.path:
@@ -652,6 +658,9 @@ def aggiorna_esiti(reg: dict, verifica_ok: bool) -> tuple[int, int]:
                 "esito": esito, "esito_finale": "CHIUSO", "pl_netto_euro": pl,
                 "ora_chiusura_utc": iso_ts(chiusa.get("timeClose")),
                 "prezzo_chiusura": prezzo_chiusura, "motivo_chiusura": causa,
+                "motivo_chiusura_normalizzato": _normalizza_motivo_chiusura(causa) or (
+                    "TP" if (ragione == "TP" or toccato_tp) else ("SL" if (ragione == "SL" or toccato_sl) else "altro")
+                ),
                 "durata_secondi": (int(chiusa.get("timeClose", 0)) - int(chiusa.get("timeOpen", 0))),
             })
             aggiornati += 1
@@ -715,7 +724,10 @@ def invia_ordine(val: dict, commento: str) -> tuple[dict | None, str | None, dic
 def nuova_riga_trade(val: dict, risposta: dict, verifica_dett: dict, fonte: str, metodo: dict) -> dict:
     return {
         "ticket": risposta.get("ticket"), "deal": risposta.get("deal"),
-        "strategia": STRATEGIA, "asset": val["asset"], "timeframe": val["timeframe"],
+        "strategia": STRATEGIA,
+        "nome_formazione": val.get("nome_formazione") or STRATEGIA,
+        "fonte_attribuzione": "val_live_stato.json (segnale coda, ticket assegnato all'apertura)",
+        "asset": val["asset"], "timeframe": val["timeframe"],
         "ora_apertura_utc": ora_utc(), "ora_chiusura_utc": None,
         "entry": val["entry"], "sl": val["sl"], "tp": val["tp"],
         "prezzo_eseguito": risposta.get("price"), "volume_eseguito": risposta.get("volume"),
@@ -730,6 +742,7 @@ def nuova_riga_trade(val: dict, risposta: dict, verifica_dett: dict, fonte: str,
         "motivo_apertura": ("primo ritest M15 Londra 07-16 UTC, stop e target struttura, "
                             "metodo A pb5: " + val["motivo"]),
         "motivo_chiusura": None,
+        "motivo_chiusura_normalizzato": None,
         "id_segnale": val["id_segnale"], "timestamp_segnale_utc": val["timestamp_utc"],
         "barra_utc": val["barra_utc"], "fonte_segnali": fonte,
         "provenienza_via": val["provenienza_via"],

@@ -46,6 +46,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
+    from normalizza_record_apprendimento import normalizza_motivo_chiusura
+except Exception:  # fallback isolato: non blocca l'osservatore
+    def normalizza_motivo_chiusura(valore):
+        return None
+
+try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, OSError):
@@ -254,20 +260,27 @@ def mappa_attribuzione(cartella):
                 ticket = chiave_ticket(voce.get("ticket"))
                 if ticket is None:
                     continue
-                nome = testo(voce.get("strategia") or voce.get("nome_formazione"))
+                nome = testo(voce.get("nome_formazione") or voce.get("strategia"))
                 mappa.setdefault(ticket, nome if nome != NON_DISP else globale)
     registro = carica_json_sorgente(cartella / REGISTRO)
     if isinstance(registro, dict):
-        tentativi = registro.get("tentativi")
-        if isinstance(tentativi, list):
-            for voce in tentativi:
+        # supporta entrambi gli schemi reali: "tentativi" e "aperture"
+        for chiave_lista in ("tentativi", "aperture"):
+            voci = registro.get(chiave_lista)
+            if not isinstance(voci, list):
+                continue
+            for voce in voci:
                 if not isinstance(voce, dict):
                     continue
                 ticket = chiave_ticket(voce.get("ticket"))
                 if ticket is None:
                     continue
                 nome = testo(voce.get("nome_formazione") or voce.get("strategia"))
-                mappa.setdefault(ticket, nome if nome != NON_DISP else NON_ATTRIBUITA)
+                if nome == NON_DISP:
+                    nome = NON_ATTRIBUITA
+                # non sovrascrivere un'attribuzione già specifica con una generica
+                if ticket not in mappa or mappa.get(ticket) in (NON_ATTRIBUITA, NON_DISP):
+                    mappa[ticket] = nome
     return mappa
 
 
@@ -580,6 +593,14 @@ def evento_chiusura(deal, snap, mappa, ora):
         durata = chiuso - aperto
     sl_t, tp_t, nota = esito_tocco(
         {"price_open": entry, "sl": sl, "tp": tp, "point": point}, close)
+    motivo_grezzo = testo(deal.get("reason")) if deal.get("reason") is not None else NON_DISP
+    motivo_norm = normalizza_motivo_chiusura(motivo_grezzo)
+    # rafforza con evidenza di prezzo quando il reason broker è ambiguo
+    if motivo_norm in (None, "altro"):
+        if tp_t == "verosimile (chiusura sul livello)":
+            motivo_norm = "TP"
+        elif sl_t == "verosimile (chiusura sul livello)":
+            motivo_norm = "SL"
     evento = {
         "schema": SCHEMA_EVENTO,
         "id_evento": "CH-" + ticket,
@@ -601,7 +622,8 @@ def evento_chiusura(deal, snap, mappa, ora):
         "orario_apertura_utc": iso_utc(aperto if aperto is not None else snap.get("time")),
         "candela_apertura": NON_DISP,
         "motivo_apertura": NON_DISP,
-        "motivo_chiusura": testo(deal.get("reason")) if deal.get("reason") is not None else NON_DISP,
+        "motivo_chiusura": motivo_grezzo,
+        "motivo_chiusura_normalizzato": motivo_norm or NON_DISP,
         "analisi_da_fare": True,
         "rr_nominale": rr_nominale(entry, sl, tp, direzione),
         "rr_realizzato": rr_realizzato(entry, sl, close, direzione),

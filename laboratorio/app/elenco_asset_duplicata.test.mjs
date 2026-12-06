@@ -87,3 +87,54 @@ test('PROVA DI CONTROLLO: uno snapshot senza elenco non cancella niente', async 
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
+
+test('senza la finestra madre (slot 0) una PIP con stato passa elenco asset e watchlist alla nuova PIP', async () => {
+  // Caso reale misurato: restano aperte solo finestre PIP (nessuno slot 0). La nuova PIP
+  // chiedeva lo snapshot ma nessuno rispondeva perche' la risposta era legata allo slot 0.
+  const {browser, pagina, errori} = await apriApp({query:'?pipSlot=2'});
+  try{
+    await pagina.evaluate((madre) => {
+      customAssets.push(...madre.customAssets);
+      const sel = $('market');
+      const noti = new Set([...sel.options].map(o=>o.value));
+      for (const sym of madre.assets){
+        if(noti.has(sym)) continue;
+        const propria = madre.customAssets.find(a=>a&&a.symbol===sym);
+        const nome = propria && propria.name ? propria.name : sym;
+        const opt=document.createElement('option');
+        opt.value=sym; opt.textContent=(nome&&nome!==sym)?(nome+' ('+sym+')'):sym;
+        sel.appendChild(opt); noti.add(sym);
+      }
+      favoriteAssets = madre.watchlist.slice();
+    }, MADRE);
+
+    const p3 = await pagina.context().newPage();
+    const errori3 = [];
+    p3.on('pageerror', e => errori3.push(String(e).slice(0, 300)));
+    await p3.route('**', r => r.request().url().startsWith('file://') ? r.continue() : r.abort());
+    await p3.goto(pagina.url().replace('pipSlot=2','pipSlot=3'), {waitUntil:'domcontentloaded'});
+    await p3.waitForTimeout(3000);
+    await p3.evaluate(() => document.querySelectorAll('#auth-check-overlay,.fbModalOverlay').forEach(el => el.style.display='none'));
+    await p3.waitForTimeout(1200);
+
+    const r = await p3.evaluate((madre) => {
+      const dopo = availableAssets();
+      const sel = $('market');
+      const nelMenu = sym => sel ? [...sel.options].some(o => o.value === sym) : false;
+      return {
+        dopo: dopo.length,
+        tuttiQuelliDellaMadre: madre.assets.every(nelMenu),
+        wl: favoriteAssets.slice()
+      };
+    }, MADRE);
+
+    assert.ok(r.dopo >= MADRE.assets.length,
+      'senza slot 0 la nuova PIP deve comunque ereditare gli asset: ' + JSON.stringify(r));
+    assert.equal(r.tuttiQuelliDellaMadre, true,
+      'gli asset della finestra che ha lo stato devono comparire nel menu: ' + JSON.stringify(r));
+    assert.ok(r.wl.indexOf('XAUUSD')>=0 && r.wl.indexOf('EURUSD')>=0,
+      'la watchlist deve arrivare anche senza slot 0: ' + JSON.stringify(r));
+    assert.deepEqual(errori, []);
+    assert.deepEqual(errori3, []);
+  } finally { await browser.close(); }
+});

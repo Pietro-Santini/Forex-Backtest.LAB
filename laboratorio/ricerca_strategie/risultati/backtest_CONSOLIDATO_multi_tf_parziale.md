@@ -3,27 +3,32 @@
 Generato da consolidamento automatico dei file `risultati/backtest_*multi_tf.json` presenti.
 Scenari: `libero` e `prop_firm_prudente` (5% giorno / 10% totale). Dati reali motore XAUUSD M1 aggregato (HistData) dove indicato; i run PONTE_* usano GET /history dal ponte MT5. Replay, nessun ordine reale.
 
-## Top 20 per Profit Factor (poi DD più bassa)
+## Top 25 per Profit Factor (poi DD più bassa)
 
 | concetto | strategia | TF | modo | trade | win% | PF | expectancy € | PnL € | max DD % | DD giorno % | challenge fallita | fonte |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| trend_filter_rsi_pullback | combo_rsi_ema_rsi14_os30_ob70 | M30 | libero | 59 | 47.46 | 1.44 | 0.0000 | 0.00 | 0.89 | 0.42 | False | backtest_combo_rsi_ema_multi_tf.json |
-| trend_filter_rsi_pullback | combo_rsi_ema_rsi14_os30_ob70 | M30 | prop_firm_prudente | 59 | 47.46 | 1.44 | 0.0000 | 0.00 | 0.89 | 0.42 | False | backtest_combo_rsi_ema_multi_tf.json |
-| combo_pullback_trend_struttura | EMA50/200 trend + pullback EMA20 + candela ripresa + stop swing5 ATR*0.3 | M30 | libero | 1066 | 38.65 | 1.22 | 1.3247 | 1412.10 | 5.33 | 1.20 | False | backtest_combo_pullback_trend_multi_tf.json |
-| combo_pullback_trend_struttura | EMA50/200 trend + pullback EMA20 + candela ripresa + stop swing5 ATR*0.3 | M30 | prop_firm_prudente_5_10 | 1066 | 38.65 | 1.22 | 1.3247 | 1412.10 | 5.33 | 1.20 | False | backtest_combo_pullback_trend_multi_tf.json |
-| combo_pullback_trend_struttura | EMA50/200 trend + pullback EMA20 + candela ripresa + stop swing5 ATR*0.3 | H1 | libero | 578 | 37.02 | 1.11 | 0.9426 | 544.83 | 8.15 | 1.41 | False | backtest_combo_pullback_trend_multi_tf.json |
-| combo_pullback_trend_struttura | EMA50/200 trend + pullback EMA20 + candela ripresa + stop swing5 ATR*0.3 | H1 | prop_firm_prudente_5_10 | 578 | 37.02 | 1.11 | 0.9426 | 544.83 | 8.15 | 1.41 | False | backtest_combo_pullback_trend_multi_tf.json |
-| trend_filter_rsi_pullback | combo_rsi_ema_rsi14_os35_ob65 | M30 | libero | 201 | 37.31 | 1.09 | 0.0000 | 0.00 | 0.85 | 0.34 | False | backtest_combo_rsi_ema_multi_tf.json |
-| trend_filter_rsi_pullback | combo_rsi_ema_rsi14_os35_ob65 | M30 | prop_firm_prudente | 201 | 37.31 | 1.09 | 0.0000 | 0.00 | 0.85 | 0.34 | False | backtest_combo_rsi_ema_multi_tf.json |
-| MACD(12,26,9) incrocio + filtro ATR(14) minimo + stop=k*ATR (k=1.5) | combo_macd_atr | M30 | libero | 1966 | 34.64 | 1.09 | 0.4354 | 855.92 | 6.34 |  | False | backtest_combo_macd_atr_multi_tf.json |
-| MACD(12,26,9) incrocio + filtro ATR(14) minimo + stop=k*ATR (k=1.5) | combo_macd_atr | M30 | prop_firm_prudente | 1966 | 34.64 | 1.09 | 0.4354 | 855.92 | 6.34 |  | False | backtest_combo_macd_atr_multi_tf.json |
-| combo_pullback_trend_struttura | EMA50/200 trend + pullback EMA20 + candela ripresa + stop swing5 ATR*0.3 | M15 | libero | 2059 | 34.05 | 1.07 | 0.3400 | 699.98 | 4.22 | 0.82 | False | backtest_combo_pullback_trend_multi_tf.json |
-| combo_pullback_trend_struttura | EMA50/200 trend + pullback EMA20 + candela ripresa + stop swing5 ATR*0.3 | M15 | prop_firm_prudente_5_10 | 2059 | 34.05 | 1.07 | 0.3400 | 699.98 | 4.22 | 0.82 | False | backtest_combo_pullback_trend_multi_tf.json |
-| MACD(12,26,9) incrocio + filtro ATR(14) minimo + stop=k*ATR (k=1.5) | combo_macd_atr | H1 | libero | 1057 | 34.44 | 1.05 | 0.3890 | 411.19 | 4.32 |  | False | backtest_combo_macd_atr_multi_tf.json |
-| MACD(12,26,9) incrocio + filtro ATR(14) minimo + stop=k*ATR (k=1.5) | combo_macd_atr | H1 | prop_firm_prudente | 1057 | 34.44 | 1.05 | 0.3890 | 411.19 | 4.32 |  | False | backtest_combo_macd_atr_multi_tf.json |
-| sessione+breakout | combo_sessione_breakout_donchian20_atr1.5 | M30 | libero | 1528 | 34.03 | 1.05 | 0.2299 | 351.26 | 5.45 | 0.70 | False | backtest_combo_sessione_breakout_multi_tf.json |
-| sessione+breakout | combo_sessione_breakout_donchian20_atr1.5 | M30 | prop_firm_prudente | 1528 | 34.03 | 1.05 | 0.2299 | 351.26 | 5.45 | 0.70 | False | backtest_combo_sessione_breakout_multi_tf.json |
-| breakout_volatilita_atr | donchian_20_atrfilter_14_m100_r0.6-1.8 | H1 | libero | 1220 | 34.18 | 1.04 | 0.2329 | 284.13 | 3.87 |  | False | backtest_breakout_atr_multi_tf.json |
-| breakout_volatilita_atr | donchian_20_atrfilter_14_m100_r0.6-1.8 | H1 | prop_firm_prudente | 1220 | 34.18 | 1.04 | 0.2329 | 284.13 | 3.87 |  | False | backtest_breakout_atr_multi_tf.json |
-| sessione+breakout | combo_sessione_breakout_donchian20_atr1.5 | H1 | libero | 829 | 34.26 | 1.04 | 0.2636 | 218.53 | 3.69 | 0.97 | False | backtest_combo_sessione_breakout_multi_tf.json |
-| sessione+breakout | combo_sessione_breakout_donchian20_atr1.5 | H1 | prop_firm_prudente | 829 | 34.26 | 1.04 | 0.2636 | 218.53 | 3.69 | 0.97 | False | backtest_combo_sessione_breakout_multi_tf.json |
+| sma_trend_20_50 | SMA20/SMA50 trend cross + stop 1.5*ATR14 | H4 | libero | 6 | 50.00 | 2.18 | 171.2967 | 1027.78 | 8.76 | 4.67 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| sma_trend_20_50 | SMA20/SMA50 trend cross + stop 1.5*ATR14 | H4 | prop_firm_prudente | 6 | 50.00 | 2.18 | 171.2967 | 1027.78 | 8.76 | 4.67 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| pullback_ema_trend | EMA50/200 trend + pullback EMA20 + ripresa + stop swing5 ATR*0.3 | M30 | libero | 47 | 53.19 | 2.06 | 64.9843 | 3054.26 | 7.25 | 4.81 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| pullback_ema_trend | EMA50/200 trend + pullback EMA20 + ripresa + stop swing5 ATR*0.3 | M30 | prop_firm_prudente | 47 | 53.19 | 2.06 | 64.9843 | 3054.26 | 7.25 | 4.81 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| donchian_breakout_atr | Donchian20 breakout + ATR14 filtro 0.0006-0.0018 (6-18 pips) + stop 1.5*ATR14 | M5 | libero | 41 | 48.78 | 1.85 | 33.4088 | 1369.76 | 4.04 | 1.74 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| donchian_breakout_atr | Donchian20 breakout + ATR14 filtro 0.0006-0.0018 (6-18 pips) + stop 1.5*ATR14 | M5 | prop_firm_prudente | 41 | 48.78 | 1.85 | 33.4088 | 1369.76 | 4.04 | 1.74 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| trend | sma_trend_20_50 | H1 | libero |  | 54.55 | 1.81 |  |  | 0.54 |  |  | backtest_PONTE_EURUSD_multi_tf.json |
+| trend | sma_trend_20_50 | H1 | prop_firm_prudente |  | 54.55 | 1.81 |  |  | 0.54 |  |  | backtest_PONTE_EURUSD_multi_tf.json |
+| sma_trend_20_50 | SMA20/SMA50 trend cross + stop 1.5*ATR14 | H1 | libero | 22 | 36.36 | 1.79 | 59.6191 | 1311.62 | 9.67 | 4.72 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| sma_trend_20_50 | SMA20/SMA50 trend cross + stop 1.5*ATR14 | H1 | prop_firm_prudente | 22 | 36.36 | 1.79 | 59.6191 | 1311.62 | 9.67 | 4.72 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| pullback_ema_trend | EMA50/200 trend + pullback EMA20 + ripresa + stop swing5 ATR*0.3 | H1 | libero | 27 | 37.04 | 1.79 | 68.2452 | 1842.62 | 9.66 | 5.63 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| donchian_breakout_atr | Donchian20 breakout + ATR14 filtro 0.0006-0.0018 (6-18 pips) + stop 1.5*ATR14 | H1 | libero | 41 | 51.22 | 1.74 | 48.9524 | 2007.05 | 8.75 | 3.92 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| donchian_breakout_atr | Donchian20 breakout + ATR14 filtro 0.0006-0.0018 (6-18 pips) + stop 1.5*ATR14 | H1 | prop_firm_prudente | 41 | 51.22 | 1.74 | 48.9524 | 2007.05 | 8.75 | 3.92 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| trend_following | sma_trend_20_50 | M30 | libero | 32 | 40.62 | 1.64 | 5.1700 | 165.45 | 0.92 | 0.43 | False | backtest_PONTE_XAUUSD_multi_tf.json |
+| trend_following | sma_trend_20_50 | M30 | prop_firm_prudente | 32 | 40.62 | 1.64 | 5.1700 | 165.45 | 0.92 | 0.43 | False | backtest_PONTE_XAUUSD_multi_tf.json |
+| trend_following | sma_trend_20_50 | H4 | libero | 3 | 33.33 | 1.63 | 15.0500 | 45.15 | 1.33 | 0.66 | False | backtest_PONTE_XAUUSD_multi_tf.json |
+| trend_following | sma_trend_20_50 | H4 | prop_firm_prudente | 3 | 33.33 | 1.63 | 15.0500 | 45.15 | 1.33 | 0.66 | False | backtest_PONTE_XAUUSD_multi_tf.json |
+| trend_following | sma_trend_20_50 | H1 | libero | 13 | 38.46 | 1.55 | 6.6100 | 85.93 | 1.58 | 0.51 | False | backtest_PONTE_XAUUSD_multi_tf.json |
+| trend_following | sma_trend_20_50 | H1 | prop_firm_prudente | 13 | 38.46 | 1.55 | 6.6100 | 85.93 | 1.58 | 0.51 | False | backtest_PONTE_XAUUSD_multi_tf.json |
+| trend_filter_rsi_pullback | combo_rsi_ema_rsi14_os30_ob70 | M30 | libero | 59 | 47.46 | 1.44 | 1.9451 | 114.76 | 0.89 | 0.42 | False | backtest_combo_rsi_ema_multi_tf.json |
+| trend_filter_rsi_pullback | combo_rsi_ema_rsi14_os30_ob70 | M30 | prop_firm_prudente | 59 | 47.46 | 1.44 | 1.9451 | 114.76 | 0.89 | 0.42 | False | backtest_combo_rsi_ema_multi_tf.json |
+| donchian_breakout_atr | Donchian20 breakout + ATR14 filtro 0.0006-0.0018 (6-18 pips) + stop 1.5*ATR14 | M30 | libero | 80 | 42.50 | 1.43 | 24.2651 | 1941.21 | 10.65 | 3.95 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| donchian_breakout_atr | Donchian20 breakout + ATR14 filtro 0.0006-0.0018 (6-18 pips) + stop 1.5*ATR14 | M30 | prop_firm_prudente | 80 | 42.50 | 1.43 | 24.2651 | 1941.21 | 10.65 | 3.95 | False | backtest_PONTE_GBPUSD_multi_tf.json |
+| breakout_donchian | donchian_breakout_atr | H1 | libero | 44 | 36.36 | 1.36 | 4.7100 | 207.12 | 1.23 | 0.78 | False | backtest_PONTE_XAUUSD_multi_tf.json |
+| breakout_donchian | donchian_breakout_atr | H1 | prop_firm_prudente | 44 | 36.36 | 1.36 | 4.7100 | 207.12 | 1.23 | 0.78 | False | backtest_PONTE_XAUUSD_multi_tf.json |

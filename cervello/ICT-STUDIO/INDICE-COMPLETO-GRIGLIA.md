@@ -18,9 +18,12 @@ Aggiornamento 4 dicembre 2026 (questa sessione): aggiunti 2 post nuovi in cima a
 cronologico (`DgiB69CkgXe`, `DgfPZpoko3D`). Estratti via mirror jina; slide/grafica non leggibili,
 quindi classificati **PARZIALE** (fonte identificata, regole non estraibili senza leggere le slide).
 
-Totale COPERTO finora: **57** (44 precedenti + 13 del blocco righe #42-#55). Totale PARZIALE: **2**
-(nuovi, 4 dic 2026). Totale DA LEGGERE: **81**. Pi? **1 SALTATO** (riga #55, post amministrativo
-senza contenuto didattico, non pi? da riassegnare). Totale righe flusso cronologico: 138.
+Consolidamento 5 dicembre 2026 (misurato sui file presenti): per i 2 post esistono OCR completi e note
+in `cervello/ICT-STUDIO/ocr/` e `cervello/ICT-STUDIO/`; stato portato a COPERTO in indice (nessun contenuto nuovo estratto).
+
+Totale COPERTO finora: **59** (57 precedenti + 2 consolidati con OCR/note esistenti). Totale PARZIALE: **11** (estrazione senza OCR 2026-12-05, caption/metadati; slide non leggibili senza OCR; +1 DVvvMv-Eu1f batch 2026-12-05).
+Totale DA LEGGERE: **71**. Pi? **1 SALTATO** (riga #55, post amministrativo senza contenuto didattico,
+non pi? da riassegnare). Totale righe flusso cronologico: 138.
 
 ## Post fissati in cima alla griglia (pinned)
 
@@ -34,8 +37,8 @@ senza contenuto didattico, non pi? da riassegnare). Totale righe flusso cronolog
 
 | # | ID | Data | Titolo | Stato |
 |---|---|---|---|---|
-| 1 | DgiB69CkgXe | 04 dic 2026 | "The Trading Model for 2027" | PARZIALE (slide non leggibili dal mirror jina; solo caption/titolo estratti; vedi `trading-model-2027.md`) |
-| 2 | DgfPZpoko3D | 03 dic 2026 | "ICT One of the best entry module - Must Learn" | PARZIALE (slide non leggibili dal mirror jina; solo caption/titolo estratti; vedi `entry-module-must-learn.md`) |
+| 1 | DgiB69CkgXe | 04 dic 2026 | "The Trading Model for 2027" | COPERTO (nota: `trading-model-2027.md`; OCR completo: `ocr/DgiB69CkgXe-trading-model-for-2027.md`; nota parziale storica: `trading-model-2027-parziale.md`) |
+| 2 | DgfPZpoko3D | 03 dic 2026 | "ICT One of the best entry module - Must Learn" | COPERTO (OCR completo: `ocr/DgfPZpoko3D-entry-module-ssl-mss-fvg.md`; nota parziale storica: `entry-module-must-learn.md`) |
 | 3 | DgaUrkekm-O | 01 dic 2026 | "ICT Liquidity Traps" | COPERTO (blocco1) |
 | 4 | DgXhkcwEidH | 30 nov 2026 | "ICT Daily Bias" | COPERTO (blocco1) |
 | 5 | DgKpnUmkiUX | 25 nov 2026 | "How to Avoid a Fakeout" | COPERTO (vecchio) |
@@ -103,26 +106,26 @@ senza contenuto didattico, non pi? da riassegnare). Totale righe flusso cronolog
 | 67 | DXPAiMnEjLn | 17 apr 2026 | — | DA LEGGERE |
 | 68 | DXMb2Kfkgjp | 16 apr 2026 | — | DA LEGGERE |
 | 69 | DXJ29YXEoOM | 15 apr 2026 | — | DA LEGGERE |
-| 70 | DXHSLUxkpio | 14 apr 2026 | — | DA LEGGERE |
-| 71 | DXEtcYREhy9 | 13 apr 2026 | — | DA LEGGERE |
-| 72 | DW8_DEoEgLq | 10 apr 2026 | — | DA LEGGERE |
-| 73 | DW6aM1Lkm-h | 09 apr 2026 | — | DA LEGGERE |
-| 74 | DW31bMNEvE- | 08 apr 2026 | — | DA LEGGERE |
+| 70 | DXHSLUxkpio | 14 apr 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DXHSLUxkpio-asia-liquidity-sweep.md) |
+| 71 | DXEtcYREhy9 | 13 apr 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DXEtcYREhy9-power-of-3-po3.md) |
+| 72 | DW8_DEoEgLq | 10 apr 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DW8_DEoEgLq-how-to-avoid-fakeout-like-a-pro.md) |
+| 73 | DW6aM1Lkm-h | 09 apr 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DW6aM1Lkm-h-master-ict-liquidity-like-a-pro.md) |
+| 74 | DW31bMNEvE- | 08 apr 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DW31bMNEvE--setups-that-forms-everyday.md) |
 | 75 | DW1QoYOkrRT | 07 apr 2026 | — | DA LEGGERE |
 | 76 | DWyr4M4knqK | 06 apr 2026 | — | DA LEGGERE |
 | 77 | DWq9Z_Lkj8u | 03 apr 2026 | — | DA LEGGERE |
 | 78 | DWoYrqjEtR- | 02 apr 2026 | — | DA LEGGERE |
 | 79 | DWlz6lSElMp | 01 apr 2026 | — | DA LEGGERE |
 | 80 | DWjPEOgEsMu | 31 mar 2026 | — | DA LEGGERE |
-| 81 | DWgqUT3ElMi | 30 mar 2026 | — | DA LEGGERE |
-| 82 | DWWaIc8ksw8 | 26 mar 2026 | — | DA LEGGERE |
-| 83 | DWTyUPQknJe | 25 mar 2026 | — | DA LEGGERE |
+| 81 | DWgqUT3ElMi | 30 mar 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DWgqUT3ElMi-master-turtle-soup-part-1.md) |
+| 82 | DWWaIc8ksw8 | 26 mar 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DWWaIc8ksw8-internal-liquidity-order-block.md) |
+| 83 | DWTyUPQknJe | 25 mar 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DWTyUPQknJe-crt-candle-range-theory.md) |
 | 84 | DWRNdIxEoGB | ~25 mar 2026 | "ICT LRD Model (Liquidity Raid & Displacement)" | DA LEGGERE |
 | 85 | DWOpS6UErsP | 23 mar 2026 | — | DA LEGGERE |
 | 86 | DWBwz12klzt | 18 mar 2026 | — | DA LEGGERE |
-| 87 | DV_L7sNiofI | 17 mar 2026 | — | DA LEGGERE |
-| 88 | DVyT6dXkgdW | 12 mar 2026 | — | DA LEGGERE |
-| 89 | DVvvMv-Eu1f | 11 mar 2026 | — | DA LEGGERE |
+| 87 | DV_L7sNiofI | 17 mar 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DV_L7sNiofI-ict-kill-zones.md) |
+| 88 | DVyT6dXkgdW | 12 mar 2026 | — | PARZIALE (estrazione senza OCR: caption/metadati; slide non leggibili - ocr/DVyT6dXkgdW-order-block-entries-keep-failing.md) |
+| 89 | DVvvMv-Eu1f | 11 mar 2026 | "How to Find the Best Order Blocks in 3 Simple Steps" | PARZIALE (estrazione senza OCR 2026-12-05: caption/meta da pagina post; slide non leggibili - ocr/DVvvMv-Eu1f-how-to-find-best-order-blocks-3-steps.md) |
 | 90 | DVtKZiJkkKN | 10 mar 2026 | — | DA LEGGERE |
 | 91 | DVqnS99EmrR | 09 mar 2026 | — | DA LEGGERE |
 | 92 | DVi3KgUknAb | 06 mar 2026 | — | DA LEGGERE |
@@ -168,9 +171,9 @@ senza contenuto didattico, non pi? da riassegnare). Totale righe flusso cronolog
 | 132 | DRej-XpkoHn | 25 nov 2025 | — | DA LEGGERE |
 | 133 | DRZc7ghEs99 | 23 nov 2025 | — | DA LEGGERE |
 | 134 | DRUqWYKkjMZ | 21 nov 2025 | — | DA LEGGERE |
-| 135 | DRO85VEjDKT | 19 nov 2025 | "ICT Concepts You Must Know" (titolo da verificare) | DA LEGGERE |
+| 135 | DRO85VEjDKT | 19 nov 2025 | "ICT Sessions Base Models" (titolo verificato da OCR: `ocr/DRO85VEjDKT-ict-sessions-base-models.md`) | DA LEGGERE |
 | 136 | DRHE30BEm8Z | 16 nov 2025 | "OB Order Blocks" (titolo da verificare) | DA LEGGERE |
-| 137 | DQ_LtPwjGGj | 12 nov 2025 | "ICT Sessions Base Models" (titolo da verificare) | DA LEGGERE |
+| 137 | DQ_LtPwjGGj | 12 nov 2025 | "A Must Know ICT Concepts" (titolo verificato da OCR: `ocr/DQ_LtPwjGGj-a-must-know-ict-concepts.md`) | DA LEGGERE |
 | 138 | DQ2gi9-kgOG | 09 nov 2025 | "Internal Liquidity Order Block" (titolo da verificare, probabile PRIMO post dell'account) | DA LEGGERE |
 
 ## Note per chi riprende

@@ -243,15 +243,16 @@ def test_dato_non_disponibile_non_e_una_strategia():
 
 
 def test_chiave_non_attribuita_non_genera_parametri_neanche_sopra_soglia():
-    """TETTO DI PRUDENZA: 26 posizioni chiuse tutte a stop loss, nessuna strategia
+    """TETTO DI PRUDENZA: posizioni chiuse sopra soglia, tutte a stop loss, nessuna strategia
     attribuita — prima della cura questo gruppo generava un parametro
     "NON_ATTRIBUITA::XAUUSD" con attiva:false."""
+    sopra = motore.SOGLIA_CAMPIONE
     def pos(n):
         return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"T{n}",
                 "strategia": {"nome_formazione": "dato non disponibile"},
                 "esito_reale": {"esito_dichiarato": "LOSS", "motivo_broker": "SL",
                                 "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
-    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(sopra)]},
                                       registro={}, opportunita=[{"nome_formazione": "choch_mss"}])
     assert report["parametri_generati"] == {}, (
         "una chiave NON_ATTRIBUITA non deve generare nessun parametro: " + str(report["parametri_generati"]))
@@ -265,6 +266,7 @@ def test_collegamento_per_ticket_genera_la_chiave_giusta():
     """Appena l'esecutore scrivera' il ticket (oggi nullo per colpa del canale ordini),
     la posizione chiusa viene attribuita al segnale del registro per ticket esatto, e la
     chiave generata e' quella che l'esecutore cerca."""
+    sopra = motore.SOGLIA_CAMPIONE
     def pos(n):
         return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"T{n}",
                 "strategia": {"nome_formazione": "dato non disponibile"},
@@ -272,19 +274,20 @@ def test_collegamento_per_ticket_genera_la_chiave_giusta():
                                 "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
     registro = {"tentativi": [{"ticket": f"T{n}", "asset": "XAUUSD", "direzione_testo": "SELL",
                                "barra_utc": "2026-12-03T10:00:00Z",
-                               "nome_formazione": "choch_mss"} for n in range(26)]}
-    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+                               "nome_formazione": "choch_mss"} for n in range(sopra)]}
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(sopra)]},
                                       registro=registro)
     gruppi = {(g["strategia"], g["asset"]) for g in report["gruppi"]}
     assert ("choch_mss", "XAUUSD") in gruppi, gruppi
     assert report["parametri_generati"], "con la strategia attribuita e il campione sopra soglia il parametro deve nascere"
     assert motore.chiave("choch_mss", "XAUUSD") in report["parametri_generati"]
-    assert report["n_posizioni_collegate_al_segnale"] == 26
+    assert report["n_posizioni_collegate_al_segnale"] == sopra
 
 
 def test_senza_ticket_nel_registro_non_si_attribuisce_niente():
     """Oggi tutti i 7442 tentativi del registro hanno ticket nullo: il collegamento non
     puo' attribuire niente, e il motore deve dirlo invece di inventare."""
+    sopra = motore.SOGLIA_CAMPIONE
     def pos(n):
         return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": 153000000000 + n,
                 "strategia": {"nome_formazione": "dato non disponibile"},
@@ -293,7 +296,7 @@ def test_senza_ticket_nel_registro_non_si_attribuisce_niente():
     registro = {"tentativi": [{"ticket": None, "asset": "XAUUSD", "direzione_testo": "SELL",
                                "barra_utc": "2026-12-03T10:00:00Z",
                                "nome_formazione": "choch_mss"} for _ in range(40)]}
-    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(sopra)]},
                                       registro=registro)
     assert report["n_posizioni_collegate_al_segnale"] == 0
     assert report["registro"]["senza_ticket"] == 40
@@ -367,6 +370,7 @@ def test_cervello_parametri_pausa_dopo_stop_minuti_mappata():
 
 def test_report_scrive_decisioni_cervello_tracciate():
     """Quando il motore genera un parametro, il report contiene decisioni_cervello tracciate."""
+    sopra = motore.SOGLIA_CAMPIONE
     def pos(n):
         return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"T{n}",
                 "strategia": {"nome_formazione": "dato non disponibile"},
@@ -374,8 +378,8 @@ def test_report_scrive_decisioni_cervello_tracciate():
                                 "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
     registro = {"tentativi": [{"ticket": f"T{n}", "asset": "XAUUSD", "direzione_testo": "SELL",
                                "barra_utc": "2026-12-03T10:00:00Z",
-                               "nome_formazione": "choch_mss"} for n in range(26)]}
-    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(26)]},
+                               "nome_formazione": "choch_mss"} for n in range(sopra)]}
+    report = motore.costruisci_report({"posizioni": [pos(i) for i in range(sopra)]},
                                       registro=registro)
 
     assert "decisioni_cervello" in report
@@ -397,7 +401,7 @@ def test_report_scrive_decisioni_cervello_tracciate():
             assert d["applicata"] is True
             assert d["prima"] is True
             assert d["dopo"] is False
-            assert d["campione"] == 26
+            assert d["campione"] == sopra
     assert trovata_attiva, "deve esserci una decisione cervello per il parametro attiva"
 
     # la decisione deve essere presente anche nel gruppo
@@ -417,3 +421,55 @@ def test_report_sotto_soglia_non_genera_decisioni_cervello_ne_parametri():
                                       registro={}, opportunita=[])
     assert report["parametri_generati"] == {}
     assert report["decisioni_cervello"] == []
+
+# ------------------------------ regola 11: almeno 30 operazioni prima di migliorare
+
+
+def test_regola11_sotto_30_nessun_miglioramento_sopra_30_si():
+    """Regola 11 (LISTA MAIN): nessun miglioramento/parametro prima di 30 operazioni
+    per indicatore/strategia. 29 trade = solo lezione, 30 trade = correzione applicabile."""
+    assert motore.MINIMO_OPERAZIONI_PRIMA_DI_MIGLIORARE == 30
+    assert motore.SOGLIA_CAMPIONE >= 30
+
+    def pos(n):
+        return {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": f"R11_{n}",
+                "strategia": {"nome_formazione": "dato non disponibile"},
+                "esito_reale": {"esito_dichiarato": "LOSS", "motivo_broker": "SL",
+                                "r_realizzato": -1.0, "pnl_netto_eur": -11.0}}
+    registro = {"tentativi": [{"ticket": f"R11_{n}", "asset": "XAUUSD", "direzione_testo": "SELL",
+                               "barra_utc": "2026-12-03T10:00:00Z",
+                               "nome_formazione": "choch_mss"} for n in range(40)]}
+
+    sotto = motore.costruisci_report({"posizioni": [pos(i) for i in range(29)]},
+                                     registro=registro)
+    assert sotto["parametri_generati"] == {}
+    assert sotto["gruppi"][0]["sopra_soglia_campione"] is False
+    assert sotto["gruppi"][0]["statistiche"]["n_chiuse"] == 29
+    # il motivo deve essere dichiarato, non silenzioso
+    assert any("sotto soglia" in str(b.get("motivo", "")).lower()
+               for b in sotto["parametri_non_generati"])
+
+    sopra = motore.costruisci_report({"posizioni": [pos(i) for i in range(30)]},
+                                     registro=registro)
+    assert sopra["gruppi"][0]["sopra_soglia_campione"] is True
+    assert sopra["gruppi"][0]["statistiche"]["n_chiuse"] == 30
+    # campione sopra soglia e strategia attribuita: il motore puo' applicare il miglioramento
+    assert motore.chiave("choch_mss", "XAUUSD") in sopra["parametri_generati"]
+
+
+def test_regola11_variante_sessione_richiede_30_operazioni():
+    """Regola 11: anche una variante per sessione (miglioramento) richiede almeno 30 operazioni."""
+    assert motore.SOGLIA_CAMPIONE_VARIANTE >= 30
+    _t = motore._trade
+    pochi = ([_t("WIN", "TP", 2.0, sessione="Londra (08-13)") for _ in range(18)]
+             + [_t("LOSS", "SL", -1.0, sessione="Tokyo (00-08)") for _ in range(12)]
+             + [_t("WIN", "TP", 2.0, sessione="Tokyo (00-08)") for _ in range(3)])
+    stat_pochi = motore.statistiche(pochi)
+    assert motore.variante_per_sessione(pochi, stat_pochi) is None
+
+    abbastanza = ([_t("WIN", "TP", 2.0, sessione="Londra (08-13)") for _ in range(30)]
+                  + [_t("LOSS", "SL", -1.0, sessione="Tokyo (00-08)") for _ in range(12)]
+                  + [_t("WIN", "TP", 2.0, sessione="Tokyo (00-08)") for _ in range(3)])
+    stat_abbastanza = motore.statistiche(abbastanza)
+    v = motore.variante_per_sessione(abbastanza, stat_abbastanza)
+    assert v is not None and v[0] == "Londra (08-13)"

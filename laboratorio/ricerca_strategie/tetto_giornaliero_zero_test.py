@@ -33,7 +33,7 @@ def test_tetto_zero_non_blocca_anche_con_mille_ordini_oggi():
     try:
         opp = {"entry": 100.0, "sl": 99.0, "tp": 103.0, "direzione": 1, "asset": "XAUUSD",
                "nome_formazione": "prova", "timestamp_utc": "2026-12-01T10:00:00Z",
-               "barra_utc": "2026-12-01T10:00:00Z"}
+               "barra_utc": "2026-12-01T10:00:00Z", "timeframe": "M15", "sessione": "Londra"}
         riga = edl.valuta(opp, _prezzi("XAUUSD", 100.5), {}, slot=10, inviati_oggi=1000,
                            equity=10000.0, posizioni_per_asset={}, posizioni=[], reg={},
                            segnali_gia_visti=set())
@@ -48,7 +48,7 @@ def test_tetto_diverso_da_zero_blocca_come_prima():
     try:
         opp = {"entry": 100.0, "sl": 99.0, "tp": 103.0, "direzione": 1, "asset": "XAUUSD",
                "nome_formazione": "prova", "timestamp_utc": "2026-12-01T10:00:00Z",
-               "barra_utc": "2026-12-01T10:00:00Z"}
+               "barra_utc": "2026-12-01T10:00:00Z", "timeframe": "M15", "sessione": "Londra"}
         riga = edl.valuta(opp, _prezzi("XAUUSD", 100.5), {}, slot=10, inviati_oggi=5,
                            equity=10000.0, posizioni_per_asset={}, posizioni=[], reg={},
                            segnali_gia_visti=set())

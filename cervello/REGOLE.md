@@ -356,3 +356,6 @@ Il proprietario ha scelto, fra tre opzioni, la numero 2:
 - **Journal obbligatorio** per ogni chiusura: ticket, simbolo, direzione, profitto al momento, struttura rotta, motivo, istante UTC, esito HTTP.
 - **File**: `laboratorio/ricerca_strategie/chiudi_su_invalidazione.py` (o nome equivalente), con selftest che dimostrano il rifiuto su conto reale, il rifiuto in perdita e l'accettazione in profitto su demo simulato.
 - La regola §12 resta valida per tutto il resto: nessun agente chiude una posizione **in perdita** o **senza invalidazione** senza ordine esplicito del proprietario.
+
+- (5 dic 2026) Usa sempre subagenti per lavorare in modo organizzato su punti precisi (un subagente per punto/tema/capitolo), per tutto il progetto e per tutti i capitoli. Coordinare i risultati e aggiornare la lista/file di stato dopo ogni passo verificato.
+

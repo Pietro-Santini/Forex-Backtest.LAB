@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Ferma i comandi git pericolosi (cervello/REGOLE.md).
 
+Gira in due modi (stessa logica, due ingressi):
+- hook di Claude Code (PreToolUse su Bash): riceve su stdin il JSON del tool.
+- hook git nativo `pre-push` (core.hooksPath=.githooks): riceve su stdin le ref
+  "<locale> <sha> <remota> <sha>" e blocca il push verso main senza collaudo verde.
+
 Pubblicare su main e' permesso (decisione del proprietario, 6 ottobre 2026) SOLO con il collaudo
 verde da meno di 30 minuti: laboratorio/risultati/ultimo.md deve dire "Falliti: 0".
 Si controlla solo un vero comando "git push" (non il testo dentro echo o file).
@@ -64,9 +69,25 @@ def cache_name_non_alzato(radice):
 
 
 try:
-    cmd = (json.load(sys.stdin).get("tool_input") or {}).get("command") or ""
+    raw = sys.stdin.read()
 except Exception:
     sys.exit(0)
+
+cmd = ""
+# Modo 1: hook Claude Code (JSON con tool_input.command)
+try:
+    data = json.loads(raw)
+    cmd = (data.get("tool_input") or {}).get("command") or ""
+except Exception:
+    # Modo 2: hook git nativo `pre-push` (stdin: "local_ref local_sha remote_ref remote_sha").
+    # Blocca solo il push verso main: i flag --force/--hard sono coperti dal modo Claude.
+    for line in raw.splitlines():
+        parti = line.split()
+        if len(parti) >= 4 and parti[2] == "refs/heads/main":
+            cmd = "git push origin main"
+            break
+    if not cmd:
+        sys.exit(0)
 
 # Solo i comandi che iniziano davvero con git (anche dopo && ; |): il testo dentro echo,
 # heredoc o stringhe non e' un push.

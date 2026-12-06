@@ -1,0 +1,13 @@
+#!/bin/sh
+# Hook git nativo (pre-push): riusa la guardia di sicurezza del progetto.
+# Attivazione (una volta per copia di lavoro): git config core.hooksPath .githooks
+# La logica vera sta in .claude/hooks/guardia_git.py (modalita' pre-push).
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+if command -v python3 >/dev/null 2>&1; then
+  exec python3 "$ROOT/.claude/hooks/guardia_git.py"
+elif command -v python >/dev/null 2>&1; then
+  exec python "$ROOT/.claude/hooks/guardia_git.py"
+else
+  echo "guardia_git: python non trovato, controllo push saltato" >&2
+  exit 0
+fi

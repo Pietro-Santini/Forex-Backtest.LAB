@@ -51,7 +51,8 @@ def opp(**campi) -> dict:
 
 
 def eur(**campi) -> dict:
-    base = opp(asset="EURUSD", entry=1.09, sl=1.089, tp=1.092,
+    # distanza stop 0.183% (> pavimento 0.10% guardia Cap.4) e rr=2.0
+    base = opp(asset="EURUSD", entry=1.0900, sl=1.0880, tp=1.0940,
                pip_size=0.0001, valore_unita_euro=92000.0, rr=2.0)
     base.update(campi)
     return base
