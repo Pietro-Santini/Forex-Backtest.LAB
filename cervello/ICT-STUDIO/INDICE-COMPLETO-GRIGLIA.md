@@ -25,6 +25,18 @@ Totale COPERTO finora: **59** (57 precedenti + 2 consolidati con OCR/note esiste
 Totale DA LEGGERE: **71**. Pi? **1 SALTATO** (riga #55, post amministrativo senza contenuto didattico,
 non pi? da riassegnare). Totale righe flusso cronologico: 138.
 
+Aggiornamento 7 dicembre 2026 (misurato sui file presenti in `ocr/`, non a memoria):
+coperto l'**ultimo buco della coda della griglia**, riga #134 — `DRUqWYKkjMZ`,
+"Internal Liquidity imbalance", 21 nov 2025, **11 slide lette tutte**
+(`ocr/DRUqWYKkjMZ-internal-liquidity-imbalance.md`, report `ocr/_REPORT_D6.md`).
+Riconta misurata: delle **81 righe #58-#138**, **76 hanno ora un file di estrazione in
+`ocr/`**; restano scoperte **5** righe, tutte nello stesso punto — **#93 `DVgSZn1Ev0y`,
+#94 `DVQ2K62Eg_A`, #95 `DVOJ9pUkseC`, #96 `DU8PO_UElU8`, #97 `DU5qdiPkmh4`** — rimaste
+indietro perché il blocco B fu bloccato da HTTP 429 dopo due post e non fu mai ripreso
+(`ocr/_REPORT_B.md`). I totali del 5 dicembre scritti qui sopra (59 COPERTO / 11 PARZIALE /
+71 DA LEGGERE) **non furono aggiornati** dopo le sessioni OCR di quel giorno: la riconta di
+questo paragrafo è quella da usare.
+
 ## Post fissati in cima alla griglia (pinned)
 
 | ID | Data | Titolo | Stato |
@@ -170,7 +182,7 @@ non pi? da riassegnare). Totale righe flusso cronologico: 138.
 | 131 | DRmrfYrkoMm | 28 nov 2025 | — | DA LEGGERE |
 | 132 | DRej-XpkoHn | 25 nov 2025 | — | DA LEGGERE |
 | 133 | DRZc7ghEs99 | 23 nov 2025 | — | DA LEGGERE |
-| 134 | DRUqWYKkjMZ | 21 nov 2025 | — | DA LEGGERE |
+| 134 | DRUqWYKkjMZ | 21 nov 2025 | "Internal Liquidity imbalance" (titolo verificato da OCR: `ocr/DRUqWYKkjMZ-internal-liquidity-imbalance.md`) | COPERTO (OCR 7 dic 2026, 11 slide lette: report `ocr/_REPORT_D6.md`) |
 | 135 | DRO85VEjDKT | 19 nov 2025 | "ICT Sessions Base Models" (titolo verificato da OCR: `ocr/DRO85VEjDKT-ict-sessions-base-models.md`) | DA LEGGERE |
 | 136 | DRHE30BEm8Z | 16 nov 2025 | "OB Order Blocks" (titolo da verificare) | DA LEGGERE |
 | 137 | DQ_LtPwjGGj | 12 nov 2025 | "A Must Know ICT Concepts" (titolo verificato da OCR: `ocr/DQ_LtPwjGGj-a-must-know-ict-concepts.md`) | DA LEGGERE |

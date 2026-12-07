@@ -1,5 +1,39 @@
 # DIARIO
 
+## 7 DICEMBRE 2026 - Filone Instagram ICT: ripresa dell'estrazione, ID #134 (ultimo buco della coda)
+
+Ripreso il filone Instagram ICT (pagina @ict, inventario in
+`cervello/ICT-STUDIO/INDICE-COMPLETO-GRIGLIA.md`). Dichiarazione prima di estrarre, come
+richiesto dal proprietario: **ultimo ID completato = #135 `DRO85VEjDKT`** (19 nov 2025,
+`ocr/DRO85VEjDKT-ict-sessions-base-models.md`; il blocco D5 del 5 dicembre aveva chiuso la
+coda con #138 `DQ2gi9-kgOG`); **riparto da ID = #134 `DRUqWYKkjMZ`** (21 nov 2025), unico
+buco rimasto nella coda gia' coperta #118-#138.
+
+- Estratte **tutte le 11 slide** del post "Internal Liquidity imbalance" con screenshot e
+  lettura diretta dell'immagine (nessuna immagine salvata nel repo). File:
+  `cervello/ICT-STUDIO/ocr/DRUqWYKkjMZ-internal-liquidity-imbalance.md`; report di
+  sessione: `cervello/ICT-STUDIO/ocr/_REPORT_D6.md`.
+- Contenuto: glossario visivo di **cinque vuoti/imbalance** — FVG (su tre candele), IFVG
+  (lo stesso vuoto riattraversato dal prezzo), Volume Imbalance (fra due candele
+  consecutive dello stesso colore), Opening Gap (fra le ombre, nessuna sovrapposizione),
+  Implied (la candela centrale entra dentro il box). Nessuna regola d'ingresso, stop,
+  target, size, timeframe o sessione.
+- Dati letti nel pannello del post: 13.719 "Mi piace", 26 commenti, 415 condivisioni;
+  caption e hashtag (forex, XAUUSD, bitcoin) trascritti.
+- Discrepanze aperte annotate e **non** risolte a intuito: il "Volume Imbalance" di
+  questo post è disegnato fra **due** candele, mentre in
+  `DTaAqxTEuVX-imbalance-ict-concepts.md` è dentro il corpo di **una** candela; un
+  commentatore contesta il disegno dell'Opening Gap (*"we will draw gap body to body"*) e
+  un altro legge le due slide IFVG come semplici *"overlapping fvg"*.
+- Indice griglia aggiornato: riga #134 → COPERTO, con riconta misurata sui file (delle 81
+  righe #58-#138 restano scoperte 5: #93-#97, rimaste dal blocco B bloccato da HTTP 429).
+- Metodo che ha funzionato senza 429: pagina permalink con `?img_index=N` + screenshot
+  ritagliato sul rettangolo dell'immagine attiva. (Il click "Avanti" in un ciclo lungo va
+  in timeout a 30 s; lo screenshot a pagina intere esce col carousel nero.)
+- **Prossimo ID da riprendere: #93 `DVgSZn1Ev0y`** (5 mar 2026), poi #94 `DVQ2K62Eg_A`,
+  #95 `DVOJ9pUkseC`, #96 `DU8PO_UElU8`, #97 `DU5qdiPkmh4`.
+- Non toccati `app.html`, ne' il codice di trading; nessun commit, nessun push.
+
 ## 2026-12-06 — Replay/backtest: interruttore auto-aperture bot/indicatori
 - Aggiunto in Impostazioni REPLAY il toggle `fbl_replay_auto_bot` (default ON, comportamento attuale): controlla se in replay/backtest bot e indicatori possono aprire posizioni automatiche.
 - OFF: in replay live e nel backtest storico CSV nessuna auto-apertura (BOS/indicatori/motore storico); restano solo le posizioni manuali. Live reale non influenzato.
@@ -2621,19 +2655,19 @@ la causa di fondo. Misurate DUE cause distinte, non una sola:
   così... ci sono problemi multipli». Nella foto: candele da 5m con ampiezze di 20-30 punti
   (quando sono di 2-3) e code lunghissime.
   INVESTIGATO MISURANDO (due banchi). CAUSA: il pennello da 250 ms sceglie il prezzo con
-  Â«chi ha preso il graficoÂ» (mt5ActiveSymbol) e Â«quale prezzo c'Ã¨Â», MAI con Â«di quale
-  broker Ã¨ il file che sta disegnando il graficoÂ». Riselezionando lo STESSO asset con il
+  «chi ha preso il grafico» (mt5ActiveSymbol) e «quale prezzo c'è», MAI con «di quale
+  broker è il file che sta disegnando il grafico». Riselezionando lo STESSO asset con il
   grafico caduto su Capital.com, il caricatore MT5 sostituisce la libreria con i suoi dati ma
-  NON azzera nÃ© capitalWsPrimaryEpic nÃ© lastPrimaryEpicPrice: il pennello applica alla candela
+  NON azzera né capitalWsPrimaryEpic né lastPrimaryEpicPrice: il pennello applica alla candela
   MT5 il prezzo di Capital.com.
   MISURATO PRIMA DELLA CURA: ampiezza dell'ultima candela **0,40 -> 64,92** (apertura e massimo
   restano al livello MT5, minimo e chiusura prendono il livello Capital.com), fascia visibile
-  8,10 -> 71,13. E la candela rotta non torna piÃù indietro perchÃ© high/low non si restringono
+  8,10 -> 71,13. E la candela rotta non torna piÃù indietro perché high/low non si restringono
   mai. Il difetto opposto (prezzo MT5 su grafico Capital.com) misura uguale.
   PERCHE' fromAsset NON BASTAVA: MT5 e Capital.com quotano lo stesso oro con lo STESSO nome
   asset ("XAUUSD") a circa 66 punti di distanza - numero misurato dal proprietatore il 15
-  ottobre 2026. Il confronto per nome non distingue niente; quello per id di file sÃ¬.
-  CURA, in tre pezzi: fblSorgenteGrafico() dice di chi Ã¨ il file a grafico (stessa regola che
+  ottobre 2026. Il confronto per nome non distingue niente; quello per id di file sì.
+  CURA, in tre pezzi: fblSorgenteGrafico() dice di chi è il file a grafico (stessa regola che
   già usa il cambio di timeframe); il pennello scarta il prezzo che viene dall'altro broker; il
   caricatore MT5, quando mette i suoi dati, azzera anche il prezzo dell'altro broker.
   Test: laboratorio/app/prezzo_dell_altro_broker.test.mjs (4 prove, coi due versi e due
@@ -2670,12 +2704,12 @@ la causa di fondo. Misurate DUE cause distinte, non una sola:
 - 2026-11-09 - OpenCode - **v2.2.10: un cambio di sorgente non mescola piu' due livelli di
   prezzo nelle stesse candele.** Difetto ricorrente, segnalato di nuovo con due foto.
   SEGNALATO (9 novembre): «Ã¨ ritornato questo problema delle candele che vengono disegnate
-  cosÃ¬, il problema arriva da un momento all'altro tenendo l'app ferma e il footprint diventa
-  cosÃ¬ come nella seconda fotoÂ». Nelle foto: candele altissime con code lunghissime e le
+  così, il problema arriva da un momento all'altro tenendo l'app ferma e il footprint diventa
+  così come nella seconda foto». Nelle foto: candele altissime con code lunghissime e le
   caselline numerate del footprint SPARPAGLIATE su tutta l'area del grafico, invece di stare
   impilate dentro la loro candela.
-  INVESTIGATO MISURANDO (agente investigatore, senza correggere niente), e la causa Ã¨ una
-  sola: il marcatore «Ã¨ cambiata solo la codaÂ» - quello che serve a non rifare tutto lo storico
+  INVESTIGATO MISURANDO (agente investigatore, senza correggere niente), e la causa è una
+  sola: il marcatore «Ã¨ cambiata solo la coda» - quello che serve a non rifare tutto lo storico
   per un tick - guardava solo quante candele ci sono e la data dell'ultima. Cambiando
   sorgente (MT5 -> Capital.com e ritorno, che succede da solo) lunghezza e data RESTANO, il
   livello di prezzo NO: su XAUUSD i due broker quotano lo stesso oro a circa 66 punti di
@@ -2686,24 +2720,24 @@ la causa di fondo. Misurate DUE cause distinte, non una sola:
   88,6 punti invece di 23 (la prova di controllo con la serie riaggregata per intero dÃ** 23).
   Una candela che assorbe i due livelli diventa 4,3 volte piÃù alta e le sue caselline si
   spargono su tutta l'area: sono tutte e due le foto. E il «poi torna a visualizzarsi
-  correttamenteÂ» Ã¨ spiegato: una ricostruzione completa (quando la lunghezza cambia) rimette
+  correttamente» è spiegato: una ricostruzione completa (quando la lunghezza cambia) rimette
   la serie a un livello solo.
-  NON E' UN DIFETTO NUOVO: Ã¨ la stessa strada della v155 (il footprint «a stratiÂ» del 15
+  NON E' UN DIFETTO NUOVO: è la stessa strada della v155 (il footprint «a strati» del 15
   ottobre). Le difese di allora reggono ancora, e l'indagine lo ha misurato: il passo delle
   righe del footprint resta UNO SOLO (_footprintStepGlobale) e le righe restano dentro la
   candela (footprintDentroLaCandela), con righe messe a 160 punti di distanza: 0 caselline
   fuori su 16 candele. Quello che mancava era la SERIE.
   CURA: il marcatore adesso controlla anche che la serie sia la STESSA - non solo della stessa
-  lunghezza. Il confronto Ã¨ su tre punti fissi della serie (prima candela, candela di mezzo,
+  lunghezza. Il confronto è su tre punti fissi della serie (prima candela, candela di mezzo,
   ultima) con uno scarto tollerato dello 0,5%: in norma lo storico non si riscrive, cambia
   solo la coda. Se il livello non torna, non si segnala niente e la cache butta tutto e
   rifÃ** l'aggregazione da capo: la strada lenta ma corretta. Se i prezzi non si possono
   leggere, non si segnala: meglio un giro in piÃù che un dato misto a schermo.
   TROVATO PER STRADA, e annotato perche' va ripreso: il riallineamento serale Capital.com
-  (fblCapitalSeraAllinea, la cura della v155) Ã¨ codice morto - la fase 'capital' non esiste
+  (fblCapitalSeraAllinea, la cura della v155) è codice morto - la fase 'capital' non esiste
   piÃù in liveSessionPhaseAt, misurato 0 riallineamenti su 10.080 minuti - e
-  liveOffSessionSaveRows salva candele che nessuno rilegge. Non Ã¨ la causa di questo giro
-  (la Serie con due livelli lo Ã¨), ma Ã¨ debito da chiudere.
+  liveOffSessionSaveRows salva candele che nessuno rilegge. Non è la causa di questo giro
+  (la Serie con due livelli lo è), ma è debito da chiudere.
   Test: laboratorio/app/serie_un_solo_livello.test.mjs (3 prove: il cambio di sorgente non
   deve far scattare il marcatore e la fascia deve restare di un livello; controllo che un tick
   sull'ultima candela lo faccia ancora scattare, o ogni tick rifarebbe tutto lo storico;
@@ -2714,11 +2748,11 @@ la causa di fondo. Misurate DUE cause distinte, non una sola:
 
 - 2026-11-09 - OpenCode - **v2.2.9: cambiando time frame, il numero di candele dentro
   l'istogramma del profilo non cambia piu'.** Voce del 28 ottobre, risegnalata il 9 novembre
-  con Â«mi raccomando Ã¨ importanteÂ».
+  con «mi raccomando è importante».
   PAROLE DEL PROPRIETARIO (9 novembre): «Ã¨ rimasto il problema del numero delle barre che
   diminuiscono al cambio di time frame, devono rimanere le stesse del time frame da 1m, quindi
   se sono a un time frame da 15m non possono diminuire le barre dell'istogramma ma devono
-  rimanere le stesse del timeframe da 1 minuto, come funziona su tradingviewÂ».
+  rimanere le stesse del timeframe da 1 minuto, come funziona su tradingview».
   DA CHE PARTE SI GUARDA, misurato prima di curare: l'istogramma del profilo ha TRE numeri
   diversi e due erano gia' a posto. Le FASCE (le righe orizzontali) sono fisse per costruzione:
   misurate 300 a 1, 5 e 15 minuti, prima e dopo. La LUNGHEZZA delle barre segue lo zoom, come

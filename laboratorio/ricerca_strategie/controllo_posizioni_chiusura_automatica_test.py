@@ -71,7 +71,7 @@ def test_secondo_interruttore_acceso_con_pannello_vuoto():
 
 def test_salvataggio_vecchio_senza_il_secondo_interruttore_lo_lascia_acceso():
     """Un pannello salvato prima che esistesse il campo breakEvenTrailing non deve spegnerlo
-    per assenza, come giÃ  per chiusuraAutomatica."""
+    per assenza, come già per chiusuraAutomatica."""
     env = cpl.env_da_impostazioni_py({"generale": {"tettoAsset": 5, "rrMinimo": 1.5}}, {})
     assert env["FBL_STOP_AUTOMATICO"] == "1"
 

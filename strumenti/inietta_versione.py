@@ -9,7 +9,7 @@ la versione veniva iniettata con PowerShell —
 In Windows PowerShell 5.1 `Get-Content` senza `-Encoding` legge i byte come ANSI
 (Windows-1252), e `Set-Content -Encoding UTF8` risalva con BOM. Il file prodotto
 era UTF-8 valido ma con il testo gia' rovinato: ogni emoji diventava "ðŸ..."
-e ogni trattino lungo "â€”". Nel telefono (APK) TUTTE le icone accanto ai testi
+e ogni trattino lungo "—". Nel telefono (APK) TUTTE le icone accanto ai testi
 sparivano, sostituite da lettere strane. Misurato sull'app.html dentro l'APK
 v2.0.27: 800 "ðŸ", 1965 "â€", 4852 "Ã", 0 emoji vere.
 

@@ -1044,7 +1044,7 @@ def test_corsa_i_giri_senza_struttura_si_accumulano_nello_stato_del_giorno(monke
 
 def test_post_modify_rifiutata_senza_interruttore_stop():
     """Il punto di scrittura degli stop ha il SUO interruttore (FBL_STOP_AUTOMATICO), non
-    quello della chiusura: spento, la POST /order/modify e' bloccata qui dentro, come giÃ 
+    quello della chiusura: spento, la POST /order/modify e' bloccata qui dentro, come già
     faceva post_close per la chiusura."""
     with pytest.raises(RuntimeError) as errore:
         cpl.post_modify(lambda url, corpo: {"http": 200}, 7, 1910.01, False)

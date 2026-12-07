@@ -1,6 +1,6 @@
 ﻿"""Registro unico dei concetti ICT a blocchi.
 
-Ãˆ l'unico posto che sa quali concetti esistono. Aggiungere un concetto vuol dire:
+È l'unico posto che sa quali concetti esistono. Aggiungere un concetto vuol dire:
 un file nuovo in questa cartella + una riga in `MODULI`. Il motore
 (analista_ict.py) non si tocca: chiama `applica(stato)` e basta.
 
@@ -30,12 +30,12 @@ from ._base import CHIAVI_METADATO, Contesto, iso
 
 CARTELLA = Path(__file__).resolve().parent
 
-# â”€â”€â”€ ordine dei concetti â”€â”€â”€
+# ─── ordine dei concetti ───
 # L'ordine conta: un concetto puo' leggere nello stato condiviso gli oggetti
 # prodotti da quelli che lo precedono (es. unicorn cerca il breaker_block).
 # Aggiungere un concetto = una riga qui.
 MODULI: tuple[str, ...] = (
-    "equal_high_low",   # livelli di liquiditÃ  (equal highs/lows)
+    "equal_high_low",   # livelli di liquidità (equal highs/lows)
     "killzone",         # finestre orarie ICT (Londra, Silver Bullet)
     "dealing_range",    # range di riferimento e sua regola di rinnovo
     "judas_swing",      # primo movimento di sessione che inganna
@@ -55,7 +55,7 @@ MODULI: tuple[str, ...] = (
     "filtro_a1_a2_sweep",  # A1 sweep BSL/SSL obbligatorio; A2 blocca BOS senza hunt
 )
 
-# â”€â”€â”€ interruttori senza toccare il codice â”€â”€â”€
+# ─── interruttori senza toccare il codice ───
 ENV_OFF = "FBL_CONCETTI_ICT_OFF"      # elenco separato da virgole da spegnere
 ENV_SOLO = "FBL_CONCETTI_ICT_SOLO"    # elenco separato da virgole da tenere accesi
 
@@ -122,7 +122,7 @@ def _scheda(nome: str) -> "Scheda":
     return Scheda(
         nome=nome,
         attivo=bool(getattr(modulo, "ATTIVO", True)),
-        famiglia=str(getattr(modulo, "FAMIGLIA", "â€”")),
+        famiglia=str(getattr(modulo, "FAMIGLIA", "—")),
         descrizione=str(getattr(modulo, "DESCRIZIONE", "")),
         fonte_post=str(getattr(modulo, "FONTE_POST", "")),
         tetto_ms=float(getattr(modulo, "TETTO_MS", 0.0) or 0.0),

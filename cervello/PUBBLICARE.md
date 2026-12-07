@@ -189,7 +189,7 @@ python strumenti/controlla_icone_apk.py     # deve dire "ESITO: OK"
 ```
 
 Questo secondo controllo non è un vezzo. Il 25 ottobre 2026 l'APK v2.0.27 è stato pubblicato
-con **tutte** le icone accanto ai testi trasformate in lettere strane ("ðŸ...", "â€”"): dentro
+con **tutte** le icone accanto ai testi trasformate in lettere strane ("ðŸ...", "—"): dentro
 il pacchetto `app.html` aveva 800 "ðŸ", 1965 "â€" e zero emoji vere. Causa: l'iniezione della
 versione in `aggiorna_www.bat` rileggeva l'HTML con la codifica ANSI di PowerShell. Il Desktop
 era sano — quindi provando l'app sul PC non si vedeva niente — e il collaudo guarda il
