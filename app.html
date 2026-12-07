@@ -44266,11 +44266,23 @@ function fblBotSettingsRender(){
     box.addEventListener('input',()=>{ fblBotAutosave(); });
   }
 }
-// La copia del ponte e' autorevole: se e'.più recente di quella del browser, la adotta.
+// La copia del ponte e' autorevole: se e' più recente di quella del browser, la adotta.
+// MISURATO (7 dicembre 2026, bug segnalato: «modifico i parametri e quando clicco salva...
+// al prossimo riavvio/aggiornamento torna ai valori precedenti»): questa GET parte all'avvio
+// (DOMContentLoaded) e anche all'apertura della scheda Bot. Se l'utente modifica e salva mentre
+// la GET è ancora in volo, la risposta può arrivare DOPO e — avendo un salvato_at "più recente"
+// (clock diverso / risposta vecchia arrivata tardi) — sovrascriveva localStorage e i campi a
+// schermo, annullando il salvataggio. Prova: laboratorio/app/impostazioni_bot_risposta_ponte_tarda.test.mjs
+// (rossa prima della cura, verde dopo). Cura: una generazione di salvataggio; la risposta del
+// ponte si applica solo se NESSUN salvataggio locale è avvenuto da quando la GET è partita.
+let fblBotGenerazioneSalvataggio=0;
 function fblBotCaricaDalPonte(){
+  const genRichiesta=fblBotGenerazioneSalvataggio;
   try{
     Promise.resolve(fetchMt5WithTimeout('/impostazioni-bot',{method:'GET'},6000)).then(r=>{
       if(!r||r.ok===false||!r.data||!r.data.ok||!r.data.dati)return;
+      // Salvataggio avvenuto mentre la GET era in volo: la scelta dell'utente vince.
+      if(genRichiesta!==fblBotGenerazioneSalvataggio)return;
       const locale=fblBotLeggi();
       const tLocale=(locale&&locale.salvato_at)?Date.parse(locale.salvato_at):0;
       const tPonte=r.data.salvato_at?Date.parse(r.data.salvato_at):0;
@@ -44279,6 +44291,8 @@ function fblBotCaricaDalPonte(){
       d.salvato_at=r.data.salvato_at;
       fblBotCache=d;
       try{ localStorage.setItem(FBL_BOT_IMPOSTAZIONI_CHIAVE,JSON.stringify(d)); }catch(e){}
+      // Ultimo controllo: non ridisegnare sopra una modifica arrivata nel frattempo.
+      if(genRichiesta!==fblBotGenerazioneSalvataggio)return;
       fblBotSettingsRender();
     }).catch(()=>{});
   }catch(e){}
@@ -44286,6 +44300,8 @@ function fblBotCaricaDalPonte(){
 // Ogni modifica delle impostazioni si salva da sola: nessun obbligo di premere "Salva".
 let _fblBotAutosaveTimer=null;
 function fblBotAutosave(){
+  // L'utente sta modificando: da questo momento una GET del ponte in volo non deve sovrascrivere.
+  fblBotGenerazioneSalvataggio++;
   if(_fblBotAutosaveTimer)clearTimeout(_fblBotAutosaveTimer);
   // MISURATO (2 dicembre 2026): fblBotSettingsSalva e' asincrona (aspetta la POST al ponte).
   // Un try/catch SINCRONO attorno a una chiamata non attesa non vede NESSUN errore che nasca
@@ -44302,6 +44318,8 @@ function fblBotAutosave(){
 function fblBotLeggiValore(id){ const el=$(id); return el?el.value:null; }
 function fblBotLeggiChk(id){ const el=$(id); return el?!!el.checked:false; }
 async function fblBotSettingsSalva(){
+  // Segna che l'utente ha salvato: una GET del ponte in volo non deve sovrascrivere questa scelta.
+  fblBotGenerazioneSalvataggio++;
   const d=fblBotDati();
   d.master=fblBotLeggiChk('fblBotMasterChk');
   d.generale={rischioPct:fblBotNumero(fblBotLeggiValore('fblBotRischioPct'),0.5),

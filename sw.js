@@ -691,6 +691,15 @@
 //            mostrato. Ora il "blocco" riusa i confini che comandano GIA' la vista (il
 //            tetto dell'autosegui e il taglio del calendario, il piu' stretto vince), con
 //            cache al minuto; a mercato aperto, in Storico e in replay non blocca niente.
+// v2.2.204 - IMPOSTAZIONI BOT: IL SALVATAGGIO NON VIENE PIU' ANNULLATO (7 dicembre 2026).
+//            Segnalato: «modifico i parametri e quando clicco salva impostazioni bot non mi
+//            salva nulla e al prossimo riavvio/aggiornamento torna ai valori precedenti».
+//            Causa MISURATA (banco rosso prima della cura): la GET /impostazioni-bot parte
+//            all'avvio e anche all'apertura della scheda Bot; se l'utente salvava mentre
+//            quella risposta era in volo, la risposta poteva arrivare DOPO (con un salvato_at
+//            piu' recente) e SOVRASCRIVERE localStorage e i campi a schermo, annullando la
+//            scelta. Cura: generazione di salvataggio; la risposta del ponte si applica solo
+//            se nessun salvataggio locale e' avvenuto nel frattempo. Banchi 6/6 verdi.
 // v2.2.203 - MANIGLE DEI DISEGNI E CTRL+Z/CTRL+Y (7 dicembre 2026).
 //            Segnalato: «le maniglie dei disegni per il ridimensionamento non funzionano piu',
 //            e non funzionano nemmeno i tasti ctrl+z ... e il ctrl+y». Causa misurata: il
@@ -701,7 +710,7 @@
 //            selezionato: maniglia = RIDIMENSIONA, corpo = SPOSTA, tutt'e due con storia;
 //            disegno non selezionato = pan del grafico (il click seleziona); bloccato = non
 //            si tocca. Aggiunto il terzo punto (estensione di Fibonacci) allo spostamento.
-const CACHE_NAME = "forex-backtest-lab-v2.2.203";
+const CACHE_NAME = "forex-backtest-lab-v2.2.204";
 // LE PAGINE CHE SI POSSONO APRIRE COL DITO. Devono stare qui TUTTE: una pagina assente da questo
 // elenco non ha una copia sul dispositivo, e una navigazione che non trova la copia e non trova la
 // rete finisce sulla pagina di errore del sistema. MISURATO il 17 ottobre 2026 dentro l'APK: il

@@ -558,6 +558,15 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Cura:** riagganciato il trascinamento originale, con le due regole del proprietario in piedi insieme — disegno **già selezionato**: maniglia = RIDIMENSIONA, corpo = SPOSTA (entrambi con storia, quindi undo/redo); disegno **non selezionato**: il trascinamento sposta il grafico (pan) e il click seleziona; **bloccato**: non si tocca (pan). Aggiunto il terzo punto (`p3`, estensione di Fibonacci) allo spostamento del corpo, che prima restava indietro.
 - **Test:** `laboratorio/app/disegno_selezionato_traslazione.test.mjs` ora 5/5 (selezionato sposta · non selezionato pan · bloccato pan · **maniglia ridimensiona e l'altro estremo resta fermo** · **Ctrl+Z annulla e Ctrl+Y ripristina lo spostamento**). Controprova: a fix sospeso i due banchi nuovi tornano ROSSI.
 
+## Aggiornamento 7 dicembre 2026 (sera, parte 4) — impostazioni bot che “non si salvano” (corsa risposta ponte)
+
+- **Segnalato dal proprietario:** «non mi salva di nuovo le impostazioni... modifico i parametri e quando clicco salva impostazioni bot non mi salva nulla e al prossimo riavertura o aggiornamento del programma mi ritorna ai valori precedenti... risolvi assolutamente è importante».
+- **Misura:** `laboratorio/app/impostazioni_bot_persistenza_utente.test.mjs` (flusso reale) = PASS (il salvataggio base funziona). Corsa riprodotta: GET `/impostazioni-bot` partita all'avvio resta in volo; l'utente salva (rischio 0.9, nome “Regolaprova”); la GET risponde DOPO con dati vecchi e `salvato_at` futuro (2099) => sovrascrive localStorage e campi (torna 0.5/“Vecchia”). Banco rosso prima della cura: `laboratorio/app/impostazioni_bot_risposta_ponte_tarda.test.mjs` (atteso 0.9, trovato 0.5).
+- **Causa:** `fblBotCaricaDalPonte()` (DOMContentLoaded + apertura scheda Bot) applicava la risposta solo per timestamp (`tPonte <= tLocale`), quindi una risposta tardiva con timestamp più recente vinceva e annullava la scelta dell'utente.
+- **Cura (`app.html`):** contatore `fblBotGenerazioneSalvataggio` incrementato a ogni modifica/autosave e in `fblBotSettingsSalva()`; `fblBotCaricaDalPonte()` cattura la generazione prima della GET e applica solo se nessun salvataggio è avvenuto nel frattempo (controllo prima di scrivere e prima di ridisegnare).
+- **Banchi (comportamento, non stringhe):** `impostazioni_bot_risposta_ponte_tarda.test.mjs` 1/1 VERDE (rosso prima); `impostazioni_bot_dal_ponte.test.mjs` 4/4 VERDE; `impostazioni_bot_persistenza_utente.test.mjs` 1/1 VERDE. Totale 6/6.
+- **Stato:** fix nel working tree, **non pushato**. Serve collaudo completo locale + bump `CACHE_NAME` + conferma proprietario prima del push.
+
 ## Aggiornamento stato 4 dicembre 2026 (sera, collaudo in corso)
 
 - **IN CORSO (non chiudere finché non verde su GitHub):** blocchi questionario 1C/2A/3B/4A/5A/6A/7/8A/9A/10C/11A+/12A/13/14B/15A/16A/17B/18A/19C/20A cablati in codice (app + esecutore/controllo/motore + regole challenge). Banchi mirati verdi in locale; collaudo completo locale in esecuzione.
