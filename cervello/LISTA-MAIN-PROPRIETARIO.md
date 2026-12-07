@@ -540,6 +540,17 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Versione:** `sw.js` `CACHE_NAME` bump a `forex-backtest-lab-v2.2.201` (con voce di changelog) perché la correzione arrivi davvero ai dispositivi che hanno già usato l'app.
 - **Stato:** collaudo completo locale in esecuzione; commit/push da fare con conferma del proprietario (regola: l'app la aggiorna lui).
 
+## Aggiornamento 7 dicembre 2026 (sera, parte 2) — mercato chiuso: le posizioni non avanzano
+
+- **Richiesta del proprietario:** «a mercato chiuso (settimana/weekend) le posizioni non devono postarsi/avanzare; restare ferme con block time sulla barra tempo/prezzo (fix orizzontale/verticale permanente)».
+- **Causa misurata (residuo):** le candele fabbricate oltre la chiusura venivano già tagliate dal disegno e la casella Target/Stop disegnata si già fermava all'origine (`keepPaceIdx` della posizione), ma tre cose inseguivano ancora "adesso" sull'ULTIMA candela dei dati (che continuano oltre la chiusura, es. fascia 22-23 Capital.com o tick appeso):
+  1. l'**hit-test** della casella (`currentZoneBoxSpecs()`): teneva `keepPaceIdx:idx` → la maniglia trascinabile finiva nel vuoto oltre l'ultima candela aperta (misurato: `keepPaceIdx=199` con il confine a 99);
+  2. il **connettore** apertura→adesso (`drawOpenTradeProgress`): `nowIdx=idx`;
+  3. il **prezzo/P&L "di adesso"** (`prezzoMostratoOra()` → `currentPrice()`): seguiva il tick/la candela fabbricata invece della chiusura dell'ultima candela aperta.
+- **Cura:** helper `fblIndiceBlocco()`/`fblPrezzoBlocco()` — il blocco non inventa un confine nuovo ma riusa quelli che comandano già la vista (`fblConfineAutosegui` + `fblConfineChiusura`, il più stretto vince), con cache al minuto come `fblConfineChiusura`; a mercato aperto o in Storico/replay non blocca niente (`idx`). Usati in `currentZoneBoxSpecs()` (keepPaceIdx = origine, come il disegno), `drawOpenTradeProgress()` (nowIdx) e `prezzoMostratoOra()`.
+- **Test:** `laboratorio/app/block_time_mercato_chiuso.test.mjs` 2/2 PASS (chiuso: maniglia ferma all'origine e prezzo = chiusura dell'ultima candela aperta; aperto: tutto segue "adesso" come prima). **Controprova fatta:** con le modifiche di app.html sospese il banco torna ROSSO (`keepPaceIdx=199`), quindi misura il difetto vero.
+- **Residui di questo punto ancora aperti:** orari LOCALI dei marker apertura/chiusura (offset `openTF/closeTF` quando il broker è esatto ma il TF a schermo è diverso) — serve un caso reale da misurare.
+
 ## Aggiornamento stato 4 dicembre 2026 (sera, collaudo in corso)
 
 - **IN CORSO (non chiudere finché non verde su GitHub):** blocchi questionario 1C/2A/3B/4A/5A/6A/7/8A/9A/10C/11A+/12A/13/14B/15A/16A/17B/18A/19C/20A cablati in codice (app + esecutore/controllo/motore + regole challenge). Banchi mirati verdi in locale; collaudo completo locale in esecuzione.

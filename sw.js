@@ -680,7 +680,18 @@
 //            continua a spostare il grafico, come richiesto. Le linee TP/SL/entry restano
 //            invece ESATTAMENTE com'erano: press+drag = pan del grafico, su quelle il
 //            proprietario ha confermato che il comportamento e' corretto.
-const CACHE_NAME = "forex-backtest-lab-v2.2.201";
+// v2.2.202 - MERCATO CHIUSO: LE POSIZIONI NON AVANZANO PIU' (7 dicembre 2026).
+//            Richiesta del proprietario: «a mercato chiuso le posizioni non devono
+//            postarsi/avanzare; restare ferme con block time sulla barra tempo/prezzo».
+//            Misurato: le candele fabbricate oltre la chiusura venivano gia' tagliate dal
+//            disegno, ma tre cose inseguivano ancora l'ULTIMA candela dei dati (che
+//            continuano oltre la chiusura, es. fascia 22-23 di Capital.com, o un tick
+//            appeso): la maniglia della casella Target/Stop (finiva nel vuoto oltre
+//            l'ultima candela aperta), il connettore apertura->adesso e il prezzo/P&L
+//            mostrato. Ora il "blocco" riusa i confini che comandano GIA' la vista (il
+//            tetto dell'autosegui e il taglio del calendario, il piu' stretto vince), con
+//            cache al minuto; a mercato aperto, in Storico e in replay non blocca niente.
+const CACHE_NAME = "forex-backtest-lab-v2.2.202";
 // LE PAGINE CHE SI POSSONO APRIRE COL DITO. Devono stare qui TUTTE: una pagina assente da questo
 // elenco non ha una copia sul dispositivo, e una navigazione che non trova la copia e non trova la
 // rete finisce sulla pagina di errore del sistema. MISURATO il 17 ottobre 2026 dentro l'APK: il

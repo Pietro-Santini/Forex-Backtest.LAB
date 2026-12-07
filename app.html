@@ -17664,6 +17664,8 @@ function maxManualZoomOutVisibleCount(){
 //   rows.length -> niente da tagliare (mercato aperto, o l'ultima candela e' aperta);
 //   0           -> non si e' trovato il confine: non si taglia niente, meglio mostrare.
 let __fblConfineCacheCh={chiave:null,righe:-1,val:0};
+// Cache del blocco a mercato chiuso (fblIndiceBlocco): stessa chiave al minuto.
+let __fblBloccoCache={chiave:null,val:-1};
 // NON SI TAGLIA, NE' SI CONGELA, UNA CANDELA CHE MT5 HA DAVVERO MANDATO (21 novembre 2026).
 //
 // `cap` e' un confine "quante candele tenere" trovato con l'orario (le 22:00 di Roma, il weekend).
@@ -27767,7 +27769,10 @@ function drawOpenTradeProgress(ctx,pos,y,lo,hi,pad,cw,n,start,w,dimmed){
  // non la chiusura dell'ultima candela compiuta: il connettore arriva quindi fino a lei e si
  // muove ad ogni aggiornamento, al ritmo del moltiplicatore scelto. Fuori dal replay, come prima.
  const inFormazione=!!(replayForm&&replayForm.idx===idx+1);
- const nowIdx=inFormazione?replayForm.idx:idx;
+ // A mercato chiuso il "adesso" del connettore è l'ultima candela APERTA, non l'ultima dei
+ // dati (che possono continuare oltre la chiusura): la posizione resta ferma, richiesta del
+ // proprietario del 7 dicembre 2026. Vedi fblIndiceBlocco().
+ const nowIdx=inFormazione?replayForm.idx:fblIndiceBlocco();
  const xOpen=xForIndex(openIdx), xNow=xForIndex(nowIdx);
  const price=prezzoMostratoOra();
  if(!Number.isFinite(price))return;
@@ -35187,7 +35192,11 @@ function currentZoneBoxSpecs(){
        // keepPaceIdx:idx — stessa identica ragione di drawTpSlZoneBox(): la casella di una
        // posizione aperta si allunga da sola fino all'ultima candela, quindi la sua maniglia va
        // cercata (e trascinata a partire) da lì, non dallo span "grezzo" salvato.
-       if(openIdx!=null)specs.push({ownerKey:'pos:'+pos.id,originIdx:openIdx,entry:pos.entry,sl:pos.sl,tp:pos.tp,keepPaceIdx:idx});
+       // A mercato chiuso la maniglia della casella si cerca DOV'E' DISEGNATA (originIdx), non
+       // fino all'ultima candela dei dati: stesso confine del disegno (vedi keepPaceIdx nel
+       // disegno della casella), richiesta del proprietario del 7 dicembre 2026.
+       const _ferma=fblMercatoFermoOra(pos.asset||currentAssetKey,Date.now());
+       if(openIdx!=null)specs.push({ownerKey:'pos:'+pos.id,originIdx:openIdx,entry:pos.entry,sl:pos.sl,tp:pos.tp,keepPaceIdx:_ferma?openIdx:idx});
      }
    });
  }
@@ -35372,7 +35381,49 @@ function prezzoOraPerOrdine(){
 }
 function prezzoMostratoOra(){
  const p=replayPrezzoFormazione();
- return Number.isFinite(p)?p:currentPrice();
+ if(Number.isFinite(p))return p;
+ // MERCATO CHIUSO (richiesta del proprietario, 7 dicembre 2026): il prezzo "di adesso" e'
+ // quello dell'ultima candela APERTA, non il tick che resta appeso oltre la chiusura. Senza
+ // questo il connettore e il P/L della posizione inseguivano un prezzo che a grafico non
+ // esiste piu' (le candele fabbricate oltre la chiusura vengono gia' tagliate dal disegno).
+ const pb=fblPrezzoBlocco();
+ if(pb!=null)return pb;
+ return currentPrice();
+}
+// MERCATO CHIUSO: L'INDICE E IL PREZZO "DI ADESSO" SONO QUELLI DELL'ULTIMA CANDELA APERTA.
+// «A mercato chiuso le posizioni non devono postarsi/avanzare; restare ferme con block time
+//  sulla barra tempo/prezzo (fix orizzontale/verticale permanente)» (proprietario, 7 dic 2026).
+// Il confine non se ne inventa uno nuovo: sono quelli che comandano GIA' la vista — il tetto
+// dell'autosegui (fblConfineAutosegui) e il taglio del calendario (fblConfineChiusura) — e il
+// piu' stretto dei due vince. Quando il mercato e' aperto (o in Storico/replay) non c'e'
+// niente da congelare: idx e la strada di sempre.
+function fblIndiceBlocco(){
+ try{
+  if(!liveModeActive||liveReplayActive||!rows.length)return idx;
+  // Il percorso caldo (mercato aperto) non paga niente: due letture di variabile.
+  if(!fblMercatoFermoOra(currentAssetKey,Date.now()))return idx;
+  // I due confini costano (ricerca binaria sui minuti di otto giorni), quindi si ricordano
+  // per minuto come fa fblConfineChiusura: a ogni ridisegno sono chiamate decine di volte.
+  const _chiave=currentAssetKey+'|'+Math.floor(Date.now()/60000)+'|'+rows.length;
+  if(__fblBloccoCache.chiave===_chiave)return Math.min(idx,__fblBloccoCache.val);
+  let b=-1;
+  const c=fblConfineChiusura();
+  if(c>0&&c<rows.length)b=c-1;                        // calendario: ultima candela buona
+  const a=fblConfineAutosegui();
+  if(a>0&&a<rows.length)b=(b<0)?a-1:Math.min(b,a-1);  // orario sessione: il piu' stretto vince
+  const v=b<0?idx:Math.min(idx,b);                    // nessun confine: niente da congelare
+  __fblBloccoCache={chiave:_chiave,val:v};
+  return v;
+ }catch(e){ return idx; }
+}
+function fblPrezzoBlocco(){
+ try{
+  const b=fblIndiceBlocco();
+  if(b===idx)return null;                             // niente blocco: la strada di prima
+  const r=rows[b];
+  if(r&&Number.isFinite(Number(r.close)))return Number(r.close);
+ }catch(e){}
+ return null;
 }
 // L'istante mostrato a grafico, in millisecondi, SOLO quando si sta rivedendo un momento che non
 // e' adesso. null = "adesso" (Live che corre, o Storico fermo): nessun viaggio nel tempo, i
