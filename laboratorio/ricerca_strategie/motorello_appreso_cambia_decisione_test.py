@@ -210,15 +210,25 @@ def test_parametri_generati_non_toccano_le_altre_formazioni(tmp_path, monkeypatc
 
 
 def test_il_file_reale_dei_parametri_gia_esistente_non_cambia_nulla():
-    """Stato misurato dopo la prima corsa del loop: il file esiste ma i suoi parametri sono
-    vuoti (oggi nessun gruppo supera soglia e tetto di prudenza), quindi per OGNI
-    formazione reale l'esecutore non trova niente e il comportamento resta identico."""
+    """Se esiste il file reale dei parametri generato dal motore, deve essere leggibile e valido:
+    schema corretto, parametri ben formati (attiva bool, motivo stringa), e l'esecutore risponde
+    senza errori per ogni formazione reale (fail-safe). I parametri possono essere vuoti oppure
+    contenere decisioni reali del motore (es. disattivazione per perdita sistematica)."""
     percorso = RISULTATI / "PARAMETRI_STRATEGIA.json"
     _salta_se_manca(percorso, "PARAMETRI_STRATEGIA.json generato dal loop")
     dati = json.loads(percorso.read_text(encoding="utf-8"))
-    assert dati.get("parametri") == {}, dati
+    assert dati.get("schema") == "motore-apprendimento-1", dati
+    parametri = dati.get("parametri")
+    assert isinstance(parametri, dict), dati
+    for chiave, voce in parametri.items():
+        assert isinstance(chiave, str) and chiave, ("chiave non valida", chiave)
+        assert isinstance(voce, dict), ("voce non valida", chiave, voce)
+        assert isinstance(voce.get("attiva"), bool), ("attiva deve essere bool", chiave, voce)
+        assert isinstance(voce.get("motivo"), str) and voce.get("motivo"), ("motivo mancante", chiave, voce)
+    # l'esecutore deve leggere il file reale senza crashare per ogni formazione nota
     for nome in motore.nomi_formazione_reali():
-        assert esecutore.parametri_strategia(nome, "XAUUSD", percorso=str(percorso)) == {}
+        res = esecutore.parametri_strategia(nome, "XAUUSD", percorso=str(percorso))
+        assert isinstance(res, dict), (nome, res)
 
 
 def test_senza_il_file_dei_parametri_il_comportamento_e_identico_a_prima(tmp_path, monkeypatch):

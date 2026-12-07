@@ -498,6 +498,14 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Test:** `laboratorio/app/scroll_chart_guardia.test.mjs` 3/3 PASS (ingresso non scrolla, non esplicito non scrolla, goto esplicito scrolla solo se fuori vista). Sintassi app OK.
 - **Non fatto:** collaudo completo/GitHub in corso o da fare; nessun tocco a installazione/ponte in uso.
 
+## Punto 66 - Persistenza disegni su pagine/slot duplicati (6 dicembre 2026)
+
+- **Stato: FIX MINIMO APPLICATO (da collaudo GitHub/publish).**
+- **Causa misurata:** il sync disegni broadcastava solo tipi “condivisi” e il PIP non salvava il backup dedicato; i disegni creati su slot duplicato potevano non persistere né riapparire.
+- **Fix:** sync/merge per tutti i disegni (con guardia anti-payload vuoto che cancella), persistenza PIP merge-safe (no wipe totale da boot vuoto), restore da backup anche quando memoria vuota ma backup presente.
+- **Test:** `laboratorio/app/disegni_pip_persistenza.test.mjs` 1/1 PASS (disegno condiviso + non condiviso creato su PIP riappare su main/PIP dopo riapertura). Sintassi app OK.
+- **Non fatto:** collaudo completo/GitHub in corso o da fare; nessun tocco a installazione/ponte in uso.
+
 ## Come si aggiorna questo file
 
 1. Prima di lavorare su un punto: leggere la riga, capire cosa manca davvero (non supporre).
@@ -509,6 +517,18 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 5. Specchiare lo stesso aggiornamento in `RICHIESTE-SESSIONE-30-NOVEMBRE.md` quando il punto ha
    già una voce R lì (si aggiunge il numero fra parentesi, come sopra).
 
+
+## Aggiornamento 6 dicembre 2026 - Replay/backtest: auto-open bot/analista + P/L live
+
+- **Fix P/L live (misurato):** in replay+modalità backtest `computeTotalLivePL()` contava anche posizioni MT5 live real-time. Ora in `fblBacktestModeInUso()` conta solo posizioni `historical` aperte in backtest/replay; se nessuna => 0. P/L per-riga tabella MT5 invariato. Test: `laboratorio/app/pl_live_replay_backtest.test.mjs` PASS.
+- **Fix auto-open replay (misurato):** BOS/No-Wick non aprivano in replay perché `bosPuoAutoAprireDemo()` richiedeva MT5 demo connesso. Ora in replay consente apertura **simulata locale** (no ordine MT5) con toggle auto-bot ON + `autoOpenDemo` ON. Test: `laboratorio/app/replay_backtest_auto_open.test.mjs` PASS (prima `got=0/puoDemo=false`, dopo apertura).
+- **Motore/analista in replay:** `fblMotorePuoiAprireStorico()`/`fblMotoreGiroStorico()` abilitati in replay+backtest mode (auto-bot ON); chiamati da `forward()` e `fblReplayUnaCandela()`. Posizioni motore in replay marcate `historical/backtest/realOpenAt/startTime chart`.
+- **Journal replay/backtest (fix):** chiusura in replay salva `closedAt` reale ISO (ordinamento journal) + `chartClosedAt` grafico + `realCloseAt` ms reale; `startTime` resta apertura grafico. Journal: per historical mostra chiusura reale come principale e “Grafico: …” come dettaglio (fallback vecchi record dove `closedAt` era grafico). Ordinamento journal per chiusura reale effettiva. Test: `laboratorio/app/replay_journal_orari.test.mjs` PASS.
+- **Stato:** collaudo completo locale in corso su tutte le patch (`collaudo_finale3.txt` e seguenti). `sw.js` bump `v2.2.199`. Non committato/pushato (serve conferma “sì push”).
+- **Audio (richiesta 7 dic):** toggle in Impostazioni → Audio per suono nuovo segnale sala Telegram; OFF = nessun suono, resta il quadrato `!`. Test `telegram_segnale_audio_toggle.test.mjs` PASS.
+- **Etichette origine (richiesta 7 dic):** posizioni BOT/analista e sala Telegram/Syntra distinte; “Manuale” solo per operazioni aperte a mano. Test `origine_posizioni_etichette.test.mjs` PASS.
+- **Pan grafico (richiesta 7 dic):** press+drag su disegni/linee trade sposta la vista, mai seleziona/sposta il disegno; click senza movimento seleziona/arma. Test `pan_disegni_senza_selezione.test.mjs` PASS. Test legacy aggiornati al nuovo contratto.
+- **Trade Journal diario (richiesta 7 dic):** risultato mostrato come codice breve (TP/SL/BE/SP) con popup (`title`) contenente frase analitica su apertura, motivo, validazione, durata, esito e tracciamento livelli; strategia applicata associata in automatico da BOT/analista/sala. Test `journal_diario_strategia.test.mjs` PASS.
 
 ## Aggiornamento stato 4 dicembre 2026 (sera, collaudo in corso)
 

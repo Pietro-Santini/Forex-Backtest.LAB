@@ -31,7 +31,7 @@ test('colonna "Sessione": una posizione MT5 con ticket noto mostra la sala, non 
       return {html: fblOrigineBadgeHtml(p), tgSala: p.tgSala};
     });
     assert.match(r.html, /Sala Oro/, 'la sala va recuperata dal ticket: ' + r.html);
-    assert.doesNotMatch(r.html, /👤 tu/, 'non è un\'operazione manuale: ' + r.html);
+    assert.doesNotMatch(r.html, /Manuale/, 'non è un\'operazione manuale: ' + r.html);
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
@@ -51,7 +51,7 @@ test('riadattamento MT5 senza orario del broker: la sala si recupera comunque', 
   } finally { await browser.close(); }
 });
 
-test('un\'operazione davvero a mano resta "tu"', async () => {
+test('un\'operazione davvero a mano resta manuale', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     await pagina.evaluate((p) => eval('(' + p + ')')(), PREPARA.toString());
@@ -59,12 +59,12 @@ test('un\'operazione davvero a mano resta "tu"', async () => {
       const p = {id: 3, asset: 'XAUUSD', side: 'BUY', entry: 2000, sl: 1990, tp: 2010}; // nessun ticket
       return fblOrigineBadgeHtml(p);
     });
-    assert.match(r, /👤 tu/, 'senza segnale e senza ticket resta un\'operazione tua');
+    assert.match(r, /Manuale/, 'senza segnale e senza ticket resta manuale');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });
 
-test('ticket sconosciuto: nessuna sala inventata, resta "tu"', async () => {
+test('ticket sconosciuto: nessuna sala inventata, resta manuale', async () => {
   const {browser, pagina, errori} = await apriApp();
   try {
     await pagina.evaluate((p) => eval('(' + p + ')')(), PREPARA.toString());
@@ -72,7 +72,7 @@ test('ticket sconosciuto: nessuna sala inventata, resta "tu"', async () => {
       const p = {id: 4, asset: 'XAUUSD', side: 'BUY', entry: 2000, sl: 1990, tp: 2010, mt5Ticket: 999};
       return fblOrigineBadgeHtml(p);
     });
-    assert.match(r, /👤 tu/, 'senza memoria del ticket non si attribuisce nulla');
+    assert.match(r, /Manuale/, 'senza memoria del ticket non si attribuisce nulla');
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
 });

@@ -94,14 +94,14 @@ test('la seconda e la terza posizione di una strategia si chiamano TP2 e TP3', a
     assert.equal(r.TP2, 'TP2');
     assert.equal(r.TP3, 'TP3');
     assert.equal(r.senzaNumero, 'TP1', 'senza numero è una posizione sola, quindi TP1');
-    assert.equal(r.origineSala, 'PipHunter', 'con il nome della sala si scrive il nome');
+    assert.equal(r.origineSala, 'Telegram · PipHunter', 'con il nome della sala si scrive fonte + nome sala');
     assert.equal(r.origineProva, 'sala di prova', 'il segnale scritto a mano è la sala di prova');
     assert.equal(r.origineMancante, 'sala non riconosciuta',
       'c\'è la traccia di un segnale ma non il nome: NON si scrive "manuale", sarebbe falso');
     assert.equal(r.origineManuale, 'manuale');
     // Un nome lunghissimo non può mangiare tutta l'etichetta: viene accorciato, e il resto si
     // legge nel suggerimento passando col mouse (come già faceva il badge nelle tabelle).
-    assert.ok(r.origineLunga.length<=16 && r.origineLunga.endsWith('…'),
+    assert.ok(r.origineLunga.length<=22 && r.origineLunga.endsWith('…'),
       'il nome lunghissimo deve essere accorciato: '+r.origineLunga);
     assert.deepEqual(errori, []);
   } finally { await browser.close(); }
