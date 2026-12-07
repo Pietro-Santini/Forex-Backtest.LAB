@@ -6,6 +6,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apriApp } from './aiuti.mjs';
 
+// Il collaudo completo apre decine di browser in parallelo: l'attesa fissa di 2500 ms di
+// apriApp() puo' non bastare e la page.evaluate partiva prima che gli script dell'app fossero
+// finiti (ReferenceError: fblAnalistaCalcola is not defined). Si attende la funzione, non un
+// numero di millisecondi: le asserzioni sul comportamento restano identiche.
+async function analistaPronto(pagina) {
+  await pagina.waitForFunction(() => typeof fblAnalistaCalcola === 'function', null, {timeout: 30000});
+}
+
 const SERIE = function (tipo) {
   const t0 = Date.now() - 90 * 60000;
   const R = [];
@@ -25,6 +33,7 @@ const SERIE = function (tipo) {
 test('R41-1. stesso input produce stesso output (nessun apprendimento implicito/stato nascosto)', async () => {
   const { browser, pagina, errori } = await apriApp();
   try {
+    await analistaPronto(pagina);
     const r = await pagina.evaluate(`(()=>{ const SERIE=${SERIE.toString()};
       const s = SERIE('bosob');
       const a = fblAnalistaCalcola(s, 59, { finestra: 20, minimo: 40 });
@@ -43,6 +52,7 @@ test('R41-1. stesso input produce stesso output (nessun apprendimento implicito/
 test('R41-2. confidenza è valore dichiarato per regola (stabile, non derivato da storico)', async () => {
   const { browser, pagina, errori } = await apriApp();
   try {
+    await analistaPronto(pagina);
     const r = await pagina.evaluate(`(()=>{ const SERIE=${SERIE.toString()};
       // due serie diverse: la confidenza di uno stesso tipo di concetto resta quella dichiarata dalla regola
       const a = fblAnalistaCalcola(SERIE('fvg'), 59, { finestra: 20, minimo: 40 });
@@ -69,6 +79,7 @@ test('R41-2. confidenza è valore dichiarato per regola (stabile, non derivato d
 test('R41-3. nessuna persistenza nascosta tra chiamate: cambiare serie cambia risultato', async () => {
   const { browser, pagina, errori } = await apriApp();
   try {
+    await analistaPronto(pagina);
     const r = await pagina.evaluate(`(()=>{ const SERIE=${SERIE.toString()};
       const a = fblAnalistaCalcola(SERIE('fvg'), 59, { finestra: 20, minimo: 40 });
       const b = fblAnalistaCalcola(SERIE('bosob'), 59, { finestra: 20, minimo: 40 });

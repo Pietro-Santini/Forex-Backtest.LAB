@@ -112,15 +112,18 @@ test('A2 — in mezzo al grafico il primo tocco aggancia l\'ENTRATA, non il vuot
       const x = g.rect.left + (g.pad.l + (g.rect.width - g.pad.r - g.pad.l)/2);
       const y = g.rect.top + g.y(pendingOrders[0].entry);
       const prima = tradeLevelHit(x, y, false);
-      // Primo tocco vero, a meta' grafico: deve ARMARE la linea dell'entrata.
-      document.getElementById('chart').dispatchEvent(new PointerEvent('pointerdown',
+      // Primo click vero (press+release senza movimento), a meta' grafico: deve ARMARE la linea dell'entrata.
+      const el=document.getElementById('chart');
+      el.dispatchEvent(new PointerEvent('pointerdown',
+        {clientX:x, clientY:y, bubbles:true, pointerId:1, pointerType:'mouse', button:0, isPrimary:true}));
+      el.dispatchEvent(new PointerEvent('pointerup',
         {clientX:x, clientY:y, bubbles:true, pointerId:1, pointerType:'mouse', button:0, isPrimary:true}));
       return {prima, armata: tradeLevelArmata};
     });
     assert.equal(r.prima, 'pending:ORD1:entry',
       'a meta\' grafico il tocco deve trovare l\'entrata dell\'ordine limite, trovato: ' + String(r.prima));
     assert.equal(r.armata, 'pending:ORD1:entry',
-      'il primo tocco a meta\' grafico deve selezionare la linea di entrata, armata: ' + String(r.armata));
+      'il primo click (senza movimento) a meta\' grafico deve selezionare la linea di entrata, armata: ' + String(r.armata));
     assert.deepEqual(errori, [], 'nessun errore di pagina');
   } finally { await browser.close(); }
 });
@@ -139,13 +142,16 @@ test('B — toccando lo stop di una posizione compare il rapporto rischio/rendim
       const y = g.rect.top + g.y(positions[0].sl);
       const hit = tradeLevelHit(x, y, false);
       window.__scritte = [];
-      document.getElementById('chart').dispatchEvent(new PointerEvent('pointerdown',
+      const el=document.getElementById('chart');
+      el.dispatchEvent(new PointerEvent('pointerdown',
+        {clientX:x, clientY:y, bubbles:true, pointerId:1, pointerType:'mouse', button:0, isPrimary:true}));
+      el.dispatchEvent(new PointerEvent('pointerup',
         {clientX:x, clientY:y, bubbles:true, pointerId:1, pointerType:'mouse', button:0, isPrimary:true}));
       draw();
       return {hit, armata: tradeLevelArmata, scritte: window.__scritte.slice()};
     });
     assert.equal(r.hit, 'SL', 'la linea dello stop deve essere agganciabile dentro la sua casella');
-    assert.equal(r.armata, 'SL', 'il primo tocco deve selezionare lo stop');
+    assert.equal(r.armata, 'SL', 'il primo click (senza movimento) deve selezionare lo stop');
     // Rapporto esatto della posizione: (80300-79900)/(79900-79700) = 2
     const conRapporto = r.scritte.filter(t => /1\s*[:/]\s*2([.,]0+)?\b/.test(t));
     assert.ok(conRapporto.length > 0,
