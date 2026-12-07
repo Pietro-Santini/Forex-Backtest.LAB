@@ -691,7 +691,17 @@
 //            mostrato. Ora il "blocco" riusa i confini che comandano GIA' la vista (il
 //            tetto dell'autosegui e il taglio del calendario, il piu' stretto vince), con
 //            cache al minuto; a mercato aperto, in Storico e in replay non blocca niente.
-const CACHE_NAME = "forex-backtest-lab-v2.2.202";
+// v2.2.203 - MANIGLE DEI DISEGNI E CTRL+Z/CTRL+Y (7 dicembre 2026).
+//            Segnalato: «le maniglie dei disegni per il ridimensionamento non funzionano piu',
+//            e non funzionano nemmeno i tasti ctrl+z ... e il ctrl+y». Causa misurata: il
+//            trascinamento dei disegni era rimasto senza chi lo avviasse - il pointermove
+//            sapeva ancora ridimensionare (maniglia) e spostare (corpo) con pushHistory al
+//            primo movimento (la cronologia su cui lavorano Ctrl+Z/Ctrl+Y), ma dal fix
+//            della sera prima niente creava piu' quello stato. Ora, con disegno gia'
+//            selezionato: maniglia = RIDIMENSIONA, corpo = SPOSTA, tutt'e due con storia;
+//            disegno non selezionato = pan del grafico (il click seleziona); bloccato = non
+//            si tocca. Aggiunto il terzo punto (estensione di Fibonacci) allo spostamento.
+const CACHE_NAME = "forex-backtest-lab-v2.2.203";
 // LE PAGINE CHE SI POSSONO APRIRE COL DITO. Devono stare qui TUTTE: una pagina assente da questo
 // elenco non ha una copia sul dispositivo, e una navigazione che non trova la copia e non trova la
 // rete finisce sulla pagina di errore del sistema. MISURATO il 17 ottobre 2026 dentro l'APK: il

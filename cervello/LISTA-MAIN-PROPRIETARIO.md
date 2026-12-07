@@ -551,6 +551,13 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Test:** `laboratorio/app/block_time_mercato_chiuso.test.mjs` 2/2 PASS (chiuso: maniglia ferma all'origine e prezzo = chiusura dell'ultima candela aperta; aperto: tutto segue "adesso" come prima). **Controprova fatta:** con le modifiche di app.html sospese il banco torna ROSSO (`keepPaceIdx=199`), quindi misura il difetto vero.
 - **Residui di questo punto ancora aperti:** orari LOCALI dei marker apertura/chiusura (offset `openTF/closeTF` quando il broker è esatto ma il TF a schermo è diverso) — serve un caso reale da misurare.
 
+## Aggiornamento 7 dicembre 2026 (sera, parte 3) — maniglie dei disegni + Ctrl+Z/Ctrl+Y
+
+- **Segnalato dal proprietario:** «le maniglie dei disegni per il ridimensionamento non funzionano più, e non funzionano nemmeno i tasti Ctrl+Z per tornare indietro della modifica fatta e il Ctrl+Y per tornare alla modifica successiva».
+- **Causa MISURATA:** il trascinamento dei disegni (`shapeDrag`) era rimasto codice ORFANO — il `pointermove` sapeva ancora ridimensionare (maniglie `point`/`corner`/`edge`) e spostare (`body`), con `pushHistory()` al primo movimento (quello che rende undo/redo funzionanti), ma dal fix del 7 dicembre **niente lo avviava più** (nessun `pointerdown` creava `shapeDrag` con una maniglia). La cura della sera (solo "sposta il disegno selezionato") aveva peggiorato due cose: la maniglia spostava l'INTERO disegno invece di ridimensionarlo, e senza `pushHistory()` lo spostamento non entrava nella cronologia (Ctrl+Z/Y non avevano niente da annullare).
+- **Cura:** riagganciato il trascinamento originale, con le due regole del proprietario in piedi insieme — disegno **già selezionato**: maniglia = RIDIMENSIONA, corpo = SPOSTA (entrambi con storia, quindi undo/redo); disegno **non selezionato**: il trascinamento sposta il grafico (pan) e il click seleziona; **bloccato**: non si tocca (pan). Aggiunto il terzo punto (`p3`, estensione di Fibonacci) allo spostamento del corpo, che prima restava indietro.
+- **Test:** `laboratorio/app/disegno_selezionato_traslazione.test.mjs` ora 5/5 (selezionato sposta · non selezionato pan · bloccato pan · **maniglia ridimensiona e l'altro estremo resta fermo** · **Ctrl+Z annulla e Ctrl+Y ripristina lo spostamento**). Controprova: a fix sospeso i due banchi nuovi tornano ROSSI.
+
 ## Aggiornamento stato 4 dicembre 2026 (sera, collaudo in corso)
 
 - **IN CORSO (non chiudere finché non verde su GitHub):** blocchi questionario 1C/2A/3B/4A/5A/6A/7/8A/9A/10C/11A+/12A/13/14B/15A/16A/17B/18A/19C/20A cablati in codice (app + esecutore/controllo/motore + regole challenge). Banchi mirati verdi in locale; collaudo completo locale in esecuzione.

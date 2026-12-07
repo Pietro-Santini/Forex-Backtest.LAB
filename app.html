@@ -33101,38 +33101,6 @@ function clampPointToPlot(g,p){
  const cx=Math.min(Math.max(x,minX),maxX), cy=Math.min(Math.max(y,minY),maxY);
  return {time:g.timeFromX(cx),price:g.price(cy)};
 }
-// SPOSTAMENTO DI UN DISEGNO GIÀ SELEZIONATO COL TRASCINAMENTO.
-// RETTIFICA DEL PROPRIETARIO (7 dicembre 2026): «se seleziono un disegno e poi lo vado a
-// spostare non lo sposta, considera ancora che io stia scorrendo il grafico (pan), mentre
-// invece voglio spostare il disegno». Le linee TP/SL/entry restano invece con la regola
-// richiesta per esse (press+drag = pan, finestra di 8 secondi dal clic: tradeLevelPronta),
-// quindi qui si muovono SOLO i disegni, e solo se erano già selezionati.
-// Lo stato del gesto tiene i punti ORIGINALI e il punto del grafico alla partenza: a ogni
-// movimento lo spostamento si ricalcola dalle origini, così l'errore non si accumula di
-// frame in frame. p3 esiste solo per l'estensione di Fibonacci.
-function fblIniziaSpostoDisegno(d,x,y){
- const orig={};
- ['p1','p2','p3'].forEach(k=>{
-   const p=d[k];
-   if(p&&Number.isFinite(p.time))orig[k]={time:p.time,price:Number.isFinite(p.price)?p.price:null};
- });
- return {d,orig,p0:screenToChartPoint(x,y)};
-}
-function fblApplicaSpostoDisegno(st,x,y){
- if(!st||!st.d)return false;
- const g=chartGeometry(); if(!g)return false;
- const p=screenToChartPoint(x,y); if(!p||!st.p0)return false;
- const dTime=p.time-st.p0.time, dPrice=p.price-st.p0.price;
- if(!Number.isFinite(dTime)||!Number.isFinite(dPrice))return false;
- ['p1','p2','p3'].forEach(k=>{
-   const o=st.orig[k], pt=st.d[k];
-   if(!o||!pt)return;
-   const cl=clampPointToPlot(g,{time:o.time+dTime,price:(Number.isFinite(o.price)?o.price+dPrice:pt.price)});
-   if(Number.isFinite(o.time)&&Number.isFinite(cl.time))pt.time=cl.time;
-   if(Number.isFinite(o.price)&&Number.isFinite(cl.price))pt.price=cl.price;
- });
- return true;
-}
 // Range orizzontale [xOrigin,xRight] della casella Target/Stop di una zona (stessa identica
 // formula usata per disegnarla in drawTpSlZoneBox() e per la sua maniglia in zoneHandleHit()):
 // serve a limitare il trascinamento delle linee SL/TP alla sola area della casella, non a
@@ -41745,6 +41713,7 @@ chartEl.addEventListener('pointerdown',e=>{
    if(shapeDrag&&selectedDrawing){
      if(shapeDrag.origP1)selectedDrawing.p1={...shapeDrag.origP1};
      if(shapeDrag.origP2)selectedDrawing.p2={...shapeDrag.origP2};
+     if(shapeDrag.origP3&&selectedDrawing.p3)selectedDrawing.p3={...shapeDrag.origP3};
    }
    shapeDrag=null;
    tradeLevelDrag=null; placingTradeLevelDrag=null; previewTradeLevel=null; lineaTradePremuta=null;
@@ -42236,19 +42205,24 @@ chartEl.addEventListener('pointerdown',e=>{
     // pan — per spostare il grafico partendo da lì, basta iniziare il trascinamento un pixel più
     // in là, fuori dall'istogramma/linea.
     const shapeHit=hitTestDrawings(e.clientX,e.clientY,true);
-    // RETTIFICA DEL PROPRIETARIO (7 dicembre 2026): «se seleziono un disegno e poi lo vado a
-    // spostare non lo sposta, considera ancora che io stia scorrendo il grafico» — il disegno
-    // già SELEZIONATO si SPOSTA trascinandolo (era il pan a partire, e il disegno restava
-    // fermo). Le linee TP/SL/entry hanno invece la regola richiesta per esse: press+drag = pan
-    // del grafico (finestra di 8 secondi dal clic, vedi tradeLevelPronta). Un disegno NON
-    // selezionato lascia partire il pan e lo seleziona il click senza movimento; un disegno
-    // BLOCCATO non si muove mai (il gesto sposta il grafico sotto, come TradingView).
-    if(shapeHit&&selectedDrawing===shapeHit.drawing&&!shapeHit.drawing.locked){
+    // DISEGNO GIÀ SELEZIONATO: la MANIGLIA ridimensiona, il CORPO sposta (7 dicembre 2026).
+    // Retifica del proprietario: «se seleziono un disegno e poi lo vado a spostare non lo
+    // sposta, considera ancora che io stia scorrendo il grafico» — e le maniglie di
+    // ridimensionamento devono funzionare. Quindi: disegno selezionato + gesto = modifica del
+    // disegno (maniglia = ridimensiona, corpo = sposta), con pushHistory al primo movimento
+    // così Ctrl+Z/Ctrl+Y annullano/ripetono la modifica. Un disegno NON selezionato lascia
+    // partire il PAN e lo seleziona il click senza movimento (richiesta pan, «molto
+    // importante»); un disegno BLOCCATO non si tocca mai (il gesto sposta il grafico sotto).
+    // Le linee TP/SL/entry hanno la regola loro (press+drag = pan, finestra di 8 secondi).
+    if(shapeHit&&selectedDrawing===shapeHit.drawing&&!shapeHit.drawing.locked&&shapeHit.handle.type!=='select'){
       e.preventDefault();
       setChartTouchAction(true);
       chartEl.setPointerCapture?.(e.pointerId);
-      shapeDrag=fblIniziaSpostoDisegno(shapeHit.drawing,e.clientX,e.clientY);
-      $('status').textContent='Trascina per spostare il disegno selezionato.';
+      const _p=screenToChartPoint(e.clientX,e.clientY);
+      const _g=chartGeometry();
+      shapeDrag={handle:shapeHit.handle,startPoint:_p,startPos:(_g?_g.globalPosFromX(e.clientX-_g.rect.left):null),
+                 origP1:{...shapeHit.drawing.p1},origP2:{...shapeHit.drawing.p2},origP3:shapeHit.drawing.p3?{...shapeHit.drawing.p3}:null,historyPushed:false};
+      $('status').textContent=(shapeHit.handle.type==='body')?'Trascina per spostare il disegno.':'Trascina la maniglia per ridimensionare il disegno.';
       draw();
       return;
     }
@@ -42381,14 +42355,18 @@ chartEl.addEventListener('pointerdown',e=>{
  // trascinandoci sopra si sposta il GRAFICO sotto. Stesso schema del profilo volumetrico/VWAP:
  // solo "candidato" alla selezione, deciso al rilascio (click fermo = selezione, trascinamento
  // = pan normale del grafico).
- // RETTIFICA DEL PROPRIETARIO (7 dicembre 2026): il disegno già SELEZIONATO si sposta col
- // trascinamento (prima era il pan a partire e il disegno non si muoveva mai). Bloccato o
- // non selezionato: niente spostamento — vedi i due rami qui sotto.
- if(shapeHit&&selectedDrawing===shapeHit.drawing&&!shapeHit.drawing.locked){
+ // DISEGNO GIÀ SELEZIONATO: la MANIGLIA ridimensiona, il CORPO sposta (7 dicembre 2026, stessa
+ // rettifica del ramo touch qui sopra: maniglie di ridimensionamento + spostamento del
+ // disegno, con pushHistory al primo movimento così Ctrl+Z/Ctrl+Y valgono su tutti e due).
+ // Bloccato, non selezionato o corpo "select" (profilo volumetrico/VWAP): niente modifica.
+ if(shapeHit&&selectedDrawing===shapeHit.drawing&&!shapeHit.drawing.locked&&shapeHit.handle.type!=='select'){
    e.preventDefault();
    chartEl.setPointerCapture?.(e.pointerId);
-   shapeDrag=fblIniziaSpostoDisegno(shapeHit.drawing,e.clientX,e.clientY);
-   $('status').textContent='Trascina per spostare il disegno selezionato.';
+   const _p=screenToChartPoint(e.clientX,e.clientY);
+   const _g=chartGeometry();
+   shapeDrag={handle:shapeHit.handle,startPoint:_p,startPos:(_g?_g.globalPosFromX(e.clientX-_g.rect.left):null),
+              origP1:{...shapeHit.drawing.p1},origP2:{...shapeHit.drawing.p2},origP3:shapeHit.drawing.p3?{...shapeHit.drawing.p3}:null,historyPushed:false};
+   $('status').textContent=(shapeHit.handle.type==='body')?'Trascina per spostare il disegno.':'Trascina la maniglia per ridimensionare il disegno.';
    return;
  }
  if(shapeHit&&(shapeHit.drawing.locked||shapeHit.handle.type==='select')){
@@ -42483,15 +42461,6 @@ chartEl.addEventListener('pointermove',e=>{
    let f=priceAxisDrag.startFactor*Math.exp(-delta/220);
    priceZoomFactor=Math.max(PRICE_ZOOM_MIN_FACTOR,f);
    draw();
-   return;
- }
- if(shapeDrag){
-   // SPOSTAMENTO di un disegno già selezionato (richiesta del proprietario, 7 dicembre 2026).
-   // I punti si ricalcolano dalle posizioni ORIGINALI a ogni movimento (nessun errore che si
-   // accumula); il salvataggio e la condivisione agli altri dispositivi avvengono al
-   // rilascio, nel blocco shapeDrag del pointerup.
-   e.preventDefault();
-   if(fblApplicaSpostoDisegno(shapeDrag,e.clientX,e.clientY))draw();
    return;
  }
  if(!placingTradeLevel && drawTool==='cursor' && e.pointerType!=='touch'){
@@ -42632,6 +42601,11 @@ chartEl.addEventListener('pointermove',e=>{
        const dPrice=point.price-shapeDrag.startPoint.price;
        d.p1={time:gBody.timeFromDataPos(posP1),price:shapeDrag.origP1.price+dPrice};
        d.p2={time:gBody.timeFromDataPos(posP2),price:shapeDrag.origP2.price+dPrice};
+       // Il terzo punto (estensione di Fibonacci) viaggia COL disegno, non resta indietro.
+       if(shapeDrag.origP3&&d.p3){
+         const posP3=gBody.dataPosFromTime(shapeDrag.origP3.time)+dPos;
+         d.p3={time:gBody.timeFromDataPos(posP3),price:shapeDrag.origP3.price+dPrice};
+       }
      }else{
        // Fallback (geometria non disponibile per qualche motivo, es. grafico non ancora
        // renderizzato): stesso comportamento di prima, meglio di un trascinamento che non
@@ -42640,6 +42614,7 @@ chartEl.addEventListener('pointermove',e=>{
        const dPrice=point.price-shapeDrag.startPoint.price;
        d.p1={time:shapeDrag.origP1.time+dTime,price:shapeDrag.origP1.price+dPrice};
        d.p2={time:shapeDrag.origP2.time+dTime,price:shapeDrag.origP2.price+dPrice};
+       if(shapeDrag.origP3&&d.p3)d.p3={time:shapeDrag.origP3.time+dTime,price:shapeDrag.origP3.price+dPrice};
      }
    }
    draw();
