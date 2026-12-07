@@ -529,6 +529,8 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Etichette origine (richiesta 7 dic):** posizioni BOT/analista e sala Telegram/Syntra distinte; “Manuale” solo per operazioni aperte a mano. Test `origine_posizioni_etichette.test.mjs` PASS.
 - **Pan grafico (richiesta 7 dic):** press+drag su disegni/linee trade sposta la vista, mai seleziona/sposta il disegno; click senza movimento seleziona/arma. Test `pan_disegni_senza_selezione.test.mjs` PASS. Test legacy aggiornati al nuovo contratto.
 - **Trade Journal diario (richiesta 7 dic):** risultato mostrato come codice breve (TP/SL/BE/SP) con popup (`title`) contenente frase analitica su apertura, motivo, validazione, durata, esito e tracciamento livelli; strategia applicata associata in automatico da BOT/analista/sala. Test `journal_diario_strategia.test.mjs` PASS.
+- **Marker grafico sincronizzazione (grave, 7 dic):** fix minimo applicato: `closeReferenceTimeForTrade()` usa `chartClosedAt` (tempo grafico) prima di `closedAt` (tempo reale) per replay/backtest; `openReferenceTimeForPos()` parse robusto; `drawTradeHighlight()` ricalcola indici da orari. Test `marker_chiusura_replay_sync.test.mjs` PASS (prima marker su ultima candela, dopo su candela grafica). Residuo da misurare: offset `openTF/closeTF` su posizioni MT5 adottate e block-time completo a mercato chiuso (hit-test/connettore/P&L).
+- **SL originale / BE-SP su trade chiusi (richiesta 7 dic):** quando selezionato, mostra linea SL iniziale (rossa) e, se spostato a BE/Stop Profit, linea blu finale; se spostato ma resta SL, usa ultimo SL e R/R finale su ultimo SL. Helper `fblRrSlEffettivo()`. Test `journal_sl_originale_be_sp.test.mjs` PASS.
 
 ## Aggiornamento stato 4 dicembre 2026 (sera, collaudo in corso)
 

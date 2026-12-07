@@ -16838,6 +16838,15 @@ function fblJournalCodiceBreve(t){
 }
 // DIARIO DI CHIUSURA: frase analitica minima, costruita SOLO da dati già presenti sul trade.
 // Non inventa nulla: se un dato manca lo dice. Serve come commento di ogni posizione nel Journal.
+// SL effettivo per R/R finale: se spostato restando stop loss (non BE/SP) usa l'ultimo SL.
+function fblRrSlEffettivo(t){
+ const slOriginal = Number.isFinite(Number(t&&t.slIniziale)) ? Number(t.slIniziale) : (Number.isFinite(Number(t&&t.rrSl)) ? Number(t.rrSl) : Number(t&&t.sl));
+ const slFinal = Number.isFinite(Number(t&&t.sl)) ? Number(t.sl) : slOriginal;
+ const slMoved = Number.isFinite(slOriginal) && Number.isFinite(slFinal) && Math.abs(slOriginal-slFinal) > 1e-9;
+ const beSp = (typeof closeResultLabel==='function' ? closeResultLabel(t) : '');
+ const isBeOrSp = beSp==='BE' || beSp==='SP' || (typeof isStopProfitLevel==='function' && isStopProfitLevel(t));
+ return (slMoved && !isBeOrSp) ? slFinal : (Number.isFinite(Number(t&&t.rrSl)) ? Number(t.rrSl) : (Number.isFinite(slOriginal)?slOriginal:slFinal));
+}
 function fblJournalDiarioChiusura(t){
  if(!t) return 'Nessun dato disponibile per questa operazione.';
  const r=String(t.result||'').toUpperCase().trim()||'—';
@@ -16846,8 +16855,9 @@ function fblJournalDiarioChiusura(t){
  const side=String(t.side||'—'), asset=String(t.asset||'—');
  const entry=Number(t.entry), exit=Number(t.exit), sl=Number(t.sl), tp=Number(t.tp);
  const f=(v)=>Number.isFinite(v)?fmtPriceA(v,t.asset):'—';
- const rr=(Number.isFinite(entry)&&Number.isFinite(Number(t.rrSl??t.sl))&&Number.isFinite(tp)&&Math.abs(entry-Number(t.rrSl??t.sl))>0)
-   ? ((Math.abs(tp-entry)/Math.abs(entry-Number(t.rrSl??t.sl))).toFixed(2)+'R') : '—';
+ const rrSlEff=(typeof fblRrSlEffettivo==='function')?fblRrSlEffettivo(t):Number(t.rrSl??t.sl);
+ const rr=(Number.isFinite(entry)&&Number.isFinite(Number(rrSlEff))&&Number.isFinite(tp)&&Math.abs(entry-Number(rrSlEff))>0)
+   ? ((Math.abs(tp-entry)/Math.abs(entry-Number(rrSlEff))).toFixed(2)+'R') : '—';
  const durata=(()=>{
   const a=Number(t.realOpenAt)||parseDateTime(t.startTime), b=Number(t.realCloseAt)||parseDateTime(t.closedAt);
   if(!Number.isFinite(a)||!Number.isFinite(b)||b<a)return '—';
@@ -17377,7 +17387,7 @@ function update(){
       ? `${escapeHtmlLite(_mainCloseTxt)}${_chartCloseTxt?`<div style="color:#8b96a5;font-size:10px;line-height:1.2">Grafico: ${escapeHtmlLite(_chartCloseTxt)}</div>`:''}`
       : (journalClosedAtLabel(t.closedAt)+(_realCloseTxt?`<div style="color:#8b96a5;font-size:10px;line-height:1.2">Reale: ${_realCloseTxt}</div>`:''));
     const _tip=(journalOpenAtLabel(t)||'')+(_chartCloseTxt?` | Chiusura grafico: ${_chartCloseTxt}`:'')+(_realCloseTxt?` | Chiusura reale: ${_realCloseTxt}`:'');
-    return `<tr${otherAsset?' class="otherAssetRow"':''}><td>${i+1}</td><td class="journalClosedCell" data-open-label="${escapeHtmlLite(_tip)}">${_closeTxt}</td><td>${tAsset}</td><td>${modeTag}</td><td>${journalOrigineEFamigliaHtml(t)}</td><td>${t.side}</td><td>${t.lots!=null?t.lots.toFixed(2):'-'}</td><td>${fmtPriceA(t.entry,t.asset)}</td><td>${journalSlTxt}</td><td>${fmtPriceA(t.tp,t.asset)}</td><td>${rrArrotondatoTesto(t.entry,t.rrSl??t.sl,t.tp)}</td><td>${fmtPriceA(t.exit,t.asset)}</td><td class="journalResultCell" title="${String((fblJournalMotivoChiusuraDettaglio&&fblJournalMotivoChiusuraDettaglio(t))||'').replace(/\"/g,'&quot;').replace(/\n/g,' &#10;')}" style="cursor:help"><span class="journalResultCode" style="font-weight:800;letter-spacing:.04em">${escapeHtmlLite(fblJournalCodiceBreve(t))}</span> <span style="opacity:.55;font-size:10px">${escapeHtmlLite(String(t.result||''))}</span></td>`+
+    return `<tr${otherAsset?' class="otherAssetRow"':''}><td>${i+1}</td><td class="journalClosedCell" data-open-label="${escapeHtmlLite(_tip)}">${_closeTxt}</td><td>${tAsset}</td><td>${modeTag}</td><td>${journalOrigineEFamigliaHtml(t)}</td><td>${t.side}</td><td>${t.lots!=null?t.lots.toFixed(2):'-'}</td><td>${fmtPriceA(t.entry,t.asset)}</td><td>${journalSlTxt}</td><td>${fmtPriceA(t.tp,t.asset)}</td><td>${rrArrotondatoTesto(t.entry,(typeof fblRrSlEffettivo==='function'?fblRrSlEffettivo(t):(t.rrSl??t.sl)),t.tp)}</td><td>${fmtPriceA(t.exit,t.asset)}</td><td class="journalResultCell" title="${String((fblJournalMotivoChiusuraDettaglio&&fblJournalMotivoChiusuraDettaglio(t))||'').replace(/\"/g,'&quot;').replace(/\n/g,' &#10;')}" style="cursor:help"><span class="journalResultCode" style="font-weight:800;letter-spacing:.04em">${escapeHtmlLite(fblJournalCodiceBreve(t))}</span> <span style="opacity:.55;font-size:10px">${escapeHtmlLite(String(t.result||''))}</span></td>`+
    strategyCell+
    // UN'OPERAZIONE SENZA `pips` NON DEVE ROMPERE TUTTA LA TABELLA (28 ottobre 2026).
    //
@@ -27381,9 +27391,10 @@ function rowIndexContainingTime(t){
 // suo ultimo minuto inizia a startTime+(N-1) minuti). Per candele m1 (N=1) coincide col
 // semplice startTime, quindi non cambia nulla quando si opera già in m1.
 function openReferenceTimeForPos(pos){
- if(!pos||!Number.isFinite(pos.startTime))return pos?pos.startTime:null;
+ const st=parseDateTime(pos&&pos.startTime);
+ if(!Number.isFinite(st))return pos?pos.startTime:null;
  const tf=Math.max(1,Number(pos.openTF)||1);
- return pos.startTime+(tf-1)*60000;
+ return st+(tf-1)*60000;
 }
 // REPLAY IN LIVE (richiesto esplicitamente): una posizione REALE va mostrata a grafico SOLO
 // quando il punto di replay ha già raggiunto la sua candela di apertura (openIdx<=idx); prima
@@ -27403,7 +27414,12 @@ function posRevealedInReplay(pos){
  return openIdx!=null&&openIdx<=idx;
 }
 function closeReferenceTimeForTrade(t){
- const closeTime=parseDateTime(t&&t.closedAt);
+ // Replay/backtest: closedAt è l'orario REALE (per ordinare il journal), mentre il grafico usa
+ // il tempo storico delle candele. chartClosedAt conserva l'orario grafico di chiusura: per
+ // disegnare/ancorare il marker va preferito, altrimenti la freccia finisce sull'ultima candela.
+ // Per i trade reali/MT5 chartClosedAt di solito manca: si ricade su closedAt.
+ const chartClose=parseDateTime(t&&t.chartClosedAt);
+ const closeTime=Number.isFinite(chartClose)?chartClose:parseDateTime(t&&t.closedAt);
  if(!Number.isFinite(closeTime))return closeTime;
  const tf=Math.max(1,Number(t&&t.closeTF)||1);
  return closeTime+(tf-1)*60000;
@@ -27679,7 +27695,32 @@ function drawClosedTradeMarkers(ctx,y,lo,hi,pad,cw,n,start,w,hoverLocal){
        }
        ctx.restore();
      };
-     drawTrail(t.slHistory, isStopProfitLevel(t)?'#2fbf71':'#e05252', isStopProfitLevel(t)?'Stop Profit':'SL');
+     // RICHIESTO: mostrare sempre il livello SL ORIGINALE (riferimento rosso) quando selezionato.
+     // Se lo SL è stato spostato a BE/Stop Profit, mostrare in aggiunta la linea blu finale.
+     // Se è stato spostato ma resta uno stop loss, la linea finale è l'ultimo SL.
+     const slOriginal = Number.isFinite(Number(t.slIniziale)) ? Number(t.slIniziale)
+       : (Number.isFinite(Number(t.rrSl)) ? Number(t.rrSl) : (Number.isFinite(Number(t.sl)) ? Number(t.sl) : null));
+     const slFinal = Number.isFinite(Number(t.sl)) ? Number(t.sl) : null;
+     const slMoved = Number.isFinite(slOriginal) && Number.isFinite(slFinal) && Math.abs(slOriginal-slFinal) > 1e-9;
+     const beSp = (typeof closeResultLabel==='function' ? closeResultLabel(t) : '') ;
+     const isBeOrSp = beSp==='BE' || beSp==='SP' || isStopProfitLevel(t);
+     const drawLevelLine = (price, color, label) => {
+       if(!Number.isFinite(price)) return;
+       const yy=y(price); const x1=xForIndex(openIdx), x2=xForIndex(closeIdx);
+       if(x2<pad.l||x1>w-pad.r) return;
+       ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=1.6; ctx.setLineDash([6,4]); ctx.globalAlpha=0.95;
+       ctx.beginPath(); ctx.moveTo(Math.max(x1,pad.l),yy); ctx.lineTo(Math.min(x2,w-pad.r),yy); ctx.stroke();
+       ctx.setLineDash([]); ctx.fillStyle=color; ctx.font=scaledFont('bold 9px Arial'); ctx.textAlign='left'; ctx.textBaseline='middle';
+       ctx.fillText(label+' '+fmtPrice(price), Math.min(x2,w-pad.r)+4, yy);
+       ctx.restore();
+     };
+     if(slMoved){
+       drawLevelLine(slOriginal, '#e05252', 'SL iniziale');
+       if(isBeOrSp) drawLevelLine(slFinal, '#3ea6ff', beSp==='BE'?'BE':'Stop Profit');
+       else drawLevelLine(slFinal, '#ff8a8a', 'SL finale');
+     } else {
+       drawTrail(t.slHistory, isStopProfitLevel(t)?'#2fbf71':'#e05252', isStopProfitLevel(t)?'Stop Profit':'SL');
+     }
      drawTrail(t.tpHistory, '#2fbf71', 'TP');
    }
    // Dati statistici (Esito + R:R) SOLO al passaggio del mouse sopra la linea/frecce di
@@ -27687,7 +27728,13 @@ function drawClosedTradeMarkers(ctx,y,lo,hi,pad,cw,n,start,w,hoverLocal){
    // appena il mouse si allontana (a differenza della casella Target/Stop qui sopra, che
    // invece resta finché non si deseleziona il trade con un click).
    if(isHoveredNow){
-     const rrSl=t.rrSl??t.sl;
+     const slOriginalR = Number.isFinite(Number(t.slIniziale)) ? Number(t.slIniziale) : (Number.isFinite(Number(t.rrSl)) ? Number(t.rrSl) : t.sl);
+     const slFinalR = Number.isFinite(Number(t.sl)) ? Number(t.sl) : slOriginalR;
+     const slMovedR = Number.isFinite(slOriginalR) && Number.isFinite(slFinalR) && Math.abs(slOriginalR-slFinalR) > 1e-9;
+     const beSpR = (typeof closeResultLabel==='function' ? closeResultLabel(t) : '');
+     const isBeOrSpR = beSpR==='BE' || beSpR==='SP' || isStopProfitLevel(t);
+     // Se spostato restando stop loss (non BE/SP) il R/R finale usa l'ultimo SL.
+     const rrSl = (slMovedR && !isBeOrSpR) ? slFinalR : (t.rrSl ?? slOriginalR ?? slFinalR);
      const risk=Math.abs(t.entry-(rrSl!=null?rrSl:t.entry));
      const reward=Math.abs((t.tp!=null?t.tp:t.entry)-t.entry);
      const rr=(rrSl!=null&&t.tp!=null&&risk>0)?(reward/risk):null;
@@ -27755,8 +27802,17 @@ function drawOpenTradeProgress(ctx,pos,y,lo,hi,pad,cw,n,start,w,dimmed){
 function drawTradeHighlight(ctx,y,pad,cw,n,start,w,h){
  const t=highlightedTrade; if(!t){ highlightCloseBtnRect=null; return; }
  const xForIndex=ri=>pad.l+(ri-start+.5)*cw/n;
- const xOpen=xForIndex(t.openIdx);
- const xClose=t.closeIdx!=null?xForIndex(t.closeIdx):xForIndex(idx);
+ // Ricalcola gli indici dagli orari (chartClosedAt per replay) invece di fidarsi solo degli
+ // indici congelati: dopo reload/cambio storico gli indici assoluti possono essere sbagliati.
+ let openIdx=t.openIdx, closeIdx=t.closeIdx;
+ try{
+  const ot=openReferenceTimeForPos(t); const ct=closeReferenceTimeForTrade(t);
+  const oi=rowIndexContainingTime(ot); const ci=rowIndexContainingTime(ct);
+  if(Number.isFinite(oi)) openIdx=oi;
+  if(Number.isFinite(ci)) closeIdx=ci;
+ }catch(e){}
+ const xOpen=xForIndex(openIdx);
+ const xClose=closeIdx!=null?xForIndex(closeIdx):xForIndex(idx);
  const xLeft=Math.max(pad.l,Math.min(xOpen,xClose));
  const xRight=Math.min(w-pad.r,Math.max(xOpen,xClose));
  if(xRight<=pad.l||xLeft>=w-pad.r)return; // completamente fuori dalla vista corrente
@@ -36981,7 +37037,7 @@ async function jumpToTradeOnChart(tradeIndex){
  const risk=Math.abs(t.entry-(t.sl!=null?t.sl:t.entry));
  const reward=Math.abs((t.tp!=null?t.tp:t.entry)-t.entry);
  const rr=(t.sl!=null&&t.tp!=null&&risk>0)?(reward/risk):null;
- highlightedTrade={tradeIndex,openIdx,closeIdx:hasClose?closeIdx:null,entry:t.entry,exit:t.exit,side:t.side,pl:t.pl,pips:t.pips,rr,durationMs,lots:t.lots};
+ highlightedTrade={tradeIndex,openIdx,closeIdx:hasClose?closeIdx:null,entry:t.entry,exit:t.exit,side:t.side,pl:t.pl,pips:t.pips,rr,durationMs,lots:t.lots,startTime:t.startTime,openTF:t.openTF,closedAt:t.closedAt,chartClosedAt:t.chartClosedAt,closeTF:t.closeTF,asset:t.asset};
  // Le caselle TP/SL di un trade chiuso compaiono da selezionato: "Vai a grafico" lo seleziona, così
  // si vedono subito gli SL/TP presi da MT5 (se erano impostati).
  if(t.id!=null&&(t.sl!=null||t.tp!=null))selectedClosedTradeIds.add(t.id);

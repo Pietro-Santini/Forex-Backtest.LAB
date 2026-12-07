@@ -667,7 +667,7 @@
 // v2.2.178 - Invio ordini: gli intermediari MT5 non inoltrano piu' un **kwargs vuoto (Python 3.14
 //            rifiutava order_send/order_check con -2 "Unnamed arguments not allowed": esito
 //            sconosciuto, canale ordini rotto e riavvii inutili del worker).
-const CACHE_NAME = "forex-backtest-lab-v2.2.199";
+const CACHE_NAME = "forex-backtest-lab-v2.2.200";
 // LE PAGINE CHE SI POSSONO APRIRE COL DITO. Devono stare qui TUTTE: una pagina assente da questo
 // elenco non ha una copia sul dispositivo, e una navigazione che non trova la copia e non trova la
 // rete finisce sulla pagina di errore del sistema. MISURATO il 17 ottobre 2026 dentro l'APK: il
