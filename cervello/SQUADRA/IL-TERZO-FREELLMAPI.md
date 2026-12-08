@@ -103,6 +103,61 @@ risposta sbagliata e convincente.
 
 Banco: `cervello/SQUADRA/test_terzo.py` (6 prove, nessuna rete).
 
+## La sessione nel Playground, e perché serviva
+
+Chiamare `/v1/chat/completions` fa passare il lavoro e lo registra nelle statistiche
+dell'applicazione (tabella `requests`), ma **non** lascia una sessione che si possa aprire e
+leggere nel Playground: quella vive in `playground_conversations`. Il proprietario l'ha
+notato: «su free LLM devi aprire una nuova sessione come su open code, cosa che non ho visto
+verificarsi».
+
+Perciò c'è il comando `sessione`, che fa uno scambio **vero** — la domanda passa dal router
+come tutte le altre — e poi lascia la conversazione nel Playground, dove si apre e si legge:
+
+```
+python cervello/SQUADRA/strumenti/terzo.py sessione --titolo "..." --messaggio "..."
+```
+
+Prima sessione aperta così l'8 dicembre 2026: **#2, «FBL - Squadra: il terzo si presenta»**,
+servita da `z-ai/glm-5.3-flash`, 1070 token. Nella risposta ha accettato il ruolo e, alla
+domanda su quale fosse il primo compito, ha risposto che non poteva dirlo perché «nessun testo
+è nel testo»: la regola che gli è stata data ha tenuto.
+
+Da quel momento le chiamate si presentano come `FBL-Squadra-Terzo` nelle colonne
+`client_user_agent` e `caller`: nel cruscotto si vede chi ha chiamato.
+
+## I suoi subagenti
+
+Non sono programmi separati: sono **ruoli**, istruzioni di sistema diverse per compiti diversi,
+perché un ruolo stretto sbaglia meno di uno generico. Si scelgono con `--ruolo`.
+
+| ruolo | a cosa serve |
+|---|---|
+| `lettore` | riassume in prosa; dice anche cosa il testo **non** dice |
+| `ict` | dai post ICT tira fuori concetto, timeframe, struttura, e **propone** come renderlo misurabile |
+| `riscrittore` | riscrive una spiegazione per chi non ha mai fatto trading, senza addolcire i rischi |
+| `classificatore` | una voce alla volta, con criterio già deciso; se il criterio non copre, lo dice |
+
+Tutti e quattro ereditano la stessa regola dura: niente conti, e «non è nel testo» invece di
+indovinare.
+
+## Il ponte sa che siamo in tre
+
+`GET http://127.0.0.1:8000/squadra/stato` dice chi sta lavorando: Claude Code, OpenCode (con
+quanti minuti fa ha avuto il suo ultimo turno) e il terzo (interrogato davvero, non dedotto).
+È **sola lettura**, e il banco `laboratorio/ponte/test_squadra_nel_ponte.py` tiene fermo che
+resti tale: niente ordini, niente scritture.
+
+`FBL-Terzo` e `FBL-Squadra` sono nella lista di rifiuto degli apritori. Se un giorno qualcosa
+firmasse un ordine col nome della squadra, la porta lo rifiuta.
+
+## Tutti e tre si scrivono fra loro
+
+`cervello/SQUADRA/strumenti/squadra.py` conosce quattro caselle: `claude`, `opencode`, `terzo`,
+`owner`. **Ogni coppia può scriversi senza passare da un terzo** — OpenCode scrive al terzo
+senza Claude Code in mezzo. Una squadra in cui due parlano solo tramite un intermediario non è
+una squadra, ed è anche un collo di bottiglia su chi costa di più.
+
 ## Quello che resta aperto
 
 - OpenCode continua a girare sul proprio modello. Farlo passare da FreeLLMAPI si può (basta un

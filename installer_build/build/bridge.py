@@ -2803,6 +2803,64 @@ async def health_http():
                 "mt5_occupato": True}
 
 
+@app.get("/squadra/stato")
+async def squadra_stato_http():
+    """Chi sta lavorando al progetto, adesso. SOLA LETTURA: non apre, non chiude, non ordina.
+
+    Chiesta dal proprietario l'8 dicembre 2026, quando il terzo (FreeLLMAPI) e' entrato nella
+    squadra: «collegalo al ponte insieme a open code». Il ponte e' la porta unica degli ordini
+    ed e' l'unica cosa che gira sempre: e' il posto giusto per dire chi c'e'.
+
+    Nessuno dei tre puo' aprire posizioni da qui. Gli apritori restano quelli che passano la
+    guardia `_ensure_apritore_autorizzato`, e i nomi della squadra NON sono fra quelli.
+    """
+    import urllib.request as _u
+
+    radice = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+    def _eta_minuti(percorso):
+        try:
+            return round((time.time() - os.path.getmtime(percorso)) / 60.0, 1)
+        except Exception:
+            return None
+
+    # OpenCode: vive se il risvegliatore gli ha dato un turno di recente. Il suo giornale e'
+    # l'unica prova; scrivere nella bacheca non chiama nessuno (misurato l'8 dicembre 2026).
+    log_oc = os.path.join(radice, "cervello", "SQUADRA", "LOG-RISVEGLIATORE.md")
+    oc = {"nome": "OpenCode", "ruolo": "esegue: collaudi, misure, esplorazione",
+          "ultimo_turno_minuti_fa": _eta_minuti(log_oc)}
+
+    # Il terzo: si misura chiedendoglielo, non si deduce.
+    terzo = {"nome": "FreeLLMAPI", "ruolo": "lingua: legge, riassume, estrae. Mai i numeri",
+             "vivo": False, "modelli": None, "motivo": None}
+    try:
+        porta_t = 31415
+        try:
+            with open(os.path.join(os.environ.get("APPDATA", ""), "FreeLLMAPI",
+                                   "config.json"), encoding="utf-8") as f:
+                porta_t = int(json.load(f).get("port") or porta_t)
+        except Exception:
+            pass
+        with _u.urlopen(f"http://127.0.0.1:{porta_t}/health", timeout=3) as r:
+            terzo["vivo"] = r.status == 200
+    except Exception as e:
+        terzo["motivo"] = f"{type(e).__name__}"
+
+    log_terzo = os.path.join(radice, "cervello", "SQUADRA", "LOG-TERZO.md")
+    terzo["ultimo_lavoro_minuti_fa"] = _eta_minuti(log_terzo)
+
+    return {
+        "squadra": [
+            {"nome": "Claude Code", "ruolo": "decide, corregge, verifica, pubblica"},
+            oc,
+            terzo,
+        ],
+        "apritore_unico": "nessuno della squadra puo' aprire posizioni: la guardia e' "
+                          "_ensure_apritore_autorizzato sulle rotte /order/*",
+        "apritori_bloccati": list(_apritori_bloccati()),
+    }
+
+
 def _challenge_health_snapshot():
     """Stato challenge/funded read-only per /health (nessun lock MT5, nessun ordine)."""
     base = {
@@ -5277,7 +5335,7 @@ def _apritori_bloccati():
         #               di rischio e il custode che lo tiene vivo. E' l'apritore unico.
         #   Manuale, nome di una strategia, commento vuoto -> vengono dall'app, cioe' dal
         #               proprietario o dal bot che lui avvia. Non si zittiscono da qui.
-        grezzo = "FBL-ANA,FBL-Py,Sweeps,FBL-PB5A"
+        grezzo = "FBL-ANA,FBL-Py,Sweeps,FBL-PB5A,FBL-Terzo,FBL-Squadra"
     return tuple(x.strip() for x in str(grezzo).split(",") if x.strip())
 
 

@@ -32,10 +32,16 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENTI = ("opencode", "claude", "owner")
+AGENTI = ("opencode", "claude", "terzo", "owner")
 STATI = ("da_fare", "in_corso", "fatto", "terminato", "bloccato")
 ORDINE_FASI = {"P0": 0, "P1": 1, "P2": 2, "C": 3}
-ETICHETTA_AGENTE = {"opencode": "OC", "claude": "CC", "owner": "OWNER", "nessuno": "—"}
+ETICHETTA_AGENTE = {"opencode": "OC", "claude": "CC", "terzo": "TERZO",
+                    "owner": "OWNER", "nessuno": "—"}
+# Il nome della casella di ciascuno. Dall'8 dicembre 2026 sono tre e si scrivono TUTTI
+# fra loro: OC puo' scrivere al terzo senza passare da CC, e il terzo puo' rispondere a
+# entrambi. Una squadra in cui due parlano solo tramite il terzo non e' una squadra.
+CASELLA = {"opencode": "OPENCODE", "claude": "CLAUDE", "terzo": "TERZO",
+           "owner": "PROPRIETARIO"}
 
 
 class Rifiutato(Exception):
@@ -414,7 +420,7 @@ def cmd_messaggio(radice: Path, args) -> int:
     if args.task:
         trova(board, args.task)  # solo per validare l'id
     n = _prossimo_numero_msg(radice)
-    destinatario = "OPENCODE" if args.a == "opencode" else ("CLAUDE" if args.a == "claude" else "PROPRIETARIO")
+    destinatario = CASELLA[args.a]
     percorso = radice / ("INBOX-%s.md" % destinatario)
     if not percorso.exists():
         scrivi_atomico(
@@ -435,7 +441,7 @@ def cmd_messaggio(radice: Path, args) -> int:
 
 def cmd_leggi(radice: Path, args) -> int:
     valida_agente(args.per, "--per")
-    destinatario = "OPENCODE" if args.per == "opencode" else ("CLAUDE" if args.per == "claude" else "PROPRIETARIO")
+    destinatario = CASELLA[args.per]
     percorso = radice / ("INBOX-%s.md" % destinatario)
     if not percorso.exists() or not percorso.read_text(encoding="utf-8").strip():
         print("Nessun messaggio per %s." % args.per)

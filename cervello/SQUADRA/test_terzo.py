@@ -62,3 +62,31 @@ def test_senza_chiave_lo_dice_invece_di_provarci(monkeypatch):
     with pytest.raises(RuntimeError) as e:
         terzo._chiama({})
     assert "chiave" in str(e.value)
+
+
+# --------------------------------------------------- la squadra e' di tre, e parlano tutti
+
+def test_la_bacheca_conosce_tre_agenti_piu_il_proprietario():
+    sys.path.insert(0, str(RADICE / "cervello" / "SQUADRA" / "strumenti"))
+    import squadra
+    assert set(squadra.AGENTI) == {"claude", "opencode", "terzo", "owner"}
+
+
+def test_ogni_coppia_puo_scriversi_senza_passare_da_un_terzo():
+    """Una squadra in cui due parlano solo tramite il terzo non e' una squadra.
+
+    In particolare OpenCode deve poter scrivere al terzo senza Claude Code in mezzo.
+    """
+    import squadra
+    vivi = [a for a in squadra.AGENTI if a != "owner"]
+    for da in vivi:
+        for a in vivi:
+            if da != a:
+                assert a in squadra.CASELLA, f"{da} non puo' scrivere a {a}"
+
+
+def test_i_ruoli_del_terzo_vietano_tutti_i_conti():
+    """I subagenti sono teste diverse, ma la regola 26 vale per tutti."""
+    for nome, prompt in terzo.RUOLI.items():
+        assert "NON contare" in prompt, nome
+        assert "non e' nel testo" in prompt, nome
