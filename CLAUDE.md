@@ -79,6 +79,28 @@ Il file è di testo semplice, con a capo Windows (CRLF).
   in piedi la guardia del conto demo, la guardia dell'apritore unico nel ponte e
   `guardia_git.py` sul push a `main`. Per togliere l'autonomia: `FBL_RISVEGLIA_AUTO=0`.
 
+## La squadra e' di TRE (dall'8 dicembre 2026)
+
+Il terzo e' **FreeLLMAPI**, il router sul PC del proprietario: `127.0.0.1:31415`, 535 milioni
+di token al mese, costo zero. Strumento `cervello/SQUADRA/strumenti/terzo.py` (comandi `stato`,
+`chiedi --ruolo`, `sessione`), documento `cervello/SQUADRA/IL-TERZO-FREELLMAPI.md`.
+
+- **Gli va dato il lavoro di LINGUA**: leggere documenti lunghi e riassumerli in prosa,
+  estrarre concetti dai post ICT, riscrivere spiegazioni, classificare una voce alla volta.
+  Subagenti: `lettore`, `ict`, `riscrittore`, `classificatore`.
+- **Non gli si chiede MAI di contare, sommare o filtrare**: regola 26. Misurato, ha risposto
+  241 righe invece di 545 e 13 file invece di 4, con la stessa sicurezza della risposta giusta.
+- **Tutti e tre si scrivono fra loro**, senza intermediari:
+  `squadra.py messaggio --da opencode --a terzo`. Caselle: claude, opencode, terzo, owner.
+- Il ponte dice chi lavora: `GET /squadra/stato` (sola lettura).
+- Nessuno della squadra puo' aprire posizioni: `FBL-Terzo` e `FBL-Squadra` sono nella lista di
+  rifiuto degli apritori.
+
+**ORDINE DEL PROPRIETARIO, 8 dicembre 2026**: usare meno token possibile su Claude Code e far
+lavorare di piu' OpenCode e il terzo. Prima di fare una cosa qui, chiedersi sempre se la puo'
+fare OC (misure, collaudi, esplorazione, lavori lunghi) o il terzo (lettura e lingua). A CC
+restano le decisioni, le correzioni chirurgiche, la verifica finale, il commit e il push.
+
 ## Chi fa cosa: Claude Code decide e pubblica, OpenCode consuma
 
 Deciso dal proprietario l'8 dicembre 2026, col piano di CC al 30% della settimana al primo
