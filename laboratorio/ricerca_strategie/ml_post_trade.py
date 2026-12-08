@@ -1052,7 +1052,17 @@ def analisi_post_apertura(pos, sorgenti):
 
 def statistiche_apprese(sorgenti):
     esiti = (sorgenti["fonti"].get("esiti") or {}).get("trade") or []
-    righe = [t for t in esiti if isinstance(t, dict)]
+    tutte = [t for t in esiti if isinstance(t, dict)]
+    # Guardia (MSG-0020): il win rate si calcola SOLO su posizioni chiuse.
+    # Una riga APERTA non ha esito: contarla falserebbe il denominatore.
+    righe = []
+    escluse_aperte = 0
+    for t in tutte:
+        stato = str(t.get("stato") or "").upper().strip()
+        if stato in ("APERTA", "OPEN", "APERTO"):
+            escluse_aperte += 1
+            continue
+        righe.append(t)
     piu = [num(t.get("pnl_netto_eur")) for t in righe]
     piu = [p for p in piu if p is not None]
     sl = sum(1 for t in righe if str(t.get("motivo_broker")) == "SL")
@@ -1085,6 +1095,8 @@ def statistiche_apprese(sorgenti):
 
     return {
         "campione_chiuse": len(righe),
+        "campione_tutte_righe": len(tutte),
+        "escluse_aperte": escluse_aperte,
         "pnl_netto_medio_eur": round(statistics.median(piu), 2) if piu else NON_DISP,
         "win_rate_pct": (round(100.0 * sum(1 for p in piu if p > 0) / len(piu), 2) if piu else NON_DISP),
         "sl_count": sl, "tp_count": tp,
@@ -1095,6 +1107,7 @@ def statistiche_apprese(sorgenti):
         "classifica_tecniche_mercato1": classifica,
         "regimi_mercato2": regimi,
         "per_asset_direzione_sessione": {str(k): len(v) for k, v in grouped.items()},
+        "nota_guardia_esito": "win rate e campione calcolati solo su righe chiuse; le APERTE sono escluse dal denominatore",
         "_righe": righe,
     }
 
@@ -1599,20 +1612,41 @@ def costruisci_record(pos, sorgenti, stats):
     if tecnica == NON_DISP and isinstance(formazione, str) and formazione != NON_DISP:
         tecnica = formazione
     esito_norm = NON_DISP
+    esito_provvisorio = NON_DISP
+    stato_pos = str(pos.get("stato") or "").upper().strip()
+    posizione_aperta = stato_pos in ("APERTA", "OPEN", "APERTO")
     if isinstance(esito, dict):
         esito_norm = esito.get("esito") or esito.get("risultato") or esito.get("outcome") or NON_DISP
         if esito_norm == NON_DISP:
             pnl = pos.get("pnl_netto_eur")
             if pnl is None:
-                esito_norm = "OPEN" if pos.get("stato") == "APERTA" else NON_DISP
+                # Posizione aperta senza P/L: nessun esito, solo stato aperto dichiarato.
+                esito_norm = NON_DISP if posizione_aperta else NON_DISP
+                if posizione_aperta:
+                    esito_provvisorio = "OPEN"
             else:
                 try:
                     pnl_f = float(pnl)
-                    esito_norm = "WIN" if pnl_f > 0 else ("LOSS" if pnl_f < 0 else "BE")
+                    calcolato = "WIN" if pnl_f > 0 else ("LOSS" if pnl_f < 0 else "BE")
+                    if posizione_aperta:
+                        # Guardia (MSG-0020, 8 dic 2026): una posizione APERTA non ha esito.
+                        # Il P/L è non realizzato: separato, mai conteggiato come WIN/LOSS.
+                        esito_norm = NON_DISP
+                        esito_provvisorio = calcolato
+                    else:
+                        esito_norm = calcolato
                 except Exception:
                     esito_norm = NON_DISP
+        elif posizione_aperta and str(esito_norm).upper().strip() in ("WIN", "LOSS", "BE"):
+            # Anche se la fonte dichiara WIN/LOSS, una riga APERTA non può averlo.
+            esito_provvisorio = str(esito_norm).upper().strip()
+            esito_norm = NON_DISP
     elif isinstance(esito, str) and esito:
-        esito_norm = esito
+        if posizione_aperta and str(esito).upper().strip() in ("WIN", "LOSS", "BE"):
+            esito_provvisorio = str(esito).upper().strip()
+            esito_norm = NON_DISP
+        else:
+            esito_norm = esito
     rr_realizzato = r_multiple
     storico_sl = pos.get("sl_spostamenti") if isinstance(pos.get("sl_spostamenti"), list) else []
     storico_be = pos.get("be_spostamenti") if isinstance(pos.get("be_spostamenti"), list) else []
@@ -1640,6 +1674,7 @@ def costruisci_record(pos, sorgenti, stats):
             durata_minuti = round(ds / 60.0, 2)
     stop_toccato = pos.get("stop_toccato") if pos.get("stop_toccato") is not None else (esito.get("stop_toccato") if isinstance(esito, dict) else None)
     target_toccato = pos.get("target_toccato") if pos.get("target_toccato") is not None else (esito.get("target_toccato") if isinstance(esito, dict) else None)
+    pnl_val = pos.get("pnl_netto_eur")
     record = {
         "ticket": pos.get("ticket"),
         "asset": pos.get("asset"),
@@ -1649,12 +1684,14 @@ def costruisci_record(pos, sorgenti, stats):
         "sl": pos.get("sl"),
         "tp": pos.get("tp"),
         "prezzo_chiusura": pos.get("uscita"),
-        "pnl_eur": pos.get("pnl_netto_eur"),
+        "pnl_eur": pnl_val,
+        "pnl_non_realizzato_eur": (pnl_val if posizione_aperta else NON_DISP),
         "r_multiple": r_multiple,
         "r": r_multiple,
         "rr_realizzato": rr_realizzato,
         "stato": pos.get("stato"),
         "esito": esito_norm,
+        "esito_provvisorio_non_chiuso": (esito_provvisorio if posizione_aperta else NON_DISP),
         "apertura_utc": pos.get("apertura_utc"),
         "chiusura_utc": pos.get("chiusura_utc"),
         "orario_apertura_utc": pos.get("apertura_utc"),

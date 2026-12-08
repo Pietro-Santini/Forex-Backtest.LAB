@@ -70,3 +70,8 @@ laboratorio/**/*_banco.mjs
 laboratorio/null
 
 laboratorio/ricerca_strategie/risultati/STATO_CHALLENGE.json
+
+# Stato locale del risvegliatore della squadra: segnalibro e identificativo della sessione di
+# OpenCode su QUESTO PC. Non e' lavoro, e' memoria di una macchina: committarlo farebbe
+# ripartire il segnalibro di un altro PC da un punto che non c'entra nulla.
+cervello/SQUADRA/stato_risvegliatore.json

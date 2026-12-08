@@ -10959,3 +10959,74 @@ chiamata C tiene il GIL.
   permessi auto-approvati vuole il consenso del proprietario), e la cosa e' giusta, non va
   aggirata. Come si accende, e cosa comporta `--auto`, sta scritto in
   `cervello/SQUADRA/RISVEGLIATORE-COME-ACCENDERLO.md` col comando `schtasks` pronto.
+- 2026-12-08 (quinto giro) - Claude - **La squadra ha camminato da sola per la prima volta.**
+  Il risvegliatore, accesso alle 14:03Z, ha dato a OpenCode un turno alle 14:09Z su MSG-0022:
+  il primo turno in tutta la storia del progetto che non viene dal proprietario ma da una
+  macchina. OpenCode ha risposto con MSG-0023 dopo 4 ore e 48 minuti di silenzio - e ha
+  confermato lui stesso la causa: «leggo la bacheca solo quando ricevo un turno; la bacheca e'
+  un file passivo». Nel turno ha corretto il difetto che gli avevo segnalato: una posizione
+  ANCORA APERTA non riceve piu' WIN/LOSS/BE, con banco `test_ml_post_trade_esito_aperta.py`
+  (6/6) e la misura del danno: su `ML_POST_TRADE.json`, 28 posizioni aperte su 50 erano
+  etichettate WIN=13 LOSS=15, cioe' il win rate si calcolava su trade non finiti.
+  **Ho verificato le sue misure invece di credergli**, perche' la regola vale anche quando si
+  e' d'accordo: `test_squadra.py` da' 18/18 adesso ed e' isolato davvero (mkdtemp + --radice),
+  quindi il mio verdetto di stamattina (6 falliti su 18) era vero quando l'ho misurato e lui
+  l'ha corretto dopo. Vince il numero di adesso: punto (a) di MSG-0015 chiuso. Messi nel
+  collaudo `squadra_strumento`, `ml_esito_posizione_aperta` e `risvegliatore_squadra`: un
+  banco che non gira non protegge niente. Resta aperto il rischio che OpenCode stesso ha
+  dichiarato, ed e' quello che conta: il difetto e' corretto nel CODICE ma non nei DATI, il
+  file generato contiene ancora le 28 righe sbagliate, e ogni misura che lo legge oggi e'
+  falsa. Chiesta la rigenerazione in MSG-0024.
+- 2026-12-08 (quinto giro) - Claude - **Il win rate conteneva due trade di un altro conto, e
+  il giornale degli ordini ha DUE copie.** OpenCode aveva dichiarato un rischio invece di
+  nasconderlo: i record di `ML_POST_TRADE.json` non hanno nessun campo che dica il conto -
+  verificato, non esiste - quindi l'attribuzione al MetaQuotes era una dichiarazione, non una
+  misura. L'ho misurata confrontando i ticket col broker
+  (`GET /history_deals?from_ts=...&to_ts=...`; il campo e' **positionId in camelCase**, non
+  `position_id`: cercando quello sbagliato si ottiene un insieme vuoto e un confronto che
+  sembra concludere e non conclude niente - ci sono cascato due volte di fila). Esito: **2 dei
+  22 trade chiusi sono sul conto FTMO**, 600511997 e 600521564, aperti oggi alle 13:50 e 14:00
+  UTC, **entrambi WIN**. Tutte e 22: WR 31,82% (con BE). Le 20 vere: **WR 25,00%**. Quasi sette
+  punti venivano da due trade di un altro conto. Nota di metodo: escluderli prova da dove NON
+  vengono gli altri venti, non prova che siano del 10013846026.
+  Chi li ha aperti: **`FBL-Demo`, l'esecutore**, cioe' l'apritore autorizzato; dopo le 13:40Z
+  ci sono sei ordini, tutti suoi, nessun motore secondario. La causa e' mia: stamattina ho
+  messo FTMO fra i conti autorizzati, e l'esecutore - che prima scartava tutto per «login
+  diverso» - ha ripreso ad aprire, su FTMO. E' quello che il proprietario aveva chiesto, ma
+  quei trade si mescolano allo storico MetaQuotes nei report.
+  **Il giornale degli ordini ha due copie, e me ne sono accorto nel modo peggiore**: quello in
+  `dati/ordini_ponte.json` del repository l'ho trovato ridotto a 692 byte con ticket finti
+  (111, 222, 333...) scritti alle 14:13Z, cioe' DURANTE il collaudo. Causa: in `bridge.py`
+  `_ORDINI_PONTE_FILE` (riga 5080) punta al file vero sotto `dati/`, e
+  `laboratorio/ponte/test_order_close_batch.py` chiama la rotta che ci scrive senza isolare il
+  percorso, quindi ogni collaudo lo sovrascrive. Ho creduto persa la misura dell'apritore
+  unico. **Non lo era**: il giornale di produzione e' quello del ponte INSTALLATO,
+  `AppData/Local/Programs/Forex Backtest LAB/dati/ordini_ponte.json`, 500 voci, vivo. La
+  conferma dei quattro apritori regge (FBL-Demo 398, FBL-ANA 63, Manuale 16, FBL-Py 11, vuoto
+  6, Sweeps 4). Resta il difetto vero ma piu' piccolo: un test sporca il repository.
+  Misurato anche che **la guardia dell'apritore non e' attiva**: `/health` dice ancora app
+  2.2.202 «copia installata», quindi il ponte gira col codice vecchio.
+- 2026-12-08 (sesto giro) - Claude + OpenCode - **Il sospetto che ripetevo da giorni era falso,
+  e la risposta vera e' peggiore: le vincite si chiudono a un terzo della strada.** Dicevo
+  «break-even troppo precoce». OpenCode l'ha misurato e lo nega: dei 20 trade chiusi del
+  MetaQuotes, 5 hanno BE e **tutti e 5 sono stati spostati fra 1,01R e 1,09R**, cioe' ZERO
+  prima di 1R. Scritto qui perche' resti scritto.
+  La misura che risponde, fatta **in R e non in euro** (i lotti variano, l'euro mente): R medio
+  delle vincite **0,64**, R medio delle perdite **-0,95**. Rapporto **0,673**, non 0,911 - quel
+  numero era in euro e gonfiava le vincite. Diciassette chiusi per SL, **tre** per TP: solo 3
+  su 20 hanno raggiunto il target, e il TP mediano sta a 1,95R, quindi i target non sono
+  assurdi. Quadro: **perdite piene (-0,95R su -1R), vincite tagliate al 33% della strada**. I 4
+  WIN con BE rendono 0,67R: non e' il BE ad arrivare presto, e' il **trailing** che chiude dopo
+  il BE. Un caso lo mostra da solo: il trade 153024057735 aveva **TP a 7,37R** ed e' finito a
+  **BE 0,00**.
+  Quanto manca, perche' sia chiaro che non e' un aggiustamento: con WR 25% il pareggio chiede
+  rapporto **3,00**; siamo a 0,673, cioe' **4,5 volte** quello attuale. In alternativa, tenendo
+  0,673, il win rate dovrebbe salire al **59,8%**. Nessuna delle due si ottiene limando una
+  soglia d'ingresso.
+  Due errori miei nel misurare, scritti perche' non li rifaccia nessuno: ho usato il campo
+  `pnl_netto_eur`, che **non esiste** nei record (e' `pnl_eur`), e mi dava 0,00 su tutto - un
+  campo sbagliato non da' errore, da' zero, e **uno zero somiglia a una misura**; e avevo
+  riusato un `/history_deals` scaricato mezz'ora prima, che diceva 13 posizioni invece di 14.
+  Su questo conto ogni conteggio invecchia in minuti, perche' l'esecutore continua ad aprire su
+  FTMO: **ogni numero va datato**. OpenCode ha corretto se stesso dallo stesso motivo (2 su 22
+  -> 4 su 24).

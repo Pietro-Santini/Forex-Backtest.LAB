@@ -2401,6 +2401,20 @@ def _mt5_ripristina_se_necessario():
 # Cura: stessa cartella stabile di `_cartella_app_aggiornata()` (accanto all'eseguibile quando
 # scrivibile, altrimenti %LOCALAPPDATA%), MAI dentro `sys._MEIPASS`.
 def _cartella_dati_bot():
+    # FBL_CARTELLA_DATI vince su tutto. Serve a due cose, e la seconda e' la ragione per cui
+    # esiste: (1) il proprietario puo' spostare i dati senza ricompilare; (2) i banchi del
+    # ponte possono scrivere in una cartella temporanea invece che in quella vera. Fino all'8
+    # dicembre 2026 non si poteva, e il risultato era che ogni collaudo CANCELLAVA
+    # dati/ordini_ponte.json - il giornale con 500 voci su chi apre le posizioni - senza che
+    # nessun test diventasse rosso. Vedi laboratorio/ponte/conftest.py.
+    scritta = os.environ.get("FBL_CARTELLA_DATI")
+    if scritta and str(scritta).strip():
+        c = str(scritta).strip()
+        try:
+            os.makedirs(c, exist_ok=True)
+        except Exception:
+            pass
+        return c
     if getattr(sys, "frozen", False):
         candidati = [os.path.join(os.path.dirname(sys.executable), "dati"),
                      os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),

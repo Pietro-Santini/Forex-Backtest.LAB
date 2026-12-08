@@ -419,3 +419,30 @@ testa. Quello che l'ha smentita e' il banco che esisteva PRIMA. Quindi: una guar
 dichiara pronta sui suoi test, ma su `bash laboratorio/collauda.sh` verde.
 
 Banco: `laboratorio/ponte/test_apritore_unico.py`.
+
+### 17. Un banco non scrive mai dove scrive il programma vero
+
+Scritta l'8 dicembre 2026, dopo aver creduto di aver perso una misura da 500 voci.
+
+`dati/ordini_ponte.json` - il giornale su chi apre le posizioni, la prova su cui si basa tutto
+il lavoro dell'apritore unico - l'ho trovato ridotto a 692 byte con dentro i ticket finti 111,
+222, 333. Li aveva scritti `test_order_close_batch.py` durante il collaudo: usava un
+MetaTrader5 finto, nessun ordine vero, nessuna rete - **ma scriveva su un file vero**.
+
+Il punto che rende questo difetto peggiore di un test rosso: **un file di dati sovrascritto non
+fa rumore.** Non rende rosso niente, non stampa un errore. Il danno si scopre mesi dopo, per
+caso, mentre si cerca una misura che non c'e' piu'. Ogni collaudo lo rifaceva.
+
+La regola: **prima di scrivere un banco, si guarda DOVE finisce quello che scrive.** Se il
+codice sotto prova calcola da se' il percorso di un file, il banco lo dirotta in una cartella
+temporanea; e se il programma non permette di dirottarlo, si aggiunge il modo di farlo al
+programma (qui: `FBL_CARTELLA_DATI` in `_cartella_dati_bot()`, utile anche al proprietario per
+spostare i dati senza ricompilare).
+
+Dove va la riparazione: **non nel test che hai visto sporcare.** In questa cartella trentanove
+banchi importano il ponte; riparare solo quello lascia scoperti gli altri trentotto e tutti
+quelli futuri - lo stesso errore che aveva portato quattro motori ad avere ognuno la sua
+guardia sugli ordini invece di una sola nella porta unica. Quindi: una fixture `autouse` in un
+`conftest.py`, che vale anche per i banchi che nessuno ha ancora scritto.
+
+Banco: `laboratorio/ponte/test_dati_isolati.py`; isolamento in `laboratorio/ponte/conftest.py`.

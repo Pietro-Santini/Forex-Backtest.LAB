@@ -165,6 +165,10 @@ def _bridge_fresco():
 
 
 def test_cartella_dati_bot_in_sviluppo_resta_quella_del_progetto(monkeypatch):
+    # FBL_CARTELLA_DATI vince su tutto (aggiunta l'8 dicembre 2026 per isolare i banchi:
+    # vedi laboratorio/ponte/conftest.py), e il conftest di questa cartella la imposta su
+    # ogni test. Qui si misura la scelta della cartella IN SUA ASSENZA, quindi va tolta.
+    monkeypatch.delenv("FBL_CARTELLA_DATI", raising=False)
     mod = _bridge_fresco()
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     cartella = mod._cartella_dati_bot()
@@ -175,6 +179,10 @@ def test_cartella_dati_bot_da_exe_installato_dipende_solo_da_sys_executable(monk
     """Il cuore della cura: NON deve dipendere da sys._MEIPASS / __file__, solo da dove sta
     l'eseguibile. Due cartelle _MEI finte diverse (come ad ogni avvio reale) non devono cambiare
     il risultato, finche' sys.executable resta lo stesso."""
+    # FBL_CARTELLA_DATI vince su tutto (aggiunta l'8 dicembre 2026 per isolare i banchi:
+    # vedi laboratorio/ponte/conftest.py), e il conftest di questa cartella la imposta su
+    # ogni test. Qui si misura la scelta della cartella IN SUA ASSENZA, quindi va tolta.
+    monkeypatch.delenv("FBL_CARTELLA_DATI", raising=False)
     mod = _bridge_fresco()
     cartella_exe = tmp_path / "Forex Backtest LAB"
     cartella_exe.mkdir()
@@ -192,6 +200,10 @@ def test_cartella_dati_bot_da_exe_installato_dipende_solo_da_sys_executable(monk
 def test_cartella_dati_bot_da_exe_senza_scrittura_accanto_usa_localappdata(monkeypatch, tmp_path):
     """Se la cartella accanto all'exe non è scrivibile (es. Program Files da amministratore),
     si passa a %LOCALAPPDATA%\\ForexBacktestLAB\\dati, mai a sys._MEIPASS."""
+    # FBL_CARTELLA_DATI vince su tutto (aggiunta l'8 dicembre 2026 per isolare i banchi:
+    # vedi laboratorio/ponte/conftest.py), e il conftest di questa cartella la imposta su
+    # ogni test. Qui si misura la scelta della cartella IN SUA ASSENZA, quindi va tolta.
+    monkeypatch.delenv("FBL_CARTELLA_DATI", raising=False)
     mod = _bridge_fresco()
     cartella_exe = tmp_path / "sola_lettura"
     cartella_exe.mkdir()
@@ -210,3 +222,27 @@ def test_cartella_dati_bot_da_exe_senza_scrittura_accanto_usa_localappdata(monke
     monkeypatch.setattr(os, "makedirs", makedirs_finto)
     attesa = str(local / "ForexBacktestLAB" / "dati")
     assert mod._cartella_dati_bot() == attesa
+
+def test_cartella_dati_bot_la_variabile_vince_su_tutto(monkeypatch, tmp_path):
+    """IL BANCO DEL COMPORTAMENTO NUOVO. FBL_CARTELLA_DATI esiste perche' i banchi del ponte
+    scrivevano sui dati VERI: l'8 dicembre 2026 dati/ordini_ponte.json e' passato da 500 voci
+    a 692 byte di ticket finti, scritti durante un collaudo. Se questa precedenza si rompe,
+    l'isolamento salta in silenzio e il giornale ricomincia a essere cancellato."""
+    mod = _bridge_fresco()
+    scelta = tmp_path / "dati_altrove"
+    monkeypatch.setenv("FBL_CARTELLA_DATI", str(scelta))
+    # vince sia da sorgente...
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    assert mod._cartella_dati_bot() == str(scelta)
+    # ...sia da eseguibile installato, dove senza la variabile deciderebbe sys.executable
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "altro" / "FBL.exe"), raising=False)
+    assert mod._cartella_dati_bot() == str(scelta)
+    assert scelta.is_dir(), "la cartella scelta va creata, non solo restituita"
+
+def test_cartella_dati_bot_variabile_vuota_non_conta(monkeypatch):
+    """Una variabile impostata a vuoto e' un modo di dire «non scegliere», non la radice."""
+    mod = _bridge_fresco()
+    monkeypatch.setenv("FBL_CARTELLA_DATI", "   ")
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    assert mod._cartella_dati_bot() == os.path.join(mod._radice_progetto(), "dati")
