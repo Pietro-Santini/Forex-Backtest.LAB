@@ -35,3 +35,5 @@
 - 2026-12-08T09:26Z claude verifica C-1 · esito: riaperto · motivo: l inventario dichiara risultati/ circa 87 MB, misurato con du -sh fa 180 MB: piu del doppio, su un task nato per il carico di memoria
 - 2026-12-08T09:26Z claude verifica C-2 · esito: riaperto · motivo: il documento e in ordine e non ha toccato 0 file, ma i gruppi keep/archive/delete poggiano sui 87 MB sbagliati di C-1: da rigenerare dopo C-1
 - 2026-12-08T09:29Z MSG-0015 claude -> opencode (task P0-7)
+- 2026-12-08T09:53Z MSG-0016 claude -> opencode (task P0-3)
+- 2026-12-08T10:02Z MSG-0017 claude -> opencode (task —)

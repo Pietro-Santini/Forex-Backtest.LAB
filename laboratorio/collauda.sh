@@ -71,9 +71,32 @@ passo versione_sw bash -c 'grep -q "forex-backtest-lab-v[0-9][0-9.]*\"" sw.js'
 # capire quale copia gira - stampavano un numero falso. Non ha rotto l'aggiornamento (il
 # ponte legge sw.js), ha rotto la DIAGNOSI: ci sono volute due ore per scoprire che il
 # proprietario era aggiornato e il numero no.
+#
+# CORREZIONE MISURATA L'8 DICEMBRE 2026: la riga sopra («non ha rotto l'aggiornamento»)
+# era FALSA, e per quattro giorni ha coperto il difetto peggiore del progetto.
+# bridge.py, in `percorso_app()` (regola scritta il 9 novembre 2026), confronta
+# FBL_VERSIONE di app.html con la versione di sw.js: se NON combaciano serve la copia
+# CONGELATA dentro l'eseguibile e butta via tutta la cartella app_aggiornata/.
+# Misura dell'8 dicembre 2026: FBL_VERSIONE=2.2.185 contro CACHE_NAME=2.2.205,
+# divergenti dal commit 4b21a1e (4 dicembre). /health rispondeva
+# {"versione":"2.2.202","da":"copia installata"} mentre app_aggiornata/ conteneva la
+# 2.2.204. Conseguenza: ogni correzione ad app.html dal 4 dicembre - comprese le due
+# cure al salvataggio delle impostazioni del bot (2 e 7 dicembre) e i profili di
+# rischio P0-3 - NON e' mai arrivata all'app in esecuzione. Da qui il difetto
+# segnalato dal proprietario: «le impostazioni del bot non si salvano». La copia sul
+# ponte era ferma al 2026-12-02T20:07:23Z e senza i blocchi `conto`,
+# `profilo_rischio` e `chiusuraAutomatica`, che il codice del 2.2.202 non scrive.
+#
+# E QUESTA GUARDIA NON L'HA VISTO. Il motivo, misurato: la sostituzione di sed non era
+# `la backreference di sed (barra rovesciata, uno)` ma il BYTE DI CONTROLLO 0x01, finito nel file per un incidente di scrittura.
+# Cosi' SW e APP valevano entrambi quel byte, erano sempre uguali e il passo era VERDE
+# A VUOTO da sempre (laboratorio/risultati/ultimo.md del commit 7b25e29:
+# «- OK versione_app_html (0s)» con app.html a 2.2.185 e sw.js a 2.2.204).
+# LEZIONE: un passo di collaudo che non e' mai stato visto fallire non e' una guardia,
+# e' una decorazione. Ogni guardia nuova si prova in rosso prima di crederle.
 passo versione_app_html bash -c '
-  SW=$(sed -n "s/.*forex-backtest-lab-v\([0-9.]*\)\".*//p" sw.js | head -1)
-  APP=$(sed -n "s/.*const FBL_VERSIONE=.\([0-9.]*\).;.*//p" app.html | head -1)
+  SW=$(sed -n "s/.*forex-backtest-lab-v\([0-9.]*\)\".*/\1/p" sw.js | head -1)
+  APP=$(sed -n "s/.*const FBL_VERSIONE=.\([0-9.]*\).;.*/\1/p" app.html | head -1)
   if [ "$SW" != "$APP" ]; then
     echo "sw.js dice $SW ma app.html dice $APP: la versione stampata dai pannelli sarebbe falsa"
     exit 1

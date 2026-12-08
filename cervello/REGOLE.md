@@ -359,3 +359,39 @@ Il proprietario ha scelto, fra tre opzioni, la numero 2:
 
 - (5 dic 2026) Usa sempre subagenti per lavorare in modo organizzato su punti precisi (un subagente per punto/tema/capitolo), per tutto il progetto e per tutti i capitoli. Coordinare i risultati e aggiornare la lista/file di stato dopo ogni passo verificato.
 
+## 15. Si misura QUALE codice sta girando, prima di cercare il difetto nel codice — scritta l'8 dicembre 2026
+
+Il difetto piu' costoso di questa settimana non era nel codice: era che **il codice corretto non
+stava girando**. Il proprietario segnalava «le impostazioni del bot non vengono salvate»; la
+funzione di salvataggio era giusta, corretta due volte (2 e 7 dicembre) e con i suoi banchi verdi.
+L'app aperta dall'icona era la 2.2.202.
+
+LA CATENA, misurata l'8 dicembre 2026:
+
+1. `const FBL_VERSIONE` in `app.html` era ferma a **2.2.185**, `CACHE_NAME` in `sw.js` a **2.2.205**.
+   Divergenti dal commit `4b21a1e` (4 dicembre), che nel messaggio dichiarava «Versione app 2.2.187».
+2. `bridge.py`, in `percorso_app()`, se i due numeri non combaciano serve la copia **congelata
+   dentro l'eseguibile** e scarta `app_aggiornata/`. La regola e' giusta; il repository la violava.
+3. `GET http://127.0.0.1:8000/health` → `{"versione":"2.2.202","da":"copia installata"}`,
+   mentre `app_aggiornata/sw.js` diceva 2.2.204.
+4. `GET http://127.0.0.1:8000/impostazioni-bot` → `salvato_at` 2026-12-02T20:07:23.000Z, chiavi
+   `[analisi, generale, indicatori, master, ml, sessioni]`: **senza** `conto`, `profilo_rischio`,
+   `chiusuraAutomatica`. Esattamente la copia che il 2.2.202 sa produrre.
+
+LE DUE REGOLE CHE NE ESCONO:
+
+- **Prima di cercare un difetto in `app.html`, misurare quale copia gira**:
+  `curl -s http://127.0.0.1:8000/health` e leggere `app.versione` e `app.da`. Se dice
+  `"da": "copia installata"` mentre esiste `app_aggiornata/`, il difetto e' la versione, non la
+  funzione. Senza questa misura si corregge codice che nessuno esegue.
+- **`FBL_VERSIONE` e `CACHE_NAME` sono un numero solo.** Si alzano insieme, a ogni modifica di
+  `app.html`. Banco: `laboratorio/ponte/test_coppia_versione_servita.py`.
+
+E UNA TERZA, piu' scomoda: **un passo di collaudo che non e' mai stato visto fallire non e' una
+guardia, e' una decorazione.** Il controllo `versione_app_html` esisteva dal 13 novembre 2026 e
+avrebbe colto tutto questo il 4 dicembre. Non l'ha fatto perche' la sostituzione di `sed` in
+`laboratorio/collauda.sh` non era `\1` ma il **byte di controllo 0x01**: le due variabili valevano
+entrambe quel byte, erano sempre uguali, e il passo era VERDE A VUOTO da ventiquattro giorni
+(`laboratorio/risultati/ultimo.md` del commit `7b25e29`: «✅ versione_app_html (0s)» con app.html
+a 2.2.185 e sw.js a 2.2.204). **Ogni guardia nuova si prova in rosso prima di crederle** — e
+quelle vecchie si riprovano quando coprono un difetto che e' passato comunque.

@@ -1,5 +1,64 @@
 # DIARIO
 
+## 8 DICEMBRE 2026 — Il salvataggio funzionava: non girava
+
+Il proprietario segnalava da giorni che **le impostazioni del bot non si salvano**, le posizioni
+automatiche soprattutto. Ho cercato il difetto nella funzione di salvataggio: non c'era. Era
+corretta due volte, il 2 dicembre (la POST era «spara e dimentica» e la barra di stato mentiva) e
+il 7 dicembre (una GET tardiva del ponte sovrascriveva la scelta dell'utente), con i banchi verdi
+a tenere ferme entrambe le cure.
+
+**Il codice corretto non stava girando.** `const FBL_VERSIONE` in `app.html` era ferma a 2.2.185
+mentre `CACHE_NAME` in `sw.js` era arrivata a 2.2.205 — divergenti dal commit `4b21a1e` del 4
+dicembre, che nel messaggio dichiarava «Versione app 2.2.187» ma non tocco' `FBL_VERSIONE`. E
+`bridge.py`, in `percorso_app()`, ha una regola scritta il 9 novembre: **se le due versioni non
+combaciano, serve la copia congelata dentro l'eseguibile e scarta `app_aggiornata/`**. Giusta,
+come regola. Solo che il repository la violava da quattro giorni.
+
+Le misure, nell'ordine in cui le ho prese:
+
+- `/health` → `{"versione":"2.2.202","da":"copia installata"}`, con `app_aggiornata/sw.js` a 2.2.204.
+- `/impostazioni-bot` → `salvato_at` **2026-12-02T20:07:23.000Z**, chiavi
+  `[analisi, generale, indicatori, master, ml, sessioni]`: senza `conto`, `profilo_rischio`,
+  `chiusuraAutomatica`. Cioe' esattamente la copia che il codice del 2.2.202 sa produrre.
+
+Conseguenza vera, da dire chiaramente: **ogni correzione ad `app.html` dal 4 dicembre non e' mai
+arrivata all'app aperta dall'icona.** Comprese le due cure al salvataggio e i profili di rischio
+LIBERO/PROP di P0-3, chiusi ieri.
+
+### La parte che fa piu' male
+
+Il collaudo aveva **gia'** la guardia giusta: il passo `versione_app_html`, scritto il 13 novembre
+proprio per questo. Avrebbe colto tutto il 4 dicembre. Non l'ha fatto perche' la sostituzione di
+`sed` in `laboratorio/collauda.sh` non era `\1` ma il **byte di controllo 0x01** — finito nel file
+per un incidente di scrittura. Cosi' le due variabili confrontate valevano entrambe quel byte,
+erano sempre identiche, e il passo risultava verde senza misurare nulla. Nell'ultimo rapporto
+(commit `7b25e29`) c'e' scritto «✅ versione_app_html (0s)» con `app.html` a 2.2.185 e `sw.js` a
+2.2.204.
+
+Ventiquattro giorni di verde a vuoto. La lezione e' in `REGOLE.md` come regola 15: **un passo di
+collaudo che non e' mai stato visto fallire non e' una guardia, e' una decorazione.**
+
+### Fatto
+
+- Riparata la sostituzione in `laboratorio/collauda.sh` (0x01 → `\1`). Prova del rosso: il passo
+  diventa rosso e dice «sw.js dice 2.2.205 ma app.html dice 2.2.185».
+- `FBL_VERSIONE` allineata a **2.2.205**. Sintassi: 6 script, 0 errori.
+- Nuovo banco `laboratorio/ponte/test_coppia_versione_servita.py` (3 test): non confronta due
+  stringhe, chiede al **ponte** con le sue funzioni se la coppia del repository e' servibile, e
+  un terzo test si rompe se la regola di `percorso_app()` cambia sotto di lui. Prova del rosso
+  eseguita: rimessa la 2.2.185, 1 fallito. Gira gia' nel collaudo (`passo ponte_python`).
+- Corretto in `collauda.sh` un fatto registrato **falso** («non ha rotto l'aggiornamento: il ponte
+  legge sw.js»). Lo ha rotto, e quella riga ha coperto il difetto per quattro giorni.
+- `CLAUDE.md`: la regola di pubblicazione ora dice che `FBL_VERSIONE` e `CACHE_NAME` sono un
+  numero solo, e come misurare quale codice gira.
+
+### In sospeso
+
+La cura arriva al proprietario **solo con la pubblicazione su `main`**: e' da la' che il ponte
+scarica la coppia nuova. Finche' non si pubblica, sul suo PC continua a girare la 2.2.202 e le
+impostazioni continueranno a non salvarsi. Il push su `main` resta suo.
+
 ## 8 DICEMBRE 2026 — Riaperti i cinque task, e lo strumento impara i due stati
 
 **L'OWNER ha autorizzato la riapertura** dei cinque task che il secondo passaggio aveva bocciato.
@@ -3604,7 +3663,7 @@ Formato: data — chi — cosa — esito collaudo — commit.
      sostituzione che ha preso piu' del previsto: una prova che doveva restare verde e' diventata
      rossa e una che doveva diventare rossa e' rimasta verde. **Un esito cosi' non dimostra
      niente**, e l'ho rifatto. Al secondo giro ho spento la regola della chiave con
-     un'espressione **senza gruppo di cattura**: `sub(r"***", ...)` con un gruppo che non
+     un'espressione **senza gruppo di cattura**: `sub(r"\1***", ...)` con un gruppo che non
      esiste solleva, l'eccezione e' finita nel `try/except` che protegge il servizio, e il file
      risultava vuoto — sembrava un difetto della cura, era il banco. Rifatto con
      `(?!x)(x)`: spenta la regola la chiave finisce nel file, accesa no. Idem per il rumore.

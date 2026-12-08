@@ -22,9 +22,22 @@ Il file è di testo semplice, con a capo Windows (CRLF).
 
 ## Pubblicazione dell'app
 
-- Ogni versione di `app.html` va con un nuovo `CACHE_NAME` in `sw.js` (schema `forex-backtest-lab-v2.0.x`, oggi `v2.0.2`).
+- Ogni versione di `app.html` va con un nuovo `CACHE_NAME` in `sw.js` (schema
+  `forex-backtest-lab-v2.2.x`, oggi `v2.2.206`) **e con lo stesso numero in
+  `const FBL_VERSIONE` dentro `app.html`**. I due numeri si muovono insieme, sempre.
   I due file si pubblicano sempre insieme, altrimenti telefoni e tablet restano sulla versione
   vecchia.
+- **PERCHE' `FBL_VERSIONE` NON E' UN DETTAGLIO** (misurato l'8 dicembre 2026): `bridge.py`, in
+  `percorso_app()`, se `FBL_VERSIONE` e `CACHE_NAME` non combaciano serve la copia **congelata
+  dentro l'eseguibile** e scarta `app_aggiornata/`. Dal 4 all'8 dicembre 2026 i due numeri erano
+  2.2.185 e 2.2.205: il ponte serviva la 2.2.202 e **nessuna correzione ad `app.html` arrivava
+  all'app aperta dall'icona**. Il difetto che il proprietario vedeva («le impostazioni del bot
+  non si salvano») era questo. Banco che lo tiene fermo:
+  `laboratorio/ponte/test_coppia_versione_servita.py`.
+- Per sapere quale codice sta DAVVERO girando, non fidarsi del pannello: misurare con
+  `curl -s http://127.0.0.1:8000/health` e leggere `app.versione` e `app.da`. Se dice
+  `"da": "copia installata"` mentre esiste `app_aggiornata/`, il ponte sta scartando la copia
+  nuova e c'e' un difetto di versione da misurare.
 - Il sito (GitHub Pages) si aggiorna da `main`. Prima di dire che una versione è online,
   controlla `CACHE_NAME` su `origin/main`.
 - Decisione del proprietario: ogni lavoro si salva sul ramo e si pubblica **anche su `main`**
