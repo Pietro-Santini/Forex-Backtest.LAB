@@ -68,6 +68,8 @@ P_DECISIONE_MD = os.path.join(RISULTATI, "DECISIONE_FINALE_PY.md")
 
 PONTE = os.environ.get("FBL_PONTE_URL", "http://127.0.0.1:8000")
 RR_MIN_DECISORE = float(os.environ.get("FBL_RR_MIN_DECISORE", "1.5"))
+RR_MIN_A2 = max(1.0, float(os.environ.get("FBL_RR_MIN_A2", "1.2")))
+DISTANZA_MIN_PIP_A2 = float(os.environ.get("FBL_DISTANZA_MIN_PIP_A2", "20.0"))
 SCADENZA_MINUTI_DECISORE = float(os.environ.get("FBL_SCADENZA_MINUTI_DECISORE", "30"))
 TIMEOUT_GET = float(os.environ.get("FBL_TIMEOUT_GET_DECISORE", "10"))
 
@@ -319,6 +321,7 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
         "lots": voce.get("lots"),
         "rr": None,
         "eta_minuti": None,
+        "dist_pip": None,
         "accettato": False,
         "motivo": None,
     }
@@ -331,6 +334,57 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
         )
         return esito
 
+    # A2: pip_size e distanza/RR minimi
+    pip_size = _numero(voce.get("pip_size") if "pip_size" in voce else voce.get("pipSize"))
+    if pip_size is None:
+        pip_size = _numero(voce.get("pip"))
+    rr = rr_segnale(voce)
+    esito["rr"] = rr
+    dist_pip = None
+    if pip_size is not None and pip_size > 0:
+        entry = _numero(voce.get("entry"))
+        sl = _numero(voce.get("sl"))
+        if entry is not None and sl is not None:
+            dist_pip = abs(entry - sl) / pip_size
+    esito["dist_pip"] = dist_pip
+
+    # (A) dati mancanti A2
+    if rr is None or dist_pip is None:
+        dettagli = []
+        if voce.get("entry") is None or voce.get("sl") is None or voce.get("tp") is None:
+            dettagli.append("entry/sl/tp mancanti o non validi")
+        if rr is None and not (voce.get("entry") is None or voce.get("sl") is None or voce.get("tp") is None):
+            dettagli.append("RR non calcolabile (stop su entry?)")
+        if pip_size is None or (pip_size is not None and pip_size <= 0):
+            dettagli.append("pip_size mancante/non valido")
+        elif dist_pip is None:
+            dettagli.append("distanza non calcolabile")
+        det = "; ".join(dettagli) if dettagli else "dati mancanti"
+        esito["motivo"] = f"A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — {det}"
+        return esito
+
+    # (B) distanza minima A2
+    if dist_pip < DISTANZA_MIN_PIP_A2:
+        esito["motivo"] = (
+            f"A2_RIFIUTATO (distanza): dist_pip={dist_pip:.4f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, "
+            f"asset={voce.get('asset')}, comment=A2 iniziale"
+        )
+        return esito
+
+    # (C) RR minimo A2
+    if rr < RR_MIN_A2:
+        esito["motivo"] = (
+            f"A2_RIFIUTATO (RR): rr={rr:.4f}, soglia={RR_MIN_A2:.2f}, "
+            f"asset={voce.get('asset')}, comment=A2 iniziale"
+        )
+        return esito
+
+    # (D) controllo RR_MIN_DECISORE (1.5) come oggi se rr>=1.2 ma <1.5
+    if rr < rr_min:
+        esito["motivo"] = f"SCARTATO — RR {rr:.2f} sotto il minimo richiesto {rr_min:.2f} (FBL_RR_MIN_DECISORE)"
+        return esito
+
+    # Poi età
     eta = eta_minuti(voce.get("tempo"), adesso)
     esito["eta_minuti"] = eta
     if eta is None:
@@ -341,15 +395,6 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
             f"SCARTATO — segnale troppo vecchio: {eta:.1f} minuti, oltre il limite di "
             f"{scadenza_minuti:.0f} minuti (FBL_SCADENZA_MINUTI_DECISORE)"
         )
-        return esito
-
-    rr = rr_segnale(voce)
-    esito["rr"] = rr
-    if rr is None:
-        esito["motivo"] = "SCARTATO — RR non calcolabile: entry/sl/tp mancanti o stop sull'entry"
-        return esito
-    if rr < rr_min:
-        esito["motivo"] = f"SCARTATO — RR {rr:.2f} sotto il minimo richiesto {rr_min:.2f} (FBL_RR_MIN_DECISORE)"
         return esito
 
     if posizioni is None:
@@ -377,7 +422,8 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
 
     esito["accettato"] = True
     esito["motivo"] = (
-        f"ACCETTATO — RR {rr:.2f} ≥ {rr_min:.2f}, età {eta:.1f} min ≤ {scadenza_minuti:.0f} min, "
+        f"ACCETTATO — RR {rr:.2f} ≥ {rr_min:.2f}, dist_pip {dist_pip:.2f} ≥ {DISTANZA_MIN_PIP_A2:.2f}, "
+        f"età {eta:.1f} min ≤ {scadenza_minuti:.0f} min, "
         "nessuna posizione aperta per questa coppia indicatore/asset/direzione"
     )
     return esito

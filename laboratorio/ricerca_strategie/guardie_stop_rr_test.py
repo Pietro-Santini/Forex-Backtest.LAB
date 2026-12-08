@@ -158,3 +158,16 @@ def test_sizing_0_5_pct_restano_invariati():
     r = sr.calcola_lotti_per_rischio(10000, 10, 100, frazione_rischio=0.005, passo_lotto=0.01)
     assert r["scartato"] is False
     assert r["rischio_euro_obiettivo"] == 50.0
+
+
+def test_valuta_rr_minimo_bloccante_1_2():
+    # A2: minimo_bloccante=1.2
+    r = g.valuta_rr(1.15, minimo_bloccante=1.2)
+    assert r["ok"] is False
+    motivo = r.get("motivo") or ""
+    assert "1.20" in motivo or "1.2" in motivo
+    assert "sotto" in motivo.lower() or "blocc" in motivo.lower()
+    r2 = g.valuta_rr(1.2, minimo_bloccante=1.2)
+    assert r2["ok"] is True
+    r3 = g.valuta_rr(2.0, minimo_bloccante=1.2)
+    assert r3["ok"] is True

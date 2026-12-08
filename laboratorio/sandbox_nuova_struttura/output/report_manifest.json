@@ -1,0 +1,400 @@
+{
+  "generato_report_utc": "2026-12-07T19:23:54.637776+00:00",
+  "radice_repo_individuata": "C:\\Users\\pietro\\Documents\\GitHub\\Forex-Backtest.LAB",
+  "cartella_dati": "C:\\Users\\pietro\\Documents\\GitHub\\Forex-Backtest.LAB\\laboratorio\\ricerca_strategie\\dati",
+  "manifesti": {
+    "MANIFESTO.json": {
+      "sorgente_file": "MANIFESTO.json",
+      "generato_utc": "2026-11-29T06:14:30.467590+00:00",
+      "scopo": "Banco di prova condiviso: dati M1 veri e cinque timeframe, senza candele inventate.",
+      "timeframe_riepilogo": [
+        {
+          "timeframe": "M1",
+          "file": "candele_M1.npz",
+          "candele": 1372863,
+          "intervallo_date_utc": {
+            "prima": "2022-01-02T23:00:00+00:00",
+            "ultima": "2025-12-31T21:57:00+00:00"
+          },
+          "buchi_conteggio": 1893,
+          "barre_mancanti_totali_stimate": 728035
+        },
+        {
+          "timeframe": "M5",
+          "file": "candele_M5.npz",
+          "candele": 274665,
+          "intervallo_date_utc": {
+            "prima": "2022-01-02T23:00:00+00:00",
+            "ultima": "2025-12-31T21:55:00+00:00"
+          },
+          "buchi_conteggio": 1590,
+          "barre_mancanti_totali_stimate": 145515
+        },
+        {
+          "timeframe": "M15",
+          "file": "candele_M15.npz",
+          "candele": 91562,
+          "intervallo_date_utc": {
+            "prima": "2022-01-02T23:00:00+00:00",
+            "ultima": "2025-12-31T21:45:00+00:00"
+          },
+          "buchi_conteggio": 1581,
+          "barre_mancanti_totali_stimate": 48498
+        },
+        {
+          "timeframe": "M30",
+          "file": "candele_M30.npz",
+          "candele": 45785,
+          "intervallo_date_utc": {
+            "prima": "2022-01-02T23:00:00+00:00",
+            "ultima": "2025-12-31T21:30:00+00:00"
+          },
+          "buchi_conteggio": 1581,
+          "barre_mancanti_totali_stimate": 24245
+        },
+        {
+          "timeframe": "H1",
+          "file": "candele_H1.npz",
+          "candele": 22905,
+          "intervallo_date_utc": {
+            "prima": "2022-01-02T23:00:00+00:00",
+            "ultima": "2025-12-31T21:00:00+00:00"
+          },
+          "buchi_conteggio": 1579,
+          "barre_mancanti_totali_stimate": 12110
+        }
+      ],
+      "conteggio_timeframe": 5
+    },
+    "MANIFESTO-MULTIASSET.json": {
+      "sorgente_file": "MANIFESTO-MULTIASSET.json",
+      "generato_utc": "2026-11-29T06:59:25.341664+00:00",
+      "scopo": "Dataset multi-asset per la ricerca strategie: M1 veri, due periodi separati, nessuna candela inventata nei buchi.",
+      "regola_fondamentale": "I periodi 'csv_storico' e 'ponte_2026' NON sono una serie continua. Per gli asset con CSV storico il 2026 e' FUORI CAMPIONE e va usato solo come verifica indipendente.",
+      "commissioni_slippage": {
+        "commissione_euro_per_lotto_per_lato": 1.5,
+        "slippage_pip_per_lato": 1.0,
+        "nota": "Applicati dal motore_multi_asset.py su ingresso e uscita."
+      },
+      "conteggio_asset": 15,
+      "asset": [
+        {
+          "simbolo": "AUDUSD",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 5,
+          "pip_size": 0.0001,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T03:02:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 31,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "DJI",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 2,
+          "pip_size": 0.01,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2022-03-23T16:42:00+00:00",
+              "ultima_utc": "2026-11-27T17:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 40984,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "EURGBP",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 5,
+          "pip_size": 0.0001,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T02:50:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 39,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "EURJPY",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 3,
+          "pip_size": 0.01,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T03:21:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 15,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "EURUSD",
+          "esito": "ok",
+          "ha_csv_storico": true,
+          "digits": 5,
+          "pip_size": 0.0001,
+          "candele_m1_totali": 422024,
+          "periodi": [
+            {
+              "nome": "csv_storico",
+              "fuori_campione": false,
+              "prima_utc": "2025-01-01T22:00:00+00:00",
+              "ultima_utc": "2025-12-31T21:57:00+00:00",
+              "candele_m1": 372024,
+              "buchi_conteggio": 965,
+              "sorgente": "CSV DAT_MT HistData MT (sola lettura)"
+            },
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": true,
+              "prima_utc": "2026-10-12T03:00:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 32,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "GBPJPY",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 3,
+          "pip_size": 0.01,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T03:08:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 22,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "GBPUSD",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 5,
+          "pip_size": 0.0001,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T02:38:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 50,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "NZDUSD",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 5,
+          "pip_size": 0.0001,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T02:52:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 38,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "US30",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 2,
+          "pip_size": 0.01,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-08T02:40:00+00:00",
+              "ultima_utc": "2026-11-27T18:14:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 50,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "US500",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 2,
+          "pip_size": 0.01,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-08T02:33:00+00:00",
+              "ultima_utc": "2026-11-27T18:14:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 52,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "USDCAD",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 5,
+          "pip_size": 0.0001,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T02:59:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 32,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "USDCHF",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 5,
+          "pip_size": 0.0001,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-12T02:39:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 43,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "USDJPY",
+          "esito": "ok",
+          "ha_csv_storico": true,
+          "digits": 3,
+          "pip_size": 0.01,
+          "candele_m1_totali": 421643,
+          "periodi": [
+            {
+              "nome": "csv_storico",
+              "fuori_campione": false,
+              "prima_utc": "2025-01-01T22:04:00+00:00",
+              "ultima_utc": "2025-12-31T21:57:00+00:00",
+              "candele_m1": 371643,
+              "buchi_conteggio": 1082,
+              "sorgente": "CSV DAT_MT HistData MT (sola lettura)"
+            },
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": true,
+              "prima_utc": "2026-10-12T02:53:00+00:00",
+              "ultima_utc": "2026-11-27T21:59:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 37,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "XAGUSD",
+          "esito": "ok",
+          "ha_csv_storico": false,
+          "digits": 3,
+          "pip_size": 0.01,
+          "candele_m1_totali": 50000,
+          "periodi": [
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": false,
+              "prima_utc": "2026-10-07T03:52:00+00:00",
+              "ultima_utc": "2026-11-27T19:44:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 38,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        },
+        {
+          "simbolo": "XAUUSD",
+          "esito": "ok",
+          "ha_csv_storico": true,
+          "digits": 2,
+          "pip_size": 0.01,
+          "candele_m1_totali": 1422863,
+          "periodi": [
+            {
+              "nome": "csv_storico",
+              "fuori_campione": false,
+              "prima_utc": "2022-01-02T23:00:00+00:00",
+              "ultima_utc": "2025-12-31T21:57:00+00:00",
+              "candele_m1": 1372863,
+              "buchi_conteggio": 1893,
+              "sorgente": "CSV DAT_MT HistData MT (sola lettura)"
+            },
+            {
+              "nome": "ponte_2026",
+              "fuori_campione": true,
+              "prima_utc": "2026-10-07T03:49:00+00:00",
+              "ultima_utc": "2026-11-27T19:44:00+00:00",
+              "candele_m1": 50000,
+              "buchi_conteggio": 38,
+              "sorgente": "GET /history (ponte DEMO)"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "note": [
+    "Report generato solo da metadati dei manifest (nessuna candela caricata).",
+    "Esecuzione offline, senza rete."
+  ]
+}

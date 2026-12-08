@@ -197,6 +197,9 @@ MAX_POSIZIONI = int(os.environ.get("FBL_MAX_POSIZIONI_APERTE", "100"))
 MAX_ORDINI_GIORNO = int(os.environ.get("FBL_MAX_ORDINI_GIORNO", "50"))
 RR_MIN = float(os.environ.get("FBL_RR_MIN", "1.5"))
 DISTANZA_MIN_PIP = float(os.environ.get("FBL_DISTANZA_MIN_PIP", "3"))
+# Gate A2 (minimo) — configurabile via env, fail-closed quando RR/distanza non calcolabili.
+RR_MIN_A2 = max(1.0, float(os.environ.get("FBL_RR_MIN_A2", "1.2")))
+DISTANZA_MIN_PIP_A2 = float(os.environ.get("FBL_DISTANZA_MIN_PIP_A2", "20.0"))
 SCARTO_MAX_PERCENT = float(os.environ.get("FBL_SCARTO_MAX_PERCENT", "1.0"))
 TIMEOUT_GET = float(os.environ.get("FBL_TIMEOUT_GET", "10"))
 MODALITA = "LIVE" if os.environ.get("FBL_ORDINI_DEMO") == "1" else "DRY-RUN"
@@ -1653,6 +1656,23 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         return scarta(f"livelli non coerenti per LONG: stop {sl} deve essere sotto e target {tp} sopra l'entrata {entry}")
     if direzione == -1 and not (sl > entry > tp):
         return scarta(f"livelli non coerenti per SHORT: stop {sl} deve essere sopra e target {tp} sotto l'entrata {entry}")
+    # Gate A2 distanza (pragmatico, iniziale P1)
+    try:
+        dist_pip_a2 = float(distanza_segnale) / float(pip) if float(pip) != 0 else None
+    except (TypeError, ValueError, ZeroDivisionError):
+        dist_pip_a2 = None
+    if dist_pip_a2 is None or dist_pip_a2 != dist_pip_a2 or dist_pip_a2 in (float("inf"), float("-inf")):
+        return scarta(
+            "A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) "
+            f"(asset={asset}, strategia={nome_strategia(opp) or riga.get('nome_formazione')}, timeframe={riga.get('timeframe')})"
+        )
+    if dist_pip_a2 < DISTANZA_MIN_PIP_A2:
+        return scarta(
+            "A2_RIFIUTATO (distanza): "
+            f"dist_pip={dist_pip_a2:.2f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, "
+            f"asset={asset}, strategia={nome_strategia(opp) or riga.get('nome_formazione')}, "
+            f"timeframe={riga.get('timeframe')} (A2 iniziale P1)"
+        )
 
     # P5 (Cap 4.18): attribuzione completa obbligatoria prima di aprire.
     # Contesto opp + riga: strategia/timeframe/sessione/motivo numerico.
@@ -1696,11 +1716,28 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     rr_min_effettivo = appreso.get("rr_min", RR_MIN)
     rr = abs(tp - entry) / distanza_segnale
     riga["rr_segnale"] = rr
-    # P3: blocco duro RR < 1.0 (mai target < 10 pip). rr_min_effettivo default 1.5 resta piu stretto.
+    # P3: blocco duro RR < 1.0 (mai target < 10 pip).
     guardia_rr = valuta_rr(rr, minimo_bloccante=1.0)
     riga["guardia_rr"] = guardia_rr
     if not guardia_rr["ok"]:
         return scarta(guardia_rr["motivo"] or f"RR {rr:.2f} sotto 1.0")
+    # Gate A2 (minimo) — prioritario per la policy A2
+    try:
+        rr_a2 = float(rr)
+    except (TypeError, ValueError):
+        rr_a2 = None
+    if rr_a2 is None or rr_a2 != rr_a2 or rr_a2 in (float("inf"), float("-inf")):
+        return scarta(
+            "A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) "
+            f"(asset={asset}, strategia={nome_strategia(opp) or riga.get('nome_formazione')}, timeframe={riga.get('timeframe')})"
+        )
+    guardia_rr_a2 = valuta_rr(rr_a2, minimo_bloccante=RR_MIN_A2)
+    if not guardia_rr_a2.get("ok"):
+        return scarta(
+            "A2_RIFIUTATO (RR): "
+            f"rr={rr_a2:.2f}, soglia={RR_MIN_A2:.2f}, asset={asset}, "
+            f"strategia={nome_strategia(opp) or riga.get('nome_formazione')}, timeframe={riga.get('timeframe')}"
+        )
     if rr < rr_min_effettivo:
         return scarta(f"RR {rr:.2f} sotto la soglia {rr_min_effettivo}")
 
@@ -2199,13 +2236,36 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
             "stop_riprezzato": sl_finale, "distanza_stop_price": distanza,
             "distanza_stop_pip": distanza / pip,
         })
-        if distanza + 1e-12 < dist_min:
+        # Gate A2 distanza (riprezzatura) - messaggi coerenti con valuta()
+        strategia_a2 = nome_strategia(riga) or str(riga.get("nome_formazione") or "")
+        dist_pip_a2_r = None
+        try:
+            if pip and float(pip) != 0:
+                dist_pip_a2_r = float(distanza) / float(pip)
+        except (TypeError, ValueError, ZeroDivisionError):
+            dist_pip_a2_r = None
+        if dist_pip_a2_r is None or dist_pip_a2_r != dist_pip_a2_r or dist_pip_a2_r in (float("inf"), float("-inf")):
             blocchi.append(
-                f"stop a {distanza / pip:.2f} pip, sotto il minimo di {DISTANZA_RIPREZZO_PIP} pip"
+                "A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) "
+                f"(asset={asset}, strategia={strategia_a2}, timeframe={riga.get('timeframe')})"
             )
+        elif dist_pip_a2_r < DISTANZA_MIN_PIP_A2:
+            blocchi.append(
+                "A2_RIFIUTATO (distanza): "
+                f"dist_pip={dist_pip_a2_r:.2f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, "
+                f"asset={asset}, strategia={strategia_a2}, "
+                f"timeframe={riga.get('timeframe')} (A2 iniziale P1)"
+            )
+        else:
+            # Mantiene il vecchio controllo solo come fallback non-A2? No: richiesto armonizzare con A2.
+            # Se supera A2 distanza, il vecchio controllo DISTANZA_RIPREZZO_PIP (5 pip) è già soddisfatto
+            # se A2_MIN è 20; ma per sicurezza non riaggiungiamo messaggi discordanti.
+            pass
 
         # 5) target: struttura traslata; se l'RR dopo costi e' sotto 1,5 lo si allarga
         #    al minimo che garantisce RR 1,5, arrotondando dalla parte del reward.
+        #    Nota: l'allargamento TP può portare rr_dopo_costi >= RR_MIN (1.5) >= RR_MIN_A2 (1.2);
+        #    il gate A2 RR qui sotto è comunque applicato (fail-closed se non calcolabile).
         costi = costi_riprezzo(pip, valore_unita, 0.0)
         costo_price = costi["costo_price_totale"]
         if tp_orig is not None and distanza > 0:
@@ -2234,8 +2294,30 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
                     "tp_riprezzato": tp_traslato, "rr_dopo_costi": rr_net,
                     "nota_target": "target della struttura traslato, RR dopo costi gia' sufficiente",
                 })
+            # Gate A2 RR (riprezzatura) - messaggi coerenti con valuta()
+            rr_dopo_costi_a2 = out.get("rr_dopo_costi")
+            try:
+                rr_dopo_costi_a2f = float(rr_dopo_costi_a2)
+            except (TypeError, ValueError):
+                rr_dopo_costi_a2f = None
+            if rr_dopo_costi_a2f is None or rr_dopo_costi_a2f != rr_dopo_costi_a2f or rr_dopo_costi_a2f in (float("inf"), float("-inf")):
+                blocchi.append(
+                    "A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) "
+                    f"(asset={asset}, strategia={strategia_a2}, timeframe={riga.get('timeframe')})"
+                )
+            else:
+                g_rr_a2 = valuta_rr(rr_dopo_costi_a2f, minimo_bloccante=RR_MIN_A2)
+                if not g_rr_a2.get("ok"):
+                    blocchi.append(
+                        "A2_RIFIUTATO (RR): "
+                        f"rr={rr_dopo_costi_a2f:.2f}, soglia={RR_MIN_A2:.2f}, asset={asset}, "
+                        f"strategia={strategia_a2}, timeframe={riga.get('timeframe')}"
+                    )
         else:
-            blocchi.append("target originale non leggibile o distanza stop non positiva")
+            blocchi.append(
+                "A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) "
+                f"(asset={asset}, strategia={strategia_a2}, timeframe={riga.get('timeframe')})"
+            )
 
         # 6) lotti sul 0,50% del SALDO demo (:8000 /account balance).
         saldo = numero((conto.get("account") or {}).get("balance"))
@@ -3466,7 +3548,7 @@ def prova_interna_tetto_asset() -> dict:
            "entry": 3690.0, "sl": 3680.0, "tp": 3710.0, "rr": 2.0,
            "pip_size": 0.01, "valore_unita_euro": 100.0}
     eur = {**base, "asset": "EURUSD", "direzione": 1,
-           "entry": 1.1000, "sl": 1.0988, "tp": 1.1024, "rr": 2.0,
+           "entry": 1.1000, "sl": 1.0975, "tp": 1.1050, "rr": 2.0,
            "pip_size": 0.0001, "valore_unita_euro": 92000.0}
     prezzi = {
         "XAUUSD": {"prezzo": 3690.0, "timestamp_utc": adesso, "fonte": "prova interna"},
