@@ -446,3 +446,272 @@ guardia sugli ordini invece di una sola nella porta unica. Quindi: una fixture `
 `conftest.py`, che vale anche per i banchi che nessuno ha ancora scritto.
 
 Banco: `laboratorio/ponte/test_dati_isolati.py`; isolamento in `laboratorio/ponte/conftest.py`.
+
+### 18. Una regola di sicurezza che tace per default non e' una regola
+
+Misurato l'8 dicembre 2026. Il conto FTMO 1515430247 e' una challenge 2-Step vera: superare
+il 5% giornaliero (circa 500 EUR su 10.000) **chiude il conto**, e il proprietario non era in
+casa per aprirne un altro. Il programma girava con `modalita: libero` e **nessun limite
+applicato**: ne' il 5% giornaliero, ne' il 10% totale, ne' un tetto alle posizioni. Nel
+frattempo l'esecutore apriva, e le posizioni aperte erano arrivate a 17.
+
+La causa non era un difetto del calcolo: `regole_challenge.py` calcola bene. Nelle
+impostazioni del bot **mancava del tutto il blocco `conto`**, e `normalizza_config` cade sul
+default «libero», cioe' «nessun limite». Un default prudente avrebbe fatto rumore; questo
+taceva, e il silenzio somigliava al funzionamento.
+
+Quindi: **ogni limite che protegge soldi o un conto si configura in modo esplicito e si
+misura sul conto vero prima di dire che e' attivo.** Non basta che il codice del limite
+esista; va misurato che la configurazione lo raggiunga. La misura e' una sola riga:
+`puo_aprire_nuova_posizione(cfg, stato, posizioni, margine_pct, rischio_pct)` deve dire **no**
+quando deve dire no. Se dice si' dove ti aspettavi un no, il limite non c'e'.
+
+Blocco scritto per FTMO: `modalita: challenge`, `tipo_challenge: two_step`, daily 5%,
+totale 10% sul balance iniziale, massimo 5 posizioni, margine massimo 20%, 0,5% per
+operazione. Banco: `laboratorio/ricerca_strategie/conto_challenge_impostazioni_test.py`.
+
+**E non era un difetto solo: era una forma.** Lo stesso giorno, chiedendo a OpenCode di
+ATTACCARE la correzione invece di confermarla, sono venuti fuori altri tre casi, tutti uguali a
+questo e tutti nel verso che **allarga** il limite:
+
+1. **La base del drawdown giornaliero** era `equity_start_giorno`, nata come «l'equity di quando
+   ho guardato il conto la prima volta»: 9625, mentre il balance con cui la giornata era davvero
+   cominciata era 9962,16. Floor vero 9464,05, floor usato 9143,75: **318 EUR di perdita in piu'
+   concessi**, ed era attivo in quel momento. Il drawdown giornaliero misurato era 0,28%; quello
+   vero 2,90%: **dieci volte**. Ora il balance di inizio giornata si ricostruisce dallo storico
+   (`balance_inizio_giornata`), e fra base ricordata e base vera vince la **piu' alta**, perche'
+   base piu' alta = floor piu' alto = limite piu' stretto.
+2. **La base di una fase oltre la prima**, se lo stato vecchio non la ricordava, cadeva sul
+   capitale iniziale: con capitale 10.000, fine fase1 a 11.000 ed equity 10.500 la fase2
+   risultava **superata** (+5,0%) mentre il profitto vero di fase era -4,55%. Ora in quel caso la
+   base e' l'equity corrente (profitto di fase 0%, nessuna promozione) e lo stato lo **dichiara**
+   con `base_fase_ricostruita`.
+3. **Un capitale dichiarato troppo piccolo** allarga il limite come lo allargava il silenzio:
+   capitale 9000 su un conto da 10.000 con equity 9500 dava drawdown totale 0% invece del 5%.
+   Ora fra capitale dichiarato e capitale ricordato vince il **maggiore**.
+
+Un livello sotto c'era anche questo, e l'ho scritto io: per sommare il realizzato del giorno
+avevo usato `numero()`, che e' un convertitore di **prezzi** e scarta i negativi come dichiara il
+suo codice. Buttava via ogni perdita e sommava solo i guadagni: +196,39 EUR invece dei -231,66
+veri, cioe' una base piu' bassa, cioe' un limite piu' largo - lo stesso difetto che stavo
+correggendo. Da qui due cose: **i soldi non si convertono con una funzione per i prezzi**
+(`_numero_con_segno`), e **la correzione di un difetto va attaccata, non confermata**: tutti e
+tre i casi li ha trovati OpenCode perche' gli ho chiesto di cercare dove sbagliavo io.
+
+### 19. Un'unita' di misura che manca non si nota: si vede nei numeri che produce
+
+Misurato l'8 dicembre 2026, dopo che il proprietario ha chiesto di migliorare le uscite
+(«fargli chiudere prima le operazioni... riconoscere le invalidazioni... spostare meglio gli
+stop a break-even o a stop profit, in tempo reale»). Quasi tutto quello che chiedeva **esisteva
+gia'** in `controllo_posizioni_live.py`: invalidazione misurata, chiusura anticipata,
+break-even, trailing, stop-profit, allineamento degli stop, due interruttori distinti. Non
+funzionava.
+
+Il manifesto `dati/MANIFESTO-MULTIASSET.json` **non esisteva su quel PC**, quindi
+`pip_size_dichiarati` era `{}` e il pip non era noto per **nessun** asset. Nessun errore, nessun
+allarme: il pip assente vale `None`, e `None` scivola dentro i calcoli senza protestare.
+
+- La soglia di rumore dell'invalidazione diventava **0**: lo dicono 421 motivi scritti nel
+  giornale di quel giorno, «pip non noto: soglia 0». Ogni minima rottura oltre il livello
+  contava come struttura rotta, e il sistema **chiudeva invece di accompagnare**.
+- `decidi_breakeven` portava lo stop **esattamente** sull'apertura, perche' il suo margine e'
+  `0.1 * pip`. Quel margine esiste proprio perche', come dice il suo stesso docstring,
+  «altrimenti lo spread da solo potrebbe far risultare una piccola perdita netta su un trade a
+  pareggio».
+- `decidi_trailing` e `decidi_stop_profit` ricevevano `pip=None`.
+
+**Dove si vedeva, e dove no.** Non nel codice, che sembra giusto riga per riga. Nei numeri che
+produceva: in un giorno **421 decisioni di chiusura contro 5 break-even e 6 trailing**. Un
+sistema che accompagna le posizioni non ha quel rapporto. Quindi: quando una funzione non fa
+quello che dovrebbe, prima di riscriverla si guarda **cosa ha prodotto**, e si controlla che
+ogni unita' di misura che usa sia arrivata davvero.
+
+La convenzione non si reinventa: era gia' dichiarata in `analista_ict.PIP_SIZE_MANIFEST`, e
+`carica_convenzioni()` ora la legge da la' quando il manifesto manca, perche' due tabelle di pip
+in due file sono due cervelli che prima o poi dicono numeri diversi. Il manifesto vince sempre
+quando c'e', e la fonte di ogni pip e' scritta in `pip_fonte`, cosi' chi legge un motivo sa se
+quel numero e' misurato sul broker o convenzionale.
+
+Banco: `laboratorio/ricerca_strategie/pip_convenzione_uscite_test.py`.
+
+### 20. Una MEDIA non e' una tariffa: per un costo si prende il massimo misurato
+
+Scritta l'8 dicembre 2026, dopo che OpenCode ha riaperto deal per deal un numero che avevo
+dichiarato «misurato».
+
+La commissione di XAUUSD era `4,77 EUR/lotto`, ricavata dividendo l'addebito totale (3,48 EUR)
+per i lotti totali (0,73) su 17 deal veri. Il calcolo e' giusto; il numero e' sbagliato. Guardando
+i deal uno per uno, la tariffa non e' costante, perche' il broker arrotonda:
+
+    0,01 lotti  ->  4,00 EUR/lotto   (otto casi, addebito fisso di 0,04 EUR)
+    >= 0,02     ->  da 4,67 a 5,00 EUR/lotto
+
+Gli otto deal piu' piccoli, cioe' i meno rappresentativi di come si opera, tiravano la media
+sotto la tariffa vera. Una media pesata sui lotti pesa di piu' proprio i volumi che contano, e
+nonostante questo il risultato restava ottimistico: non serve un errore aritmetico per ottenere
+un numero falso, basta chiamare «tariffa» una media di tariffe diverse.
+
+LA REGOLA. Quando un numero misurato serve a coprire un COSTO, non si prende la media: si prende
+il **massimo misurato ai volumi che si usano davvero**. E' la stessa famiglia della regola 18
+(la baseline di un limite viene dal contratto, non da «quello che c'era») e della 19 (l'unita'
+mancante non da' errore, da' un numero plausibile): un costo sottostimato **non produce nessun
+messaggio di errore**. Muove lo stop di break-even troppo vicino all'apertura e chiude in perdita
+un trade che il giornale registrera' come «a pareggio». Il difetto si vede solo nel saldo.
+
+E il corollario: una media di valori che NON dovrebbero variare e' un allarme, non un risultato.
+Se la tariffa per lotto cambia da 4,00 a 5,00, la prima cosa da chiedersi non e' quanto vale in
+media, ma perche' varia.
+
+Banco: `laboratorio/ricerca_strategie/costi_uscita_test.py`
+(`test_la_commissione_non_e_la_media_sui_lotti_ma_il_massimo_ai_volumi_veri`).
+
+### 21. Chi fa cosa fra Claude Code e OpenCode — decisa dal proprietario l'8 dicembre 2026
+
+Il motivo e' misurato e non discutibile: il piano di Claude Code era al **30% della sessione
+settimanale il primo giorno della settimana**. Un decisore che finisce i token a meta' settimana
+non decide piu' niente, e la squadra si ferma. La divisione del lavoro non e' una preferenza di
+stile: e' quello che tiene la squadra accesa fino a domenica.
+
+**A OpenCode il lavoro che consuma.** Tutto quello che e' lungo, ripetitivo o fatto di molti
+giri di comandi e di lettura:
+
+- il collaudo (`bash laboratorio/collauda.sh`, quindici minuti) e ogni riesecuzione dopo un
+  rosso;
+- le misure sui dati: storici, deal, candele, tabelle da ricalcolare, conteggi, controfattuali;
+- l'esplorazione del codice quando la domanda e' «dove sta X» o «quante volte accade Y»;
+- attaccare il lavoro appena fatto cercando il caso che lo rompe.
+
+**A Claude Code il lavoro di precisione.** Quello che costa poco calcolo e molta attenzione:
+
+- le decisioni: cosa si fa, con quale criterio, quale numero e' quello giusto e perche';
+- le correzioni chirurgiche, dove sbagliare una riga sposta uno stop su un conto vero;
+- la memoria del progetto (`REGOLE.md`, `DIARIO.md`): le lezioni le scrive chi decide;
+- **la verifica finale e la pubblicazione: sempre e solo Claude Code.**
+
+**LA VERIFICA FINALE NON E' UNA FORMALITA'.** OpenCode collauda e verifica; poi Claude Code
+verifica *il lavoro e le verifiche di OpenCode*, come ultimo controllo prima del commit e del
+push. Un collaudo riferito verde non e' un collaudo verde: si guarda il risultato, non il
+riassunto. Lo abbiamo gia' pagato due volte in un giorno — l'8 dicembre 2026 ho riferito verde un
+collaudo che era rosso, e la guardia della pubblicazione accettava un collaudo «in corso» come
+se fosse finito. Chi pubblica risponde di quello che pubblica.
+
+Il corollario pratico: **non si duplica il lavoro**. Se OpenCode sta girando il collaudo, Claude
+Code non lo rilancia per controllare; legge il risultato sul disco
+(`laboratorio/risultati/ultimo.md`) e lo confronta con quello che OpenCode ha riferito. Due
+collaudi insieme, oltre a costare il doppio, si scrivono sopra gli stessi file.
+
+### 22. Un tetto piu' corto del lavoro che racchiude non protegge: impedisce
+
+Misurata l'8 dicembre 2026, e costata quindici minuti a vuoto.
+
+Il risvegliatore dava a OpenCode un turno con un tetto di `900s`, scelto come «quindici minuti,
+largo». Gli ho chiesto di far girare `bash laboratorio/collauda.sh`, che dura **da solo** circa
+quindici minuti - il solo passo `ponte_python` ne prende 151. Il turno e' morto con una riga:
+
+    Non risvegliato: turno oltre il tetto di 900s: interrotto
+
+Nessun collaudo, nessuna risposta, e nessuno aveva sbagliato niente. La richiesta era impossibile
+per costruzione, e il messaggio non diceva che il problema era il tetto: diceva solo che il tempo
+era finito. Ho creduto per due giri che OpenCode fosse lento o bloccato.
+
+LA REGOLA. Un tetto, un timeout, un limite di tentativi si **misura sul lavoro che racchiude**,
+non si sceglie a sentimento. E il numero va scritto accanto alla misura che lo giustifica, come
+ora nel risvegliatore: 2700s, perche' sono il collaudo piu' il lavoro di misura dello stesso
+turno. Un limite senza la sua misura accanto e' un numero che un giorno taglia qualcosa di
+legittimo.
+
+Il corollario: quando un lavoro delegato torna vuoto, la prima cosa da guardare e' se **noi** gli
+abbiamo lasciato lo spazio per farlo. E' la stessa famiglia della regola 15 (si misura quale
+codice gira prima di cercare il difetto nel codice): si misura la richiesta prima di accusare
+l'esecutore.
+
+Banco: `cervello/SQUADRA/test_risvegliatore.py`
+(`test_il_tetto_del_turno_e_piu_lungo_del_collaudo_che_racchiude`).
+
+### 23. Una strada nuova si AFFIANCA alla vecchia. Si toglie la vecchia molto dopo
+
+Decisa dal proprietario l'8 dicembre 2026, parlando di Tailscale, ma vale per ogni sostituzione:
+Supabase al posto di Firebase, il dominio al posto di Tailscale, i moduli al posto di
+`app.html`, un motore nuovo al posto di quello che c'e'.
+
+Le sue parole: «lo si fa piano piano pezzo per pezzo con cautela, visto che e' un qualcosa di
+sensibile e delicato che tiene tutto il funzionamento di connettivita' e gestione ponti».
+
+**Perche' non e' prudenza generica.** Tailscale e' presente in 47 punti di `app.html`, 25 nel
+ponte, 30 in `accesso_condiviso.py`, in tutto `server_oracle/`, nei banchi e nel collaudo
+GitHub. Il guasto peggiore non e' un errore a schermo: e' il proprietario che, fuori casa, non
+raggiunge piu' il ponte **mentre ha posizioni aperte su un conto vero**. Da li' non si torna
+indietro con un comando.
+
+LA REGOLA, in quattro righe.
+
+1. La strada nuova si costruisce **accanto** a quella vecchia, con un interruttore che sceglie.
+   Finche' dura, la vecchia resta accesa e funzionante.
+2. Ogni collegamento che passava dalla vecchia ha la **sua prova** sulla nuova. Un elenco, non
+   un'impressione.
+3. Si spegne **un pezzo per volta, dal meno critico al piu' critico**, e fra un pezzo e l'altro
+   si aspetta e si guarda: i guasti di rete non si vedono subito, si vedono quando la rete
+   cambia. Il canale degli ordini e' sempre l'ultimo, perche' e' l'unico dove un guasto costa
+   denaro.
+4. Il codice vecchio si rimuove **alla fine**. Finche' un pezzo e' spento ma non rimosso,
+   tornare indietro costa un interruttore; dopo la rimozione costa una pubblicazione.
+
+Il punto che si dimentica: non si toglie la vecchia strada il giorno in cui la nuova funziona.
+Si toglie il giorno in cui la nuova ha retto **abbastanza a lungo da non essere piu' una
+novita'**. E quando il guasto colpirebbe il proprietario lontano da casa, e' lui a dire che quel
+giorno e' arrivato.
+
+### 24. Un banco che calcola l'atteso con la formula del codice non verifica niente
+
+Trovata l'8 dicembre 2026 verificando la lista main, sul punto 56 (estensioni di Fibonacci).
+
+Il proprietario aveva dato i numeri della sua figura: A = 4564,117, B = 4347,140, e i livelli
+**1.618 = 4213,049**, **2.618 = 3996,072**. Il codice usa per r > 1 la formula
+`B + (B - A) * r`, che su 1.618 restituisce 3996,07 - cioe' il valore che nella figura appartiene
+a 2.618. Ogni livello di estensione e' spostato di un gradino. La formula giusta, quella che
+riproduce la figura, e' `A + (B - A) * r`.
+
+Il difetto e' banale. **Il motivo per cui e' sopravvissuto non lo e'.** Nel codice c'era scritto
+che la formula era «verificata sul suo esempio», e c'era pure un banco. Ma il banco calcola il
+valore atteso **con la stessa formula del codice**, e i numeri della figura non compaiono da
+nessuna parte. Un test cosi' e' **circolare**: dimostra che il codice fa quello che fa. Resta
+verde se il codice e' giusto e resta verde se il codice e' sbagliato; e dopo la correzione
+tornera' verde appena si aggiorna l'atteso. Non ha mai protetto niente, e intanto faceva credere
+che il punto fosse coperto - il che e' peggio di non avere test, perche' nessuno guarda piu'.
+
+LA REGOLA. Il valore atteso di un banco viene **da fuori**: dai numeri che il proprietario ha
+dato, da una figura, da un documento, da un conto fatto a mano e scritto nel commento, da una
+fonte indipendente. Mai dalla funzione che si sta provando, e mai da una sua copia.
+
+Due modi per accorgersene prima:
+- se nel test compare la stessa espressione che c'e' nel codice, e' circolare;
+- se il test **resterebbe verde anche invertendo** il comportamento del codice (cambiando pure
+  l'atteso), non e' un test: e' una fotocopia.
+
+Il banco di questo punto va riscritto con i numeri della figura, e li' dentro vanno scritti
+4564,117, 4347,140, 4213,049 e 3996,072 in chiaro, cosi' chi legge vede da dove vengono.
+
+### 25. Il budget dei token e' un vincolo di progetto, non un dettaglio
+
+Misurato l'8 dicembre 2026, su richiesta del proprietario: piano Pro, **32% del settimanale
+consumato in UN giorno su sette**, con azzeramento il 15 dicembre. Di quel passo i token
+finiscono mercoledi' e la squadra resta senza decisore per meta' settimana.
+
+Il conto e' semplice e va rifatto, non ricordato: resta il 68% per 6,5 giorni, cioe' circa
+**10% al giorno** sostenibile. Oggi e' stato speso il triplo.
+
+LA REGOLA, che e' la 21 applicata con un numero davanti.
+
+- A Claude Code: decisioni, criteri, correzioni chirurgiche, memoria, verifica finale,
+  pubblicazione. Niente altro.
+- A OpenCode e ai subagenti: tutto cio' che e' lungo, ripetitivo o fatto di molte letture. Un
+  subagente costa, ma il suo lavoro non entra nel contesto di chi decide: torna solo il
+  risultato. Per questo tre subagenti in parallelo su tre blocchi costano meno di una lettura
+  larga fatta in proprio.
+- Nei messaggi alla squadra si chiede **l'esito e la riga del banco, non il racconto**.
+- Non si rilegge cio' che si e' gia' misurato, non si rilancia cio' che gira gia', e non si
+  guarda due volte lo stesso file sperando che sia cambiato.
+
+Il motivo per cui questa e' una regola e non un consiglio: un decisore senza token non decide,
+e una squadra senza decisore si ferma o - peggio - va avanti da sola su scelte che non sono
+state prese da nessuno.

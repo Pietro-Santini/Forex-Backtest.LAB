@@ -236,6 +236,14 @@ def normalizza_config(config: dict[str, Any] | None) -> dict[str, Any]:
         "rischio_per_operazione_pct": rischio,
         "passa_a_funded_dopo_superata": passa_a_funded,
     }
+    # Il CAPITALE della challenge e' un dato del contratto, non quello che si trova in cassa
+    # quando il programma guarda il conto per la prima volta. Misurato l'8 dicembre 2026: lo
+    # stato nasceva con baseline = equity corrente (9625 su una challenge da 10.000), e il
+    # limite del 10% diventava un floor di 8662 invece di 9000 - 338 EUR di perdita in piu'
+    # permessi, su un conto dove sforare chiude tutto. Se il capitale e' dichiarato, vince.
+    cap = _num(raw.get("capitale_iniziale"))
+    out["capitale_iniziale"] = cap if (cap is not None and cap > 0) else None
+
     # conserva chiavi extra utili ma non impone semantica
     for k in ("target_fase1_profit_pct", "target_fase2_profit_pct"):
         if k in raw:
@@ -456,6 +464,11 @@ def valuta_stato_challenge(
         stato["limite_total_dd_pct"] = lim_f.get("max_total_drawdown_pct")
         stato["limiti_attivi"] = lim_f
 
+    # Lo stato precedente dice "fase2" (o oltre)? Serve piu' sotto: la base di una fase
+    # successiva alla prima non si puo' dedurre dal capitale iniziale.
+    fase_idx_nota = bool(_int(prev.get("fase_corrente")))
+    base_fase_ricostruita = False
+
     eq_i = _num(equity_iniziale)
     eq_c = _num(equity_corrente)
     eq_p = _num(equity_picco)
@@ -474,12 +487,29 @@ def valuta_stato_challenge(
     if eq_base_fase is None:
         eq_base_fase = _num(prev.get("equity_iniziale_fase"))
     if eq_base_fase is None:
-        eq_base_fase = eq_i
+        # REGOLA 18, caso trovato da OpenCode l'8 dicembre 2026 attaccando la correzione sul
+        # capitale dichiarato. Per la fase1 la base E' il capitale iniziale, e cadere su eq_i e'
+        # giusto. Per una fase SUCCESSIVA no: la sua base e' l'equity con cui la fase e' iniziata,
+        # cioe' dopo il superamento della precedente. Su uno stato vecchio (salvato prima della
+        # 17B) che dice "fase2" senza ricordare quella base, il fallback su eq_i misurava il
+        # profitto della fase2 dal capitale di partenza: con capitale 10.000, fine fase1 a 11.000
+        # ed equity 10.500, il profitto risultava +5,0% e la fase2 veniva dichiarata SUPERATA,
+        # mentre il profitto vero di fase era -4,55%. Un limite piu' largo del vero, che e' il
+        # difetto da cui nasce tutta la regola 18. Qui la base manca davvero: si prende l'equity
+        # corrente, che da' profitto di fase 0% e quindi non promuove nessuno, e lo si dice.
+        if fase_idx_nota and eq_c is not None:
+            eq_base_fase = eq_c
+            base_fase_ricostruita = True
+        else:
+            eq_base_fase = eq_i
 
     stato["equity_iniziale"] = eq_i
     stato["equity_corrente"] = eq_c
     stato["equity_base_fase"] = eq_base_fase
     stato["equity_iniziale_fase"] = eq_base_fase
+    # Non si nasconde un dato ricostruito: chi legge lo stato deve sapere che il profitto di
+    # questa fase e' misurato da una base inventata oggi, non da quella vera.
+    stato["base_fase_ricostruita"] = base_fase_ricostruita
     stato["giorno_chiave"] = giorno_corrente_chiave
 
     if cfg["modalita"] == "libero":

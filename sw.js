@@ -710,7 +710,7 @@
 //            selezionato: maniglia = RIDIMENSIONA, corpo = SPOSTA, tutt'e due con storia;
 //            disegno non selezionato = pan del grafico (il click seleziona); bloccato = non
 //            si tocca. Aggiunto il terzo punto (estensione di Fibonacci) allo spostamento.
-const CACHE_NAME = "forex-backtest-lab-v2.2.206";
+const CACHE_NAME = "forex-backtest-lab-v2.2.207";
 // LE PAGINE CHE SI POSSONO APRIRE COL DITO. Devono stare qui TUTTE: una pagina assente da questo
 // elenco non ha una copia sul dispositivo, e una navigazione che non trova la copia e non trova la
 // rete finisce sulla pagina di errore del sistema. MISURATO il 17 ottobre 2026 dentro l'APK: il

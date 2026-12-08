@@ -1135,5 +1135,6 @@
   },
   "avvisi_sicurezza": [
     "sullo specchio Desktop (trading/backtest app/applicazione) esistono file con chiavi API: API KEY ANTHROPIC.txt e API_KEY_GENERALE-OMNIROUTE.txt - non committati, da spostare"
-  ]
+  ],
+  "nota_board": "STORICO (30 novembre 2026). La board attuale della squadra OC+CC e' cervello/SQUADRA/BOARD.json, con regole in REGOLE.md e strumento strumenti/squadra.py. Questo file resta come storico delle 60 schede F0-F6."
 }

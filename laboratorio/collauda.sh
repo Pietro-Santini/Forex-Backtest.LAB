@@ -133,11 +133,29 @@ if [ "$VELOCE" -eq 0 ]; then
   passo profili_rischio_esecutore "$PY" -m pytest -q laboratorio/ricerca_strategie/profili_rischio_esecutore_test.py
   passo esiti_condivisi_fonte "$PY" -m pytest -q laboratorio/ricerca_strategie/esiti_condivisi_dichiara_fonte_test.py
   passo conti_demo_autorizzati "$PY" -m pytest -q laboratorio/ricerca_strategie/conti_demo_autorizzati_test.py
+  passo conto_challenge_impostazioni "$PY" -m pytest -q laboratorio/ricerca_strategie/conto_challenge_impostazioni_test.py
+  # Il pip che la gestione delle uscite non conosceva: senza manifesto era {} per TUTTI gli
+  # asset, quindi soglia di rumore 0 (ogni oscillazione = struttura rotta) e break-even
+  # esattamente sull apertura. Misurato l 8 dicembre 2026: 421 decisioni di chiusura contro
+  # 5 break-even e 6 trailing in un giorno.
+  passo pip_convenzione_uscite "$PY" -m pytest -q laboratorio/ricerca_strategie/pip_convenzione_uscite_test.py
+  # Il break-even che non chiude piu a zero euro: il pareggio NETTO copre la commissione
+  # misurata (XAUUSD 5,18 pip, dove il margine vecchio era 0,1 pip) e sopra quello sta un
+  # guadagno dichiarato. La valuta di QUOTAZIONE decide il cambio: su USDJPY sbagliarla
+  # darebbe un pareggio centosessanta volte piu piccolo, senza nessun errore.
+  passo costi_uscita_break_even "$PY" -m pytest -q laboratorio/ricerca_strategie/costi_uscita_test.py
+  # Una posizione ANCORA APERTA non deve ricevere WIN/LOSS/BE: misurato da OpenCode l'8
+  # dicembre 2026 che nel file generato 28 posizioni aperte su 50 erano etichettate
+  # WIN=13 LOSS=15, cioe' il win rate si calcolava su trade non finiti.
+  passo ml_esito_posizione_aperta "$PY" -m pytest -q laboratorio/ricerca_strategie/test_ml_post_trade_esito_aperta.py
   # La seconda verifica (REGOLE.md 2.2). ISOLATO: lavora su una copia temporanea della board,
-  # quindi il suo esito non cambia quando qualcuno chiude un task. cervello/SQUADRA/
-  # test_squadra.py NON entra qui finche' non e' isolato allo stesso modo: misurato l'8
-  # dicembre 2026 che va da 18/18 a 6 falliti su 18 solo perche' un task passa a "fatto".
+  # quindi il suo esito non cambia quando qualcuno chiude un task.
   passo squadra_seconda_verifica "$PY" -I cervello/SQUADRA/test_verifica_cc.py
+  # Lo strumento della squadra. Stava fuori dal giro perche' l'8 dicembre 2026 andava da
+  # 18/18 a 6 falliti su 18 solo perche' un task passava a "fatto": leggeva la board VERA.
+  # Ora e' isolato (tempfile.mkdtemp + --radice) e misurato 18/18 con la board in questo
+  # stato, quindi entra: un banco che non gira non protegge niente.
+  passo squadra_strumento "$PY" -I cervello/SQUADRA/test_squadra.py
   # Il risvegliatore: se si rompe, la squadra torna muta e nessuno se ne accorge, perche'
   # una bacheca che nessuno legge non da' errori. Il banco NON lancia OpenCode: legge il
   # formato della bacheca vera, il segnalibro e il percorso del CLI.

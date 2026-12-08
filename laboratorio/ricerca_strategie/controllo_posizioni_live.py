@@ -632,7 +632,75 @@ def progresso_r(pos: dict) -> float | None:
     return segno * (attuale - apertura) / r
 
 
-def decidi_breakeven(pos: dict, struttura: dict, pip: float | None) -> dict | None:
+def leggi_cambi(fetch, valuta_conto: str | None) -> dict:
+    """I cambi dalla valuta del conto a quelle in cui gli strumenti quotano.
+
+    Serve per tradurre una commissione in EUR in una distanza di PREZZO (vedi costi_uscita.py).
+    Si chiede al ponte una coppia per valuta, e quello che non risponde resta FUORI dal dict: a
+    quel punto `distanza_pareggio_netto` ritorna None e il break-even torna al comportamento di
+    prima, dichiarato nel motivo. Mai un cambio inventato: su USDJPY usare EURUSD invece di
+    EURJPY sbaglia il pareggio di centosessanta volte, e senza dare errore.
+    """
+    conto = (valuta_conto or "EUR").strip().upper() or "EUR"
+    cambi = {conto: 1.0}
+    for valuta in ("USD", "JPY", "GBP", "CHF"):
+        if valuta == conto:
+            continue
+        try:
+            q = get_json(fetch, f"{BRIDGE}/quote?symbol={conto}{valuta}")
+        except Exception:
+            continue
+        prezzo = q.get("bid") if isinstance(q, dict) else None
+        if isinstance(prezzo, (int, float)) and prezzo > 0:
+            cambi[valuta] = float(prezzo)
+    return cambi
+
+
+# Il controllo delle posizioni legge SOLO candele M1 (vedi `leggi_m1`): il timeframe con cui
+# misurare la scala del mercato per il guadagno di break-even e' quindi M1, dichiarato qui e non
+# indovinato dentro la chiamata. Se un giorno questo giro leggesse un altro timeframe, questa
+# costante va cambiata con esso, altrimenti il guadagno resterebbe tarato sul timeframe sbagliato.
+TIMEFRAME_CONTROLLO = "M1"
+
+
+def movimento_a_favore(pos: dict) -> float | None:
+    """Quanto prezzo la posizione ha GIA' percorso A FAVORE, in prezzo. None se manca un dato,
+    0 o negativo se e' in perdita.
+
+    Serve come TETTO al guadagno di break-even: si blocca una frazione di quello che il mercato
+    ha concesso, non di quello che si spera (vedi QUOTA_PERCORSO in costi_uscita.py)."""
+    apertura, attuale = pos.get("price_open"), pos.get("price_current")
+    lato = lato_posizione(pos)
+    if lato is None or not isinstance(apertura, (int, float)) or not isinstance(attuale, (int, float)):
+        return None
+    segno = 1 if lato == "buy" else -1
+    return segno * (attuale - apertura)
+
+
+def calcola_stop_di_pareggio(asset, lato: str, apertura: float, pip: float | None,
+                             cambi, timeframe: str | None = None,
+                             movimento_percorso: float | None = None):
+    """Lo stop di pareggio NETTO da costi_uscita, o None se non e' calcolabile.
+
+    L'import sta dentro la funzione di proposito: questo file gira H24 sul PC del proprietario,
+    e un modulo in piu' importato in testa che un giorno non c'e' fermerebbe la gestione delle
+    posizioni aperte. Senza costi_uscita si torna al comportamento di prima, dichiarato nel
+    motivo, invece di non girare affatto.
+    """
+    try:
+        from costi_uscita import stop_di_pareggio
+    except Exception:
+        return None
+    try:
+        return stop_di_pareggio(asset, lato, apertura, pip, cambi,
+                                timeframe=timeframe or TIMEFRAME_CONTROLLO,
+                                movimento_percorso=movimento_percorso)
+    except Exception:
+        return None
+
+
+def decidi_breakeven(pos: dict, struttura: dict, pip: float | None,
+                     cambi=None) -> dict | None:
     """None = nessuna azione. Sposta lo stop all'entrata (+ un margine minimo di 0,1 pip A
     FAVORE, mai contro: altrimenti lo spread da solo potrebbe far risultare una piccola
     perdita netta su un trade "a pareggio") quando: sono stati percorsi almeno
@@ -649,8 +717,27 @@ def decidi_breakeven(pos: dict, struttura: dict, pip: float | None) -> dict | No
     apertura = pos.get("price_open")
     if lato is None or not isinstance(apertura, (int, float)):
         return None
-    margine = 0.1 * pip if isinstance(pip, (int, float)) and pip > 0 else 0.0
-    nuovo_sl = apertura + margine if lato == "buy" else apertura - margine
+    # IL PAREGGIO NON E' IL PREZZO DI ENTRATA (8 dicembre 2026, richiesta del proprietario:
+    # «devi calcolare la distanza fra il livello 0 euro assoluto e il vero prezzo di chiusura
+    # che sarebbe al prezzo di entrata», e sopra quello «un livello magari di guadagno di 10
+    # pip o 20 pip o 30 pip»). Il margine di 0,1 pip che c'era prima era misurato insufficiente
+    # su XAUUSD di cinquantadue volte: il pareggio netto la' vale 5,18 pip, perche' deve coprire
+    # 4,77 EUR di commissione per lotto su un contratto da 100 oz. Lo spread NON si somma: e'
+    # gia' dentro il prezzo di apertura (misurato su 14 deal veri, vedi costi_uscita.py).
+    # Dove l'asset non e' fra quelli con costi dichiarati si tiene il comportamento di prima,
+    # scritto nel motivo, invece di inventare un costo che non e' stato misurato.
+    simbolo = pos.get("symbol")
+    percorso = movimento_a_favore(pos)
+    netto = calcola_stop_di_pareggio(simbolo, lato, apertura, pip, cambi,
+                                     TIMEFRAME_CONTROLLO, percorso)
+    if netto is not None:
+        nuovo_sl = netto["stop"]
+        motivo_costi = netto["motivo"]
+    else:
+        margine = 0.1 * pip if isinstance(pip, (int, float)) and pip > 0 else 0.0
+        nuovo_sl = apertura + margine if lato == "buy" else apertura - margine
+        motivo_costi = (f"costi di uscita non dichiarati per {simbolo!r}: margine storico di "
+                        f"0,1 pip ({margine:.5g}), che NON copre commissioni misurate")
     sl_attuale = pos.get("sl")
     if isinstance(sl_attuale, (int, float)) and sl_attuale:
         gia_oltre = (sl_attuale >= nuovo_sl) if lato == "buy" else (sl_attuale <= nuovo_sl)
@@ -660,7 +747,8 @@ def decidi_breakeven(pos: dict, struttura: dict, pip: float | None) -> dict | No
         "nuovo_sl": nuovo_sl,
         "motivo": (f"break-even: {r:.2f}R percorsi a favore (soglia {SOGLIA_R_BREAKEVEN:.1f}R "
                    "di rischio, non una percentuale fissa del target), struttura confermata "
-                   f"valida verso il target - stop portato a pareggio ({nuovo_sl:.5g})"),
+                   f"valida verso il target - stop portato a pareggio ({nuovo_sl:.5g}). "
+                   + motivo_costi),
     }
 
 
@@ -1113,6 +1201,9 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
 
     convenzioni = carica_convenzioni()
     pip = convenzioni.get("pip_size_dichiarati", {})
+    # I cambi servono a tradurre la commissione (in valuta del conto) in distanza di prezzo per
+    # il break-even netto. Si leggono UNA volta per giro, non per posizione.
+    cambi = leggi_cambi(fetch, account.get("currency"))
     chiuse_oggi = int(stato.get("chiusure", {}).get(oggi, 0))
     cap = max(0, MAX_CHIUSURE - chiuse_oggi)
 
@@ -1364,18 +1455,18 @@ def corsa(fetch=fetch_reale, fetch_post=post_reale, ora_ts: int | None = None,
         azione_tr = None
         azione_sp = None
         if azione_cervello == "MUOVI_BE":
-            azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
+            azione_be = decidi_breakeven(d["pos"], struttura, d["pip"], cambi)
         elif azione_cervello == "ATTIVA_TRAILING":
             azione_tr = decidi_trailing(d["pos"], struttura, d["pip"])
             if azione_tr is None:
-                azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
+                azione_be = decidi_breakeven(d["pos"], struttura, d["pip"], cambi)
         elif azione_cervello == "CHIUDI_ANTICIPATA":
             # Non chiusa (interruttore/tetto/proposta): applica stop profit di protezione
             # basato su livelli precedenti/struttura, mai peggiore (11A+/12A).
             azione_sp = decidi_stop_profit(d["pos"], struttura, progresso, d.get("pip"))
         else:
             # fallback compatibile: logica locale esistente
-            azione_be = decidi_breakeven(d["pos"], struttura, d["pip"])
+            azione_be = decidi_breakeven(d["pos"], struttura, d["pip"], cambi)
             azione_tr = None if azione_be is not None else decidi_trailing(d["pos"], struttura, d["pip"])
         # 11A+/12A: se non si chiude ma la posizione e' vicina al TP e la struttura e'
         # rotta in modo misurato, almeno proteggi con stop profit (mai peggiorare SL).
