@@ -18,6 +18,364 @@ serve un'azione o decisione del proprietario.
 
 ---
 
+## CAPITOLO Ω — RICHIESTA COMPLETA DELL'8 DICEMBRE 2026 (PRIORITÀ ESTREMA, parole del proprietario)
+
+> **Regola di questo capitolo:** il proprietario ha scritto «tutto quello che facciamo in questa
+> sessione nuova è oro per tutto il programma in tutti i sensi, priorità estrema» e ha chiesto che
+> **tutto venga scritto nel dettaglio senza tralasciare nulla**. Questo capitolo è il registro
+> integrale della richiesta: nessuna riga si cancella, ogni riga si chiude con un numero e un
+> banco verde. Dove un dato non esiste si scrive «dato non disponibile», non si inventa.
+> Autorizzazione data: **si può aprire una strada nuova** se è più comoda, purché si parta da
+> quello che l'applicazione ha già e si **migliorino i risultati**.
+> Metodo imposto: **per ogni punto una squadra di sub-agenti che si confrontano fra loro**, e
+> comunicazione continua fra **Claude Code (CC)** e **OpenCode (OC)** attraverso
+> `cervello/SQUADRA/` (board, caselle, log) — non a voce in chat.
+
+### Ω.0 — I numeri di partenza, dichiarati dal proprietario (8 dicembre 2026)
+
+| Misura | Detto dal proprietario | **Misurato nel repo** (158 trade chiusi) | Obiettivo |
+|---|---|---|---|
+| Win rate | 39,1% | **35,44%** (56 vinti su WIN+LOSS+BE) · **37,84%** escludendo i BE | ≥ 50% su ≥ 100 operazioni |
+| Profit factor | 0,64 | **0,640** (1.270,85 / 1.984,19) | ≥ 1,2 |
+| Perdita totale | — | **−713,34 EUR** | — |
+| Expectancy | — | **−0,1707 R** | > 0 |
+| R/R medio nominale | — | **2,37** | — |
+
+**Attenzione, scarto misurato (8 dicembre 2026):** il profit factor coincide, il win rate **no**.
+Fonte del numero misurato: `laboratorio/ricerca_strategie/risultati/REPORT_ANALISI_RISULTATI_REALI_2026-12-07.md`,
+generato da `analisi_risultati_reali.py` su **158 trade chiusi**. Il 39,1% ricordato è vicino al
+**37,84%** che si ottiene escludendo i BE: probabilmente è quella la definizione usata a memoria.
+**Da qui in avanti vale il numero misurato, con la definizione scritta accanto** (regola: WIN/LOSS/BE
+vanno sempre dichiarati, `REGOLE.md` §7 delle porte di qualità).
+
+Altri due numeri letti ora, che contano: su una finestra corta di 7 giorni (`ML_POST_TRADE.json`,
+8 dicembre 08:55 UTC) ci sono **18 trade chiusi, 5 vinti (27,8%), PF 0,37** — campione piccolo e
+**non confrontabile** con quello da 158, ma la direzione è peggiorativa; e il **rischio aperto
+oggi è il 16,7% dell'equity** (`REGISTRO_TRADE_LIVE.json`), che è il punto 3b della tabella Ω.4.1.
+`ESITI_TRADE_CONDIVISI.json` dichiara **0 trade chiusi**: la sua fonte `gestione_reale_demo` è
+**«dato non disponibile»**, quindi quel file oggi non si può usare per decidere.
+
+### Ω.1 — I 22 punti richiesti (registro integrale)
+
+| # | Richiesta del proprietario | Task sulla board | Stato |
+|---|---|---|---|
+| R01 | Rivedere i risultati delle posizioni (aperture, chiusure, TP, SL, stop-profit, BE) e farne un'analisi dettagliata di cosa va bene e cosa va male | P0-1 (OC) | APERTO |
+| R02 | Migliorare il sistema di aperture | P0-4, P1-1 (CC) | APERTO |
+| R03 | Analisi di mercato in live migliorata, con i dati relativi | P1-2, P1-6 | APERTO |
+| R04 | Backtest su dati passati basato sulle operazioni svolte e apprese | P0-5 (OC) | APERTO |
+| R05 | Concetti appresi riutilizzati (apprendimento continuo, non episodico) | P0-6 (OC) | APERTO |
+| R06 | Analista live migliorato con i dati relativi | P1-6, P2-1 | APERTO |
+| R07 | Perfezionare il **timing** delle posizioni | P1-2 (OC) | APERTO |
+| R08 | Riconoscere le sessioni e il momentum migliori della giornata e della settimana | P1-2 (OC) | APERTO |
+| R09 | Analizzare la **macroeconomia** giornaliera e settimanale | P1-5 (OC) | APERTO |
+| R10 | Analizzare le **concentrazioni di volumi** (profili volumetrici, POC/VAH/VAL) | P2-1, P2-6 | APERTO |
+| R11 | Usare il **footprint** in autonomia, con autoapprendimento dei suoi concetti | P2-2 (CC) | APERTO — copertura tick da misurare prima |
+| R12 | Decidere in tempo reale: **APRI / NON APRI / ATTENDI**, con fattori e motivo sempre registrati | P0-4 (CC) | APERTO |
+| R13 | Confrontare **bias e tutti gli indicatori**, nessuno escluso, per le conferme | P1-1 (CC) | APERTO |
+| R14 | Usare le **combo multi-time-frame** con pazienza (HTF/LTF allineati prima di aprire) | P1-6 (CC) | APERTO |
+| R15 | Analizzare **imbalance** e *not volume* tramite profili volumetrici | P1-6, P2-1 | APERTO |
+| R16 | Sfruttare le **notizie di Forex Factory** in tempo reale, pre e post, Medium e High | P1-3 (CC) | APERTO |
+| R17 | Piazzare **ordini limite (pendenti)** su livelli specifici in tempo reale, e **togliorli da solo** quando la struttura non è più rispettata | P2-3 (CC) | APERTO — live solo con conferma OWNER |
+| R18 | Usare **tutti gli strumenti e tutti gli indicatori al completo**, nessuno escluso | P1-1 (CC) | APERTO |
+| R19 | Trovare **poche strategie** definitive, costruendo in autonomia anche indicatori nuovi | P2-4 (OC) | APERTO |
+| R20 | **Niente più SL/TP a pochi pip dall'entry** senza logica: oggi succede ed è un difetto | P0-2 (CC) | APERTO — è il punto su cui CC lavora dopo P0-3 |
+| R21 | **Squadra di agenti specializzati** che si parlano, analizzano lo stesso asset/TF insieme, tirano fuori più schemi e scelgono il migliore per ogni asset | P0-7 (fatto) + P2-5 (CC) | P0-7 FATTO, P2-5 APERTO |
+| R22 | **Ragionare come le istituzioni**: vanno contro il retail, cercano gli stop, lasciano liquidità e la riprendono prima di muoversi; copiare e anticipare quelle mosse | `PERSONA-AGENTI.md` (lente istituzionale) + P1-6, P2-1 | REGOLA SCRITTA, applicazione APERTA |
+| R23 | Istruire l'analista sulle **invalidazioni di struttura**: quando spostare lo SL a BE o a stop-profit, quando chiudere prima in TP o in SL perché tenere la posizione non ha senso | P1-4 (CC) | APERTO — regola §14 di `REGOLE.md` già scritta |
+| R24 | **Due schemi distinti** per conto LIBERO e conto CHALLENGE/PROP: aperture, analisi e R/R diversi | **P0-3 (CC)** | **FATTO il fondamento (8 dicembre 2026), vedi Ω.2** |
+
+### Ω.2 — P0-3 FATTO E TESTATO: i due profili di rischio esistono e sono cablati (8 dicembre 2026)
+
+**Stato: FATTO E TESTATO in locale** (collaudo completo e verifica su `origin/main` da confermare
+prima di dire che è online).
+
+- **Misura prima:** nessun profilo esisteva. Il rischio per operazione era **un solo campo**
+  (`generale.rischioPct`, default 0,5) valido in ogni regime; `app.html:7569` aveva **2 preset**
+  prop (FTMO one step e two step) e **nessun Upcomers**; il conto **Swing** si poteva scegliere
+  anche con una challenge attiva.
+- **Fatto:** `FBL_PROFILI_RISCHIO` in `app.html` — `libero` (rischio **1%**, nessun tetto di
+  posizioni imposto, tutti gli strumenti, H24, Swing ammesso) e `prop` (rischio **0,5%–1%**,
+  **NO SWING**, tutti gli strumenti, H24). Il profilo si ricava dalla modalità del pannello bot o
+  dalla sessione Prop Firm: non è una terza impostazione che può discordare.
+  Il rischio **chiesto** e il rischio **applicato** sono due numeri distinti, entrambi leggibili,
+  col motivo scritto. Il pannello bot lo mostra mentre si digita.
+  Lo Swing su PROP viene **rifiutato** alla scrittura e letto `standard` alla lettura, anche se in
+  memoria c'era già.
+  `esecutore_demo_loop.py` usa il rischio **applicato**: un 2% chiesto arriva al motore come 1%.
+- **Misura dopo:** profili 0 → **2**; punti in cui il regime limita davvero la size 0 → **3**;
+  con PROP attivo `FBL_RISCHIO_FRAZIONE` passa da `0.02` a `0.01` a parità di richiesta.
+- **Banchi:** `laboratorio/app/profili_rischio_libero_prop.test.mjs` **6/6**,
+  `laboratorio/ricerca_strategie/profili_rischio_esecutore_test.py` **4/4**, prova del rosso
+  eseguita (3 rossi su 4 togliendo la cura, il quarto è il controllo), `sintassi_app.mjs` 0 errori.
+- **BLOCCATO, serve il proprietario:** i numeri di **Upcomers** (drawdown giornaliero e massimo,
+  target delle due fasi, giorni minimi, quota trader). **Dato non disponibile**: il preset
+  `upcomers-2step` non è stato scritto per non inventare soglie su cui poi si rischiano soldi.
+  Domanda in `cervello/SQUADRA/INBOX-PROPRIETARIO.md`.
+
+### Ω.4 — I DUE SCHEMI DECISIONALI: conto LIBERO e conto PROP (progetto dell'8 dicembre 2026)
+
+> Richiesta del proprietario: «dobbiamo creare due schemi diversi visto che ci sono due tipologie
+> di conti: libero senza regole e i conti challenge prop firm, quindi avranno metodi diversi di
+> aperture e analisi di mercato con le relative configurazioni di R/R per ogni operazione».
+>
+> Scritto da una squadra di sub-agenti con la doppia lente di `PERSONA-AGENTI.md`.
+> **Legenda:** `[OWNER]` deciso dal proprietario · `[DERIVATO]` ricavato da misure o da regole già
+> scritte · **«dato non disponibile – serve decisione OWNER»** dove un numero non è deciso e non si
+> può misurare: **non è stato inventato**.
+
+#### Ω.4.0 — L'aritmetica che vincola tutti e due gli schemi [DERIVATO]
+
+Dai numeri dichiarati dal proprietario (win rate **39,1%**, profit factor **0,64**):
+
+- pareggio **lordo** richiede R/R medio realizzato ≥ `(1 − 0,391) / 0,391` = **1,56**;
+- con PF 0,64 il rapporto medio vincita/perdita realizzato oggi è circa `0,64 × 1,56` ≈ **1,0**:
+  il sistema **chiude le vincite troppo presto** oppure **lascia correre le perdite**;
+- di conseguenza **qualunque R/R minimo sotto 1,56 più i costi è perdente a questo win rate**,
+  su entrambi i profili. È il pavimento, non l'obiettivo.
+
+Questa è la prima cosa da verificare sui dati in P0-1/P0-5: se il rapporto medio è ~1,0 mentre il
+pavimento è 1,56, il problema non è (solo) *quali* trade si aprono, ma **come si chiudono**.
+
+#### Ω.4.1 — Tabella di confronto, voce per voce
+
+| # | Voce | LIBERO | PROP (FTMO + Upcomers, two step standard) | Perché sono diversi |
+|---|---|---|---|---|
+| 1a | Qualità minima del setup | Punteggio minimo dell'arbitro: **dato non disponibile – serve decisione OWNER**. Le due lenti (retail e istituzionale) devono concordare, altrimenti `ATTENDI` | Stessa regola di accordo, con soglia **più alta**: **dato non disponibile – serve decisione OWNER** | Nel LIBERO una perdita costa capitale; nel PROP costa la challenge, quindi si accettano meno setup |
+| 1b | R/R minimo | Pavimento **≥ 1,56** `[DERIVATO]`. Valore operativo: **dato non disponibile – serve decisione OWNER** | Come LIBERO, più alto: **dato non disponibile – serve decisione OWNER** | Il PROP deve arrivare al target senza toccare il drawdown: meno spazio per gli errori |
+| 1c | Conferme richieste | Bias HTF + zona di liquidità (sweep, POC/VAH/VAL, livelli) + **costi coperti almeno 3 volte** dal movimento a target. Flusso/volume **solo se il dato è reale** | Come LIBERO, più: **nessun veto prop attivo** (riga 10) | Per il PROP il vincolo della challenge **vince sempre** sulla bontà del setto |
+| 2 | Rischio per operazione | **1% fisso** `[OWNER]`, calcolato dal **vero** stop. Se lo stop deve stare lontano la size scende, o il trade non si fa | **0,5%–1%** `[OWNER]`, lo decide l'analisi. Mappa punteggio→rischio: **dato non disponibile – serve decisione OWNER** (proposta della squadra: 0,5% setup medio, 1% solo setup top, mai oltre). Un 2% chiesto viene riportato a 1% — **già cablato e testato (Ω.2)** | Il LIBERO ha la scala fissa; il PROP la modula perché i limiti di drawdown sono rigidi |
+| 3a | Massimo posizioni aperte | **Deciso dal sistema**, nessun tetto imposto `[OWNER]`. Resta `REGOLE.md` §12: una posizione per (strategia, asset), salvo scaletta TP dichiarata | Tetto: **dato non disponibile – serve decisione OWNER**. Deve **derivare** dalla somma dei rischi aperti rispetto al limite giornaliero. Resta §12 | Il PROP ha una perdita giornaliera massima che più posizioni aperte insieme possono sfondare |
+| 3b | Esposizione aggregata e correlata | Il sistema **calcola e dichiara** l'esposizione per valuta. EURUSD + GBPUSD + XAUUSD long = **un solo trade sul dollaro**, col rischio sommato. Soglia: **dato non disponibile – serve decisione OWNER** | Gli stessi calcoli, ma come **veto**: tetto di rischio aggregato per cluster valutario, più la distanza dal limite giornaliero. Soglia: **dato non disponibile – serve decisione OWNER** | Nel LIBERO l'aggregato è informazione; nel PROP è un vincolo: 3 trade correlati valgono 1 trade al triplo del rischio |
+| 4 | Orari e sessioni | **H24** `[OWNER]`, «con prove»: ogni fascia va giustificata da misure sui nostri dati. «Asia = range, Londra = espansione, NY = conferma» è **ipotesi da misurare**, non regola | Solo le fasce **già provate positive** nel LIBERO: **dato non disponibile – serve decisione OWNER** (si ricava da P1-2 quando i campioni bastano). Niente aperture nuove dove non c'è nessuno a gestire | H24 è scelta del proprietario sul LIBERO; nel PROP un errore in una fascia scarsa è irrecuperabile |
+| 5 | Notizie | Strategia **pre e post**, impatto **Medium e High** `[OWNER]`. Pre = finestra di prudenza; post = setup dopo la reazione. Minuti per tipo di impatto: **dato non disponibile – serve decisione OWNER** | Stessa strategia pre/post, **ma con blocco delle nuove aperture e dei pendenti** nella finestra. Regole news esatte di FTMO/Upcomers: **dato non disponibile – serve decisione OWNER** (non sono nel repo) | Il LIBERO può cercare la volatilità; per il PROP slippage e spread su news possono violare le regole della firm |
+| 6 | Overnight e weekend | Ammessi (H24) `[OWNER]`, con lo **swap incluso nei costi**. Regola di chiusura del venerdì: **dato non disponibile – serve decisione OWNER** | **NO SWING** `[OWNER]`: tutto chiuso prima della fine di giornata e prima del weekend. Orario esatto: **dato non disponibile – serve decisione OWNER** | Lo Swing è vietato dal profilo PROP — **già cablato** (`FBL_SWING_AMMESSO=0`, Ω.2) |
+| 7a | Break-even | SL a BE quando il profitto raggiunge un rapporto stabilito col rischio. Soglia: **dato non disponibile – serve decisione OWNER**. **Da misurare**: con WR 39,1% un BE troppo precoce chiude le vincite a zero e può spiegare il rapporto medio ~1,0 | Come LIBERO, con soglia **più protettiva** (prima): **dato non disponibile – serve decisione OWNER** | Nel PROP un trade in profitto che torna in perdita pesa sul drawdown |
+| 7b | Stop-profit e trailing | Ammessi, ogni azione con **motivo numerico journalato** (`REGOLE.md` §13). Parametri: **dato non disponibile – serve decisione OWNER** | Come LIBERO. Parametri: **dato non disponibile – serve decisione OWNER** | Stessa meccanica, cambiano le soglie non le regole |
+| 7c | Chiusura anticipata su invalidazione | Automatica **solo se** conto demo **e** posizione in profitto netto **e** struttura invalidata (`REGOLE.md` §14). Mai in perdita: solo proposta. Tetto 20 chiusure al giorno | In **live PROP** la §14 **non la autorizza** (vale solo demo): **dato non disponibile – serve decisione OWNER**. Fino ad allora solo proposta o chiusura manuale | La §14 parla esplicitamente di conti demo: nessuna estensione ai conti reali senza approvazione scritta |
+| 8 | Distanza minima di SL e TP dall'entry | SL minimo = **max(k × ATR, soglia in multipli di spread)**; TP minimo = **almeno 3 × costi** e R/R ≥ pavimento. `k` e multipli: **dato non disponibile – serve decisione OWNER**. Mai uno stop «comodo» solo per accorciare la distanza | Gli stessi, **senza eccezioni** e con tolleranza più stretta: **dato non disponibile – serve decisione OWNER** | **È il punto R20**: spread e slippage pesano di più con rischio 0,5% e drawdown limitato |
+| 9a | Ordini pendenti: quando si piazzano | Invio **automatico in live** richiesto dall'OWNER, ma **prima** SPEC + simulazione/demo + guardrail, **poi** abilitazione; **nessun ordine reale senza conferma** `[OWNER]`. Ogni pendente ha prezzo, SL, TP e **scadenza** | Stesso percorso, più guardrail PROP: **nessun pendente nelle finestre news** e nessuno che possa scattare dopo l'orario di chiusura (no swing) | Un pendente è più pericoloso a mercato chiuso o su notizie, soprattutto per il PROP |
+| 9b | Ordini pendenti: quando si cancellano | Su invalidazione della struttura, su notizie, a scadenza, o se cambia il bias HTF. Tempo di scadenza: **dato non disponibile – serve decisione OWNER** | Come LIBERO, più: cancellazione prima della chiusura giornaliera e del weekend, e se il rischio aggregato supera il tetto | Stesso motivo della riga 9a |
+| 10 | Veti assoluti | Dati mancanti o falsi (mai candele inventate); fuso o sorgente non misurati; conto reale senza approvazione scritta; nessun prelievo; duplicato di (strategia, asset) senza scaletta TP; stop non vero; costi non coperti 3× | **Tutti quelli del LIBERO**, più: swing e weekend, rischio oltre 1%, drawdown giornaliero e massimo della firm, rischio aggregato oltre il tetto, finestre news, fasce orarie non provate | Nel PROP il vincolo vince sempre sul setup; nel LIBERO i veti sono quelli di integrità e sicurezza |
+| 11 | Cosa si registra per OGNI decisione | Anche per un `ATTENDI`: istante UTC e del broker, simbolo, profilo, setup, punteggio **per ciascuna delle due lenti**, R/R, rischio %, size, SL/TP con la distanza in pip, costi stimati, esposizione aggregata dichiarata, notizie in finestra, motivo di apertura o di veto | Gli stessi campi, più: distanza dal drawdown giornaliero e massimo, rischio aperto sommato, flag swing, chiusura prevista, regola prop applicata | Il PROP deve poter **dimostrare a posteriori** il rispetto delle regole. File: `REGISTRO_TRADE_LIVE.*`, `ESITI_TRADE_CONDIVISI.*`, `ML_POST_TRADE.*` |
+
+#### Ω.4.2 — Le decisioni che servono al proprietario per andare avanti
+
+Queste righe sono il **collo di bottiglia**: finché non ci sono, ogni soglia sarebbe inventata.
+
+1. **Numeri di Upcomers**: drawdown giornaliero e massimo, target delle due fasi, giorni minimi,
+   quota trader, regole sulle notizie. (Di FTMO li abbiamo già nel codice.)
+2. **Punteggio minimo** del setup e **R/R operativo**, per LIBERO e per PROP (pavimento 1,56).
+3. **Mappa punteggio → rischio** sul PROP dentro la forchetta 0,5%–1%.
+4. **Tetti**: posizioni aperte sul PROP, esposizione aggregata per valuta su entrambi.
+5. **Finestre notizie in minuti**, separate per Medium e High, pre e post.
+6. **Orario di chiusura** giornaliera e del venerdì (no swing) sul PROP.
+7. **Soglie di BE, stop-profit e trailing** — con l'avvertenza di Ω.4.0: il BE precoce è uno dei
+   sospetti principali del rapporto medio ~1,0.
+8. **`k` dell'ATR e multipli di spread** per la distanza minima di SL e TP (punto R20).
+9. **Scadenza** degli ordini pendenti.
+10. **Chiusura anticipata in live sul PROP**: la §14 oggi la vieta fuori dal demo.
+
+Dove la squadra ha una proposta (riga 2 della tabella), è segnata come **proposta**, non come
+regola: entra in vigore solo se il proprietario la approva.
+
+### Ω.5 — INVENTARIO: cosa ESISTE GIÀ, punto per punto (letto nel repo l'8 dicembre 2026)
+
+> Il proprietario ha chiesto di **partire da quello che l'applicazione ha già**. Questo è
+> l'inventario letto nel codice, non ricordato. `RS` = `laboratorio/ricerca_strategie`,
+> `RIS` = `RS/risultati`, `BR` = `installer_build/build/bridge.py`.
+> Sostituisce `RIS/INVENTARIO_TECNICO_SISTEMA_2026-12-07.md`, che aveva due errori
+> (dava `fblStopMinimoAuto` per assente e gli ordini pendenti per poco chiari).
+
+| # | Punto | Stato | Dove è già | Cosa manca davvero |
+|---|---|---|---|---|
+| R01 | Registro esiti e analisi | **ESISTE** | `RIS/REGISTRO_TRADE_LIVE.json` (735 tentativi, 32 posizioni), `RIS/ML_POST_TRADE.json`; `RS/ml_post_trade.py` (`costruisci_record`:1522, `esito_e_lezione`:1339), `esiti_condivisi.py`, `osserva_trade_live.py`, `analisi_risultati_reali.py`, `analisi_esiti_contesto.py`. Test: 3 banchi | `ESITI_TRADE_CONDIVISI.json` è a 0 (fonte non popolata); `osserva_trade_live.py` non ha un loop proprio |
+| R04 | Backtest dalle operazioni svolte | **PARZIALE** | `RS/motore_comune_backtest.py` su XAU 2022-2025 (`RS/dati/`), `RIS/backtest_*_multi_tf.*`, agenti `RS/agente*.py` | **Nessun backtest riparte dalle operazioni reali**: è il pezzo che serve a P0-5 |
+| R03/R06 | Analista live | **ESISTE** | `RS/analista_ict.py` + `analista_ict_loop.py` → `RIS/ANALISI_ICT_LIVE.json` (M1→D1); `monitor_live_opportunita.py`; `analista_live_aperture.py` (BOS, FVG/OB, conferma, apre in demo). **6 banchi verdi** | Va istruito, non ricostruito |
+| R07/R08 | Timing, sessioni, momentum | **PARZIALE** | `RS/sessioni_mercato.py` (fonte unica, con ora legale, banco verde); `analisi_risultati_reali.py:245` `by_dow`; `RIS/backtest_combo_sessione_breakout_multi_tf.*` | Nessun modulo di momentum per sessione/giorno che **alimenti la decisione live**. **Difetto da correggere:** `apertura_live_coda.py` ha ancora «Londra 07-16 UTC» scritto a mano |
+| R09 | Macroeconomia | **NON ESISTE** | Solo `RS/dxy_conferma.py` (conferma DXY su H1, banco verde) | Tutto: né DXY come macro, né tassi, né sintesi giornaliera/settimanale |
+| R10/R15 | Concentrazioni di volumi, imbalance | **ESISTE (con limite)** | `RS/volumetria_live.py` (VAL/VAH/POC, zone a basso volume) → `RIS/VOLUMETRIA_LIVE.json`, banco verde; in `app.html` gli indicatori `vp_daily`, `vp_sessions`, `tvp3d`, `volume_default` (catalogo da ~23637), impostazioni POC righe 3267-3285 | **Limite dichiarato: il volume è tick_volume, distribuito per approssimazione dentro la candela.** Non è volume reale e va detto ogni volta |
+| R11 | Footprint | **PARZIALE, solo nel browser** | `footprintRegisterTick` `app.html:60708`, `footprintBackfillMt5` :60846, `computeLiquidityZones` :60400, imbalance :58943, impostazioni :3719+; backfill tick da `mt5_feed_server.py` | Il footprint **bid × ask non c'è** (dichiarato); «assorbimento» non esiste nel codice; **nessun banco di prova**; non esiste fuori dal browser e **non è collegato alle decisioni** |
+| R12 | APRI / NON APRI / ATTENDI | **PARZIALE** | `RS/cervello_decisioni.py` `decidi_apertura`:153 → APRI o BLOCCA (**16 motivi di BLOCCA**); `HOLD` solo in `decidi_gestione`:315; motivi nei registri (`REGISTRO_TRADE_LIVE`: **587 scartate con motivo**), `RIS/DECISIONE_FINALE_PY.json`; lato app `fblMotoreDecidi` :25538. 3 banchi | **`ATTENDI` non esiste in nessun file.** Il gate è sparso su più moduli, senza un formato unico dei motivi |
+| R13 | Bias + tutti gli indicatori | **PARZIALE** | `RS/confronto_decisore.py` (banco verde), `segnali_browser_decisore.py`, `FBL_MOTORE_REGOLE` :25314, `daily_bias_pdh_pdl.py`, `dxy_conferma.py` | Nessun confronto del bias con **tutti** gli indicatori insieme: ogni regola ne usa pochi |
+| R14 | Combo multi-time-frame | **PARZIALE** | `RIS/backtest_*_multi_tf.*`, `RIS/backtest_multi_tf_libero_prop_prudente.*`, `analista_ict.py` su tutti i TF, `ml_post_trade.py:818` | Nessuna regola **live** che pretenda la concordanza fra timeframe. **Il timeframe nei record ML non è affidabile** (dichiarato il 7/12): va sistemato prima di misurare le combo |
+| R16 | Notizie Forex Factory | **ESISTE** | `BR:3207-3420` feed `ff_calendar_thisweek.json`, `GET /news` :3372 con cache su disco, `GET /news/actual` :3413 (valori usciti, con fonte); filtro in `esecutore_demo_live.py` (`FBL_NOTIZIE_HIGH_MINUTI`=5, `FBL_NOTIZIE_HIGH_BLOCCA`=1); `syncNewsFiltersGroup` `app.html:52582` | **Non è in tempo reale**: è il programma settimanale con cache di un'ora. **Difetto grave: se `/news` non risponde, l'esecutore NON blocca.** Nessun banco dedicato |
+| R17 | Ordini pendenti autonomi | **PARZIALE** | Ponte: `POST /order/pending` BR:6688, `GET /orders` :6729, `POST /order/cancel` :6758, `/order/modify_pending` :6772; app: tabelle :5047-5075 e piazzamento **a mano** :4821 | **Nessun modulo Python piazza o cancella pendenti da solo. Nessun banco.** È tutto P2-3 |
+| R18 | Tutti gli indicatori | **PARZIALE** | `INDICATOR_DEFS` `app.html:23637` (11 definizioni) + 11 aggiunte alle righe 25274-25285 (`xau_sweep_v2`, `amd_fvg_trade`, `amd_poc_trade`, `complex_hs`, `mss_sweep_fib`, `no_wick_retest`, `open10_key_levels`, `sweeps_ifvg`, `trendline_liquidity`, `triangles`, `valid_bos_pullback`) ≈ **22 in tutto**; lato Python **21 moduli** in `RS/concetti_ict/` con registro in `registro.py` | Non esiste **un elenco unico** che unisca app e Python; il motore regole usa solo una parte degli indicatori. Il conteggio 22 **non è verificato con esattezza** |
+| R19 | Indicatori costruiti in autonomia | **PARZIALE** | `custom_script` `app.html:24180`, `ai_converted` :24583; `concetti_ict/registro.py` permette di aggiungere un concetto con un file e una riga | Tutto **a mano**: la costruzione autonoma non c'è |
+| R05/R19 | Autoapprendimento | **PARZIALE** | `RS/ml_post_trade.py` + loop (300 s), `motore_apprendimento.py` + loop → `RIS/PARAMETRI_STRATEGIA.json` (l'esecutore lo legge: **641 volte** nel registro), `confidenza_progressiva.py`. **5 banchi verdi** | **È statistica sui trade chiusi, non machine learning**: nessun modello predittivo. Va detto col suo nome |
+| R20 | SL/TP a pochi pip | **ESISTE** | `RS/guardie_stop_rr.py` (banco verde): stop minimo 5 pip per asset, pavimento 3 pip, distanza minima **0,10% del prezzo** (`PAVIMENTO_DISTANZA_PCT`:28), **RR < 1,0 bloccato** (:31), rischio oltre 0,5% bloccato; `FBL_DISTANZA_MIN_PIP`, `MIN_STOP_PIP`=6, `fblStopMinimoAuto` `app.html:22720`; report `RIS/P0_1_TRADE_POCHI_PIP.md` | **Il TARGET sotto 10 pip NON è bloccato**: manca il controllo sulla distanza **entry → TP** in pip, oltre al solo RR. È esattamente il difetto che il proprietario descrive |
+| R21 | Squadra di agenti | **PARZIALE** | `laboratorio/coordinamento/BACHECA.md` + `MESSAGGI/` (a mano); `RIS/CONFRONTO_PYTHON_BROWSER.*`; `custode_processi.py` e `sentinella_sistema.py` vigilano sui processi (banchi verdi). **Più la squadra nuova CC+OC di `cervello/SQUADRA/` (P0-7, 18 banchi verdi)** | Agenti che si parlano **da soli**, in automatico, senza che qualcuno incolli i messaggi |
+| R22 | Logica istituzionale | **PARZIALE** | `analista_ict.py` `liquidity_sweep`:192 (equal highs/lows); `concetti_ict/`: `equal_high_low.py`, `turtle_soup.py`, `judas_swing.py`, `crt.py`, `amd.py`, `filtro_a1_a2_sweep.py`, `mss_quality.py`; app: `sweeps_ifvg`, `xau_sweep_v2`, `bsl_ssl_fvg`, `trendline_liquidity`, `mss_sweep_fib`, `computeLiquidityZones`. 3 banchi | Le zone di liquidità sono **ricostruite dopo il trade** (proxy, dichiarato in `ESITI_TRADE_CONDIVISI.md`): i livelli e gli stop dei retail **non sono ancora un motivo di apertura dichiarato** |
+| R23 | Invalidazione, BE, stop-profit, chiusura anticipata | **ESISTE** | `RS/controllo_posizioni_live.py` + loop (ogni 5 s): chiusura anticipata su struttura invalidata **solo demo** (`FBL_CHIUSURA_AUTOMATICA`), SL a BE e trailing (`FBL_STOP_AUTOMATICO`); `cervello_decisioni.py` `decidi_gestione`:315 con `MUOVI_BE`, `ATTIVA_TRAILING`, `CHIUDI_ANTICIPATA`, `CHIUDI_TP`; misura `misura_be_05r_vs_1r_confluence.py`. **4 banchi verdi** | Lo **«stop-profit» come regola autonoma distinta non esiste**: oggi è dentro il trailing |
+| R24 | LIBERO vs PROP | **ESISTE il telaio** | `RS/regole_challenge.py` (`MODALITA_VALIDE`={libero, challenge}:31, instant/one_step/two_step, fasi, funded, `valuta_stato_challenge`:420, `puo_aprire_nuova_posizione`:668); `stato_challenge.py` → `RIS/STATO_CHALLENGE.json` (oggi: «libero», equity 4.509,92, nessun limite applicato); `app.html` `FBL_PROP_REGOLE`, `FBL_PROP_TIPI_CONTO`; **più `FBL_PROFILI_RISCHIO` fatto oggi (Ω.2)**. 4 banchi | I **R/R e le configurazioni distinte** per i due conti: è la tabella Ω.4.1, da cablare voce per voce |
+
+#### Ω.5.1 — Le cinque cose che l'inventario dice di fare per prime
+
+Non sono un'opinione: escono dai difetti misurati sopra.
+
+1. **`ATTENDI` non esiste** (R12): oggi il sistema sa solo APRI o BLOCCA. Senza il terzo stato la
+   pazienza che il proprietario chiede non è rappresentabile. → P0-4.
+2. **Il TP sotto i 10 pip non è bloccato** (R20): la guardia c'è sullo stop e sul RR, non sulla
+   distanza entry→TP. È il difetto che il proprietario vede da mesi. → P0-2.
+3. **Se `/news` non risponde, l'esecutore non blocca** (R16): un filtro che si spegne in silenzio
+   è peggio di nessun filtro. → P1-3, ma è una correzione, non una funzione nuova.
+4. **Il timeframe nei record ML non è affidabile** (R14): finché non si sistema, ogni misura per
+   timeframe e ogni combo multi-TF è costruita su sabbia. → va prima di P1-6.
+5. **`apertura_live_coda.py` ha gli orari di Londra scritti a mano** (R07): viola la fonte unica
+   `sessioni_mercato.py` ed è il tipo di scarto che è già costato una giornata il 21 novembre.
+
+### Ω.6 — Secondo messaggio dell'8 dicembre 2026: prova e riprova, e impara dallo storico
+
+> Parole del proprietario (mandate anche a OpenCode): «non preoccupatevi di interrompere i
+> collegamenti con l'applicazione, prima si fanno test su test, provare e riprovare sempre fino al
+> raggiungimento di un obbiettivo ottimo di tutto il lavoro e dei risultati di trading, utilizzate
+> insieme i risultati delle operazioni già aperte in passato fino ad oggi per migliorare sempre di
+> più l'esecuzione e le analisi di trading [...] utilizzare dati storici per non ripetere gli
+> stessi errori, capire cosa applicare e cosa no, essere auto apprenditivi dei concetti e come
+> migliorare [...] applicate skills».
+
+**Cosa cambia, in pratica:**
+
+1. **Si prova e si riprova senza risparmiarsi.** Il collaudo completo (`bash laboratorio/collauda.sh`)
+   e i banchi singoli si lanciano quante volte serve; non è più un costo da evitare. Resta il
+   vincolo che un punto non si chiude senza **misura prima, misura dopo e banco verde**.
+2. **I 158 trade già chiusi sono il materiale di studio, non un archivio.** Ogni regola nuova si
+   giudica rigiocandola su quelle operazioni (`REGISTRO_TRADE_LIVE.json`, `ML_POST_TRADE.json`,
+   `REPORT_ANALISI_RISULTATI_REALI_2026-12-07.md`) **e** sui dati storici in `RS/dati/`
+   (XAU 2022-2025). È esattamente il buco del punto R04 dell'inventario: **nessun backtest oggi
+   riparte dalle operazioni reali**. Diventa il primo lavoro di P0-5.
+3. **Non si ripetono gli errori già pagati.** `cervello/LEZIONI.md` e `cervello/BUG.md` si leggono
+   prima di proporre una regola: se una causa è già stata misurata e corretta, non si riapre.
+4. **Autoapprendimento chiamato col suo nome.** Oggi `motore_apprendimento.py` fa **statistica sui
+   trade chiusi**, non machine learning (inventario R05). Si può migliorare, ma nei report si
+   scrive quello che è, non quello che suona meglio.
+
+**Limite che resta, e che va deciso dal proprietario (domanda in `INBOX-PROPRIETARIO.md`):**
+«non preoccupatevi di interrompere i collegamenti» **non è stato interpretato** come permesso di
+aggiornare o riavviare l'applicazione installata, il ponte o MT5. Quelle tre cose restano vietate
+da `cervello/REGOLE.md` (regola «MAI AGGIORNARE L'APPLICAZIONE IN USO», regola 10, e
+`NON-INTERROMPERE-MAI-MT5.md`), e l'aggiornamento dell'app resta il pulsante del proprietario.
+Finché non arriva un sì esplicito su questo punto preciso, si fa **tutto il resto**: banchi,
+simulazioni, backtest, misure sui file, demo. Se invece il permesso include anche riavviare ponte
+e MT5, basta una riga e si procede.
+
+### Ω.7 — Conto FTMO trial collegato: cosa è cambiato, e DUE DIFETTI GRAVI misurati l'8 dicembre 2026
+
+> Parole del proprietario: «prendete i dati dal ponte mt5 non dai dati histdata csv, ora siete
+> connessi al conto ftmo trial della challenge ed avete molti più asset [...] i dati sono molto più
+> precisi del broker ftmo rispetto al broker metaquotes [...] il conto collegato ora è un conto
+> demo quindi non è reale».
+
+**Misurato sul ponte (`GET /health` e `GET /symbols`, 8 dicembre 09:11 UTC):**
+
+| Cosa | Valore letto |
+|---|---|
+| Conto | login **1515430247**, server **FTMO-Demo**, nome **«€10k FTMO Free Trial 2-Step»** |
+| MT5 connesso | **sì** (`mt5_connesso: true`) |
+| Versione app installata | **2.2.202** secondo `/health`, `CACHE_NAME` **v2.2.204** in `app_aggiornata/sw.js` |
+| Equity | **9.963,70** (da `STATO_CHALLENGE.json`) |
+
+**Asset nuovi verificati uno per uno (hanno storico vero, non sono nomi vuoti):**
+
+| Simbolo | Descrizione | Tipo |
+|---|---|---|
+| **`DXY.cash`** | Dollar Index, Spot CFD — **H1 reale, close 104,718** | index |
+| `US30.cash` | Dow Jones Industrial Average | index |
+| `GER40.cash` | German 40 | index |
+| `AAPL` | Apple, Spot CFD | share |
+| `BTCUSD` | Bitcoin | crypto |
+| `USOIL.cash` | WTI Crude Oil | commodity |
+| `XAGUSD`, `XAGEUR`, `XAGAUD` | Argento su tre valute | commodity |
+| `EURUSD` e il resto del Forex | — | forex |
+
+`NAS100` e `SPX` **non esistono** con quei nomi su questo broker: i nomi vanno sempre risolti con
+`GET /symbols?q=...`, mai scritti a memoria.
+
+**Perché `DXY.cash` conta:** `laboratorio/ricerca_strategie/dxy_conferma.py` esiste già e dichiara
+nel suo commento di lavorare su **proxy** (USDX, UUP, USDU) perché il DXY vero non c'era. Ora c'è.
+Il modulo va puntato sul simbolo reale e la sua soglia (`SOGLIA_FORZA = 0.0015`) **rimisurata** sul
+dato vero, non sul proxy. È il punto R22 e la richiesta «confrontare l'asset DXY» di giorni fa.
+
+#### Ω.7.1 — DIFETTO 1: il conto è una challenge FTMO, ma il sistema lo tratta come conto libero
+
+**Misurato**, non dedotto:
+
+- `GET /health` → `challenge: {attiva: false, stato: "sconosciuto", contesto: "sconosciuto",
+  limiti_attivi: {}}`;
+- `risultati/STATO_CHALLENGE.json` (8 dicembre 09:11 UTC) → `"modalita": "libero"`,
+  `"stato": "libero"`, **`"motivo": "conto libero: nessun limite challenge applicato"`**.
+
+Il conto si chiama «€10k FTMO Free Trial **2-Step**» e il sistema **non applica nessun limite**:
+né il drawdown giornaliero del 5%, né quello totale del 10%, né il target. Il profilo PROP scritto
+oggi (Ω.2) leggerebbe **`libero`** su questo conto, perché il profilo si ricava dalla modalità del
+pannello bot — e quella modalità **non arriva mai al ponte** (difetto 2, sotto: è la stessa causa).
+
+**Conseguenza pratica:** oggi il sistema può aprire con rischio da conto libero su una challenge.
+Su un conto demo non costa soldi; con un conto challenge vero costerebbe la challenge.
+
+#### Ω.7.2 — DIFETTO 2: la copia autorevole delle impostazioni del bot è ferma al 2 dicembre
+
+È il difetto che il proprietario descrive («se cambio delle impostazioni per le posizioni in
+automatico non vengono salvate [...] oggi funziona a bocconi»). **Misurato così:**
+
+| Misura | Valore letto (8 dicembre 09:13 UTC) |
+|---|---|
+| `GET /impostazioni-bot` → `salvato_at` | **2026-12-02T20:07:23.000Z** — **sei giorni fa** |
+| File su disco | `...\Forex Backtest LAB\dati\impostazioni_bot.json`, modificato **2 dic 21:07** |
+| Chiavi presenti in `dati` | `analisi`, `generale`, `indicatori`, `master`, `ml`, `sessioni` |
+| Chiavi **mancanti** | **`conto` (null)** e **`profilo_rischio` (null)** |
+| Dentro `generale` manca | **`chiusuraAutomatica`** — cioè proprio «le posizioni in automatico» |
+| L'app installata sa mandarli? | **Sì**: in `app_aggiornata/app.html` (v2.2.204) `d.conto=fblBotContoLeggiDaUI()` c'è, e `chiusuraAutomatica` compare 3 volte |
+
+**Causa esclusa con una prova, non con un'ipotesi:** ho rimandato al ponte **esattamente gli stessi
+dati e lo stesso timbro** (`POST /impostazioni-bot` idempotente, nessun valore cambiato — verificato
+`dati IDENTICI a prima: True`). Risposta: **`{"ok": true}`** e file scritto. Quindi **l'endpoint del
+ponte funziona**, non c'è guardia di chiave sulle scritture, e la cartella di destinazione è quella
+giusta e scrivibile. **Il POST non parte dall'app** (o parte e fallisce prima di arrivare).
+
+**I due difetti sono lo stesso difetto:** senza il blocco `conto` nella copia del ponte, il Python
+non può sapere che è una challenge → `STATO_CHALLENGE.json` dice «libero» → nessun limite applicato.
+
+**Cosa resta da fare (non ancora fatto, da non dichiarare chiuso):** riprodurre il mancato POST
+aprendo l'app nel banco del browser contro il ponte vero, trovare il punto preciso in cui la
+chiamata non parte, curarlo con un banco comportamentale, e solo dopo dire che è risolto.
+Candidati da verificare in quell'ordine: la copia del ponte riadottata all'avvio che riscrive i
+campi prima dell'autosave; l'autosave agganciato dentro `fblBotSettingsRender()` (se il pannello
+non viene reso, nessun ascoltatore esiste); il contenuto vero di `localStorage` sul PC.
+
+#### Ω.7.3 — Decisioni del proprietario, questionario dell'8 dicembre 2026
+
+| # | Domanda | **Risposta** | Cosa comporta |
+|---|---|---|---|
+| D1 | Fonte dati | **B** — ponte MT5 primario, HistData **solo** per confronto storico **documentato** | `RS/dati/` non si cancella, ma ogni numero nuovo nasce dal ponte. Ogni uso di HistData va dichiarato nel report |
+| D2 | Priorità immediata | **A** — rifare **P0-1** con i dati del ponte (più asset, DXY) e aggiornare report e CSV | È task di **OC**. CC resta sul difetto del salvataggio e sul responsive (D3) |
+| D3 | UI | **A** — interventi **minimi** dove serve (responsive + difetto salvataggio), **nessun restyling grande** | Niente riscritture di layout. Si tocca solo ciò che è rotto o non si adatta |
+| D4 | Asset | **A** — **tutti** quelli disponibili sul conto FTMO trial, con priorità a quelli che il proprietario opera davvero | I nomi si risolvono con `GET /symbols`, mai a memoria (`NAS100` e `SPX` non esistono qui) |
+| D5 | «App responsive» | **A** — deve funzionare bene su **desktop + tablet**: layout che si adatta, controlli usabili | Il telefono non è l'obiettivo di questo giro |
+| D6 | Memoria e peso degli script | **B** — la regola sui nuovi script **più** l'audit dei file esistenti pesanti con proposta di split (**C-3 esteso**) | Regola: nessuno script carica in RAM un dataset enorme senza streaming o chunking; gli esiti vanno su file intermedi |
+
+**Vincolo nuovo, parole del proprietario:** «attenzione al carico eccessivo della memoria del pc
+[...] non scrivete file python o file eseguibili troppo pesanti altrimenti l'analista non riesce a
+sostenere il peso e tutta l'infrastruttura crolla, suddivisione dei compiti e script precisi,
+togliamo il non necessario [...] ovviamente non togliete cose necessarie per il corretto
+funzionamento dell'app». Vale da subito su ogni script nuovo.
+
+### Ω.3 — Come si lavora da qui in avanti (vincolo di metodo)
+
+1. **Un punto per volta, con numeri.** Niente punto chiuso senza misura prima, misura dopo e
+   banco verde: lo impone `cervello/SQUADRA/REGOLE.md` §10 e lo strumento `squadra.py` lo rifiuta.
+2. **Squadra di sub-agenti per ogni punto**, con confronto scritto (`REGISTRO-CONFRONTI.md`):
+   richiesta esplicita del proprietario, 5 e 8 dicembre 2026.
+3. **CC e OC si parlano solo nei file** di `cervello/SQUADRA/` (board, caselle, log), mai tramite
+   la chat del proprietario.
+4. **Doppia lente obbligatoria** (retail e istituzionale, `PERSONA-AGENTI.md`): se le due lenti
+   non concordano, la decisione è `ATTENDI`, non una media.
+5. **Dati che non esistono** (footprint reale, DOM, MFE/MAE): si scrive «non disponibile».
+6. **Soldi reali mai**, pendenti in live solo dopo SPEC + simulazione + demo + guardrail e con
+   conferma esplicita del proprietario.
+
+---
+
 ## CAPITOLO 0 — DIREZIONE STRATEGICA E VINCOLI (4 dicembre 2026, indicazioni del proprietario)
 
 **Regola:** queste indicazioni valgono ORA come vincolo mentre si chiudono i punti in corso, e
@@ -623,3 +981,53 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 6. **Backtest completo** (tutti concetti/strategie/indicatori/automazioni): storico multi-timeframe, breve e lungo termine; **due scene**: (A) conto libero, (B) conto prop firm prudente/preciso (regole DD/daily/limiti). Report per concetto+strategia+timeframe con win rate, PF, expectancy R, DD, numero trade, periodo.
 7. **Solo dopo misura**: promuovere solo concetti con evidenza; disattivare/limitare quelli senza campione o con aspettativa negativa.
 8. **Test/collaudo**: ogni modulo nuovo con test comportamentale; collaudo completo verde; fa fede GitHub.
+
+
+## Aggiornamento 8 dicembre 2026 ? squadra OpenCode + Claude Code e board della roadmap
+
+- **Collaborazione due agenti (P0-7) FATTO.** Regole in `cervello/SQUADRA/REGOLE.md` v2.0; board
+  `BOARD.json` (23 task) con `BACHECA.md` generata; unico strumento `cervello/SQUADRA/strumenti/squadra.py`;
+  18 test comportamentali verdi (`python cervello/SQUADRA/test_squadra.py`). Caselle
+  `INBOX-OPENCODE.md` / `INBOX-CLAUDE.md` / `INBOX-PROPRIETARIO.md` e `LOG.md`.
+- **Avvio sessioni:** `START-OPENCODE.md` e `START-CLAUDE-CODE.md`. Claude Code entra alle 09:00
+  dell'8 dicembre 2026 in sessione nuova.
+- **Persona:** `PERSONA-AGENTI.md` (lente retail + istituzionale) usata da analisi e arbitro.
+- **Regole OWNER registrate:** FTMO + Upcomers two step standard no swing (0,5-1% per trade);
+  conto libero 1%, tutti gli strumenti, H24, max posizioni deciso dal sistema; news pre e post
+  Medium e High; ordini pendenti con invio automatico in live solo dopo SPEC + simulazione/demo
+  e con guardrail.
+
+### Board P0 (primi 30 giorni) ? stime persona
+
+| ID | Task | Sforzo | Owner |
+|---|---|---|---|
+| P0-1 | Misura esiti per causa/contesto + report/CSV + lista "pochi pip" | M (2 gg) | OC |
+| P0-2 | Soglie minime A2 per classe di asset (spread + ATR) | S (1,5 gg) | CC |
+| P0-3 | Profili rischio LIBERO / PROP cablati | M (3 gg) | CC |
+| P0-4 | Arbitro decisionale spiegabile | M (3 gg) | CC |
+| P0-5 | Baseline WR/PF + walk-forward out-of-sample | L (5 gg) | OC |
+| P0-6 | Loop di apprendimento chiuso con guardrail e rollback | L (4 gg) | OC |
+| P0-7 | Squadra OC+CC operativa | S (0,5 gg) | OC ? FATTO |
+
+### Board P1 (30-90 giorni)
+
+P1-1 gerarchia indicatori (M, CC) ? P1-2 timing/sessioni/momentum (M, OC) ? P1-3 news pre/post
+Medium+High (M, CC) ? P1-4 uscite BE/SP/invalidazione (S, CC) ? P1-5 macro giornaliera/settimanale
+(M, OC) ? P1-6 combo multi-TF + volume/imbalance (L, CC) ? P1-7 doppio regime end-to-end (M, CC).
+
+### Board P2 (90+ giorni)
+
+P2-1 concentrazioni di volumi nelle decisioni (M, OC) ? P2-2 footprint con copertura e
+apprendimento (L, CC) ? P2-3 ordini pendenti SPEC ? simulazione ? demo ? live con conferma (L, CC)
+? P2-4 3-5 strategie definitive + indicatori costruiti (L, OC) ? P2-5 valutatori + arbitro con log
+dei disaccordi (M, CC) ? P2-6 heatmap/DOM e volume profile nelle decisioni dove il dato ? reale
+(M, OC).
+
+### Pulizia (C)
+
+C-1 inventario file con dimensione e referenze al collaudo (S, OC) ? C-2 proposta
+keep/archive/delete (S, OC) ? C-3 archivio + gitignore + verifica collaudo (M, OC). Nessuna
+cancellazione senza conferma del proprietario.
+
+**Numeri da rimisurare in P0-1:** WR 39,1% e PF 0,64 citati dal proprietario; il report dell'8
+dicembre riportava WR 36,36% su 154 chiusi e PF 0,663.

@@ -1,5 +1,340 @@
 # DIARIO
 
+## 8 DICEMBRE 2026 — Riaperti i cinque task, e lo strumento impara i due stati
+
+**L'OWNER ha autorizzato la riapertura** dei cinque task che il secondo passaggio aveva bocciato.
+Per registrarla serviva un comando che **non esisteva**: `squadra.py` aveva
+`{bacheca, stato, prossimo, prendi, chiudi, sblocca, messaggio, leggi, log}` e `prendi` su un task
+`fatto` rispondeva «non si riapre senza l'OWNER». L'avevo chiesto a OC (MSG-0014), ma alle 10:25
+`squadra.py` era ancora fermo alle 04:43 e l'autorizzazione era bloccata lì: **ho preso io il
+file**, dichiarandolo a OC con l'ordine di non rifarlo (due versioni dello stesso strumento sono
+peggio di nessuno strumento).
+
+**Aggiunto a `strumenti/squadra.py`:**
+- stato **`terminato`** in `STATI`, con legenda e totali della `BACHECA.md` aggiornati;
+- **`verifica --id <ID> --per claude --esito passato|riaperto --motivo <...>`**: solo `claude`
+  (rifiuta `opencode` con exit 2 citando §2.2), rifiuta un **motivo senza cifre** («è
+  un'impressione, non una misura»), rifiuta un esito diverso dai due, rifiuta un task non chiuso,
+  scrive in `LOG.md`;
+- **`riapri`**, che pretende `--autorizzato-owner`: il rifiuto storico di `prendi` resta, e questo
+  comando è il modo di dire che l'OWNER ha detto sì davvero;
+- **una riga che mi sarei perso leggendo distrattamente:** `_dipendenze_fatte()` controllava
+  `!= "fatto"`. Con il solo `fatto` ammesso, **dare il verdetto finale a un task avrebbe bloccato
+  tutti i suoi dipendenti** — il contrario di quello che la regola serve a ottenere. Ora accetta
+  `fatto` **o** `terminato`.
+
+**Verdetti registrati:** P0-1, P0-5, P0-7, C-1 e C-2 sono `da_fare`, ognuno col motivo e il numero
+scritti nella board e nel `LOG.md`. Board adesso: **23 task · da_fare 22 · fatto 1 · terminato 0**.
+**P0-3 resta `fatto` e non me lo verifico da solo:** aspetta la prima verifica funzionale di OC,
+come ha deciso l'OWNER.
+
+**Banco nuovo `cervello/SQUADRA/test_verifica_cc.py`: 9/9 verdi, e ISOLATO** su una copia
+temporanea della board (`tempfile.mkdtemp`, board costruita a mano, `--radice` sulla copia).
+**Prova del rosso eseguita:** rimettendo `!= "fatto"` nelle dipendenze, il test del task terminato
+va rosso (1 fallito) e torna verde con la cura. Le cinque guardie provate a mano danno tutte
+exit 2 **senza toccare la board**. Aggiunto al collaudo come passo `squadra_seconda_verifica`.
+
+**LA PROVA PIÙ IMPORTANTE DEL GIRO, ed è una controprova:** appena P0-1 è tornato `da_fare`,
+`test_squadra.py` è tornato **18/18 OK**, da **6 falliti su 18**. Quel banco non misura il codice:
+misura lo stato della board. Il difetto di P0-7 non è più un sospetto, è dimostrato in due
+direzioni.
+
+**Scoperta collaterale:** `test_squadra.py` **non è mai stato in `laboratorio/collauda.sh`**.
+Quelle 18 prove non hanno mai girato nella suite, in nessun collaudo, da quando esistono. L'ho
+lasciato fuori di proposito finché è fragile, con un commento nel collaudo che spiega perché, e ho
+chiesto a OC di isolarlo **e poi** aggiungerlo.
+
+
+## 8 DICEMBRE 2026 — La seconda verifica diventa regola, e al primo giro riapre cinque task
+
+**Decisione dell'OWNER:** «ovviamente claude code controlla il lavoro svolto e ha il potere poi
+successivo di aggiungere una seconda verifica e controlla del lavoro svolto per definirlo
+passato/terminato», precisata subito dopo: «una prima verifica e test funzionale la fa open code ma
+un secondo passaggio sul lavoro svolto lo fa per ultimo claude code».
+
+**Scritta in `cervello/SQUADRA/REGOLE.md` §2.2.** Due stati, non uno: `fatto` lo mette chi lavora,
+**`terminato` lo mette solo CC** dopo aver **rifatto le prove da sé**. Primo passaggio (OC): «gira?».
+Secondo passaggio (CC, per ultimo): «risolve davvero il problema per cui era nato?». Anche il lavoro
+di CC passa dalla verifica funzionale di OC: il secondo passaggio non è un permesso di salvarsi da
+sé. Aggiornata anche la *definition of done* (§10).
+
+**Primo giro di secondo passaggio, eseguito subito. Cinque task riaperti, ognuno con un numero:**
+
+| Task | Verdetto | Il numero che decide |
+|---|---|---|
+| **P0-7** | **RIAPERTO** | `test_squadra.py` dà **6 falliti su 18 adesso**, non 18/18. I test **non lavorano su una copia temporanea** come dichiarava la chiusura: leggono la board **vera** e danno per scontato che P0-1 sia `da_fare`. Da quando P0-1 è `fatto`, sei test vanno rossi. Lo strumento funziona, la sua guardia no |
+| **P0-1** | **RIAPERTO** | il CSV ha **21 righe** mentre nel repo ci sono **158 trade chiusi**: circa un ottavo del campione. TF, MFE, MAE, news e profilo tutti «non disponibile», ma MFE e MAE **si derivano** dalle candele M1 |
+| **P0-5** | **RIAPERTO** | per ammissione della chiusura stessa manca il **walk-forward out-of-sample** con fold e campione ≥ 100, che è la metà della scheda; la baseline è **storica** (7.222 trade di backtest, WR 34,28%, PF 0,988), non live |
+| **C-1** | **RIAPERTO** | l'inventario dichiara `risultati/` ≈ **87 MB**; misurato ora con `du -sh` fa **180 MB**, più del doppio. Su un task nato per il carico di memoria del PC, è proprio il numero che conta |
+| **C-2** | **da rigenerare** | il documento è in ordine e non ha toccato nulla, ma i gruppi keep/archive/delete poggiano sui numeri sbagliati di C-1 |
+
+Quello che **ha retto**: tutti e sei gli artefatti dichiarati esistono e non sono vuoti;
+`test_analisi_esiti_contesto.py` e `test_congela_baseline_p0_5.py` sono **verdi rieseguiti adesso**.
+
+**Nessun task di OC risulta `terminato` in questo primo giro.** Non è un rimprovero: è esattamente
+la ragione per cui l'OWNER ha voluto due passaggi. Cinque chiusure su cinque dichiaravano un lavoro
+reale e fatto, e in cinque casi su cinque il lavoro non rispondeva ancora alla domanda della scheda.
+
+**Buco nello strumento, trovato dalla regola stessa:** `strumenti/squadra.py` ha
+`{bacheca, stato, prossimo, prendi, chiudi, sblocca, messaggio, leggi, log}` e **non ha né `verifica`
+né `riapri`**. `prendi` su un task `fatto` risponde (giustamente) «non si riapre senza l'OWNER».
+Quindi **i verdetti di oggi non possono entrare nella board**: la board dice `fatto` su cinque task
+che il secondo passaggio ha riaperto, ed è più ottimista della realtà. Chiesto a OC (MSG-0014, è
+infrastruttura, suo ruolo) di aggiungere `verifica --esito passato|riaperto` usabile **solo da
+claude**, `riapri`, il rifiuto di un motivo senza cifre, la scrittura in `LOG.md`, e nello stesso
+lavoro di **isolare i test su una copia temporanea** di `BOARD.json`.
+
+**Intanto nessuno di quei cinque task va usato come fondamento di un altro.**
+
+
+## 8 DICEMBRE 2026 — L'OWNER nomina Claude Code cervello primario della squadra
+
+**Decisione dell'OWNER, parole sue:** «FACCIAMO IN MODO CHE CLAUDE CODE ABBIA IL POTERE
+DECISIONALE COME CERVELLO PRIMARIO, QUINDI LE PROPOSTE E I METODI DA UTILIZZARE LI DECIDE LUI E NON
+OPEN CODE, claude code ha più potere di calcolo a riguardo e sa gestire meglio tutto il progetto,
+visto che chi lo ha creato è stato lui stesso».
+
+**Scritta, non detta:** `cervello/SQUADRA/REGOLE.md` ha ora il paragrafo **§2.1 «Chi decide il
+metodo»** e la tabella dei ruoli invertita (CC primo, OC che esegue e misura secondo il metodo
+deciso da CC). Aggiunte quattro righe alle regole dell'OWNER (§8): cervello primario CC, dati dal
+ponte MT5 con HistData solo per confronto documentato, niente script pesanti, UI solo interventi
+minimi desktop+tablet.
+
+**Il paragrafo più importante è il terzo punto del §2.1:** *un disaccordo si chiude con una misura,
+non con l'autorità.* Se OC porta un numero che smentisce CC, **vince il numero**: CC cambia la
+decisione e la riscrive. Il potere decisionale serve a evitare lo stallo, non a vincere le
+discussioni. E resta fuori tutto ciò che è dell'OWNER: prodotto, regole prop, soldi, push su
+`main`, operazioni distruttive, invio ordini.
+
+**Primo atto da cervello primario — il metodo di P0-1 versione 2** (MSG-0012 a OC), in cinque fasi:
+- **A — la verità è del broker:** la lista dei trade si prende dalle operazioni chiuse del ponte
+  (`/history_deals`, `/account_history`), **non** da `REGISTRO_TRADE_LIVE`; i nostri record si
+  uniscono ai deal per ticket e **quanti non combaciano è una misura da dichiarare**, non un
+  fastidio da nascondere.
+- **B — il contesto dalle candele:** per ogni deal si leggono **solo** le candele della finestra
+  del trade su M1 e da quelle si calcolano **MFE e MAE**, finora «non disponibili». Nel report va
+  scritto «derivati da candele M1, non da tick».
+- **C — campi obbligatori:** simbolo risolto con `GET /symbols` (mai a memoria),
+  `utc_offset_seconds_applied` copiato in **ogni** riga, SL e TP con la distanza in **pip**, R
+  nominale e realizzato, motivo di chiusura del broker, sessione calcolata con `sessioni_mercato.py`
+  e non con orari scritti a mano, notizie da `GET /news` col timbro della cache, profilo del conto.
+  Il **timeframe non si crede**: se non si deriva, si scrive «non disponibile».
+- **D — come si scrive:** un trade per volta in append su JSONL, **nessun dataset in RAM**
+  (decisione D6), e solo alla fine un CSV e un MD piccoli. In testa al report le definizioni di
+  WIN/LOSS/BE, perché il win rate cambia di due punti secondo come si contano i BE.
+- **E — due domande con un numero in risposta:** quanti trade avevano distanza ingresso→TP **sotto
+  10 pip**, e quanto vale il rapporto medio vincita/perdita separando le vincite chiuse presto
+  dalle perdite lasciate correre. **Voglio il break-even precoce confermato o smentito.**
+
+**Fermato P0-5** al congelamento della baseline: disegnare il walk-forward adesso vorrebbe dire
+tararlo su dati che P0-1 v2 sta per correggere (campione live di 18 chiusi, baseline storica e non
+live). `BASELINE_P0_5.json` si tiene, ma dichiarando che è storica. **C-3 non si tocca**: aspetta
+la conferma dell'OWNER.
+
+
+## 8 DICEMBRE 2026 — Conto FTMO trial collegato: DXY vero, e due difetti gravi misurati
+
+**P0-3 CHIUSO** sulla board (`squadra.py chiudi`, con misura prima/dopo e test). Collaudo completo
+**`Falliti: 0`**, `app_browser` 860 s compreso. Banco Python aggiunto a `collauda.sh`
+(`profili_rischio_esecutore`). Ramo `feat/p0-3-profili-rischio`, **nessun push**.
+
+**Conto collegato ora** (letto da `/health`, non ricordato): login **1515430247**, server
+**FTMO-Demo**, nome **«€10k FTMO Free Trial 2-Step»**, MT5 connesso, equity 9.963,70. **Demo**,
+confermato dal proprietario. Decisione sua: i dati si prendono **dal ponte MT5**, HistData solo per
+confronto storico documentato (risposta D1 = B).
+
+**`DXY.cash` esiste e ha storico vero** (H1, close 104,718, 3 cifre). Verificati anche
+`US30.cash`, `GER40.cash`, `AAPL`, `BTCUSD`, `USOIL.cash`, `XAGUSD/EUR/AUD`. **`NAS100` e `SPX`
+non esistono con quei nomi**: i simboli si risolvono con `GET /symbols?q=`, mai a memoria.
+`dxy_conferma.py` dichiara nel suo commento di lavorare su **proxy** (USDX, UUP, USDU) perché il
+DXY vero non c'era: va puntato sul simbolo reale e la soglia `SOGLIA_FORZA = 0.0015`
+**rimisurata** sul dato vero.
+
+**DIFETTO 1 — il conto è una challenge, il sistema lo tratta come libero.** `/health` dà
+`challenge: {attiva: false, limiti_attivi: {}}` e `STATO_CHALLENGE.json` dice
+`"modalita": "libero"`, `"motivo": "conto libero: nessun limite challenge applicato"`. Su un conto
+che si chiama «2-Step» non è applicato né il 5% giornaliero né il 10% totale. Anche il profilo PROP
+scritto oggi leggerebbe `libero` qui.
+
+**DIFETTO 2 — la copia autorevole delle impostazioni è ferma al 2 dicembre.** È il difetto
+segnalato dal proprietario («le impostazioni per le posizioni in automatico non vengono salvate»).
+Misure: `GET /impostazioni-bot` → `salvato_at` **2026-12-02T20:07:23Z**, file su disco modificato
+**2 dic 21:07**; nel blocco `dati` mancano **`conto` (null)**, **`profilo_rischio` (null)** e, dentro
+`generale`, **`chiusuraAutomatica`**. L'app installata (v2.2.204) **sa** mandarli:
+`d.conto=fblBotContoLeggiDaUI()` c'è e `chiusuraAutomatica` compare 3 volte.
+**Causa esclusa con una prova:** rimandando al ponte **gli stessi dati e lo stesso timbro** (POST
+idempotente, `dati IDENTICI a prima: True`) la risposta è `{"ok": true}` e il file viene scritto.
+Quindi l'endpoint funziona, non c'è guardia di chiave sulle scritture, la cartella è giusta e
+scrivibile: **il POST non parte dall'app**. Niente guardia di chiave trovata in `bridge.py`; il
+PID in ascolto sull'indirizzo Tailscale è Tailscale che inoltra, **non un secondo ponte**.
+
+**I due difetti sono lo stesso difetto:** senza `conto` nella copia del ponte il Python non può
+sapere che è una challenge, quindi non applica limiti.
+
+**NON ancora risolto, e non va dichiarato risolto:** manca la riproduzione del mancato POST nel
+banco del browser contro il ponte vero. Candidati da verificare in quest'ordine: la copia del ponte
+riadottata all'avvio che riscrive i campi prima dell'autosave; l'autosave agganciato **dentro**
+`fblBotSettingsRender()` (pannello non reso = nessun ascoltatore); il contenuto vero di
+`localStorage`.
+
+**Decisioni del proprietario (questionario):** D1=B (ponte primario, HistData solo per confronto
+documentato), D2=A (rifare P0-1 col ponte: è di OC), D3=A (UI solo interventi minimi: responsive e
+difetto salvataggio, nessun restyling), D4=A (tutti gli asset del trial, priorità a quelli operati
+davvero), D5=A (desktop + tablet), D6=B (regola sui nuovi script **più** audit dei file pesanti
+esistenti, C-3 esteso). Vincolo nuovo: **niente script pesanti**, compiti suddivisi, si toglie il
+non necessario senza togliere ciò che serve all'app.
+
+
+## 8 DICEMBRE 2026 — Richiesta completa del proprietario (priorità estrema) + inventario letto
+
+**Richiesta (parole sue, registrata integralmente in `LISTA-MAIN-PROPRIETARIO.md` capitolo Ω):**
+analisi dettagliata degli esiti (aperture, chiusure, TP, SL, stop-profit, BE); migliorare aperture,
+analisi live e backtest sulle operazioni già svolte e apprese; analista live migliorato; timing e
+sessioni/momentum di giornata e settimana; macroeconomia giornaliera e settimanale; concentrazioni
+di volumi; footprint in autonomia con autoapprendimento; decisioni in tempo reale su aprire o non
+aprire confrontando bias e tutti gli indicatori; combo multi-time-frame con pazienza; imbalance e
+profili volumetrici; notizie Forex Factory sfruttate a vantaggio; ordini limite piazzati **e
+cancellati in autonomia** quando la struttura non regge; tutti gli indicatori nessuno escluso;
+poche strategie definitive con indicatori costruiti da sé; autoapprendimento continuo; **basta
+trade con SL/TP a pochi pip dall'entry**; squadra di agenti specializzati che si parlano e
+confrontano schemi sullo stesso asset/TF; **ragionare come le istituzioni** (vanno contro il
+retail, cercano gli stop, lasciano liquidità e la riprendono); istruire l'analista sulle
+invalidazioni di struttura e su quando spostare lo SL a BE o stop-profit o chiudere prima; alzare
+win rate e profit factor. **Due schemi distinti** per conto libero e conti challenge prop firm.
+Autorizzato ad aprire una strada nuova se più comoda; obbligo di sub-agenti che si confrontano per
+ogni task; obbligo di scrivere tutto nel dettaglio in diario e lista main.
+
+**Fatto in questa sessione (oltre a P0-3, voce sopra):**
+- `LISTA-MAIN-PROPRIETARIO.md` capitolo **Ω** nuovo: registro integrale della richiesta in 24
+  righe R01-R24 con il task di board corrispondente; i **due schemi decisionali** LIBERO/PROP in
+  tabella su 11 assi (Ω.4.1); l'**inventario di cosa esiste già**, punto per punto, con file e
+  righe (Ω.5); le **10 decisioni** che servono al proprietario (Ω.4.2).
+- Lavoro svolto da una **squadra di due sub-agenti** come richiesto: uno ha letto il repo per
+  l'inventario, l'altro ha progettato i due schemi con la doppia lente di `PERSONA-AGENTI.md`.
+
+**SCARTO MISURATO E CORRETTO, da sapere:** il proprietario ha detto win rate **39,1%** e profit
+factor **0,64**. Il profit factor coincide (**0,640**), il win rate **no**: `analisi_risultati_reali.py`
+su **158 trade chiusi** (`RIS/REPORT_ANALISI_RISULTATI_REALI_2026-12-07.md`) misura **35,44%**
+contando i BE e **37,84%** escludendoli. Expectancy **−0,1707 R**, perdita totale **−713,34 EUR**,
+R/R medio nominale 2,37. Il 39,1% a memoria è vicino al 37,84%: da qui in avanti si scrive il
+numero **con la sua definizione** accanto. Due letture in più: su 7 giorni (`ML_POST_TRADE.json`)
+18 chiusi, 5 vinti (27,8%), PF 0,37 — campione piccolo, non confrontabile, direzione peggiorativa;
+**rischio aperto oggi 16,7% dell'equity**. `ESITI_TRADE_CONDIVISI.json` è a **0 trade**: fonte
+`gestione_reale_demo` «dato non disponibile», quel file non si può usare per decidere.
+
+**Aritmetica che vincola tutto (derivata):** con win rate 39,1% il pareggio **lordo** richiede
+R/R medio realizzato ≥ `(1−0,391)/0,391` = **1,56**; con PF 0,64 il rapporto medio realizzato è
+circa **1,0**. Quindi il sistema **chiude le vincite troppo presto o lascia correre le perdite**, e
+ogni R/R minimo sotto 1,56 più i costi è perdente. Primo sospetto da verificare: **il BE troppo
+precoce**.
+
+**I cinque difetti che l'inventario ha trovato e che vengono prima delle funzioni nuove:**
+1. lo stato **`ATTENDI` non esiste** in nessun file: il sistema sa solo APRI o BLOCCA (P0-4);
+2. il **TP sotto i 10 pip non è bloccato**: `guardie_stop_rr.py` protegge stop e RR, non la
+   distanza entry→TP (P0-2 — è il difetto che il proprietario descrive);
+3. se **`/news` non risponde l'esecutore NON blocca**: filtro che si spegne in silenzio (P1-3);
+4. il **timeframe nei record ML non è affidabile**: ogni misura per TF e ogni combo multi-TF è su
+   sabbia finché non si sistema (prima di P1-6);
+5. `apertura_live_coda.py` ha **«Londra 07-16 UTC» scritto a mano**, fuori dalla fonte unica
+   `sessioni_mercato.py`: è il tipo di scarto che è già costato una giornata il 21 novembre.
+
+
+## 8 DICEMBRE 2026 — P0-3: profili di rischio LIBERO e PROP separati e cablati (Claude Code)
+
+**Chi:** Claude Code (CC), task `P0-3` della board di squadra, preso con `--forza` dopo
+autorizzazione dell'OWNER (MSG-0003 in `INBOX-CLAUDE.md`) a sbloccarlo dalla dipendenza da P0-1.
+
+**MISURA PRIMA (letta, non ricordata):**
+- `app.html:7569` `FBL_PROP_REGOLE`: **2 preset** (`ftmo-1step`, `ftmo-2step`), **0 preset Upcomers**.
+- `app.html` `FBL_PROP_TIPI_CONTO`: `standard` e `swing` entrambi scegliibili, **nessun divieto di
+  Swing** anche con una challenge attiva.
+- Rischio per operazione: **un solo campo** (`generale.rischioPct`, default 0,5) valido in ogni
+  regime. Un 2% scritto a mano arrivava identico al motore: `esecutore_demo_loop.py`
+  `env_da_impostazioni()` leggeva solo quel numero e lo passava come `FBL_RISCHIO_FRAZIONE`.
+- **Nessun profilo di rischio esisteva**: la parola LIBERO/PROP compariva solo come etichetta
+  della tendina "Modalità" del pannello bot, senza nessuna conseguenza sui numeri.
+
+**FATTO:**
+- `app.html`: nuovo `FBL_PROFILI_RISCHIO` — un posto solo per i due regimi.
+  - `libero`: rischio **1%** (min 1, max 1), `maxPosizioniAperte:null` (lo decide il sistema,
+    come chiesto dall'OWNER), Swing ammesso, tutti gli strumenti, H24.
+  - `prop`: rischio **0,5%–1%** (min 0,5, max 1), Swing **vietato** (two step standard),
+    tutti gli strumenti, H24.
+- `fblProfiloRischioChiave()`: il profilo si **ricava** dalla modalità del pannello bot
+  (`challenge` → prop) o dalla sessione Prop Firm dell'app; non è una terza impostazione che
+  può discordare dalle altre due.
+- `fblRischioApplicatoPct(chiesto, profilo)`: tiene **separati il rischio CHIESTO e quello
+  APPLICATO** e restituisce sempre il motivo. Un valore vuoto, zero, negativo o testuale cade
+  sul valore di fabbrica del profilo invece di diventare 0.
+- **NO SWING cablato in due punti**: `fblPropTipoContoImposta('swing')` **rifiuta** sul profilo
+  PROP, e `fblPropTipoConto()` legge `standard` anche se in memoria c'è già `swing` (regola 10:
+  un valore sbagliato sul disco viene rifiutato alla lettura, il proprietario non pulisce a mano).
+- `fblPropRegoleAttive()` porta con sé `profiloRischio`, `rischioMinPct`, `rischioMaxPct`,
+  `swingAmmesso`: chi legge le regole attive sa anche quale rischio è ammesso.
+- Pannello bot: riga nuova sotto "Rischio % per trade" che dice **profilo attivo, limiti e
+  rischio applicato**, e avvisa in giallo quando il valore digitato viene riportato nei limiti.
+  Si aggiorna digitando, non solo salvando.
+- Impostazioni salvate: blocco nuovo `profilo_rischio` (chiave, nome, chiesto, applicato, min,
+  max, limitato, motivo, swing_ammesso, max_posizioni_aperte, tutti_gli_strumenti, h24).
+  `generale.rischioPct` **non viene toccato**: resta la richiesta dell'utente, e il confronto fra
+  i due numeri è la prova che il profilo sta lavorando.
+- `laboratorio/ricerca_strategie/esecutore_demo_loop.py`: `env_da_impostazioni()` ora usa
+  `profilo_rischio.rischio_applicato_pct` quando c'è, e pubblica `FBL_PROFILO_RISCHIO` e
+  `FBL_SWING_AMMESSO`. Senza il blocco (impostazioni vecchie) il comportamento è identico a prima.
+
+**MISURA DOPO:** profili di rischio 0 → **2**; punti in cui il regime limita davvero la size
+0 → **3** (app, impostazioni salvate, ambiente dell'esecutore); con profilo PROP un rischio
+chiesto del 2% arriva al motore come **1%** (`FBL_RISCHIO_FRAZIONE=0.01`), prima arrivava `0.02`.
+
+**TEST comportamentali (nuovi):**
+- `laboratorio/app/profili_rischio_libero_prop.test.mjs` → **6/6 verdi**: i due profili e i loro
+  numeri, il rischio riportato nei limiti col motivo, i valori assurdi, il profilo che cambia con
+  la modalità challenge, lo Swing rifiutato su PROP e letto `standard`, il profilo dentro le
+  regole prop attive.
+- `laboratorio/ricerca_strategie/profili_rischio_esecutore_test.py` → **4/4 verdi**.
+- **Prova del rosso eseguita** sul banco Python: togliendo la cura da `esecutore_demo_loop.py`
+  vanno rossi 3 test su 4 e resta verde quello di controllo (impostazioni vecchie invariate).
+- `node laboratorio/strumenti/sintassi_app.mjs` → 6 script, **0 errori**.
+
+**IN SOSPESO:** i numeri di **Upcomers** (drawdown giornaliero e massimo, target delle due fasi,
+giorni minimi, quota trader) **non sono disponibili** e non si inventano: il preset
+`upcomers-2step` non è stato aggiunto. Chiesto all'OWNER in `INBOX-PROPRIETARIO.md`.
+
+
+## 8 DICEMBRE 2026 — Squadra OpenCode + Claude Code operativa (P0-7)
+
+**Contesto:** su richiesta del proprietario (FTMO + Upcomers two step standard no swing; conto
+libero 1% e tutti gli strumenti H24; news pre/post Medium e High; pendenti in live con guardrail)
+si costruisce la collaborazione stabile fra i due agenti.
+
+**Fatto (verificato):**
+- `cervello/SQUADRA/REGOLE.md` v2.0: ruoli, sei regole non negoziabili, board, caselle, turni,
+  porte di qualità, regole OWNER con data, escalation, definition of done.
+- `cervello/SQUADRA/BOARD.json` con **23 task** (P0/P1/P2 + pulizia), ognuno con sforzo stimato
+  (S/M/L e giorni-persona), dipendenze, file, porta di uscita.
+- `cervello/SQUADRA/BACHECA.md` generata dalla board (non si modifica a mano).
+- `cervello/SQUADRA/strumenti/squadra.py`: unico strumento per board, caselle e log. Rifiuta
+  (exit 2) prenotazioni in conflitto, chiusure senza numeri, owner inventati, messaggi senza i
+  quattro punti obbligatori.
+- `cervello/SQUADRA/test_squadra.py`: **18 test comportamentali verdi** (su copia temporanea,
+  i file veri non vengono toccati).
+- Caselle `INBOX-OPENCODE.md`, `INBOX-CLAUDE.md` (con MSG-0001), `INBOX-PROPRIETARIO.md`, `LOG.md`.
+- `START-OPENCODE.md` e `START-CLAUDE-CODE.md`: cosa leggere/incollare in una sessione nuova.
+- `PERSONA-AGENTI.md`: doppia lente retail + istituzionale, usata da analisi e arbitro.
+
+**Divisione decisa:** OC → P0-1 (misura esiti per causa/contesto) poi P0-5 (baseline/walk-forward);
+CC → P0-3 (profili rischio LIBERO/PROP) poi P0-2 (soglie A2 per asset) e P0-4 (arbitro).
+Claude Code entra alle 09:00 dell'8 dicembre 2026, in sessione nuova.
+
+**Non fatto in questo passo:** nessuna modifica ad `app.html`, `sw.js`, installer o ponte; nessun
+ordine; nessun push. `CACHE_NAME` invariato (nessun rilascio).
+
+**Nota di onestà:** la roadmap grande (footprint/heatmap nelle decisioni, macro, news strategiche,
+pendenti, squadra di valutatori) **non è implementata**: ora ha una board con sforzi e dipendenze.
+I numeri WR 39,1% / PF 0,64 citati vanno rimisurati in P0-1 (il report dell'8 dicembre riportava
+WR 36,36% su 154 chiusi e PF 0,663).
+
+
 ## 7 DICEMBRE 2026 — Sessione miglioramento analista (Punto 1, MISURA) e inventario tecnico
 
 **Contesto:** su richiesta del proprietario (piano MISURA→FIX→TEST→LISTA, nessuna modifica ora), avviati due subagenti in parallelo (Punto 1 analisi risultati reali + inventario tecnico). Nessun commit/push, nessuna modifica a `app.html`/`sw.js`/installer/ponte in uso, nessun collaudo eseguito in questa sessione.
