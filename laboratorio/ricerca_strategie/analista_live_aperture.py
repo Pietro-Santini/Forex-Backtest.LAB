@@ -78,6 +78,8 @@ ATTESA_MIN = int(os.environ.get("FBL_ANALISTA_ATTESA_MIN", "25"))
 MIN_STOP_PIP = float(os.environ.get("FBL_ANALISTA_MIN_STOP_PIP", "6"))
 MIN_RR = 1.5
 MIN_RR_COSTI = 1.2
+RR_MIN_A2 = max(1.0, float(os.environ.get("FBL_RR_MIN_A2", "1.2")))
+DISTANZA_MIN_PIP_A2 = float(os.environ.get("FBL_DISTANZA_MIN_PIP_A2", "20.0"))
 COSTO_PIP = 0.2       # 2 pip totali andata/ritorno
 COSTO_EUR_LOTTO = 1.5
 # CAPITOLO 0A (4 dic 2026): sizing 0,5% sempre calcolato, mai 0.01 muto.
@@ -268,22 +270,31 @@ def calcola_candidato(struttura, pip):
             "direzione": "BUY" if bos == 1 else "SELL"}
 
 
-def valida(candidato):
+def valida(candidato, asset=None):
     """Restituisce (ok, motivi). Ogni motivo e' numerico e verificabile."""
     motivi = []
     if candidato is None:
-        return False, ["candidato non calcolabile: rischio non positivo"]
-    if not (candidato["rr"] >= MIN_RR):
-        motivi.append(f"RR nominale {candidato['rr']:.2f} < {MIN_RR}")
-    if candidato["rr_costi"] is None or not (candidato["rr_costi"] >= MIN_RR_COSTI):
-        v = "non disponibile" if candidato["rr_costi"] is None else f"{candidato['rr_costi']:.2f}"
+        return False, ["A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — candidato non calcolabile"]
+    stop_pip = candidato.get("stop_pip")
+    rr = candidato.get("rr")
+    # A2 checks (priorità)
+    if stop_pip is None or not isinstance(stop_pip, (int, float)) or not math.isfinite(stop_pip):
+        return False, ["A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — stop_pip mancante/non valido"]
+    if rr is None or not isinstance(rr, (int, float)) or not math.isfinite(rr):
+        return False, ["A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — rr mancante/non valido"]
+    if stop_pip < DISTANZA_MIN_PIP_A2:
+        return False, [f"A2_RIFIUTATO (distanza): dist_pip={stop_pip:.4f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, asset={asset}, comment=A2 iniziale"]
+    if rr < RR_MIN_A2:
+        return False, [f"A2_RIFIUTATO (RR): rr={rr:.4f}, soglia={RR_MIN_A2:.2f}, asset={asset}, comment=A2 iniziale"]
+    if not (rr >= MIN_RR):
+        motivi.append(f"RR nominale {rr:.2f} < {MIN_RR}")
+    if candidato.get("rr_costi") is None or not (candidato["rr_costi"] >= MIN_RR_COSTI):
+        v = "non disponibile" if candidato.get("rr_costi") is None else f"{candidato['rr_costi']:.2f}"
         motivi.append(f"RR dopo costi {v} < {MIN_RR_COSTI}")
-    if candidato["stop_pip"] is None or candidato["stop_pip"] < MIN_STOP_PIP:
-        motivi.append(f"stop {'dato non disponibile' if candidato['stop_pip'] is None else format(candidato['stop_pip'], '.2f')} pip "
-                      f"< {MIN_STOP_PIP} pip: costo e spread rendono inutile il rapporto")
-    if candidato["stop_pip"] is None or candidato["stop_pip"] > MAX_STOP_PIP:
-        motivi.append(f"stop {'dato non disponibile' if candidato['stop_pip'] is None else format(candidato['stop_pip'], '.2f')} pip "
-                      f"> {MAX_STOP_PIP} pip")
+    if stop_pip < MIN_STOP_PIP:
+        motivi.append(f"stop {format(stop_pip, '.2f')} pip < {MIN_STOP_PIP} pip: costo e spread rendono inutile il rapporto")
+    if stop_pip > MAX_STOP_PIP:
+        motivi.append(f"stop {format(stop_pip, '.2f')} pip > {MAX_STOP_PIP} pip")
     return (not motivi), motivi
 
 
@@ -524,7 +535,7 @@ def corsa(fetch=None, fetch_post=None, ora_ts=None, scrivi=True):
         strategia = f"analista_{struttura['tipo_zona'].split()[0].lower()}_{TIMEFRAME}"
         chiave = chiave_segnale(asset, TIMEFRAME, struttura["barra_utc"],
                                 direzione, strategia)
-        ok_valid, motivi_valid = valida(candidato)
+        ok_valid, motivi_valid = valida(candidato, asset)
         if not ok_valid:
             motivo = struttura["motivo"] + "; SCARTATO: " + "; ".join(motivi_valid)
             report["riepilogo"][asset] = motivo

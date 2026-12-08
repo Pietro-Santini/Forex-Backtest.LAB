@@ -1,0 +1,2 @@
+# Nessuna dipendenza esterna richiesta.
+# I test usano solo la libreria standard Python (pytest opzionale, non necessario).

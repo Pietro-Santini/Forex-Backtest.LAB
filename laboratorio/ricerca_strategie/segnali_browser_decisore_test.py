@@ -37,13 +37,15 @@ def _isola_rete_e_cartelle(tmp_path, monkeypatch):
 
 
 def _voce(indicatore="pullback", asset="EURUSD", direzione="buy",
-          entry=1.1000, sl=1.0990, tp=1.1030, accettato=True, tempo=None, chiave=None):
+          entry=1.1000, sl=1.0975, tp=1.1060, accettato=True, tempo=None, chiave=None, pip_size=None):
     if tempo is None:
         tempo = dt.datetime.now(dt.timezone.utc).isoformat()
+    if pip_size is None:
+        pip_size = 0.01 if str(asset).upper().startswith("XAU") or str(asset).upper().startswith("XAG") else 0.0001
     return {
         "indicatore": indicatore, "asset": asset, "direzione": direzione,
         "entry": entry, "sl": sl, "tp": tp, "lots": 0.1, "chiave": chiave or f"{indicatore}-1",
-        "accettato": accettato, "motivo": None, "tempo": tempo,
+        "accettato": accettato, "motivo": None, "tempo": tempo, "pip_size": pip_size,
     }
 
 
@@ -72,12 +74,41 @@ def test_segnale_valido_viene_accettato(monkeypatch):
 
 
 def test_rr_sotto_soglia_viene_scartato(monkeypatch):
-    # RR = (1.1005-1.1000)/(1.1000-1.0990) = 0.5
-    voce = _voce(entry=1.1000, sl=1.0990, tp=1.1005)
+    # RR = (1.1005-1.1000)/(1.1000-1.0990) = 0.5 -> A2 RR
+    voce = _voce(entry=1.1000, sl=1.0975, tp=1.1005)
     _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
     decisioni = decisore.esegui()
     assert decisioni[0]["accettato"] is False
-    assert "RR" in decisioni[0]["motivo"]
+    assert "A2_RIFIUTATO (RR)" in decisioni[0]["motivo"]
+
+
+def test_dist_pip_sotto_soglia_a2_viene_scartata(monkeypatch):
+    # dist_pip = |1.1000-1.0995|/0.0001 = 5 < 20
+    voce = _voce(entry=1.1000, sl=1.0995, tp=1.1030, pip_size=0.0001)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "A2_RIFIUTATO (distanza)" in decisioni[0]["motivo"]
+    assert "soglia=20.00" in decisioni[0]["motivo"] or "soglia=20" in decisioni[0]["motivo"]
+
+
+def test_pip_size_mancante_dati_mancanti(monkeypatch):
+    voce = _voce(entry=1.1000, sl=1.0975, tp=1.1060)
+    voce.pop("pip_size", None)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "A2_RIFIUTATO" in decisioni[0]["motivo"]
+    assert "dati mancanti" in decisioni[0]["motivo"]
+
+
+def test_rr_tra_12_e_15_scartato_per_rr_min_decisore(monkeypatch):
+    # RR ~1.3 >=1.2 ma <1.5 => messaggio RR_MIN_DECISORE
+    voce = _voce(entry=1.1000, sl=1.0975, tp=1.10325, pip_size=0.0001)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "RR_MIN_DECISORE" in decisioni[0]["motivo"]
 
 
 def test_segnale_troppo_vecchio_viene_scartato(monkeypatch):
@@ -207,7 +238,8 @@ def test_rr_non_calcolabile_senza_prezzi_viene_scartato(monkeypatch):
     _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
     decisioni = decisore.esegui()
     assert decisioni[0]["accettato"] is False
-    assert "RR" in decisioni[0]["motivo"]
+    assert "A2_RIFIUTATO" in decisioni[0]["motivo"]
+    assert "dati mancanti" in decisioni[0]["motivo"]
 
 
 # --------------------------------------------------- PASSO 9: invio reale (solo demo)
@@ -289,7 +321,7 @@ def test_abilitato_ma_account_irraggiungibile_non_manda_nulla_fail_closed(monkey
 
 def test_abilitato_e_conto_demo_verificato_manda_la_post_col_corpo_giusto(monkeypatch):
     voce = _voce(indicatore="pullback", asset="EURUSD", direzione="buy",
-                  entry=1.1000, sl=1.0990, tp=1.1030)
+                  entry=1.1000, sl=1.0975, tp=1.1060)
     _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
     monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
     post_chiamate = []
@@ -303,8 +335,8 @@ def test_abilitato_e_conto_demo_verificato_manda_la_post_col_corpo_giusto(monkey
     assert corpo["symbol"] == "EURUSD"
     assert corpo["side"] == "BUY"
     assert corpo["volume"] == 0.1
-    assert corpo["sl"] == 1.0990
-    assert corpo["tp"] == 1.1030
+    assert corpo["sl"] == 1.0975
+    assert corpo["tp"] == 1.1060
     assert "pullback" in corpo["comment"]
 
 
@@ -340,7 +372,7 @@ def test_verdetto_scartato_non_manda_nulla(monkeypatch):
 def test_commento_riporta_il_nome_dell_indicatore_vero_non_ea(monkeypatch):
     for indicatore in ("pullback", "nowick", "sweep"):
         voce = _voce(indicatore=indicatore, chiave=f"chiave-{indicatore}",
-                      entry=1.1000, sl=1.0990, tp=1.1030)
+                      entry=1.1000, sl=1.0975, tp=1.1060)
         _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
         monkeypatch.setattr(decisore, "ORDINI_DEMO_PY", True)
         post_chiamate = []

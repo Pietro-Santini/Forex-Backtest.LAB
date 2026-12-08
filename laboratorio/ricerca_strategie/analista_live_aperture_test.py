@@ -126,7 +126,8 @@ def test_candidato_ha_numeri_coinvolti():
 
 
 def test_validazione_accetta_rr_buono():
-    c = ala.calcola_candidato(ala.trova_strutture(serie(), ora_ts=ORA), 0.01)
+    # candidato coerente con A2: stop_pip>=20, rr>=1.2, rr_costi coerente
+    c = {"rr": 2.0, "rr_costi": 2.0, "stop_pip": 30.0, "entry": 102.7, "stop": 102.4, "target": 103.3}
     ok, m = ala.valida(c)
     assert ok and m == []
 
@@ -134,7 +135,42 @@ def test_validazione_accetta_rr_buono():
 def test_validazione_rifiuta_rr_basso():
     c = {"rr": 1.2, "rr_costi": 1.1, "stop_pip": 10}
     ok, m = ala.valida(c)
-    assert not ok and len(m) >= 2
+    assert not ok
+    assert any("A2_RIFIUTATO (distanza)" in x for x in m)
+
+
+def test_valida_candidato_none_dati_mancanti():
+    ok, m = ala.valida(None)
+    assert not ok
+    assert any("dati mancanti" in x for x in m)
+
+
+def test_valida_stop_pip_none_dati_mancanti():
+    c = {"rr": 2.0, "rr_costi": 2.0, "stop_pip": None}
+    ok, m = ala.valida(c)
+    assert not ok
+    assert any("dati mancanti" in x for x in m)
+
+
+def test_valida_rr_none_dati_mancanti():
+    c = {"rr": None, "rr_costi": None, "stop_pip": 30.0}
+    ok, m = ala.valida(c)
+    assert not ok
+    assert any("dati mancanti" in x for x in m)
+
+
+def test_valida_stop_pip_15_rr_2_a2_distanza():
+    c = {"rr": 2.0, "rr_costi": 2.0, "stop_pip": 15.0}
+    ok, m = ala.valida(c)
+    assert not ok
+    assert any("A2_RIFIUTATO (distanza)" in x for x in m)
+
+
+def test_valida_stop_pip_30_rr_11_a2_rr():
+    c = {"rr": 1.1, "rr_costi": 1.0, "stop_pip": 30.0}
+    ok, m = ala.valida(c)
+    assert not ok
+    assert any("A2_RIFIUTATO (RR)" in x for x in m)
 
 
 def test_chiave_comprende_candela_assoluta_e_direzione():
@@ -147,6 +183,10 @@ def test_chiave_comprende_candela_assoluta_e_direzione():
 
 def test_dry_run_zero_post_e_proposta(monkeypatch, tmp_path):
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=False)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     r = ala.corsa(fetch, post, ORA)
     assert r["demo"] is True and r["candidati"] == 1
     assert chiamate == [] and r["ordini_inviati"] == 0
@@ -156,6 +196,10 @@ def test_dry_run_zero_post_e_proposta(monkeypatch, tmp_path):
 
 def test_demo_confermata_invia_un_ordine(monkeypatch, tmp_path):
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     r = ala.corsa(fetch, post, ORA)
     assert len(chiamate) == 1, r["riepilogo"]
     corpo = chiamate[0][1]
@@ -163,10 +207,10 @@ def test_demo_confermata_invia_un_ordine(monkeypatch, tmp_path):
     assert corpo["symbol"] == "XAUUSD" and corpo["side"] == "BUY"
     # CAPITOLO 0A: volume calcolato da sizing 0.5% equity, non fisso 0.01
     assert corpo["volume"] > 0
-    assert corpo["volume"] == round(corpo["volume"] / 0.01) * 0.01  # multiplo del passo
-    # equity 10000 * 0.5% = 50 EUR; distanza 0.101; valore_unita XAUUSD 100 => 4.95 lotti
-    assert corpo["volume"] == pytest.approx(4.95, abs=1e-6)
-    assert round(corpo["sl"], 4) == 102.599 and round(corpo["tp"], 4) == 102.902
+    assert abs(corpo["volume"] - round(corpo["volume"] / 0.01) * 0.01) < 1e-9  # multiplo del passo
+    # equity 10000 * 0.5% = 50 EUR; distanza 0.3; valore_unita XAUUSD 100 => 50/(0.3*100)=1.666... -> 1.66 lotti
+    assert corpo["volume"] == pytest.approx(1.66, abs=1e-6)
+    assert round(corpo["sl"], 4) == 102.4 and round(corpo["tp"], 4) == 103.3
     assert r["ordini_inviati"] == 1
     assert any(e["azione"] == "aperto" for e in r["eventi"])
 
@@ -183,6 +227,10 @@ def test_conto_reale_zero_post(monkeypatch, tmp_path):
 
 def test_segnali_duplicati_non_riaprono(monkeypatch, tmp_path):
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     prima = ala.corsa(fetch, post, ORA)
     seconda = ala.corsa(fetch, post, ORA)
     assert prima["ordini_inviati"] == 1 and seconda["ordini_inviati"] == 0
@@ -192,6 +240,10 @@ def test_segnali_duplicati_non_riaprono(monkeypatch, tmp_path):
 def test_tetto_per_asset_blocca(monkeypatch, tmp_path):
     pos = [dict(POSIZIONE, ticket=100 + i) for i in range(5)]
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     r = ala.corsa(fetch, post, ORA)
     assert chiamate == []
     assert any(e["azione"] == "bloccato" and "tetto" in e["motivo"] for e in r["eventi"])
@@ -201,6 +253,10 @@ def test_http_500_non_segna_la_chiave(monkeypatch, tmp_path):
     def errore(url, corpo):
         return {"http": 500, "corpo": {}}
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, post=errore)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     r = ala.corsa(fetch, post, ORA)
     assert len(chiamate) == 1
     assert any(e["azione"] == "rifiutato" and "HTTP 500" in e["esito"] for e in r["eventi"])
@@ -306,6 +362,10 @@ def test_stessa_direzione_non_blocca_apertura_sotto_tetto(monkeypatch, tmp_path)
     # 1 posizione BUY gia' aperta sullo stesso asset: NON deve bloccare (default tetto 10).
     pos = [dict(POSIZIONE, ticket=100, side="BUY")]
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     r = ala.corsa(fetch, post, ORA)
     assert len(chiamate) == 1, r["riepilogo"]
     assert r["ordini_inviati"] == 1
@@ -324,6 +384,10 @@ def test_tetto_totale_configurato_blocca_anche_con_direzioni_miste(monkeypatch, 
     pos = [dict(POSIZIONE, ticket=100, side="BUY"), dict(POSIZIONE, ticket=101, side="SELL")]
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
     monkeypatch.setattr(ala, "MAX_PER_ASSET", 2)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     r = ala.corsa(fetch, post, ORA)
     assert chiamate == []
     ev_blocco = [e for e in r["eventi"] if e["azione"] == "bloccato"]
@@ -340,6 +404,10 @@ def test_direzione_opposta_non_blocca_ma_contesto_e_chiaro(monkeypatch, tmp_path
     # Posizione opposta (SELL) mentre il segnale e' BUY: nessun blocco cieco, contesto chiaro.
     pos = [dict(POSIZIONE, ticket=200, side="SELL")]
     fetch, post, chiamate = prepara(monkeypatch, tmp_path, abilitato=True, posizioni=pos)
+    monkeypatch.setattr(ala, "calcola_candidato", lambda s, p: {
+        "entry": 102.7, "stop": 102.4, "target": 103.3, "rischio": 0.3,
+        "stop_pip": 30.0, "rr": 2.0, "rr_costi": 1.8125, "direzione": "BUY"
+    })
     r = ala.corsa(fetch, post, ORA)
     assert len(chiamate) == 1
     ev_aperto = [e for e in r["eventi"] if e["azione"] == "aperto"][0]

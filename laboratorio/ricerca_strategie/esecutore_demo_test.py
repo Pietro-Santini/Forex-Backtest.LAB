@@ -855,6 +855,62 @@ def test_riprezzatura_non_invia_con_notizia_high(monkeypatch):
     assert esito["invio_tentato"] is False
 
 
+def test_riprezza_riga_a2_distanza_sotto_20_pip(monkeypatch):
+    """Riprezzatura: distanza finale < 20 pip -> A2_RIFIUTATO (distanza) con 'A2 iniziale'."""
+    news_finta(monkeypatch, [])
+    monkeypatch.setattr(mod, "MODALITA", "LIVE")
+    monkeypatch.setattr(mod, "ultimo_m1", lambda asset: (
+        {"prezzo": 3690.0, "timestamp_utc": "2026-12-07T19:12:00Z", "offset": 0,
+         "fonte": "banco", "candele_valide": 3}, None))
+    monkeypatch.setattr(mod, "tick_da_posizioni", lambda pos, asset: None)
+    monkeypatch.setattr(mod, "tick_da_quote", lambda asset: {
+        "bid": 3689.9, "ask": 3690.1, "spread": 0.2, "fonte": "banco"})
+    riga = {
+        "id_opportunita": "test_a2_dist",
+        "timestamp_opportunita_utc": "2026-12-07T19:10:00Z",
+        "barra_utc": "2026-12-07T19:10:00Z",
+        "asset": "XAUUSD", "timeframe": "M5", "nome_formazione": "choch_mss",
+        "direzione_testo": "LONG", "sessione": "London",
+        "prezzo_segnale": 3690.0, "stop_segnale": 3689.85, "target_segnale": 3695.0,
+        "pip_size": 0.01, "valore_unita_euro": 100.0,
+        "confidenza_punteggio": 95,
+    }
+    esito = mod.riprezza_riga(riga, conto={"account": {"balance": 5700.0}},
+                              posizioni=[], slot=10, inviati_oggi=0, reg={})
+    assert esito["esito"] == "NON INVIATO"
+    motivo = esito.get("motivo") or ""
+    assert "A2_RIFIUTATO (distanza)" in motivo
+    assert "A2 iniziale" in motivo
+    assert esito["invio_tentato"] is False
+
+
+def test_riprezza_riga_a2_rr_dati_mancanti(monkeypatch):
+    """Riprezzatura: dati mancanti (es. target mancante) -> motivo contiene 'A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti)'."""
+    news_finta(monkeypatch, [])
+    monkeypatch.setattr(mod, "MODALITA", "LIVE")
+    monkeypatch.setattr(mod, "ultimo_m1", lambda asset: (
+        {"prezzo": 3690.0, "timestamp_utc": "2026-12-07T19:12:00Z", "offset": 0,
+         "fonte": "banco", "candele_valide": 3}, None))
+    monkeypatch.setattr(mod, "tick_da_posizioni", lambda pos, asset: None)
+    monkeypatch.setattr(mod, "tick_da_quote", lambda asset: {
+        "bid": 3689.9, "ask": 3690.1, "spread": 0.2, "fonte": "banco"})
+    riga = {
+        "id_opportunita": "test_a2_miss",
+        "timestamp_opportunita_utc": "2026-12-07T19:10:00Z",
+        "barra_utc": "2026-12-07T19:10:00Z",
+        "asset": "XAUUSD", "timeframe": "M5", "nome_formazione": "choch_mss",
+        "direzione_testo": "LONG", "sessione": "London",
+        "prezzo_segnale": 3690.0, "stop_segnale": 3680.0, "target_segnale": None,
+        "pip_size": 0.01, "valore_unita_euro": 100.0,
+        "confidenza_punteggio": 95,
+    }
+    esito = mod.riprezza_riga(riga, conto={"account": {"balance": 5700.0}},
+                              posizioni=[], slot=10, inviati_oggi=0, reg={})
+    assert esito["esito"] == "NON INVIATO"
+    motivo = esito.get("motivo") or ""
+    assert "A2_RIFIUTATO" in motivo and "dati mancanti" in motivo
+
+
 def test_una_sola_get_news_per_corsa_con_piu_candidate(monkeypatch):
     """La cache e' per corsa: tre candidate non fanno tre GET /news al ciclo da 5 secondi."""
     chiamate = news_finta(monkeypatch, [evento_news(minuti=20)])
@@ -863,3 +919,29 @@ def test_una_sola_get_news_per_corsa_con_piu_candidate(monkeypatch):
                                   timestamp_utc=f"2026-12-03T10:{minuto}:41Z"))
         mod.riga_finale(riga)
     assert len(chiamate) == 1
+
+
+def test_a2_rifiuto_rr_sotto_12(monkeypatch):
+    """A2: RR sotto 1.2 viene rifiutato con motivo A2_RIFIUTATO (RR)."""
+    # entry 3690, sl 3680 => dist 10 (pip 0.01 => 1000 pips), tp 3701 => RR 1.1
+    riga = valuta_segnale(opp(confidenza=confidenza(95, "alta"), tp=3701.0, rr=1.1))
+    assert riga["esito"] == "SCARTATO"
+    assert "A2_RIFIUTATO (RR)" in (riga.get("motivo") or "")
+
+
+def test_a2_rifiuto_distanza_pip_sotto_soglia(monkeypatch):
+    """A2: distanza in pip sotto DISTANZA_MIN_PIP_A2 (default 20) => rifiuto A2_RIFIUTATO (distanza)."""
+    # pip_size 0.01 => 12 pips => dist_price 0.12. entry 3690, sl 3689.88
+    riga = valuta_segnale(
+        opp(
+            confidenza=confidenza(95, "alta"),
+            entry=3690.0,
+            sl=3689.88,
+            tp=3692.0,
+            rr=None,
+        )
+    )
+    assert riga["esito"] == "SCARTATO"
+    motivo = riga.get("motivo") or ""
+    assert "A2_RIFIUTATO (distanza)" in motivo
+    assert "A2 iniziale" in motivo

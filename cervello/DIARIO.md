@@ -1,5 +1,30 @@
 # DIARIO
 
+## 7 DICEMBRE 2026 — Sessione miglioramento analista (Punto 1, MISURA) e inventario tecnico
+
+**Contesto:** su richiesta del proprietario (piano MISURA→FIX→TEST→LISTA, nessuna modifica ora), avviati due subagenti in parallelo (Punto 1 analisi risultati reali + inventario tecnico). Nessun commit/push, nessuna modifica a `app.html`/`sw.js`/installer/ponte in uso, nessun collaudo eseguito in questa sessione.
+
+**File creati (repo):**
+- `laboratorio/ricerca_strategie/analisi_risultati_reali.py` (riproducibile, da root repo: `python laboratorio/ricerca_strategie/analisi_risultati_reali.py`).
+- `laboratorio/ricerca_strategie/risultati/REPORT_ANALISI_RISULTATI_REALI_2026-12-07.md` (generato 2026-12-07 17:11:00Z).
+- `laboratorio/ricerca_strategie/risultati/INVENTARIO_TECNICO_SISTEMA_2026-12-07.md`.
+
+**Numeri chiave misurati (snapshot 2026-12-03 23:37:13Z → 2026-12-07 16:16:40Z):**
+- ML_POST_TRADE: 163 record (correzione vs 162). Stati `{APERTA:9, CHIUSA:154}`. Esiti `{LOSS:91, WIN:61, BE:10, OPEN:1}`.
+- Chiusi n=154 (WIN 56, LOSS 88, BE 10): WR A **36,36%**, WR B **38,89%**, PF (pnl_eur) **0,663**, P/L totale **-647,26 EUR** (commissioni/swap non dichiarati univocamente in ML), expectancy R **-0,1498 R**, R/R medio nominale **2,379**, drawdown cumulato approx su serie chiusure **-667,01 EUR**.
+- Distanze SL/TP in pip calcolate per 154/154 chiusi con convenzioni dichiarate nello script (EURUSD/GBPUSD 0.0001; USDJPY/XAUUSD/XAGUSD/US30/US500 0.01): SL mediana 259 pip, TP mediana 561 pip.
+- “Profitto perso”: **non misurabile in EUR** con dati attuali (mancano MFE/MAE/log strutturati); evidenze parziali da campi ML e `osserva_trade_eventi.json` (conteggi riportati nel report).
+
+**Inventario tecnico (sintesi):** due cervelli (app.html `FBL_MOTORE_REGOLE`/porta unica vs pipeline Python), gate distribuiti senza gate unico, pendenti con endpoint ma cancellazione autonoma su invalidazione non confermata nei moduli letti, apprendimento parziale, sessioni definite in più posti con possibili scarti, regole `soloOsserva` e molti indicatori solo grafico. Dettagli in `INVENTARIO_TECNICO_SISTEMA_2026-12-07.md`.
+
+**Decisione Q0 (7 dic 2026, confermata):** **C) A ora + B in sandbox**.
+
+**Risposte proprietario (7 dic 2026):** Q1.1=A (WR WIN/(WIN+LOSS+BE)); Q1.2 d’accordo ad allargare campione a ≥100 trade “maturi”; Q1.3 `pnl_eur` oggi senza costi ma tenere conto (test futuri anche con commissioni/swap su conti prova) e allineare/prevedere costi; Q1.4 timeframe da ponte MT5 direttamente; Q2.1 test su forex/indici vari, poi focus mirato (es. XAUUSD e altri indici); Q3.1 H24 Roma, sistema elastico (soglie da dati); Q11.1 massima libertà, suggerito R/R minimo **1:2** (calibrare da misura); Q14.1 riferimenti prop firm: **daily loss** e **max drawdown**.
+
+**A2 (gate minimo, 7 dic 2026):** MISURA completata (mappa R/R/distanze/motivi in esecutore, guardie, analista, coda, decisore, sizing). FIX in `esecutore_demo_live.py`: `RR_MIN_A2` (env, default 1.2), `DISTANZA_MIN_PIP_A2` (env, default 20.0, gate iniziale P1), rifiuti con `A2_RIFIUTATO (RR|distanza|dati mancanti)`, fail-closed se dati non calcolabili. TEST mirati: `guardie_stop_rr_test.py` +1 (`test_valuta_rr_minimo_bloccante_1_2`, 23 passed), `esecutore_demo_test.py` +2 (RR<1.2, distanza<20 → rifiuti A2, 49 passed). Limiti: `riprezza_riga()` non allineato; coerenza con altri percorsi rimandata. Nessun commit/push.
+
+**Prossimi passi possibili:** normalizzare encoding report/.py, estendere A2 a `riprezza_riga`/altri percorsi, oppure proseguire B sandbox (backtest su manifest/candele, integrazione schema costi/timeframe da ponte). Sempre MISURA→FIX→TEST→LISTA, push solo con conferma e collaudo GitHub verde.
+
 ## 7 DICEMBRE 2026 - Filone Instagram ICT: ripresa dell'estrazione, ID #134 (ultimo buco della coda)
 
 Ripreso il filone Instagram ICT (pagina @ict, inventario in

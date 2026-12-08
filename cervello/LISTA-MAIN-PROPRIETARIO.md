@@ -490,6 +490,32 @@ il controllo di sintassi subito dopo l'ultima modifica, il collaudo completo ver
 - **Test:** `laboratorio/app/posizioni_sfarfallio.test.mjs` 3/3 PASS (forex no-change, MT5 no-change, forex prezzo cambia ma stesse identità DOM). Sintassi app OK.
 - **Non fatto:** collaudo completo/GitHub in corso o da fare; nessun tocco a installazione/ponte in uso.
 
+## Punto P1 — Analisi risultati reali (7 dicembre 2026, MISURA completata, nessuna modifica)
+- **Stato: FATTO (MISURA) — report e script creati, in attesa decisione Q0/A–B e correzione encoding report.**
+- **Obiettivo:** baseline numerica ufficiale da `laboratorio/ricerca_strategie/risultati/*` (ML_POST_TRADE, ESITI_TRADE_CONDIVISI, REGISTRO_TRADE_LIVE, osserva_trade_eventi).
+- **File creati (repo):**
+  - `laboratorio/ricerca_strategie/analisi_risultati_reali.py` (riproducibile, `python laboratorio/ricerca_strategie/analisi_risultati_reali.py` da root).
+  - `laboratorio/ricerca_strategie/risultati/REPORT_ANALISI_RISULTATI_REALI_2026-12-07.md` (generato 2026-12-07 17:11:00Z).
+  - `laboratorio/ricerca_strategie/risultati/INVENTARIO_TECNICO_SISTEMA_2026-12-07.md` (inventario base per capitoli 2/3/6/8/9/11).
+- **Numeri chiave (misurati, snapshot breve 2026-12-03 23:37:13Z → 2026-12-07 16:16:40Z):**
+  - ML_POST_TRADE: 163 record (corretto vs 162). Stati `{APERTA:9, CHIUSA:154}`. Esiti `{LOSS:91, WIN:61, BE:10, OPEN:1}`.
+  - Chiusi n=154: WIN 56, LOSS 88, BE 10. WR A (WIN/(WIN+LOSS+BE)) **36,36%**, WR B (esclude BE) **38,89%**.
+  - Profit factor (pnl_eur chiusi): **0,663** (1270,85 / 1918,11). P/L totale chiusi **-647,26 EUR** (nota: commissioni/swap non dichiarati univocamente in ML).
+  - Expectancy R: **-0,1498 R** (n=154). R/R medio nominale (|TP-entry|/|entry-SL|): **2,379**. Drawdown cumulato approx su serie chiusure: **-667,01 EUR**.
+  - Pip (convenzioni dichiarate nello script): EURUSD/GBPUSD 0.0001; USDJPY/XAUUSD/XAGUSD/US30/US500 0.01. Distanze: SL mediana 259 pip (min 22, max 2365), TP mediana 561 pip (min 37.5, max 4905), n=154 calcolate.
+  - “Profitto perso” (onesto): non misurabile in EUR con i dati attuali (mancano MFE/MAE/log tick strutturati); presenti evidenze gestionali (BE 10, sl/be/trailing/spostamenti su sottoinsiemi), eventi chiusura in `osserva_trade_eventi.json` conteggiati ma non sufficienti per quantificare inversioni dopo picco.
+- **Limiti principali (da dichiarare sempre):** timeframe assente in ML; campione piccolo e sbilanciato (prevalenza XAUUSD); join ML↔ESITI non fatto (65 vs 163); REGISTRO_TRADE_LIVE sono tentativi, non chiusi.
+- **Inventario tecnico (sintesi):** due “cervelli” (app.html `FBL_MOTORE_REGOLE`/porta unica vs pipeline Python monitor→esecutore→analista→controllo), gate distribuiti (nessun gate unico), pendenti endpoint presenti ma cancellazione autonoma su invalidazione non confermata nei moduli letti, apprendimento parziale/non sempre agganciato, sessioni definite in più posti con possibili scarti, regole `soloOsserva`/molti indicatori solo grafico. Dettagli in `INVENTARIO_TECNICO_SISTEMA_2026-12-07.md`.
+- **Non fatto (esplicito):** nessun commit, nessun push, nessun tocco a `app.html`/`sw.js`/installer/ponte in uso, nessun collaudo eseguito qui. Nota encoding: in alcune letture il report può mostrare artefatti, ma `analisi_risultati_reali.py` è riproducibile (rigenerabile).
+- **Decisione Q0 (7 dic 2026, confermata):** **C) A ora + B in sandbox** (tenere in piedi ciò che funziona, progettare/validare struttura nuova su storico in parallelo, migrazione graduale per step).
+- **Risposte confermate (7 dic 2026, dal proprietario):** Q1.1 **A** (WR = WIN/(WIN+LOSS+BE)); Q1.2 d’accordo ad **allargare** il campione a ≥100 trade “maturi” su periodo più lungo prima di trarre conclusioni forti; Q1.3 `pnl_eur` oggi senza commissioni/swap ma **tenere conto** (test futuri con commissioni/swap su conti prova, allineare/prevedere costi); Q1.4 timeframe da ricavare dal **ponte MT5 direttamente**; Q2.1 test su forex/indici vari poi focus mirato (es. XAUUSD e altri indici); Q3.1 **H24 Roma**, sistema elastico (soglie da dati); Q11.1 massima libertà, suggerito **R/R minimo 1:2** (calibrato inizialmente a **1.2** in A2); Q14.1 riferimenti **daily loss** e **max drawdown**.
+- **A2 (gate minimo, esecutore_demo_live.py) — FATTO in repo (7 dic 2026), non committato/pushato:**
+  - MISURA: mappati R/R, distanze, motivi in esecutore/guardie/analista/coda/decisore/sizing (vedi DIARIO). Proposto intervento primo su `esecutore_demo_live.py` con `RR_MIN_A2=1.2` (env `FBL_RR_MIN_A2`) e `DISTANZA_MIN_PIP_A2=20.0` (env `FBL_DISTANZA_MIN_PIP_A2`, gate iniziale P1) + motivo rifiuto `A2_RIFIUTATO (RR|distanza|dati mancanti)`.
+  - FIX: inserito gate A2 in `valuta()` di `laboratorio/ricerca_strategie/esecutore_demo_live.py`; mantenute guardie esistenti. Test probe interna aggiustata per coerenza.
+  - TEST (mirati): estesi `guardie_stop_rr_test.py` (+1 test, `test_valuta_rr_minimo_bloccante_1_2`) e `esecutore_demo_test.py` (+2 test: RR<1.2 e distanza pip<20 → rifiuto con `A2_RIFIUTATO (RR)`/`(distanza)`). Eseguiti: `pytest laboratorio/ricerca_strategie/guardie_stop_rr_test.py -q` → **23 passed**; `pytest laboratorio/ricerca_strategie/esecutore_demo_test.py -q` → **49 passed**.
+  - Limiti: `riprezza_riga()` non allineato A2 in questo passo; coerenza con analista/decisore/coda rimandata.
+- **Da fare:** (1) decidere se normalizzare encoding report/.py, (2) estendere A2 a altri percorsi o a `riprezza_riga`, (3) proseguire B sandbox (backtest/integrazioni), sempre con test e senza push senza conferma.
+
 ## Punto 34C - Scroll indesiderato dopo ingresso (6 dicembre 2026)
 
 - **Stato: FIX MINIMO APPLICATO (da collaudo GitHub/publish).**

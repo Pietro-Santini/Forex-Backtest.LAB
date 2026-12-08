@@ -78,6 +78,8 @@ MAX_POSIZIONI_STRATEGIA = 5       # tetto del protocollo val_live
 MAX_TRADE_CHIUSI = 30             # numero fisso, non si abbassa
 RISCHIO_FRAZIONE = 0.005          # 0,50% dell'equity (pb5)
 CAP_STOP_PIP = 50.0               # tetto stop del metodo A scelto
+RR_MIN_A2 = max(1.0, float(os.environ.get("FBL_RR_MIN_A2", "1.2")))
+DISTANZA_MIN_PIP_A2 = float(os.environ.get("FBL_DISTANZA_MIN_PIP_A2", "20.0"))
 COMMISSIONE_EUR_LOTTO = 1.50      # per lato
 PIP_PER_LATO = 1.0                # slippage per lato
 TIMEOUT_GET = float(os.environ.get("FBL_TIMEOUT_GET", "10"))
@@ -521,24 +523,50 @@ def valuta_segnale(seg: dict, metodo: dict, equity: float | None, cache_prezzi: 
             motivi.append("livelli non coerenti per LONG")
         if direzione == -1 and not (sl > entry > tp):
             motivi.append("livelli non coerenti per SHORT")
-        pip = numero(seg.get("pip_size")) or PIP_SIZE_DEFAULT
+        pip_raw = numero(seg.get("pip_size"))
+        if pip_raw is None or pip_raw <= 0:
+            motivi.append(f"A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — asset={asset} (pip_size mancante/non valido)")
+            pip = None
+        else:
+            pip = pip_raw
         valore = numero(seg.get("valore_unita_euro")) or VALORE_UNITA_DEFAULT
         distanza = abs(entry - sl)
         reward = abs(tp - entry)
-        stop_pip = distanza / pip
-        val["stop_pip"] = round(stop_pip, 2)
-        # REGOLA ESPLICITA: tetto stop 50 pip. Oltre => non aprire e scrivere il motivo.
-        if stop_pip > CAP_STOP_PIP:
+        stop_pip = distanza / pip if pip and pip > 0 else None
+        val["stop_pip"] = round(stop_pip, 2) if stop_pip is not None else None
+        # A2 checks
+        if pip is None or pip <= 0 or distanza <= 0 or stop_pip is None:
+            if not any("A2_RIFIUTATO" in m for m in motivi):
+                motivi.append(f"A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — asset={asset}")
+        else:
+            if stop_pip < DISTANZA_MIN_PIP_A2:
+                motivi.append(
+                    f"A2_RIFIUTATO (distanza): dist_pip={stop_pip:.4f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, "
+                    f"asset={asset}, comment=A2 iniziale"
+                )
+        # REGOLA ESPLICITA: tetto stop 50 pip
+        if stop_pip is not None and stop_pip > CAP_STOP_PIP:
             motivi.append("STOP %.2f pip OLTRE il tetto di %.0f pip del metodo A: NON APRIRE; "
                           "il vecchio stop 154 pip non e' ammesso" % (stop_pip, CAP_STOP_PIP))
         if distanza <= 0:
             motivi.append("distanza entry-stop non positiva")
-        else:
-            # Costi pb5: 1,50 EUR/lotto per lato + 1 pip per lato = 5 EUR/lotto round-trip.
+        if pip and pip > 0 and distanza > 0 and stop_pip is not None and stop_pip >= DISTANZA_MIN_PIP_A2:
+            # Only compute RR/sizing if A2 distance passed (or at least distance is ok); but we already added A2 distance reason if <20
+            pass  # fall through
+        if pip and pip > 0 and distanza > 0:
             costo_price = 2.0 * PIP_PER_LATO * pip + 2.0 * COMMISSIONE_EUR_LOTTO / valore
             val["rr_nominale"] = round(reward / distanza, 4)
             val["rr_dopo_costi"] = round((reward - costo_price) / (distanza + costo_price), 4)
-            # Nessun filtro RR: pb5 §7 mostra che tutte le varianti a RR puro sono negative.
+            rr_nominale = val["rr_nominale"]
+            import math as _math
+            if rr_nominale is None or not _math.isfinite(rr_nominale):
+                if not any("A2_RIFIUTATO" in m for m in motivi):
+                    motivi.append(f"A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — asset={asset}")
+            elif rr_nominale < RR_MIN_A2:
+                motivi.append(
+                    f"A2_RIFIUTATO (RR): rr={rr_nominale:.4f}, soglia={RR_MIN_A2:.2f}, "
+                    f"asset={asset}, comment=A2 iniziale"
+                )
             passo = val["passo_lotto"]
             sr = calcola_lotti_per_rischio(
                 equity, distanza, valore,
