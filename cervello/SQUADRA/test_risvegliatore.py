@@ -31,7 +31,11 @@ import risvegliatore as R
 BACHECA_VERA = os.path.join(RADICE, "cervello", "SQUADRA", "INBOX-OPENCODE.md")
 
 
-def testata(ident, da, a, quando="2026-12-08T13:49Z"):
+# NOME con l'underscore davanti di proposito: pytest raccoglie come test ogni funzione che
+# comincia per `test`, e questa e' un aiuto, non un test. Chiamandola `testata` pytest provava a
+# eseguirla, cercava una fixture `ident` che non esiste e segnava un ERROR a ogni giro - rumore
+# che nasconde un rosso vero.
+def _testata(ident, da, a, quando="2026-12-08T13:49Z"):
     """Una testata scritta COME la scrive squadra.py, punto mediano compreso."""
     return u"### %s · %s · %s -> %s · task P0-1\n\ncorpo\n\n---\n\n" % (
         ident, quando, da, a)
@@ -55,12 +59,12 @@ class RiconoscereIMessaggi(unittest.TestCase):
 
     def test_non_risveglia_su_quello_che_ha_scritto_opencode(self):
         """Un cane che si morde la coda: OC scrive -> si risveglia -> scrive ancora."""
-        testo = testata("MSG-0001", "opencode", "opencode") + testata("MSG-0002", "claude", "opencode")
+        testo = _testata("MSG-0001", "opencode", "opencode") + _testata("MSG-0002", "claude", "opencode")
         trovati = R.messaggi_per_opencode(testo)
         self.assertEqual([m["id"] for m in trovati], ["MSG-0002"])
 
     def test_salta_i_messaggi_indirizzati_a_claude(self):
-        testo = testata("MSG-0001", "opencode", "claude") + testata("MSG-0002", "claude", "opencode")
+        testo = _testata("MSG-0001", "opencode", "claude") + _testata("MSG-0002", "claude", "opencode")
         self.assertEqual([m["id"] for m in R.messaggi_per_opencode(testo)], ["MSG-0002"])
 
 
@@ -68,21 +72,21 @@ class IlSegnalibro(unittest.TestCase):
 
     def test_la_prima_volta_prende_solo_l_ultimo(self):
         """Consegnare ventidue messaggi in un turno non e' svegliare qualcuno, e' sommergerlo."""
-        testo = "".join(testata("MSG-%04d" % i, "claude", "opencode") for i in range(1, 23))
+        testo = "".join(_testata("MSG-%04d" % i, "claude", "opencode") for i in range(1, 23))
         self.assertEqual([m["id"] for m in R.nuovi(testo, {})], ["MSG-0022"])
 
     def test_non_risveglia_due_volte_sullo_stesso_messaggio(self):
-        testo = testata("MSG-0001", "claude", "opencode") + testata("MSG-0002", "claude", "opencode")
+        testo = _testata("MSG-0001", "claude", "opencode") + _testata("MSG-0002", "claude", "opencode")
         self.assertEqual(R.nuovi(testo, {"ultimo_consegnato": "MSG-0002"}), [])
 
     def test_consegna_quelli_arrivati_dopo_il_segnalibro(self):
-        testo = "".join(testata("MSG-000%d" % i, "claude", "opencode") for i in (1, 2, 3))
+        testo = "".join(_testata("MSG-000%d" % i, "claude", "opencode") for i in (1, 2, 3))
         nuovi = R.nuovi(testo, {"ultimo_consegnato": "MSG-0001"})
         self.assertEqual([m["id"] for m in nuovi], ["MSG-0002", "MSG-0003"])
 
     def test_un_segnalibro_che_non_esiste_piu_non_rilegge_tutto(self):
         """Bacheca archiviata o ripulita a mano: non si riparte da venti messaggi vecchi."""
-        testo = "".join(testata("MSG-001%d" % i, "claude", "opencode") for i in (1, 2, 3))
+        testo = "".join(_testata("MSG-001%d" % i, "claude", "opencode") for i in (1, 2, 3))
         nuovi = R.nuovi(testo, {"ultimo_consegnato": "MSG-0001"})
         self.assertEqual([m["id"] for m in nuovi], ["MSG-0013"])
 
@@ -101,7 +105,7 @@ class QuandoVaMale(unittest.TestCase):
         self.inbox_vera = R.INBOX
         R.INBOX = R.STATO + ".inbox.md"
         with io.open(R.INBOX, "w", encoding="utf-8") as f:
-            f.write(testata("MSG-0001", "claude", "opencode"))
+            f.write(_testata("MSG-0001", "claude", "opencode"))
 
     def tearDown(self):
         for p in (R.STATO, R.LOG, R.INBOX):
@@ -199,3 +203,17 @@ class IlCollegamentoAOpenCode(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def test_il_tetto_del_turno_e_piu_lungo_del_collaudo_che_racchiude():
+    """Il difetto dell'8 dicembre 2026, tenuto fermo.
+
+    Il tetto era 900s e il collaudo (`bash laboratorio/collauda.sh`) dura da solo circa altrettanto:
+    chiedere a OpenCode di collaudare dentro quel tetto era impossibile per costruzione, e il turno
+    moriva con la riga «turno oltre il tetto di 900s» senza che nessuno avesse sbagliato niente.
+    Un tetto piu' corto del lavoro che racchiude non protegge: impedisce, e senza dirlo.
+    """
+    import risvegliatore as r
+    DURATA_COLLAUDO_MISURATA_S = 900
+    assert r.TETTO_TURNO_S > DURATA_COLLAUDO_MISURATA_S * 1.5, (
+        "il tetto deve lasciare spazio al collaudo PIU' il lavoro di misura dello stesso turno")

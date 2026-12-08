@@ -40,12 +40,26 @@ from __future__ import annotations
 # ---------------------------------------------------------------- costi misurati per asset
 #
 # `commissione_eur_per_lotto` viene dallo storico deal vero di questo conto (60 giorni al
-# 8 dicembre 2026): XAUUSD -3,48 EUR su 0,73 lotti in 17 deal = 4,77 EUR/lotto; XAGUSD -0,42 EUR
-# su 0,15 lotti in 5 deal = 2,80 EUR/lotto. Gli altri asset non avevano NESSUN deal chiuso in
-# quella finestra: la loro commissione NON e' misurata, e il valore qui e' un default prudente
-# (5,00 EUR/lotto, appena sopra il massimo misurato). La differenza e' dichiarata in `fonte`,
-# perche' un numero misurato e un numero prudente non vanno confusi: il secondo va sostituito
-# appena ci sono deal, con `ricalcola_commissioni_da_storico()`.
+# 8 dicembre 2026). Il primo calcolo era una MEDIA sui lotti totali, ed era sbagliato in modo
+# silenzioso: XAUUSD -3,48 EUR su 0,73 lotti dava 4,77 EUR/lotto, ma guardando deal per deal
+# (misura di OpenCode, 8 dicembre 2026) la tariffa per lotto NON e' costante, perche' il broker
+# arrotonda l'addebito:
+#
+#   0,01 lotti -> 4,00 EUR/lotto (8 casi, addebito fisso di 0,04 EUR)
+#   >= 0,02 lotti -> da 4,67 a 5,00 EUR/lotto
+#
+# La media di 4,77 era quindi tirata GIU' dagli otto deal da 0,01 lotti, che sono i piu' piccoli
+# e i meno rappresentativi di come si opera davvero. Usarla come pareggio SOTTOSTIMA il costo su
+# qualunque volume normale, e un pareggio sottostimato non da' errore: muove lo stop troppo
+# vicino e chiude in perdita un trade «a pareggio». Per questo si prende il MASSIMO misurato ai
+# volumi veri (5,00 su XAUUSD, 3,00 su XAGUSD) e non la media: nel dubbio, piu' costoso.
+# La commissione misurata e' round-turn (apertura + chiusura in un solo record di
+# /history_deals), quindi copre l'intero giro, che e' esattamente quello che il pareggio deve
+# coprire.
+# Gli altri asset non avevano NESSUN deal chiuso in quella finestra: la loro commissione NON e'
+# misurata, e il valore qui e' un default prudente (5,00 EUR/lotto, pari al massimo misurato).
+# La differenza e' dichiarata in `fonte`, perche' un numero misurato e un numero prudente non
+# vanno confusi: il secondo va sostituito appena ci sono deal.
 COMMISSIONE_NON_MISURATA_EUR_LOTTO = 5.00
 
 # `valuta_quote` e' la valuta in cui lo strumento QUOTA, e non e' un dettaglio: la commissione e'
@@ -54,10 +68,13 @@ COMMISSIONE_NON_MISURATA_EUR_LOTTO = 5.00
 # risulterebbe circa centosessanta volte troppo piccolo - lo stesso errore silenzioso delle
 # regole 18 e 19, dove una baseline sbagliata non da' errore, da' un numero che sembra buono.
 COSTI = {
-    "XAUUSD": {"contratto": 100.0, "valuta_quote": "USD", "commissione_eur_per_lotto": 4.77,
-               "fonte": "misurata su 17 deal chiusi (60 giorni al 2026-12-08)"},
-    "XAGUSD": {"contratto": 5000.0, "valuta_quote": "USD", "commissione_eur_per_lotto": 2.80,
-               "fonte": "misurata su 5 deal chiusi (60 giorni al 2026-12-08)"},
+    "XAUUSD": {"contratto": 100.0, "valuta_quote": "USD", "commissione_eur_per_lotto": 5.00,
+               "fonte": "misurata su 17 deal chiusi (60 giorni al 2026-12-08): massimo ai "
+                        "volumi >= 0,02 lotti, non la media 4,77 che l'arrotondamento dei "
+                        "lotti da 0,01 tirava giu'"},
+    "XAGUSD": {"contratto": 5000.0, "valuta_quote": "USD", "commissione_eur_per_lotto": 3.00,
+               "fonte": "misurata su 5 deal chiusi (60 giorni al 2026-12-08): massimo per "
+                        "deal, non la media 2,80 soggetta allo stesso arrotondamento"},
     "EURUSD": {"contratto": 100000.0, "valuta_quote": "USD",
                "commissione_eur_per_lotto": COMMISSIONE_NON_MISURATA_EUR_LOTTO,
                "fonte": "default prudente: nessun deal chiuso da misurare"},
@@ -69,24 +86,86 @@ COSTI = {
                "fonte": "default prudente: nessun deal chiuso da misurare"},
 }
 
-# ------------------------------------------------------- il guadagno oltre il pareggio: scelta
+# ------------------------------------------------------- il guadagno oltre il pareggio: misura
 #
-# Il proprietario ha indicato «10 pip o 20 pip o 30 pip a seconda» e ha lasciato a me il valore,
-# dicendo che poi lo si valida con analisi e backtest. Il criterio che ho scelto, dichiarato qui
-# perche' si possa discutere il criterio e non solo il numero:
+# Il proprietario, 8 dicembre 2026, dopo che gli avevo proposto 10 pip fissi:
 #
-#   il guadagno e' 10 pip, MA almeno quanto il pareggio netto dell'asset.
+#   «mettimi il guadagno a 10 pip, 20 pip, 30 pip, cioe' quello lo decidi te, deve essere
+#    diverso per ogni operazione, ogni asset e su ogni time frame, quindi questo dopo lo regoli
+#    te di conseguenza, facendo un'analisi di mercato e lo autocomprendi da solo.»
 #
-# Il minimo serve perche' su un asset caro il pareggio da solo puo' superare i 10 pip: in quel
-# caso un guadagno di 10 pip sarebbe piu' piccolo del costo che gia' si paga, cioe' una
-# protezione piu' debole del rischio che copre. Raddoppiare il costo invece garantisce che anche
-# uno slittamento pari all'intero costo lasci la chiusura in positivo.
+# Aveva ragione, e la misura lo dice senza appello. ATR mediano di UNA candela, misurato sul feed
+# su 300 candele per coppia (8 dicembre 2026):
 #
-# QUESTO NUMERO NON E' VALIDATO. E' un punto di partenza misurabile, non un risultato: va messo
-# alla prova sul backtest, confrontando quanto si guadagna dalle chiusure a break-even con
-# quanto si perde per essere stati fermati troppo presto. Finche' quella misura non c'e', nessuno
-# deve scrivere da nessuna parte che 10 pip e' il valore giusto.
-GUADAGNO_OLTRE_PAREGGIO_PIP = 10.0
+#            M1      M5      M15     M30
+#   XAUUSD   190     429     828     1143   pip
+#   XAGUSD   4,5     9,4     18,2    26,2
+#   EURUSD   1,5     2,4     4,9     6,6
+#   GBPUSD   1,7     3,1     5,6     7,9
+#   USDJPY   1,5     3,1     6,8     9,4
+#
+# Dieci pip fissi sarebbero stati il 5% di una sola candela M1 sull'oro - cioe' nulla - e SEI
+# VOLTE E MEZZA una candela M1 intera su EURUSD, cioe' un livello che il prezzo non raggiunge.
+# Un numero unico non e' prudente ne' aggressivo: e' semplicemente senza senso su qualcosa.
+#
+# IL CRITERIO, in tre pezzi, ognuno con il suo perche':
+#
+#   guadagno = max( pareggio,  min( QUOTA_ATR x ATR_mediano(asset, tf),
+#                                   QUOTA_PERCORSO x movimento_gia_percorso ) )
+#
+#   1. QUOTA_ATR x ATR: la scala del mercato. Un quarto del movimento tipico di una candela di
+#      QUEL timeframe su QUELL'asset: abbastanza da valere qualcosa, abbastanza poco da non
+#      trasformare il break-even in un take profit.
+#   2. QUOTA_PERCORSO x movimento percorso: il tetto che rende lo stop raggiungibile. Senza di
+#      esso, su XAUUSD M30 il guadagno sarebbe 285 pip (2,86 USD) e a 1R percorsi bloccherebbe
+#      oltre META' del movimento fatto: un ritracciamento normale lo colpirebbe subito. Si blocca
+#      un quarto di quello che il prezzo ha GIA' concesso, non di quello che si spera.
+#   3. il pareggio come minimo: non e' una scelta, e' un costo. Sotto il pareggio una chiusura
+#      «a pareggio» e' una perdita.
+#
+# L'ATR e' una tabella MISURATA, non indovinata, e si rimisura: il mercato cambia e una tabella
+# ferma invecchia. Finche' non si rimisura, questi sono i numeri dell'8 dicembre 2026 e la data
+# e' scritta accanto.
+QUOTA_ATR = 0.25
+QUOTA_PERCORSO = 0.25
+ATR_MISURATO_UTC = "2026-12-08"  # misurata il mattino, M1 rivista la sera (minimo)
+
+# ATR mediano in PREZZO (non in pip), per asset e timeframe. Mediano e non medio di proposito:
+# la media di un true range viene tirata su dalle poche candele di notizia, e un guadagno
+# tarato su quelle sarebbe troppo largo nelle ore normali.
+#
+# RIMISURATA la sera dell'8 dicembre 2026 da OpenCode, su mia richiesta, sullo stesso feed e con
+# lo stesso metodo. Gli scostamenti dalla misura del mattino: XAUUSD M1 -9%, XAGUSD -16%,
+# EURUSD -10%, GBPUSD e USDJPY invariati; XAUUSD M30 +18,5%. Sono scostamenti normali in una
+# giornata di mercato, non un errore di nessuna delle due misure.
+#
+# COSA SE NE FA: si tiene il MINIMO fra le due misure, non la piu' recente e non la media. Il
+# motivo e' la direzione del rischio, non la fedelta' al dato. Il guadagno di break-even sposta
+# lo stop AVANTI, nel senso del profitto: un guadagno piu' grande rende lo stop piu' facile da
+# colpire con un ritracciamento normale, cioe' aumenta il rischio di fermare un trade che stava
+# andando bene. Quindi un ATR piu' piccolo e' la scelta prudente, ed e' la stessa regola delle
+# basi dei limiti (regola 18) e dei costi (regola 20): nel dubbio, piu' stretto.
+# I timeframe oltre M1 restano quelli del mattino: la rimisura completa di M5/M15/M30 non c'e'
+# ancora, e dove non c'e' una seconda misura non si cambia niente.
+ATR_MEDIANO = {
+    ("XAUUSD", "M1"): 1.729,  ("XAUUSD", "M5"): 4.29,
+    ("XAUUSD", "M15"): 8.28,  ("XAUUSD", "M30"): 11.43,
+    ("XAGUSD", "M1"): 0.0376,  ("XAGUSD", "M5"): 0.094,
+    ("XAGUSD", "M15"): 0.182, ("XAGUSD", "M30"): 0.262,
+    ("EURUSD", "M1"): 0.000135,  ("EURUSD", "M5"): 0.00024,
+    ("EURUSD", "M15"): 0.00049, ("EURUSD", "M30"): 0.00066,
+    ("GBPUSD", "M1"): 0.000169,  ("GBPUSD", "M5"): 0.00031,
+    ("GBPUSD", "M15"): 0.00056, ("GBPUSD", "M30"): 0.00079,
+    ("USDJPY", "M1"): 0.015,  ("USDJPY", "M5"): 0.031,
+    ("USDJPY", "M15"): 0.068, ("USDJPY", "M30"): 0.094,
+}
+
+# Quando il timeframe di una posizione non si sa, si usa il PIU' PICCOLO fra quelli misurati per
+# quell'asset, non il piu' grande: un dato mancante non deve allargare uno stop. E' la stessa
+# regola delle basi dei limiti (regola 18): nel dubbio, piu' stretto.
+TF_PIU_PRUDENTE = "M1"
+
+GUADAGNO_ATTIVO = True
 
 
 def costi_asset(asset: str) -> dict | None:
@@ -134,29 +213,59 @@ def distanza_pareggio_netto(asset: str, cambi: float | dict | None = None) -> fl
     return comm * cambio / contratto
 
 
+def atr_mediano(asset: str, timeframe: str | None) -> float | None:
+    """L'ATR mediano misurato per asset e timeframe, o None se non e' fra quelli misurati.
+
+    Senza timeframe si usa TF_PIU_PRUDENTE: il dato mancante non deve allargare lo stop.
+    """
+    if not isinstance(asset, str):
+        return None
+    a = asset.strip().upper()
+    tf = (timeframe or TF_PIU_PRUDENTE).strip().upper() if isinstance(timeframe, str) else TF_PIU_PRUDENTE
+    valore = ATR_MEDIANO.get((a, tf))
+    if valore is None:
+        valore = ATR_MEDIANO.get((a, TF_PIU_PRUDENTE))
+    return valore
+
+
 def guadagno_oltre_pareggio(asset: str, pip: float | None,
                             cambi: float | dict | None = None,
-                            guadagno_pip: float | None = None) -> float | None:
-    """La distanza di GUADAGNO oltre il pareggio, in prezzo. Vedi il criterio in testa al modulo.
+                            guadagno_pip: float | None = None,
+                            timeframe: str | None = None,
+                            movimento_percorso: float | None = None) -> float | None:
+    """Quanto guadagno bloccare oltre il pareggio. Vedi il criterio in testa al modulo.
 
-    Senza pip non si puo' tradurre «10 pip» in prezzo: si ritorna il solo pareggio come guadagno
-    (il minimo dichiarato), invece di restituire zero e far credere che un guadagno ci sia.
+    `movimento_percorso` e' quanto il prezzo ha GIA' fatto a favore, in prezzo: e' il tetto che
+    rende lo stop raggiungibile. Senza di esso resta la sola scala di mercato, e lo si dichiara.
+    `guadagno_pip`, se passato, scavalca l'ATR: serve per provare un numero, non per l'uso
+    normale, perche' un numero fisso e' proprio quello che la misura ha smentito.
     """
     pareggio = distanza_pareggio_netto(asset, cambi)
     if pareggio is None:
         return None
-    richiesto = GUADAGNO_OLTRE_PAREGGIO_PIP if guadagno_pip is None else float(guadagno_pip)
-    if richiesto < 0:
-        richiesto = 0.0
-    if not isinstance(pip, (int, float)) or pip <= 0:
+
+    if guadagno_pip is not None:
+        richiesto = max(0.0, float(guadagno_pip))
+        da_mercato = richiesto * pip if isinstance(pip, (int, float)) and pip > 0 else None
+    else:
+        atr = atr_mediano(asset, timeframe)
+        da_mercato = QUOTA_ATR * atr if atr is not None else None
+
+    if da_mercato is None:
         return pareggio
-    return max(richiesto * pip, pareggio)
+
+    if isinstance(movimento_percorso, (int, float)) and movimento_percorso > 0:
+        da_mercato = min(da_mercato, QUOTA_PERCORSO * movimento_percorso)
+
+    return max(da_mercato, pareggio)
 
 
 def stop_di_pareggio(asset: str, lato: str, prezzo_apertura: float, pip: float | None,
                      cambi: float | dict | None = None,
                      guadagno_pip: float | None = None,
-                     con_guadagno: bool = True) -> dict | None:
+                     con_guadagno: bool | None = None,
+                     timeframe: str | None = None,
+                     movimento_percorso: float | None = None) -> dict | None:
     """Dove mettere lo stop di break-even, con il conto di come ci si e' arrivati.
 
     Ritorna un dict con `stop`, `pareggio`, `guadagno` e `motivo` scritto per esteso, perche' un
@@ -169,8 +278,10 @@ def stop_di_pareggio(asset: str, lato: str, prezzo_apertura: float, pip: float |
     if pareggio is None:
         return None
     guadagno = 0.0
-    if con_guadagno:
-        g = guadagno_oltre_pareggio(asset, pip, cambi, guadagno_pip)
+    attivo = GUADAGNO_ATTIVO if con_guadagno is None else bool(con_guadagno)
+    if attivo:
+        g = guadagno_oltre_pareggio(asset, pip, cambi, guadagno_pip,
+                                    timeframe, movimento_percorso)
         guadagno = g if g is not None else 0.0
     distanza = pareggio + guadagno
     stop = prezzo_apertura + distanza if lato == "buy" else prezzo_apertura - distanza
@@ -187,7 +298,11 @@ def stop_di_pareggio(asset: str, lato: str, prezzo_apertura: float, pip: float |
             f"della commissione {c.get('commissione_eur_per_lotto')} EUR/lotto su contratto "
             f"{c.get('contratto')} - {c.get('fonte')}; lo spread NON e' sommato perche' e' gia' "
             f"dentro il prezzo di apertura. Guadagno oltre il pareggio {guadagno:.5g} "
-            f"({in_pip(guadagno)}), valore DA VALIDARE col backtest. Stop a {stop:.5g}, "
+            f"({in_pip(guadagno)}), "
+            + (f"da {QUOTA_ATR:.0%} dell'ATR mediano {timeframe or TF_PIU_PRUDENTE} misurato il "
+               f"{ATR_MISURATO_UTC}, con tetto a {QUOTA_PERCORSO:.0%} del movimento percorso"
+               if attivo else "guadagno SPENTO")
+            + f". Stop a {stop:.5g}, "
             f"distanza totale {distanza:.5g} dall'apertura {prezzo_apertura:.5g}."
         ),
     }

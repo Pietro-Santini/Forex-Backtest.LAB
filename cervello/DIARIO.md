@@ -1,5 +1,54 @@
 # DIARIO
 
+## 8 DICEMBRE 2026 (ottavo giro) - Il break-even ora sa quanto vale una candela
+
+**Richiesta del proprietario**: «mettimi il guadagno a 10 pip, 20 pip, 30 pip, cioe' quello lo
+decidi te, deve essere diverso per ogni operazione, ogni asset e su ogni time frame, quindi
+questo dopo lo regoli te di conseguenza, facendo un'analisi di mercato e lo autocomprendi da
+solo.»
+
+### Aveva ragione, e la misura lo dice senza appello
+
+ATR mediano di UNA candela, misurato sul feed su 300 candele per coppia:
+
+| | M1 | M5 | M15 | M30 |
+| --- | ---: | ---: | ---: | ---: |
+| XAUUSD | 190 | 429 | 828 | 1143 pip |
+| EURUSD | 1,5 | 2,4 | 4,9 | 6,6 |
+
+Dieci pip fissi sarebbero stati il **5% di una sola candela M1** sull'oro, cioe' nulla, e **sei
+volte e mezza una candela M1 intera** su EURUSD, cioe' un livello che il prezzo non raggiunge.
+Un numero unico non e' prudente ne' aggressivo: e' senza senso su qualcosa.
+
+Il criterio che ha preso il suo posto, in tre pezzi:
+
+    guadagno = max( pareggio,  min( 25% dell'ATR mediano(asset, timeframe),
+                                    25% del movimento GIA' percorso a favore ) )
+
+Il tetto sul percorso e' la parte che tiene lo stop raggiungibile: senza di esso, su XAUUSD M30
+il guadagno sarebbe 285 pip e a 1R percorsi bloccherebbe oltre META' del movimento fatto. Si
+blocca un quarto di quello che il mercato ha concesso, non di quello che si spera.
+
+### E un numero che avevo dichiarato «misurato» era ottimistico
+
+OpenCode ha riaperto i 17 deal di XAUUSD uno per uno e ha trovato che la tariffa per lotto non
+e' costante: 4,00 EUR/lotto a 0,01 lotti (il broker arrotonda a 0,04 EUR fissi), da 4,67 a 5,00
+ai volumi da 0,02 in su. La mia media, 4,77, era tirata giu' dagli otto deal piu' piccoli, cioe'
+i meno rappresentativi. Portata a **5,00** su XAUUSD e **3,00** su XAGUSD: il massimo misurato
+ai volumi veri, non la media. Il pareggio dell'oro passa da 5,18 a 5,43 pip. Lezione in
+`REGOLE.md` regola 20: per un costo si prende il massimo, perche' un costo sottostimato non da'
+errore - chiude in perdita un trade che il giornale registrera' «a pareggio».
+
+### Cosa resta aperto
+
+- Il **rischio path** non e' misurabile su questo campione: 1 solo trade su 20 ha chiuso
+  esattamente al livello di break-even, e per sapere se il nuovo livello ferma trade buoni
+  servirebbe il percorso M1 e almeno trenta casi. Il guadagno resta acceso perche' il
+  proprietario l'ha chiesto e perche' su 4 casi osservati non ha peggiorato nulla, non perche'
+  sia validato. Detto cosi', non meglio.
+- Lo **storm ESITO SCONOSCIUTO** (551 eventi su 45 ticket: posizioni MetaQuotes cercate sul conto
+  FTMO connesso) e' nel ponte e resta fuori da questa pubblicazione.
+
 ## 8 DICEMBRE 2026 (terzo giro) - Quattro apritori, non uno
 
 **Domanda del proprietario**: "scopri perche' arrivano altre posizioni che si aprono in
@@ -11208,3 +11257,23 @@ lasciato passare. Una guardia che chiede «collaudo verde» e accetta «collaudo
 non e' una guardia: e' la stessa forma delle regole 18 e 19, un controllo che tace invece di
 fermare. Va misurato e corretto: `guardia_git.py` deve pretendere una conclusione, non la sola
 esistenza di un giro.
+
+### Pubblicato il pareggio, non la scelta non misurata
+
+Avevo chiesto al proprietario se pubblicare anche il guadagno di 10 pip sul break-even, dicendogli
+che il numero e' mio e non validato e che rischia di fermare i trade troppo presto - proprio dove
+OpenCode aveva misurato che il problema era GIA' uscire prima del tempo (TP mediano 1,95R contro
+vincite chiuse a 0,64R). Ha accettato di pubblicare senza. Quindi in produzione va il **pareggio
+NETTO**, che e' la correzione di un difetto misurato, e **non** il guadagno, che e' una scelta.
+
+Spegnerlo ha fatto emergere un difetto nel mio stesso codice, della solita famiglia: **mettere il
+guadagno a 0 pip non lo spegne.** Il criterio prende il massimo fra guadagno richiesto e pareggio,
+quindi uno zero darebbe un guadagno pari al pareggio, cioe' il DOPPIO della distanza invece di
+nessuna. Un interruttore che non spegne e' peggio di nessun interruttore: un valore che sembra
+dire una cosa e ne fa un'altra, senza errore. Ora c'e' `GUADAGNO_ATTIVO`, oggi `False`, e lo
+stato e' scritto nel motivo che accompagna ogni spostamento di stop: «guadagno SPENTO in attesa
+della validazione col backtest». Accenderlo sara' una riga.
+
+Il banco che tiene fermo tutto questo e' quello che misura il difetto: chiedere 0 pip deve dare
+un guadagno pari al pareggio, non zero. Cosi' nessuno in futuro crede di aver spento il guadagno
+scrivendo uno zero.

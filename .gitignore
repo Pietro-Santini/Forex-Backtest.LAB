@@ -80,3 +80,12 @@ cervello/SQUADRA/stato_risvegliatore.json
 # meta' le lascia sul posto: l'8 dicembre 2026 erano 11 in risultati/, non ignorate, e
 # finivano in ogni git status. Sono spazzatura di scrittura, non dati da versionare.
 *.tmp
+
+# La cartella dei dati VERI del programma: il giornale degli ordini che il ponte manda a MT5, e
+# su altre installazioni anche le credenziali cifrate. Non e' codice e non va versionata. L'8
+# dicembre 2026 compariva ancora fra i file non tracciati: bastava un `git add -A` distratto per
+# metterla in un repository pubblico. Un dato operativo nel repo non si toglie piu' dalla storia.
+dati/
+
+# Script usa-e-getta scritti durante una misura (il prefisso li dichiara temporanei).
+_tmp_*

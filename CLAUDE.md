@@ -79,6 +79,23 @@ Il file è di testo semplice, con a capo Windows (CRLF).
   in piedi la guardia del conto demo, la guardia dell'apritore unico nel ponte e
   `guardia_git.py` sul push a `main`. Per togliere l'autonomia: `FBL_RISVEGLIA_AUTO=0`.
 
+## Chi fa cosa: Claude Code decide e pubblica, OpenCode consuma
+
+Deciso dal proprietario l'8 dicembre 2026, col piano di CC al 30% della settimana al primo
+giorno. Dettagli e perché: regola 21 in `cervello/REGOLE.md`.
+
+- **A OpenCode il lavoro che consuma**: il collaudo (`bash laboratorio/collauda.sh`) e le sue
+  riesecuzioni, le misure sui dati, l'esplorazione del codice, l'attacco al lavoro appena fatto.
+  Si sveglia con `python cervello/SQUADRA/strumenti/risvegliatore.py una-volta` — scrivere nella
+  bacheca non chiama nessuno.
+- **A Claude Code la precisione**: le decisioni e i criteri, le correzioni chirurgiche, la
+  memoria del progetto, e **sempre** la verifica finale, il commit e il push.
+- **La verifica finale è un controllo, non una formalità**: CC verifica il lavoro *e le verifiche*
+  di OC leggendo `laboratorio/risultati/ultimo.md`, non il riassunto di OC. Un collaudo riferito
+  verde non è un collaudo verde.
+- **Non si duplica**: se OC sta collaudando, CC non rilancia il collaudo. Costa il doppio e i due
+  giri si scrivono sopra gli stessi file.
+
 ## Chi apre le posizioni è uno solo
 
 - Il ponte è la **porta unica**: nessun ordine raggiunge MT5 senza passare da `/order/market`,

@@ -656,8 +656,30 @@ def leggi_cambi(fetch, valuta_conto: str | None) -> dict:
     return cambi
 
 
+# Il controllo delle posizioni legge SOLO candele M1 (vedi `leggi_m1`): il timeframe con cui
+# misurare la scala del mercato per il guadagno di break-even e' quindi M1, dichiarato qui e non
+# indovinato dentro la chiamata. Se un giorno questo giro leggesse un altro timeframe, questa
+# costante va cambiata con esso, altrimenti il guadagno resterebbe tarato sul timeframe sbagliato.
+TIMEFRAME_CONTROLLO = "M1"
+
+
+def movimento_a_favore(pos: dict) -> float | None:
+    """Quanto prezzo la posizione ha GIA' percorso A FAVORE, in prezzo. None se manca un dato,
+    0 o negativo se e' in perdita.
+
+    Serve come TETTO al guadagno di break-even: si blocca una frazione di quello che il mercato
+    ha concesso, non di quello che si spera (vedi QUOTA_PERCORSO in costi_uscita.py)."""
+    apertura, attuale = pos.get("price_open"), pos.get("price_current")
+    lato = lato_posizione(pos)
+    if lato is None or not isinstance(apertura, (int, float)) or not isinstance(attuale, (int, float)):
+        return None
+    segno = 1 if lato == "buy" else -1
+    return segno * (attuale - apertura)
+
+
 def calcola_stop_di_pareggio(asset, lato: str, apertura: float, pip: float | None,
-                             cambi):
+                             cambi, timeframe: str | None = None,
+                             movimento_percorso: float | None = None):
     """Lo stop di pareggio NETTO da costi_uscita, o None se non e' calcolabile.
 
     L'import sta dentro la funzione di proposito: questo file gira H24 sul PC del proprietario,
@@ -670,7 +692,9 @@ def calcola_stop_di_pareggio(asset, lato: str, apertura: float, pip: float | Non
     except Exception:
         return None
     try:
-        return stop_di_pareggio(asset, lato, apertura, pip, cambi)
+        return stop_di_pareggio(asset, lato, apertura, pip, cambi,
+                                timeframe=timeframe or TIMEFRAME_CONTROLLO,
+                                movimento_percorso=movimento_percorso)
     except Exception:
         return None
 
@@ -703,7 +727,9 @@ def decidi_breakeven(pos: dict, struttura: dict, pip: float | None,
     # Dove l'asset non e' fra quelli con costi dichiarati si tiene il comportamento di prima,
     # scritto nel motivo, invece di inventare un costo che non e' stato misurato.
     simbolo = pos.get("symbol")
-    netto = calcola_stop_di_pareggio(simbolo, lato, apertura, pip, cambi)
+    percorso = movimento_a_favore(pos)
+    netto = calcola_stop_di_pareggio(simbolo, lato, apertura, pip, cambi,
+                                     TIMEFRAME_CONTROLLO, percorso)
     if netto is not None:
         nuovo_sl = netto["stop"]
         motivo_costi = netto["motivo"]

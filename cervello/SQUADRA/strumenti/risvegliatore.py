@@ -90,9 +90,21 @@ INBOX = os.path.join(SQUADRA, "INBOX-OPENCODE.md")
 STATO = os.path.join(SQUADRA, "stato_risvegliatore.json")
 LOG = os.path.join(SQUADRA, "LOG-RISVEGLIATORE.md")
 
-# Un turno vero di OpenCode puo' leggere file, misurare e scrivere: quindici minuti e' largo
-# ma non infinito. Un tetto serve perche' un turno incastrato non deve bloccare tutto.
-TETTO_TURNO_S = int(os.environ.get("FBL_RISVEGLIA_TETTO", "900"))
+# Un tetto serve perche' un turno incastrato non deve bloccare tutto. Ma il tetto va misurato
+# sul lavoro che il turno deve fare, non scelto a sentimento.
+#
+# MISURATO l'8 dicembre 2026. Il tetto era 900s, cioe' quindici minuti, e sembrava «largo». Ma
+# `bash laboratorio/collauda.sh` dura DA SOLO circa quindici minuti: il solo passo `ponte_python`
+# ne prende 151. Chiedere a OpenCode di collaudare dentro un tetto di 900s era chiedergli una
+# cosa impossibile per costruzione, e il risultato era un turno interrotto con l'unica riga
+# «turno oltre il tetto di 900s» - nessun collaudo, nessuna risposta, e quindici minuti persi
+# senza che nessuno avesse sbagliato niente.
+#
+# Ora il default e' 2700s (quarantacinque minuti): il collaudo piu' il lavoro di misura che gli
+# si chiede nello stesso turno. Resta un tetto, non un permesso infinito, e resta regolabile con
+# FBL_RISVEGLIA_TETTO. La lezione generale: un tetto piu' corto del lavoro che racchiude non
+# protegge, impedisce - e lo fa senza dire che e' lui il problema.
+TETTO_TURNO_S = int(os.environ.get("FBL_RISVEGLIA_TETTO", "2700"))
 
 # La testata di un messaggio, come la scrive squadra.py:
 #   ### MSG-0022 - 2026-12-08T13:49Z - claude -> opencode - task P0-1
