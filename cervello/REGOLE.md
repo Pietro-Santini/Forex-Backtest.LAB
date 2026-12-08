@@ -660,3 +660,58 @@ Il punto che si dimentica: non si toglie la vecchia strada il giorno in cui la n
 Si toglie il giorno in cui la nuova ha retto **abbastanza a lungo da non essere piu' una
 novita'**. E quando il guasto colpirebbe il proprietario lontano da casa, e' lui a dire che quel
 giorno e' arrivato.
+
+### 24. Un banco che calcola l'atteso con la formula del codice non verifica niente
+
+Trovata l'8 dicembre 2026 verificando la lista main, sul punto 56 (estensioni di Fibonacci).
+
+Il proprietario aveva dato i numeri della sua figura: A = 4564,117, B = 4347,140, e i livelli
+**1.618 = 4213,049**, **2.618 = 3996,072**. Il codice usa per r > 1 la formula
+`B + (B - A) * r`, che su 1.618 restituisce 3996,07 - cioe' il valore che nella figura appartiene
+a 2.618. Ogni livello di estensione e' spostato di un gradino. La formula giusta, quella che
+riproduce la figura, e' `A + (B - A) * r`.
+
+Il difetto e' banale. **Il motivo per cui e' sopravvissuto non lo e'.** Nel codice c'era scritto
+che la formula era «verificata sul suo esempio», e c'era pure un banco. Ma il banco calcola il
+valore atteso **con la stessa formula del codice**, e i numeri della figura non compaiono da
+nessuna parte. Un test cosi' e' **circolare**: dimostra che il codice fa quello che fa. Resta
+verde se il codice e' giusto e resta verde se il codice e' sbagliato; e dopo la correzione
+tornera' verde appena si aggiorna l'atteso. Non ha mai protetto niente, e intanto faceva credere
+che il punto fosse coperto - il che e' peggio di non avere test, perche' nessuno guarda piu'.
+
+LA REGOLA. Il valore atteso di un banco viene **da fuori**: dai numeri che il proprietario ha
+dato, da una figura, da un documento, da un conto fatto a mano e scritto nel commento, da una
+fonte indipendente. Mai dalla funzione che si sta provando, e mai da una sua copia.
+
+Due modi per accorgersene prima:
+- se nel test compare la stessa espressione che c'e' nel codice, e' circolare;
+- se il test **resterebbe verde anche invertendo** il comportamento del codice (cambiando pure
+  l'atteso), non e' un test: e' una fotocopia.
+
+Il banco di questo punto va riscritto con i numeri della figura, e li' dentro vanno scritti
+4564,117, 4347,140, 4213,049 e 3996,072 in chiaro, cosi' chi legge vede da dove vengono.
+
+### 25. Il budget dei token e' un vincolo di progetto, non un dettaglio
+
+Misurato l'8 dicembre 2026, su richiesta del proprietario: piano Pro, **32% del settimanale
+consumato in UN giorno su sette**, con azzeramento il 15 dicembre. Di quel passo i token
+finiscono mercoledi' e la squadra resta senza decisore per meta' settimana.
+
+Il conto e' semplice e va rifatto, non ricordato: resta il 68% per 6,5 giorni, cioe' circa
+**10% al giorno** sostenibile. Oggi e' stato speso il triplo.
+
+LA REGOLA, che e' la 21 applicata con un numero davanti.
+
+- A Claude Code: decisioni, criteri, correzioni chirurgiche, memoria, verifica finale,
+  pubblicazione. Niente altro.
+- A OpenCode e ai subagenti: tutto cio' che e' lungo, ripetitivo o fatto di molte letture. Un
+  subagente costa, ma il suo lavoro non entra nel contesto di chi decide: torna solo il
+  risultato. Per questo tre subagenti in parallelo su tre blocchi costano meno di una lettura
+  larga fatta in proprio.
+- Nei messaggi alla squadra si chiede **l'esito e la riga del banco, non il racconto**.
+- Non si rilegge cio' che si e' gia' misurato, non si rilancia cio' che gira gia', e non si
+  guarda due volte lo stesso file sperando che sia cambiato.
+
+Il motivo per cui questa e' una regola e non un consiglio: un decisore senza token non decide,
+e una squadra senza decisore si ferma o - peggio - va avanti da sola su scelte che non sono
+state prese da nessuno.
