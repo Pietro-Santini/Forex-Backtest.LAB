@@ -11187,3 +11187,24 @@ fermati troppo presto. Finche' quella misura non c'e', nessuno scriva che 10 pip
 giusto.
 
 50 banchi nuovi in tutto fra pip e costi di uscita, 158 verdi nella gestione uscite.
+
+### Il collaudo in rete era rosso da sempre, e nessuno lo guardava piu'
+
+Pubblicando il lavoro ho controllato i collaudi su GitHub e ho trovato che quello del commit
+precedente (`1e24f12`, quello che sta su `main`) era **failure**. In una sessione precedente
+avevo riferito che era verde: era sbagliato, e questa e' la correzione.
+
+Causa: il banco `test_il_cli_esiste_su_questo_pc` cerca `opencode-cli.exe`, che esiste sul PC del
+proprietario e **non** sui calcolatori di GitHub. Cadeva a ogni giro, sempre allo stesso punto,
+`Falliti: 1`. Un segnale rosso per sempre e' un segnale che nessuno guarda piu'. Peggio: il
+collaudo verde in rete e' proprio la condizione che `guardia_git.py` chiede per pubblicare su
+`main`. Ora quel banco si **salta** dove OpenCode non e' installato, dicendolo nel risultato, e
+sul PC della squadra misura come prima.
+
+**E resta un difetto da misurare, che non ho corretto qui.** `1e24f12` e' finito su `main`
+nonostante il rosso: e' stato pubblicato intorno alle 15:04 e il collaudo in rete ha concluso
+failure alle 15:38. Al momento del push il collaudo era **ancora in corso**, e la guardia lo ha
+lasciato passare. Una guardia che chiede «collaudo verde» e accetta «collaudo non ancora finito»
+non e' una guardia: e' la stessa forma delle regole 18 e 19, un controllo che tace invece di
+fermare. Va misurato e corretto: `guardia_git.py` deve pretendere una conclusione, non la sola
+esistenza di un giro.
