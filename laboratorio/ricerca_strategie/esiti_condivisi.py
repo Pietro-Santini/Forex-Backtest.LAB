@@ -30,9 +30,51 @@ def num(v, digits=2):
     return "dato non disponibile" if v is None else f"{v:.{digits}f}".replace(".", ",")
 
 
+# UN FILE VUOTO NON DEVE SOMIGLIARE A "NESSUN TRADE" (8 dicembre 2026).
+# MISURATO: ESITI_TRADE_CONDIVISI.json e' il file che il proprietario e gli altri agenti
+# leggono come verita'. Girava con uscita1_posizioni_chiuse.json INESISTENTE e scriveva
+# conteggio_trade: 0 con limiti: [] - cioe' "zero trade", senza una riga che dicesse
+# "la mia sorgente non c'e'". Chi legge conclude che non ci sono operazioni, mentre la verita'
+# e' che non si e' potuto misurare. Lo script violava la regola scritta nella sua prima riga
+# ("ogni dato mancante e' dichiarato"), proprio sul dato piu' importante: quanti trade.
+# Causa misurata quel giorno: il terminale MT5 era collegato al conto FTMO (1515430247)
+# invece del demo MetaQuotes atteso (10013846026), quindi i passi che producono uscita1/uscita2
+# non avevano storico da leggere e non avevano scritto nulla.
+# Banco: laboratorio/ricerca_strategie/esiti_condivisi_dichiara_fonte_test.py
+SORGENTI = ("uscita1_posizioni_chiuse.json", "uscita2_regole.json")
+
+
+def _limiti_sulle_sorgenti():
+    """Dice a voce alta quali sorgenti mancano o sono vuote, invece di tacere."""
+    limiti = []
+    for nome in SORGENTI:
+        percorso = os.path.join(R, nome)
+        if not os.path.exists(percorso):
+            limiti.append(
+                "SORGENTE MANCANTE: %s non esiste, quindi questo file NON e' una misura: "
+                "e' l'assenza di una misura. Non leggere 'conteggio_trade' come 'zero trade'. "
+                "Causa tipica: il terminale MT5 e' collegato a un conto diverso da quello su cui "
+                "sono state eseguite le operazioni, quindi i passi che producono %s non trovano "
+                "storico." % (nome, nome))
+            continue
+        try:
+            with open(percorso, encoding="utf-8") as f:
+                dati = json.load(f)
+        except Exception as e:
+            limiti.append("SORGENTE ILLEGGIBILE: %s non si apre (%s)." % (nome, e))
+            continue
+        if nome == "uscita1_posizioni_chiuse.json" and not (dati.get("posizioni") or []):
+            limiti.append(
+                "SORGENTE VUOTA: %s esiste ma non contiene nessuna posizione chiusa. "
+                "Verificare a quale conto e' collegato il terminale MT5 prima di concludere "
+                "che non ci sono operazioni." % nome)
+    return limiti
+
+
 def main():
     u1 = leggi("uscita1_posizioni_chiuse.json") or {}
     u2 = leggi("uscita2_regole.json") or {}
+    limiti_sorgenti = _limiti_sulle_sorgenti()
     validazioni = {str(x.get("ticket")): x for x in (u2.get("trade") or [])}
     posizioni = u1.get("posizioni") or []
 
@@ -100,8 +142,10 @@ def main():
             "RR iniziale noto solo per una parte dei trade: l'affidabilità è indicata per ogni riga.",
         ],
         "conteggio_trade": len(righe),
+        # Senza questo campo un file vuoto e un file "nessun trade" sono indistinguibili.
+        "utilizzabile": not limiti_sorgenti,
         "metriche_aggregate": metriche,
-        "limiti": u1.get("limiti") or [],
+        "limiti": limiti_sorgenti + (u1.get("limiti") or []),
         "trade": righe,
         "indicazioni_per_altri_agenti": [
             "Usare 'classifica_validazione' e 'ragioni' per capire perché un trade ha vinto o perso.",
@@ -121,6 +165,20 @@ def main():
         "Questo è il file da leggere per capire vincite, perdite e motivazioni; è anche leggibile "
         "dagli altri agenti del progetto tramite `ESITI_TRADE_CONDIVISI.json`.",
         "",
+    ]
+    # L'avviso va IN TESTA: in fondo, sotto «Limiti dichiarati», nessuno lo legge prima di
+    # aver già creduto al numero di trade.
+    if limiti_sorgenti:
+        linee += [
+            "> ⚠️ **QUESTO FILE NON È UNA MISURA.** Le sorgenti non c'erano o erano vuote, "
+            "quindi il numero di trade qui sopra NON significa «nessuna operazione»: "
+            "significa «non misurato». Motivi:",
+            "",
+        ]
+        for x in limiti_sorgenti:
+            linee.append(f"> - {x}")
+        linee.append("")
+    linee += [
         "## Regole",
         "",
         "- Solo conto demo, nessun ordine inviato da questo file.",
@@ -196,7 +254,13 @@ def main():
     with open(os.path.join(R, "ESITI_TRADE_CONDIVISI.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(linee) + "\n")
 
-    print(f"Esiti condivisi: {len(righe)} trade scritti in ESITI_TRADE_CONDIVISI.md/.json")
+    if limiti_sorgenti:
+        print("Esiti condivisi: NON MISURATO (sorgenti mancanti o vuote). "
+              "Scritti comunque i file, con l'avviso in testa:")
+        for x in limiti_sorgenti:
+            print("  - %s" % x)
+    else:
+        print(f"Esiti condivisi: {len(righe)} trade scritti in ESITI_TRADE_CONDIVISI.md/.json")
 
 
 if __name__ == "__main__":

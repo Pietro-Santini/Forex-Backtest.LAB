@@ -5203,6 +5203,99 @@ def ponte_etichetta_chiusura(ticket, label):
 _ponte_ordini_carica()
 
 
+# CHI APRE E' UNO SOLO (8 dicembre 2026, decisione del proprietario).
+#
+# RICHIESTO: "l'esecutore deve essere soltanto uno non possono essere piu' di uno, va
+# bene piu' motori ma chi apre e' solo uno".
+#
+# MISURATO quel giorno nel giornale di questo ponte (dati/ordini_ponte.json, 500 voci), 
+# raggruppando per il commento dell'ordine, che e' l'impronta di chi lo manda:
+#
+#     398  FBL-Demo                      esecutore_demo_live.py   (quello voluto)
+#      63  FBL-ANA                       analista_live_aperture.py
+#      16  Manuale                       il proprietario dall'app
+#      11  FBL-Py-ifvg_inv/hs/trendline  segnali_browser_decisore.py
+#       4  Sweeps & IFVG - segnale sweep il bot dentro app.html
+#       6  (commento vuoto)              non attribuibile a nessuno
+#
+# Sul quarto: NON era SegnaliBridge, come avevo creduto prima di leggere il codice.
+# app.html (riga ~38974) manda come commento il NOME DELLA STRATEGIA quando apre il suo
+# bot interno, e "Manuale" solo per i click diretti del proprietario. Quindi il bot del
+# browser e' un apritore a tutti gli effetti, e con l'interruttore master acceso apre
+# in parallelo all'esecutore Python.
+#
+# Cinque mittenti automatici diversi, piu' sei ordini che nessuno sa da dove vengano.
+#
+# PERCHE' LA GUARDIA STA QUI E NON NEI MOTORI: ogni motore ha la sua, e si e' visto come
+# finisce - cinque guardie da tenere allineate a mano sono cinque occasioni di
+# dimenticarne una, e il prossimo script nascerebbe scoperto. Questo ponte invece e' la
+# PORTA UNICA: nessun ordine raggiunge MT5 senza passare da qui. Una guardia qui vale per
+# tutti, compresi i motori che non sono ancora stati scritti.
+#
+# NON spegne i motori e non cancella codice: i motori possono continuare ad analizzare e a
+# proporre. Semplicemente non aprono. L'unificazione dei motori in un solo analista resta
+# da fare: questa guardia serve a non fare danni nel frattempo.
+#
+# Si disattiva senza toccare il codice: FBL_APRITORE_UNICO=0.
+# Banco: laboratorio/ponte/test_apritore_unico.py
+#
+# LA REGOLA E' UNA LISTA DI RIFIUTO, NON DI PERMESSO (corretto l'8 dicembre 2026 dopo una
+# misura). La prima versione autorizzava solo i commenti "FBL-Demo" e "Manuale" e rifiutava
+# tutto il resto, commento vuoto compreso. Il collaudo ha misurato il danno: due banchi del
+# ponte rossi (test_riconnessione_prima_di_rifiutare.py), perche' un ordine a mercato senza
+# commento e' legittimo. Con quella regola in produzione il proprietario non avrebbe piu'
+# potuto aprire dall'app, e il bot interno di app.html - che manda il NOME DELLA STRATEGIA
+# come commento - sarebbe stato zittito senza che nessuno l'avesse deciso.
+# Quindi: si bloccano per nome i motori automatici SECONDARI, e passa tutto il resto.
+def _apritori_bloccati():
+    """I prefissi di commento dei motori che NON possono aprire. Il proprietario li puo'
+    cambiare senza ricompilare, perche' un elenco scritto nel sorgente invecchia male.
+    """
+    grezzo = os.environ.get("FBL_APRITORI_BLOCCATI")
+    if grezzo is None:
+        # Misurato su dati/ordini_ponte.json (500 voci, campo "motivo" = impronta del
+        # mittente): gli apritori erano QUATTRO, non uno.
+        #   FBL-ANA  -> analista_live_aperture.py        (63 ordini)
+        #   FBL-Py   -> segnali_browser_decisore.py      (11 ordini)
+        #   Sweeps   -> SegnaliBridge.exe, segnale sweep  (4 ordini)
+        # Restano liberi di aprire, perche' non sono motori secondari:
+        #   FBL-Demo -> esecutore_demo_live.py (398 ordini): ha il cancello A2, i profili
+        #               di rischio e il custode che lo tiene vivo. E' l'apritore unico.
+        #   Manuale, nome di una strategia, commento vuoto -> vengono dall'app, cioe' dal
+        #               proprietario o dal bot che lui avvia. Non si zittiscono da qui.
+        grezzo = "FBL-ANA,FBL-Py,Sweeps"
+    return tuple(x.strip() for x in str(grezzo).split(",") if x.strip())
+
+
+def _guardia_apritore_unico_attiva():
+    return str(os.environ.get("FBL_APRITORE_UNICO", "1")).strip() not in ("0", "no", "false")
+
+
+def _ensure_apritore_autorizzato(comment, rotta):
+    """Rifiuta un ordine che dichiari un motore secondario come mittente."""
+    if not _guardia_apritore_unico_attiva():
+        return
+    bloccati = _apritori_bloccati()
+    testo = str(comment or "").strip()
+    if not testo:
+        return
+    colpevole = next((pfx for pfx in bloccati if testo.startswith(pfx)), None)
+    if colpevole is None:
+        return
+    motivo = (
+        "Ordine rifiutato: chi apre le posizioni e' uno solo. "
+        f"Il commento dichiarato e' {testo!r}, cioe' il motore {colpevole}, "
+        "che puo' analizzare e proporre ma non aprire. "
+        "Per cambiare elenco: FBL_APRITORI_BLOCCATI. Per disattivare: FBL_APRITORE_UNICO=0."
+    )
+    try:
+        print("[ApritoreUnico] RIFIUTATO su %s: commento=%r motore=%s"
+              % (rotta, testo, colpevole))
+    except Exception:
+        pass
+    raise HTTPException(status_code=409, detail=motivo)
+
+
 def _ensure_trading_allowed():
     """Controllo veloce PRIMA di chiamare order_send(): se AutoTrading/trading sul conto non è
     permesso, order_send() del pacchetto MetaTrader5 può restare bloccato invece di rispondere
@@ -6286,6 +6379,7 @@ def order_market(body: OrderRequest):
     if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
+    _ensure_apritore_autorizzato(body.comment, "/order/market")
     side = body.side.upper()
     if side not in ("BUY", "SELL"):
         raise HTTPException(status_code=400, detail="side deve essere 'BUY' o 'SELL'.")
@@ -6337,6 +6431,7 @@ def order_market_batch(body: dict):
     if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
+    _ensure_apritore_autorizzato(body.get("comment"), "/order/market/batch")
     symbol = body.get("symbol")
     side = str(body.get("side", "")).upper()
     if side not in ("BUY", "SELL"):
@@ -6692,6 +6787,7 @@ def order_pending(body: PendingOrderRequest):
     if not _mt5_ripristina_se_necessario():
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
+    _ensure_apritore_autorizzato(body.comment, "/order/pending")
     side = body.side.upper()
     kind = body.kind.upper()
     if (side, kind) not in _PENDING_ORDER_TYPES:

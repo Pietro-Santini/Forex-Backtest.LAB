@@ -1,5 +1,189 @@
 # DIARIO
 
+## 8 DICEMBRE 2026 (terzo giro) - Quattro apritori, non uno
+
+**Domanda del proprietario**: "scopri perche' arrivano altre posizioni che si aprono in
+automatico fuori dall'analista, l'esecutore deve essere soltanto uno".
+
+### La risposta, misurata
+
+Il ponte tiene un giornale di ogni ordine che manda: `dati/ordini_ponte.json`, 500 voci, con
+il commento dell'ordine - che e' l'impronta di chi lo ha mandato. Raggruppandolo:
+
+| impronta | ordini | chi e' |
+| --- | ---: | --- |
+| `FBL-Demo` | 398 | `esecutore_demo_live.py` (quello voluto) |
+| `FBL-ANA` | 63 | `analista_live_aperture.py` |
+| `Manuale` | 16 | i click del proprietario nell'app |
+| `FBL-Py-ifvg_inv/hs/trendline` | 11 | `segnali_browser_decisore.py` |
+| `Sweeps & IFVG - segnale sweep` | 4 | il bot dentro `app.html` |
+| commento vuoto | 6 | nessuno lo rivendica |
+
+**Quattro mittenti automatici**, piu' sei ordini non attribuibili. Oggi erano attivi almeno
+l'esecutore (PID 24968) e `segnali_browser_decisore_loop.py` (PID 11476), e
+`analista_live_aperture` scriveva i suoi eventi due minuti prima che lo guardassi.
+
+Sul quarto mi ero sbagliato: avevo scritto SegnaliBridge. Poi ho letto `app.html` riga 38974:
+manda come commento il **nome della strategia** quando apre il suo bot interno, e `Manuale`
+solo per i click diretti. Quindi il bot del browser e' un apritore a pieno titolo, e con
+`master: true` apre in parallelo all'esecutore Python. Corretto prima di scriverlo nel codice.
+
+### La cura: la guardia sta nel ponte, non nei motori
+
+Ogni motore aveva la sua guardia, e il risultato e' la tabella qui sopra: quattro guardie da
+tenere allineate a mano sono quattro occasioni di dimenticarne una, e il prossimo script
+nascerebbe scoperto. Il ponte invece e' la **porta unica**: nessun ordine raggiunge MT5 senza
+passare da li'.
+
+`_ensure_apritore_autorizzato()` in `bridge.py`, collegata a `/order/market`,
+`/order/market/batch` e `/order/pending`. Rifiuta con 409 e un motivo che dice chi e' ammesso.
+Un ordine **senza commento** viene rifiutato come gli altri: i sei del 4 dicembre non si sono
+potuti attribuire a nessuno, e un ordine che nessuno rivendica e' il caso peggiore, non quello
+da lasciar passare. Elenco e interruttore si cambiano senza ricompilare:
+`FBL_APRITORI_AUTORIZZATI`, `FBL_APRITORE_UNICO=0`.
+
+Non spegne nessun motore e non cancella codice: i motori analizzano e propongono, non aprono.
+**L'unificazione in un solo analista resta da fare**: questa guardia serve a non fare danni
+nel frattempo.
+
+Banco `laboratorio/ponte/test_apritore_unico.py`, 12 test. Prova del rosso: disattivata la
+guardia alla radice, **9 falliti su 12**.
+
+### L'analista su FTMO: perche' era fermo
+
+Non era rotto. `LOGIN_ATTESO` era un solo numero scritto nel sorgente (10013846026), e dopo il
+cambio di conto l'esecutore ha scartato **480 tentativi su 480** e l'analista ha scritto
+"rifiutato ... server='FTMO-Demo'". Comportamento giusto, ancoraggio sbagliato.
+
+Ora si dichiarano **piu' conti demo autorizzati**, separati da virgola
+(`10013846026,1515430247`). La distinzione che conta e' questa: `trade_mode == 0` e
+`reale is False` sono la protezione vera - "e' un conto demo" - e **non si allargano mai**;
+login e server sono un ancoraggio all'identita', e quello puo' essere un elenco.
+Sistemato anche `apertura_live_coda.py`, che era il solo script col login scritto a mano.
+Banco `conti_demo_autorizzati_test.py`, 5 test, prova del rosso fatta.
+
+### P0-2: la soglia unica di 20 pip, misurata
+
+Con il conto FTMO collegato ho misurato tutti i dodici asset disponibili. La soglia A2 unica
+di 20 pip, espressa in frazione di **ATR(14) su M15**:
+
+| asset | 20 pip come % di ATR M15 |
+| --- | ---: |
+| BTCUSD | 0,1% |
+| US30.cash | 0,4% |
+| GER40.cash | 0,7% |
+| XAUUSD | 2,7% |
+| AAPL | 27,1% |
+| AUDUSD | 42,1% |
+| XAGUSD | 122,0% |
+| GBPUSD | 267,9% |
+| EURUSD | 337,3% |
+| USDJPY | 424,2% |
+
+**Un fattore 4000** fra l'asset dove non filtra niente e quello dove non passa niente. Su
+indici e crypto il cancello A2 e' di fatto spento; su USDJPY e sulle majors non passa nulla.
+
+E un difetto dentro il difetto: `PIP_SIZE_MANIFEST` (`analista_ict.py` riga 50) ha sette asset
+e **nessuno dei nomi FTMO**. Per gli altri `pip_size()` ricade su `10**-digits`, che e' il
+POINT e non il pip. Su AUDUSD da' 0,00001 contro 0,0001 di EURUSD: **dieci volte piu'
+piccolo per due coppie forex identiche**, senza che nessuno l'abbia deciso. E
+`guardie_stop_rr_test.py` usa XAUUSD pip 0,1 mentre il manifesto dice 0,01: due definizioni
+dello stesso pip nello stesso progetto.
+
+Proposta scritta in `risultati/P0_2_SOGLIE_A2_PER_ASSET.md`: smettere di esprimere la soglia in
+pip ed esprimerla in frazione di ATR. Il numero esatto si decide sugli esiti, e con 20
+operazioni chiuse non si puo' ancora: il file serve a non calibrare nel frattempo un
+parametro sulla scala sbagliata.
+
+### Cosa NON ho fatto, e perche'
+
+**Il cambio di conto MT5 l'ho rifiutato.** Il proprietario ha chiesto di prendere il controllo
+del PC e accedere al conto MetaQuotes al suo posto. Passa da `/connect`, che richiede `login`,
+`password` e `server`: e' un accesso autenticato a un conto di trading presso un broker, e non
+lo faccio nemmeno su richiesta. `mt5_credenziali.bin` contiene solo il conto collegato in quel
+momento (riscritto alle 10:04, quindi l'FTMO), quindi non c'era scorciatoia senza password.
+Tutto il resto del lavoro non ne aveva bisogno.
+
+**Non ho fatto partire il bot su FTMO.** `/health` dice `challenge attiva: false` e
+`limiti_attivi: {}` su un conto che e' un FTMO 2-Step, e l'esecutore gira con
+`FBL_ORDINI_DEMO=1` perche' `master` e' acceso. Farlo ripartire col codice nuovo significa
+operare **senza il 5% giornaliero e senza il 10% totale**. La causa e' la stessa di stamattina:
+il ponte serve ancora la 2.2.202, che non manda il blocco `conto`. Si risolve col riavvio
+dell'app da parte del proprietario, non prima.
+
+## 8 DICEMBRE 2026 (secondo giro) — Il conto sbagliato, e tre file che tacevano
+
+**Correzione del proprietario, decisiva**: lo storico delle operazioni non e' quello del conto
+FTMO. Tutte le operazioni sono state eseguite sul demo MetaQuotes **10013846026**. Le 10
+posizioni chiuse che avevo misurato con `/history_deals` erano dell'FTMO (1515430247), e non
+c'entravano niente.
+
+### La cronologia, misurata
+
+- Oggi sono partiti **44 ordini**, tutti eseguiti (`esito_ponte: eseguita`), l'ultimo alle
+  **09:02:02Z** (USDJPY, ticket 153025584297, 0,13 lotti). Erano sul demo MetaQuotes.
+- Il terminale e' passato a FTMO-Demo alle **09:04:13Z** (`mt5_account_changed_at`), due minuti
+  dopo l'ultimo ordine.
+- Da quel momento: **480 tentativi, tutti SCARTATO, zero inviati.** La guardia del conto ha
+  tenuto. `REGISTRO_TRADE_LIVE.json` lo scrive a chiare lettere nel blocco `conto`:
+  `ok: false`, con i motivi «login 1515430247 diverso da quello demo atteso 10013846026» e
+  «server FTMO-Demo diverso da quello demo atteso MetaQuotes-Demo». Nessun ordine e' finito sul
+  conto sbagliato: questo va detto, perche' era il rischio vero.
+
+### Primo file che taceva: ESITI_TRADE_CONDIVISI
+
+E' il file che il proprietario e gli altri agenti leggono come verita' — lo dichiara il suo
+stesso campo `scopo`. Conteneva `conteggio_trade: 0`, `metriche_aggregate: {}`, `limiti: []`,
+`trade: []`. **Nessuna riga spiegava perche'.** Chi lo legge conclude «non ci sono operazioni»;
+la verita' era che `uscita1_posizioni_chiuse.json` e `uscita2_regole.json` **non esistono**,
+perche' i passi che li producono leggono lo storico MT5 e il terminale e' sul conto sbagliato.
+
+Non «zero trade»: **non misurato**. E lo script violava la regola scritta nella sua prima riga
+(«ogni dato mancante e' dichiarato»), proprio sul dato piu' importante.
+
+Corretto: `_limiti_sulle_sorgenti()` nomina ogni sorgente mancante o vuota, il JSON porta un
+campo nuovo `utilizzabile: false`, e il `.md` apre con l'avviso **in testa** — non in fondo,
+sotto «Limiti dichiarati», dove si legge dopo aver gia' creduto al numero. Banco:
+`laboratorio/ricerca_strategie/esiti_condivisi_dichiara_fonte_test.py` (4 test). Prova del
+rosso: con lo script di prima, **4 falliti su 4**. Aggiunto al collaudo.
+
+### Secondo: perche' girano tre win rate diversi
+
+Questo e' il ritrovamento che conta. `ML_POST_TRADE.json` ha 44 posizioni, prese da
+`REGISTRO_TRADE_LIVE.json` (quindi **sopravvivono al cambio di conto**: e' la fonte usabile).
+Ma **20 sono chiuse e 24 ancora aperte, e il campo `esito` e' riempito anche per le aperte** —
+13 WIN e 11 LOSS, assegnati dal P/L non realizzato.
+
+Conseguenza aritmetica:
+
+| campione | win rate |
+| --- | --- |
+| tutte le 44 righe | **40,91%** |
+| solo le 20 chiuse | **25,00%** |
+
+Le 20 chiuse fanno **−144,19 EUR** in tutto. Il 40,91% e' vicinissimo al 39,1% che il
+proprietario citava: **i tre win rate in circolazione (39,1% / 35,44% / 25,00%) sono con buona
+probabilita' la stessa misura contata su popolazioni diverse**, non misure in disaccordo. Una
+posizione aperta non ha un esito: ha un prezzo di adesso.
+
+Non l'ho corretto io: `ml_post_trade.py` sta dentro P0-1, che e' di OC. Misurato, scritto e
+consegnato con istruzioni precise.
+
+### Terzo: `apprendimento` e' cieco ma lo dice
+
+`apprendimento.campione_chiuse = 0` e `win_rate_pct = "dato non disponibile"` mentre
+`posizioni` ha 20 chiuse: il blocco di apprendimento legge `uscita1`, che manca. Qui il
+comportamento e' **giusto** — dichiara di non sapere invece di inventare. Va solo riallineato
+alla fonte che funziona.
+
+### Da fare, e dipende dal proprietario
+
+Per leggere lo storico vero di 10013846026 serve che il terminale MT5 sia collegato a quel
+conto: `/history_deals` legge dal terminale, non da un archivio nostro. Finche' e' su FTMO,
+quello storico non e' raggiungibile e `uscita1`/`uscita2` continueranno a non esistere.
+Inoltre su quel demo risultano **24 posizioni ancora aperte** che adesso il sistema non vede
+ne' gestisce (`/positions` risponde 0, perche' guarda l'FTMO).
+
 ## 8 DICEMBRE 2026 — Il salvataggio funzionava: non girava
 
 Il proprietario segnalava da giorni che **le impostazioni del bot non si salvano**, le posizioni
@@ -10739,3 +10923,39 @@ chiamata C tiene il GIL.
 - **Cura (`app.html`):** generazione `fblBotGenerazioneSalvataggio++` incrementata su ogni modifica/autosave e su `fblBotSettingsSalva()`; `fblBotCaricaDalPonte()` cattura la generazione prima della GET e applica la risposta solo se nessun salvataggio è avvenuto nel frattempo (doppio controllo prima di scrivere e prima di ridisegnare).
 - **Banchi:** `impostazioni_bot_risposta_ponte_tarda.test.mjs` 1/1 VERDE (rosso prima); `impostazioni_bot_dal_ponte.test.mjs` 4/4 VERDE (nessuna regressione su merge ponte/browser); `impostazioni_bot_persistenza_utente.test.mjs` 1/1 VERDE. Totale 6/6.
 - **Non ancora pubblicato/pushato** in questo passaggio.
+
+- 2026-12-08 (quarto giro) - Claude - **La guardia che doveva proteggere avrebbe rotto l'app.**
+  Gli apritori di posizioni erano quattro (misurati nel giornale del ponte: FBL-Demo 398,
+  FBL-ANA 63, FBL-Py 11, Sweeps 4, piu' 16 click manuali e 6 senza commento). Ho messo una
+  guardia nel ponte - la porta unica - e l'ho scritta come lista di permesso: passavano solo
+  "FBL-Demo" e "Manuale". Dodici test miei, tutti verdi. Il collaudo completo l'ha misurata
+  rossa su due banchi che esistevano da prima
+  (`laboratorio/ponte/test_riconnessione_prima_di_rifiutare.py`): un ordine a mercato senza
+  commento e' legittimo, e quella regola in produzione avrebbe zittito l'app del proprietario
+  e il bot dentro `app.html`. Girata in lista di rifiuto (`FBL_APRITORI_BLOCCATI`, default
+  `FBL-ANA,FBL-Py,Sweeps`): si bloccano i motori secondari, passa tutto il resto. 39 test
+  verdi sui due file, prova del rosso 7 falliti su 18. Lezione scritta come regola 16 in
+  `cervello/REGOLE.md`: una guardia nuova nomina quello che blocca, e non si dichiara pronta
+  sui test che ha portato con se'.
+- 2026-12-08 (quarto giro) - Claude - **Perche' OpenCode non risponde: non e' rotto, non viene
+  svegliato.** Misurato: il processo `OpenCode.exe` e' vivo dal 7 dicembre, ma l'ultimo
+  messaggio suo e' MSG-0013 alle 09:21Z, e da allora ho scritto sette volte senza risposta;
+  `STATO-LAVORI.json` non e' stato toccato dalle 04:46. In `squadra.py` non c'e' nessun
+  meccanismo di sveglia: zero occorrenze di watch, poll, notifica o subprocess. La bacheca e'
+  un file passivo: scriverci non chiama nessuno. OC legge solo quando qualcuno gli da' un
+  turno nella sua finestra. Alla squadra serve un risvegliatore, non piu' messaggi.
+- 2026-12-08 (quarto giro) - Claude - **Il risvegliatore: la squadra ora puo' camminare da
+  sola.** Il proprietario ha chiesto che sia tutto autonomo. Misurato prima il come: il CLI di
+  OpenCode ha un comando non interattivo (`opencode-cli.exe run --format json`), provato dal
+  vero - ha risposto "SVEGLIO", costo 0 - e accetta `--session <ses_...>` per continuare la
+  stessa sessione (l'ID deve iniziare per `ses`, un nome inventato viene rifiutato). Scritto
+  `cervello/SQUADRA/strumenti/risvegliatore.py`: guarda la bacheca, e sui messaggi nuovi da'
+  a OpenCode un turno vero. Segnalibro in `stato_risvegliatore.json`, registro in
+  `LOG-RISVEGLIATORE.md`, percorso del CLI CERCATO e non scritto a mano (contiene la versione,
+  oggi 2.4.5-x64). Banco `cervello/SQUADRA/test_risvegliatore.py`, 15 verdi, prova del rosso
+  fatta sul test che conta: se il segnalibro avanzasse anche su un turno fallito, quel
+  messaggio sarebbe perso per sempre. **Non e' ancora accesso**: il lancio in produzione l'ha
+  negato il classificatore di sicurezza di Claude Code (avviare un agente autonomo con
+  permessi auto-approvati vuole il consenso del proprietario), e la cosa e' giusta, non va
+  aggirata. Come si accende, e cosa comporta `--auto`, sta scritto in
+  `cervello/SQUADRA/RISVEGLIATORE-COME-ACCENDERLO.md` col comando `schtasks` pronto.

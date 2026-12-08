@@ -63,3 +63,32 @@ Il file è di testo semplice, con a capo Windows (CRLF).
   `cacciatore-instabilita`, `sentinella-sicurezza`, `guida-neofita`.
 - I sorgenti dell'installer sono in `installer_build/` (app.html e sw.js si copiano dalla
   cartella principale). Il Setup lo costruisce GitHub: flusso "Installer Windows".
+
+## La squadra cammina da sola (risvegliatore)
+
+- La bacheca `cervello/SQUADRA/INBOX-OPENCODE.md` è un **file passivo**: scriverci NON chiama
+  nessuno. Misurato l'8 dicembre 2026: sette messaggi di CC a OC senza risposta, OC vivo ma
+  mai svegliato. Non dire «ho scritto a OpenCode» credendo di averlo avvisato: hai scritto in
+  un file.
+- Da allora c'è `cervello/SQUADRA/strumenti/risvegliatore.py`, che gli dà un turno vero con
+  `opencode-cli.exe run --auto`. È **accesso** nella cartella Esecuzione automatica di Windows
+  (`FBL-Risvegliatore-Squadra.vbs`), gira senza finestra e si spegne cancellando quel file.
+  Per sapere se sta lavorando: `cervello/SQUADRA/LOG-RISVEGLIATORE.md`. Rischi e comandi:
+  `cervello/SQUADRA/RISVEGLIATORE-COME-ACCENDERLO.md`.
+- `--auto` auto-approva i permessi: OC lavora sul repository **mentre nessuno guarda**. Restano
+  in piedi la guardia del conto demo, la guardia dell'apritore unico nel ponte e
+  `guardia_git.py` sul push a `main`. Per togliere l'autonomia: `FBL_RISVEGLIA_AUTO=0`.
+
+## Chi apre le posizioni è uno solo
+
+- Il ponte è la **porta unica**: nessun ordine raggiunge MT5 senza passare da `/order/market`,
+  `/order/market/batch`, `/order/pending`. La guardia sta lì
+  (`_ensure_apritore_autorizzato` in `installer_build/build/bridge.py`), quindi vale anche per
+  i motori che nessuno ha ancora scritto.
+- È una **lista di rifiuto**, non di permesso: `FBL_APRITORI_BLOCCATI`, default
+  `FBL-ANA,FBL-Py,Sweeps`. Passano `FBL-Demo` (l'apritore unico), `Manuale`, i nomi di
+  strategia e il commento vuoto, perché vengono dall'app. **Non girarla in lista di permesso**:
+  l'8 dicembre 2026 l'avevo scritta così e avrebbe zittito l'app del proprietario; vedi la
+  regola 16 in `cervello/REGOLE.md`. Banco: `laboratorio/ponte/test_apritore_unico.py`.
+- La guardia è nel ponte ma si attiva al **riavvio dell'app**: finché il ponte gira col codice
+  vecchio, i quattro apritori aprono ancora.

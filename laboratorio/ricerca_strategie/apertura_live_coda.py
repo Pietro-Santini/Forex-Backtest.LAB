@@ -72,8 +72,16 @@ FEED = "http://127.0.0.1:8001/history"
 CHIAVE_ATTESA = "valid_bos_pullback"
 STRATEGIA = "valid_bos_pullback_pb5A"
 METODO = "A"
-LOGIN_ATTESO = "10013846026"
-SERVER_ATTESO = "MetaQuotes-Demo"
+# Login e server NON piu' scritti a mano (8 dicembre 2026). Erano i soli due valori del
+# progetto che un cambio di conto non poteva raggiungere: gli altri script leggevano gia'
+# FBL_LOGIN_DEMO / FBL_SERVER_DEMO, questo no. Misurato il giorno in cui il terminale e'
+# passato a FTMO-Demo e tutto si e' fermato. Stessi difetti di esecutore_demo_live.py, cosi'
+# i due non possono divergere senza che qualcuno se ne accorga.
+LOGIN_ATTESO = str(os.environ.get("FBL_LOGIN_DEMO", "10013846026,1515430247")).split(",")[0].strip()
+SERVER_ATTESO = str(os.environ.get("FBL_SERVER_DEMO", "MetaQuotes-Demo,FTMO-Demo")).split(",")[0].strip()
+# L'elenco completo, per chi deve accettare piu' di un conto demo.
+LOGIN_ATTESI = tuple(x.strip() for x in str(os.environ.get("FBL_LOGIN_DEMO", "10013846026,1515430247")).split(",") if x.strip())
+SERVER_ATTESI = tuple(x.strip() for x in str(os.environ.get("FBL_SERVER_DEMO", "MetaQuotes-Demo,FTMO-Demo")).split(",") if x.strip())
 MAX_POSIZIONI_STRATEGIA = 5       # tetto del protocollo val_live
 MAX_TRADE_CHIUSI = 30             # numero fisso, non si abbassa
 RISCHIO_FRAZIONE = 0.005          # 0,50% dell'equity (pb5)

@@ -181,8 +181,46 @@ except (AttributeError, OSError):
 BRIDGE = "http://127.0.0.1:8000"
 FEED_STORICO = "http://127.0.0.1:8001/history"
 
-LOGIN_ATTESO = str(os.environ.get("FBL_LOGIN_DEMO", "10013846026"))
-SERVER_ATTESO = os.environ.get("FBL_SERVER_DEMO", "MetaQuotes-Demo")
+# PIU' DI UN CONTO DEMO AUTORIZZATO (8 dicembre 2026, richiesta del proprietario:
+# "fare funzionante l'analista sul conto ftmo nel frattempo", "puoi fare switch
+# account piu' volte").
+#
+# MISURATO quel giorno: il terminale e' passato da MetaQuotes-Demo (10013846026) a
+# FTMO-Demo (1515430247) alle 09:04:13Z. Da quel momento l'esecutore ha scartato 480
+# tentativi su 480 con motivo "login 1515430247 diverso da quello demo atteso 10013846026",
+# e l'analista ha scritto "rifiutato ... server='FTMO-Demo'". Giusto come
+# comportamento - meglio fermarsi che operare su un conto che non si riconosce - ma
+# significa che ogni cambio di conto spegne tutto finche' qualcuno non modifica il codice.
+#
+# COSA PROTEGGE DAVVERO QUESTA GUARDIA: trade_mode == 0 e reale is False, cioe' "e' un
+# conto demo". Quei due controlli NON si toccano. Login e server sono un'altra cosa: sono
+# un ancoraggio all'identita', e un ancoraggio a un solo numero scritto nel sorgente
+# non sopravvive a un cambio di conto.
+#
+# Ora si dichiarano PIU' conti autorizzati, separati da virgola. Un conto che non e' in
+# elenco resta rifiutato come prima, con lo stesso motivo: non si e' allargata la porta,
+# si e' resa dichiarabile.
+# Banco: laboratorio/ricerca_strategie/conti_demo_autorizzati_test.py
+def _elenco_autorizzati(nome_variabile, difetto):
+    """Elenco separato da virgole, da una variabile di ambiente.
+
+    Niente valori vuoti: una virgola di troppo non deve autorizzare la stringa vuota,
+    che combacerebbe con un login mancante.
+    """
+    grezzo = os.environ.get(nome_variabile)
+    if grezzo is None or not str(grezzo).strip():
+        grezzo = difetto
+    return tuple(x.strip() for x in str(grezzo).split(",") if x.strip())
+
+
+# I due conti demo misurati su questo PC: MetaQuotes (dove sono state eseguite le
+# operazioni fino all'8 dicembre 2026) e FTMO Free Trial 2-Step (demo, trade_mode 0).
+LOGIN_ATTESI = _elenco_autorizzati("FBL_LOGIN_DEMO", "10013846026,1515430247")
+SERVER_ATTESI = _elenco_autorizzati("FBL_SERVER_DEMO", "MetaQuotes-Demo,FTMO-Demo")
+# Restano per chi li importa da qui (analista_live_aperture.py) e per i messaggi: il primo
+# dell'elenco e' quello di riferimento.
+LOGIN_ATTESO = LOGIN_ATTESI[0] if LOGIN_ATTESI else ""
+SERVER_ATTESO = SERVER_ATTESI[0] if SERVER_ATTESI else ""
 RISCHIO_FRAZIONE = float(os.environ.get("FBL_RISCHIO_FRAZIONE", "0.005"))
 # Regola del proprietario: massimo 5 posizioni per OGNI asset diverso.
 MAX_POSIZIONI_PER_ASSET = int(os.environ.get("FBL_MAX_POSIZIONI_PER_ASSET", "10"))
@@ -1182,16 +1220,24 @@ def verifica_conto() -> dict:
             "login": login, "server": server,
             "trade_mode": trade_mode, "reale": reale,
             "login_atteso": LOGIN_ATTESO, "server_atteso": SERVER_ATTESO,
+            "login_autorizzati": list(LOGIN_ATTESI),
+            "server_autorizzati": list(SERVER_ATTESI),
             "equity": account.get("equity"), "valuta": account.get("currency"),
         }
+        # Questi due sono la protezione vera: solo demo, mai un conto reale. Non si toccano.
         if trade_mode != 0:
             esito["motivi"].append(f"trade_mode={trade_mode!r} non e' 0 (DEMO)")
         if reale is not False:
             esito["motivi"].append(f"reale={reale!r} non e' False")
-        if login and login != LOGIN_ATTESO:
-            esito["motivi"].append(f"login {login} diverso da quello demo atteso {LOGIN_ATTESO}")
-        if server and server != SERVER_ATTESO:
-            esito["motivi"].append(f"server {server} diverso da quello demo atteso {SERVER_ATTESO}")
+        # Questi due sono l'ancoraggio all'identita': uno fra quelli dichiarati.
+        if login and login not in LOGIN_ATTESI:
+            esito["motivi"].append(
+                f"login {login} non e' fra i demo autorizzati "
+                + ",".join(LOGIN_ATTESI))
+        if server and server not in SERVER_ATTESI:
+            esito["motivi"].append(
+                f"server {server} non e' fra i demo autorizzati "
+                + ",".join(SERVER_ATTESI))
         if isinstance(health, dict) and isinstance(health.get("mt5_account"), dict):
             h = health["mt5_account"]
             if h.get("login") and str(h["login"]) != login:

@@ -131,11 +131,17 @@ if [ "$VELOCE" -eq 0 ]; then
   passo tetto_giornaliero_zero "$PY" -m pytest -q laboratorio/ricerca_strategie/tetto_giornaliero_zero_test.py
   passo impostazioni_bot_nel_motore "$PY" -m pytest -q laboratorio/ricerca_strategie/impostazioni_bot_nel_motore_test.py
   passo profili_rischio_esecutore "$PY" -m pytest -q laboratorio/ricerca_strategie/profili_rischio_esecutore_test.py
+  passo esiti_condivisi_fonte "$PY" -m pytest -q laboratorio/ricerca_strategie/esiti_condivisi_dichiara_fonte_test.py
+  passo conti_demo_autorizzati "$PY" -m pytest -q laboratorio/ricerca_strategie/conti_demo_autorizzati_test.py
   # La seconda verifica (REGOLE.md 2.2). ISOLATO: lavora su una copia temporanea della board,
   # quindi il suo esito non cambia quando qualcuno chiude un task. cervello/SQUADRA/
   # test_squadra.py NON entra qui finche' non e' isolato allo stesso modo: misurato l'8
   # dicembre 2026 che va da 18/18 a 6 falliti su 18 solo perche' un task passa a "fatto".
   passo squadra_seconda_verifica "$PY" -I cervello/SQUADRA/test_verifica_cc.py
+  # Il risvegliatore: se si rompe, la squadra torna muta e nessuno se ne accorge, perche'
+  # una bacheca che nessuno legge non da' errori. Il banco NON lancia OpenCode: legge il
+  # formato della bacheca vera, il segnalibro e il percorso del CLI.
+  passo risvegliatore_squadra "$PY" -I cervello/SQUADRA/test_risvegliatore.py
   passo choch_detector "$PY" -m pytest -q laboratorio/ricerca_strategie/choch_detector_test.py
   passo analista_ict_loop "$PY" -m pytest -q laboratorio/ricerca_strategie/analista_ict_loop_test.py
   passo motore_apprendimento_selftest "$PY" laboratorio/ricerca_strategie/motore_apprendimento.py --selftest

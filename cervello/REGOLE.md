@@ -395,3 +395,27 @@ entrambe quel byte, erano sempre uguali, e il passo era VERDE A VUOTO da ventiqu
 (`laboratorio/risultati/ultimo.md` del commit `7b25e29`: «✅ versione_app_html (0s)» con app.html
 a 2.2.185 e sw.js a 2.2.204). **Ogni guardia nuova si prova in rosso prima di crederle** — e
 quelle vecchie si riprovano quando coprono un difetto che e' passato comunque.
+
+### 16. Una guardia nuova si scrive come lista di RIFIUTO, non di permesso
+
+Scritta l'8 dicembre 2026, dopo averla sbagliata nello stesso giorno.
+
+Dovevo chiudere un buco vero: gli apritori di posizioni erano QUATTRO, non uno. Ho messo una
+guardia nel ponte che autorizzava solo due commenti ("FBL-Demo", "Manuale") e rifiutava tutto
+il resto. I dodici test che ho scritto erano verdi. **Il collaudo completo l'ha misurata
+rossa**: due banchi del ponte falliti, perche' un ordine a mercato senza commento e'
+legittimo. In produzione avrebbe zittito l'app del proprietario e il bot dentro `app.html`,
+che manda il nome della strategia come commento.
+
+La regola: **una guardia nuova nomina quello che blocca, non quello che passa.** Una lista di
+permesso decide anche per tutto quello che non hai pensato - e quello che non hai pensato e'
+di solito l'uso vero del proprietario. Una lista di rifiuto, se e' incompleta, lascia aperto
+un buco che si misura; una lista di permesso incompleta rompe il programma e non te ne accorgi
+finche' non e' tardi.
+
+Corollario: **i test che scrivi insieme alla guardia non bastano a dirla giusta.** I miei
+dodici erano d'accordo con me perche' li avevo scritti io, con la mia stessa idea sbagliata in
+testa. Quello che l'ha smentita e' il banco che esisteva PRIMA. Quindi: una guardia non si
+dichiara pronta sui suoi test, ma su `bash laboratorio/collauda.sh` verde.
+
+Banco: `laboratorio/ponte/test_apritore_unico.py`.
