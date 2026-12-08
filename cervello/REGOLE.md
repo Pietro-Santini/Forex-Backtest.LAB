@@ -715,3 +715,33 @@ LA REGOLA, che e' la 21 applicata con un numero davanti.
 Il motivo per cui questa e' una regola e non un consiglio: un decisore senza token non decide,
 e una squadra senza decisore si ferma o - peggio - va avanti da sola su scelte che non sono
 state prese da nessuno.
+
+### 26. A un modello linguistico non si chiede di contare: si chiede di leggere
+
+Misurata l'8 dicembre 2026, il giorno in cui il terzo della squadra (FreeLLMAPI) e' entrato nel
+progetto. Prima prova vera: 90.000 caratteri dell'inventario della pulizia e quattro domande di
+conteggio su un CSV.
+
+| domanda | lui | la misura con Python |
+|---|---|---|
+| quante righe | 241 | **545** |
+| ref_count 0 e non tracciati | 13 | **4** |
+| i cinque piu' grandi con ref_count 0 | quattro nomi su cinque sbagliati | — |
+| verdetti vuoti | 0 | 0 |
+
+Tre su quattro sbagliate. **Il pericolo non e' che sbagli: e' che 241 e 13 sono numeri
+plausibili, scritti con la stessa sicurezza del numero giusto.** Un conteggio sbagliato ma
+credibile non si nota rileggendo: si nota solo rimisurando, cioe' rifacendo il lavoro.
+
+La regola non riguarda un modello debole o un prompt scritto male. Contare righe, sommare
+colonne, filtrare e ordinare sono lavoro DETERMINISTICO: Python lo fa in un centesimo di
+secondo e il risultato o e' giusto o da' errore. Un modello linguistico, per quanto grande, da'
+sempre una risposta, e quella risposta non porta con se' il modo di controllarla.
+
+**In pratica, prima di dare un compito a un'intelligenza artificiale** — il terzo, OpenCode, o
+Claude Code: la regola non fa sconti a nessuno — ci si chiede una cosa sola: *la risposta e' un
+numero o un testo?* Se e' un numero che qualcuno usera' per decidere, lo si calcola con il
+codice e lo si fa controllare da un banco. Al modello si lascia la lingua: leggere, riassumere,
+riscrivere, proporre un criterio. Dove c'e' una formula, non serve un'opinione.
+
+Vedi `cervello/SQUADRA/IL-TERZO-FREELLMAPI.md` per la divisione dei compiti a tre.
