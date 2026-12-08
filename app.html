@@ -3997,6 +3997,9 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
             <div class="fbSettingsSectionTitle">Generale</div>
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:8px"><input type="checkbox" id="fblBotMasterChk"> Master bot automatico (SPENTO di default)</label>
             <div class="fbOptRow"><label style="flex:none;min-width:150px">Rischio % per trade</label><input id="fblBotRischioPct" type="number" step="0.01" min="0" style="width:90px"></div>
+            <!-- P0-3: il rischio CHIESTO qui sopra resta quello digitato; questa riga dice quale
+                 rischio viene APPLICATO dal profilo attivo (libero 1%, prop 0,5-1%) e perche'. -->
+            <div class="hint" id="fblBotProfiloRischioInfo" style="margin:-4px 0 10px">&mdash;</div>
             <div class="fbOptRow"><label style="flex:none;min-width:150px">Tetto posizioni per asset</label><input id="fblBotTettoAsset" type="number" step="1" min="1" style="width:90px"></div>
             <div class="fbOptRow"><label style="flex:none;min-width:150px">Tetto giornaliero</label><input id="fblBotTettoGiornaliero" type="number" step="1" min="1" style="width:90px"></div>
             <div class="fbOptRow"><label style="flex:none;min-width:150px">RR minimo</label><input id="fblBotRrMin" type="number" step="0.1" min="0" style="width:90px"></div>
@@ -7597,15 +7600,93 @@ function fblPropTipoConto(){
  try{ _fblPropMigraVecchiValoriGlobali(); }catch(e){}
  const st=fblPropContoStato();
  const t=st.tipoConto;
+ // UN VALORE GIA' SUL DISCO NON VINCE SULLA REGOLA (regola 10 di REGOLE.md): se nella memoria
+ // del conto c'e' 'swing' ma il profilo attivo e' PROP, qui si legge 'standard'. Il
+ // proprietario non deve ripulire niente a mano.
+ try{ if(t==='swing' && typeof fblProfiloSwingAmmesso==='function' && !fblProfiloSwingAmmesso()) return 'standard'; }catch(e){}
  if(FBL_PROP_TIPI_CONTO[t]) return t;
  return 'standard';
 }
 function fblPropTipoContoImposta(t){
  if(!FBL_PROP_TIPI_CONTO[t])return false;
+ // Sul profilo PROP lo Swing e' vietato: si rifiuta invece di salvare una scelta che la
+ // challenge non ammette.
+ try{ if(t==='swing' && typeof fblProfiloSwingAmmesso==='function' && !fblProfiloSwingAmmesso()) return false; }catch(e){}
  const st=fblPropContoStato();
  fblPropContoStatoSalva(null,Object.assign({},st,{tipoConto:t}));
  return true;
 }
+// ===== P0-3 - PROFILI DI RISCHIO: LIBERO e PROP =====================================
+//
+// Deciso dal proprietario l'8 dicembre 2026, parole sue: prop firm FTMO e Upcomers in
+// "two step standard", NO SWING, rischio per operazione fra 0,5% e 1% in base all'analisi;
+// conto libero rischio 1%, massimo posizioni deciso dal sistema (nessun tetto imposto),
+// tutti gli strumenti, H24.
+//
+// PERCHE' UN POSTO SOLO: finora il rischio era un unico campo del pannello bot (rischioPct) e
+// nessuno sapeva se quel numero era ammesso dal regime in cui si stava operando. Un 2% scritto
+// a mano passava identico a una challenge che lo vieta. Qui il regime diventa un oggetto, e il
+// rischio CHIESTO e il rischio APPLICATO sono due numeri distinti, entrambi leggibili.
+//
+// Il tetto di posizioni resta null di proposito: il proprietario ha chiesto che lo decida il
+// sistema, non un numero imposto qui.
+const FBL_PROFILI_RISCHIO = {
+ libero:{
+   nome:'Conto libero',
+   rischioMinPct:1, rischioMaxPct:1, rischioDefaultPct:1,
+   maxPosizioniAperte:null, swingAmmesso:true, tuttiGliStrumenti:true, h24:true
+ },
+ prop:{
+   nome:'Prop firm two step standard',
+   rischioMinPct:0.5, rischioMaxPct:1, rischioDefaultPct:0.5,
+   maxPosizioniAperte:null, swingAmmesso:false, tuttiGliStrumenti:true, h24:true
+ }
+};
+// QUALE PROFILO E' ATTIVO ADESSO. Due sorgenti, in ordine: la modalita del pannello bot
+// (challenge = prop) e la sessione Prop Firm dell'app. Se nessuna delle due parla, il regime
+// e' il conto libero.
+function fblProfiloRischioChiave(){
+ try{
+   const bc=(typeof fblBotContoDati==='function')?fblBotContoDati():null;
+   if(bc && bc.modalita==='challenge') return 'prop';
+ }catch(e){}
+ try{ if(typeof isPropFirmMode!=='undefined' && isPropFirmMode) return 'prop'; }catch(e){}
+ return 'libero';
+}
+function fblProfiloRischio(chiave){
+ const k=(chiave&&FBL_PROFILI_RISCHIO[chiave])?chiave:fblProfiloRischioChiave();
+ return Object.assign({chiave:k}, FBL_PROFILI_RISCHIO[k]);
+}
+// IL RISCHIO APPLICATO, non quello chiesto.
+//
+// Ritorna sempre i due numeri piu' il motivo: cosi' il pannello e il giornale possono dire
+// PERCHE' la size e' quella, invece di mostrare un numero diverso da quello digitato senza
+// spiegazioni.
+function fblRischioApplicatoPct(pctChiesto, chiaveProfilo){
+ const p=fblProfiloRischio(chiaveProfilo);
+ let chiesto=Number(pctChiesto);
+ if(!Number.isFinite(chiesto)||chiesto<=0) chiesto=p.rischioDefaultPct;
+ let pct=chiesto, limitato=false, motivo='';
+ if(pct>p.rischioMaxPct){ pct=p.rischioMaxPct; limitato=true;
+   motivo='Profilo '+p.nome+': massimo '+p.rischioMaxPct+'% per operazione.'; }
+ else if(pct<p.rischioMinPct){ pct=p.rischioMinPct; limitato=true;
+   motivo='Profilo '+p.nome+': minimo '+p.rischioMinPct+'% per operazione.'; }
+ return {profilo:p.chiave, nomeProfilo:p.nome, chiesto:chiesto, pct:pct,
+         limitato:limitato, motivo:motivo,
+         minPct:p.rischioMinPct, maxPct:p.rischioMaxPct};
+}
+// NO SWING sul profilo PROP: e' una regola del proprietario, non una preferenza.
+// Sul conto libero lo Swing resta ammesso (non c'e' nessuna challenge che lo vieti).
+function fblProfiloSwingAmmesso(chiaveProfilo){
+ return !!fblProfiloRischio(chiaveProfilo).swingAmmesso;
+}
+try{
+  window.FBL_PROFILI_RISCHIO=FBL_PROFILI_RISCHIO;
+  window.fblProfiloRischioChiave=fblProfiloRischioChiave;
+  window.fblProfiloRischio=fblProfiloRischio;
+  window.fblRischioApplicatoPct=fblRischioApplicatoPct;
+  window.fblProfiloSwingAmmesso=fblProfiloSwingAmmesso;
+}catch(e){}
 // GLI AVVISI, scritti per essere LETTI.
 //
 // RICHIESTO dal proprietario: «deve essere visualizzato all'utente che non puo' effettuare queste
@@ -7687,6 +7768,14 @@ function fblPropRegoleAttive(){
    tipoConto:fblPropTipoConto(),
    restrizioni:(FBL_PROP_TIPI_CONTO[fblPropTipoConto()]||FBL_PROP_TIPI_CONTO.standard).restrizioni
  };
+ // P0-3: il profilo di rischio viaggia insieme alle regole, cosi' chi legge le regole attive
+ // sa anche quale rischio per operazione e' ammesso e se lo Swing e' permesso.
+ try{
+   const pr=fblProfiloRischio();
+   out.profiloRischio=pr.chiave; out.profiloRischioNome=pr.nome;
+   out.rischioMinPct=pr.rischioMinPct; out.rischioMaxPct=pr.rischioMaxPct;
+   out.swingAmmesso=pr.swingAmmesso;
+ }catch(e){}
  // Adattatore prudente: se il bot ha "modalità conto = challenge", i limiti configurati
  // nel pannello bot diventano la sorgente delle regole numeriche (senza rompere il flusso
  // prop firm esistente: preset/fasi/tipoConto di sessione restano usati per il resto).
@@ -44147,7 +44236,23 @@ function fblBotContoApplicaPreset(nome){
   fblBotSettingsRender();
   fblBotAutosave();
 }
+function fblBotProfiloRischioSyncUI(){
+  // SI LEGGE DALLA UI, non dal file: il profilo deve cambiare appena si sposta la tendina
+  // Modalita, prima di qualunque salvataggio.
+  const el=$('fblBotProfiloRischioInfo'); if(!el)return;
+  try{
+    const modalita=String(($('fblBotContoModalita')||{}).value||'libero');
+    const chiave=(modalita==='challenge')?'prop':'libero';
+    const chiesto=Number(String(($('fblBotRischioPct')||{}).value||'').trim());
+    const ra=fblRischioApplicatoPct(chiesto,chiave);
+    let t='Profilo attivo: '+ra.nomeProfilo+' &mdash; rischio ammesso da '+ra.minPct+'% a '+ra.maxPct+'% per operazione. Applicato: <b>'+ra.pct+'%</b>.';
+    if(ra.limitato)t+=' <span style="color:#ffd27f">Il valore digitato ('+ra.chiesto+'%) viene riportato nei limiti: '+ra.motivo+'</span>';
+    if(!fblProfiloSwingAmmesso(chiave))t+=' Conto Swing non ammesso su questo profilo.';
+    el.innerHTML=t;
+  }catch(e){ el.textContent='dato non disponibile'; }
+}
 function fblBotContoSyncUI(){
+  try{ fblBotProfiloRischioSyncUI(); }catch(e){}
   const modalita=String(($('fblBotContoModalita')||{}).value||'libero');
   const box=$('fblBotContoChallengeBox'); if(box)box.style.display=(modalita==='challenge')?'':'none';
   const statoEl=$('fblBotContoStatoLabel');
@@ -44249,6 +44354,9 @@ function fblBotSettingsRender(){
   fblBotImpostaValore('fblBotContoRischioOp',c.rischio_per_operazione_pct);
   const presetSel=$('fblBotContoPreset'); if(presetSel && !presetSel.__fblBound){ presetSel.__fblBound=true; presetSel.addEventListener('change',()=>{ if(presetSel.value) fblBotContoApplicaPreset(presetSel.value); }); }
   const modSel=$('fblBotContoModalita'); if(modSel && !modSel.__fblBound){ modSel.__fblBound=true; modSel.addEventListener('change',()=>{ fblBotContoSyncUI(); }); }
+  // P0-3: anche digitare il rischio deve aggiornare subito la riga del profilo, altrimenti
+  // l'utente vede il numero vecchio finche' non salva.
+  const risSel=$('fblBotRischioPct'); if(risSel && !risSel.__fblBound){ risSel.__fblBound=true; risSel.addEventListener('input',()=>{ try{ fblBotProfiloRischioSyncUI(); }catch(e){} }); }
   fblBotContoSyncUI();
   fblBotImpostaValore('fblBotSessionSydney',s.sydney); fblBotImpostaValore('fblBotSessionTokyo',s.tokyo);
   fblBotImpostaValore('fblBotSessionLondra',s.londra); fblBotImpostaValore('fblBotSessionNy',s.newyork);
@@ -44350,6 +44458,20 @@ async function fblBotSettingsSalva(){
     v.nomeStrategia=String(fblBotLeggiValore('fblBotInd_'+id+'_nome')||v.nomeStrategia||'');
   }
   d.conto=fblBotContoLeggiDaUI();
+  // P0-3: il profilo di rischio viene SALVATO insieme alle impostazioni, perche' chi esegue
+  // (esecutore_demo_loop.py e il motore) legge questo file e deve usare il rischio APPLICATO,
+  // non quello digitato. Il campo generale.rischioPct non viene toccato: resta la richiesta
+  // dell'utente, e il confronto fra i due numeri e' la prova che il profilo sta lavorando.
+  try{
+    const ra=fblRischioApplicatoPct(d.generale.rischioPct);
+    const pr=fblProfiloRischio(ra.profilo);
+    d.profilo_rischio={chiave:ra.profilo, nome:ra.nomeProfilo,
+      rischio_chiesto_pct:ra.chiesto, rischio_applicato_pct:ra.pct,
+      rischio_min_pct:ra.minPct, rischio_max_pct:ra.maxPct,
+      limitato:ra.limitato, motivo:ra.motivo,
+      swing_ammesso:pr.swingAmmesso, max_posizioni_aperte:pr.maxPosizioniAperte,
+      tutti_gli_strumenti:pr.tuttiGliStrumenti, h24:pr.h24};
+  }catch(e){}
   d.analisi={refreshMs:fblBotNumero(fblBotLeggiValore('fblBotRefreshMs'),15000),
     mostraConfronto:fblBotLeggiChk('fblBotMostraConfrontoChk')};
   d.salvato_at=new Date().toISOString();

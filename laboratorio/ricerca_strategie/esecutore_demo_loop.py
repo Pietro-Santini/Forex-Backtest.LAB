@@ -67,6 +67,20 @@ def env_da_impostazioni(dati: dict | None, base: dict) -> dict:
         env["FBL_RR_MIN"] = str(generale["rrMinimo"])
     if isinstance(generale.get("rischioPct"), (int, float)) and generale["rischioPct"] > 0:
         env["FBL_RISCHIO_FRAZIONE"] = str(generale["rischioPct"] / 100.0)
+    # P0-3 (8 dicembre 2026): il profilo di rischio vince sul numero digitato.
+    #
+    # generale.rischioPct e' la RICHIESTA dell'utente; profilo_rischio.rischio_applicato_pct
+    # e' quello che il regime attivo ammette (libero 1%, prop 0,5-1%). Senza questa lettura un
+    # 2% scritto a mano arrivava identico al motore anche in challenge.
+    profilo = dati.get("profilo_rischio")
+    if isinstance(profilo, dict):
+        applicato = profilo.get("rischio_applicato_pct")
+        if isinstance(applicato, (int, float)) and applicato > 0:
+            env["FBL_RISCHIO_FRAZIONE"] = str(applicato / 100.0)
+        if profilo.get("chiave") in ("libero", "prop"):
+            env["FBL_PROFILO_RISCHIO"] = str(profilo["chiave"])
+        if profilo.get("swing_ammesso") is False:
+            env["FBL_SWING_AMMESSO"] = "0"
     # conto/challenge: passa la config al motore (JSON compatto). Il motore legge anche
     # /impostazioni-bot direttamente, ma questo rende esplicito il passaggio.
     conto = dati.get("conto") if isinstance(dati.get("conto"), dict) else dati.get("challenge")
