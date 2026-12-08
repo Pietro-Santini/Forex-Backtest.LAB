@@ -377,6 +377,36 @@ def calendario_sessioni(adesso: dt.datetime) -> tuple[list[dict], dt.datetime | 
 
 # ------------------------------------------------------------- fonti in lettura
 
+def _pip_dichiarati_dal_progetto() -> dict:
+    """La convenzione pip del progetto, quando il manifesto non c'e'.
+
+    PERCHE' ESISTE (misurato l'8 dicembre 2026). `MANIFESTO-MULTIASSET.json` non esisteva su
+    questo PC, quindi `pip_size_dichiarati` era `{}` e **il pip non era noto per nessun asset**.
+    Non e' un dettaglio di contorno: e' la radice della gestione delle uscite.
+      - La soglia di rumore dell'invalidazione diventa 0 (sta scritto in 421 motivi del giornale
+        di quel giorno: «pip non noto: soglia 0»), quindi OGNI minima rottura oltre il livello
+        conta come struttura rotta, e il sistema chiude invece di accompagnare.
+      - `decidi_breakeven` porta lo stop ESATTAMENTE all'apertura, perche' il suo margine e'
+        `0.1 * pip`: con pip assente vale 0. Il docstring di quella funzione dice da se' perche'
+        quel margine c'e', «altrimenti lo spread da solo potrebbe far risultare una piccola
+        perdita netta su un trade a pareggio».
+      - `decidi_trailing` e `decidi_stop_profit` ricevono pip=None.
+    I numeri di quel giorno lo mostrano in una riga: 421 decisioni di chiusura contro 5
+    break-even e 6 trailing.
+
+    La convenzione NON si reinventa qui: e' quella gia' dichiarata in
+    `analista_ict.PIP_SIZE_MANIFEST`, e si legge da la', perche' due tabelle di pip in due file
+    sono due cervelli che prima o poi dicono numeri diversi. Se quell'import non riesce, si
+    ritorna vuoto e il chiamante resta come prima: meglio nessun dato che un dato inventato qui.
+    """
+    try:
+        from analista_ict import PIP_SIZE_MANIFEST
+    except Exception:
+        return {}
+    return {k: v for k, v in PIP_SIZE_MANIFEST.items()
+            if isinstance(v, (int, float)) and v > 0}
+
+
 def carica_convenzioni() -> dict:
     manifesto = leggi_json(P_MANIFESTO, None)
     asset = manifesto.get("asset", {}) if isinstance(manifesto, dict) else {}
@@ -391,8 +421,21 @@ def carica_convenzioni() -> dict:
         o = info.get("offset_utc", {})
         if isinstance(o, dict) and numero(o.get("ponte_utc_offset_seconds_applied"), False) is not None:
             offset[simbolo] = o["ponte_utc_offset_seconds_applied"]
+    # Il manifesto vince sempre: e' misurato sul broker. Il fallback copre SOLO gli asset che
+    # il manifesto non dichiara, e la fonte di ogni pip resta scritta qui sotto, cosi' chi legge
+    # un motivo del giornale sa se quel numero e' misurato o convenzionale.
+    pip_fallback = _pip_dichiarati_dal_progetto()
+    fonte_pip = {}
+    for simbolo in pip:
+        fonte_pip[simbolo] = "manifesto"
+    for simbolo, valore in pip_fallback.items():
+        if simbolo not in pip:
+            pip[simbolo] = valore
+            fonte_pip[simbolo] = "convenzione dichiarata del progetto (manifesto assente)"
+
     return {
         "manifesto": "laboratorio/ricerca_strategie/dati/MANIFESTO-MULTIASSET.json",
+        "pip_fonte": fonte_pip,
         "manifesto_generato_utc": manifesto.get("generato_utc") if isinstance(manifesto, dict) else None,
         "convenzione_timestamp": manifesto.get("convenzione_timestamp", {}) if isinstance(manifesto, dict) else {},
         "pip_size_dichiarati": pip,

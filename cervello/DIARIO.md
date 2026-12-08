@@ -11030,3 +11030,160 @@ chiamata C tiene il GIL.
   Su questo conto ogni conteggio invecchia in minuti, perche' l'esecutore continua ad aprire su
   FTMO: **ogni numero va datato**. OpenCode ha corretto se stesso dallo stesso motivo (2 su 22
   -> 4 su 24).
+- 2026-12-08 (settimo giro) - Claude - **L'app installata gira finalmente il codice nuovo, e il
+  difetto del 4 dicembre e' chiuso sul PC.** Il proprietario ha autorizzato a riavviare e
+  aggiornare da soli. Misurato prima di agire, e la misura ha cambiato il piano: `app_aggiornata/`
+  era del 7 dicembre con le versioni DIFFORMI (app.html 2.2.185, sw.js 2.2.204), quindi il ponte
+  la scartava - e il sito invece serviva 2.2.206 su entrambi. Riavviato ponte e app: ora
+  `/health` dice **2.2.206, «copia aggiornata»**. Un riavvio e' bastato perche' `percorso_app()`
+  si rivaluta a ogni richiesta.
+  **CORREZIONE A QUELLO CHE AVEVO DETTO**: avevo scritto che per attivare la guardia
+  dell'apritore «serve il riavvio dell'app». **Falso.** `app.html` si aggiorna via download, ma
+  `bridge.py` sta COMPILATO dentro `ForexBacktestLAB.exe`: un riavvio non lo cambia. Serviva
+  ricostruire l'installer. Il flusso GitHub «Installer Windows» era gia' partito da solo al push
+  su `main` (run 48087811690, commit 1e24f12, riuscito): scaricato quel Setup e installato in
+  silenzio con Inno Setup. L'eseguibile e' passato dal 7 dicembre 16:40 all'8 dicembre 15:00.
+  Il conto si e' **ricollegato da solo** (1515430247 FTMO-Demo, feed 8001 connesso al broker):
+  il ponte tiene le credenziali cifrate con DPAPI e le riusa, quindi nessuna password e' stata
+  inserita da me. Il cambio al conto MetaQuotes **non e' possibile**: `mt5_credenziali.bin`
+  contiene UN SOLO conto, l'ultimo usato, e per un altro servirebbe digitarne la password.
+  Una misura che non va tentata col grep: cercare le stringhe della guardia dentro l'exe da' 0
+  **anche per stringhe che ci sono certamente** (PyInstaller comprime il bytecode). Il mio primo
+  controllo era inutilizzabile. La prova valida e' la catena: artefatto costruito dal commit
+  1e24f12 -> quel commit contiene la guardia -> quell'artefatto e' installato -> il ponte in
+  esecuzione e' il nuovo eseguibile.
+  **IL RISCHIO APERTO, ed e' il piu' urgente del progetto**: 17 posizioni aperte, P/L -206,51
+  EUR, equity 9.623,08 contro balance 9.829,59 e capitale iniziale 10.000, cioe' **-3,77% dal
+  capitale**. Il conto e' una challenge FTMO 2-Step e `/health` dice ancora **challenge attiva:
+  false, limiti_attivi: {}**: il 5% giornaliero e il 10% totale NON sono applicati, e l'esecutore
+  apre su questo conto. Al limite totale (equity 9.000) restano 623,08 EUR.
+
+## 2026-12-08 (ottavo giro) - Claude - **Il conto FTMO girava senza nessun limite, e il capitale della challenge non era 10.000**
+
+Il proprietario ha scritto una cosa che cambia le priorita': il conto FTMO 1515430247 e' una
+challenge 2-Step vera, superare il 5% giornaliero (circa 500 EUR) **chiude il conto**, e lui non
+era in casa per aprirne un altro. Ho misurato, e il programma girava con `modalita: libero`:
+nessun 5% giornaliero, nessun 10% totale, nessun tetto alle posizioni. Nel frattempo l'esecutore
+apriva: 17 posizioni aperte.
+
+**La causa non era il calcolo.** `regole_challenge.py` calcola bene. Nelle impostazioni del bot
+**mancava del tutto il blocco `conto`**, e `normalizza_config` cade sul default «libero», che
+vuol dire «nessun limite». Un default prudente avrebbe fatto rumore; questo taceva, e il
+silenzio somigliava al funzionamento. E' la regola 18.
+
+Scritto il blocco: challenge, two_step, daily 5%, totale 10%, massimo 5 posizioni, margine 20%,
+0,5% per operazione. Misura: `puo_aprire_nuova_posizione` risponde No, «max posizioni aperte
+(challenge): 14 >= 5».
+
+**Il secondo difetto, piu' silenzioso, l'ha fatto emergere OpenCode.** Lui ha segnalato che
+`STATO_CHALLENGE.json` su disco diceva ancora «libero». Rivalutando lo stato ho trovato peggio:
+`equity_iniziale` nasceva a **9625**, non a 10.000, perche' in `valuta_e_persisti_challenge` la
+baseline alla prima inizializzazione era «equity corrente». Su una challenge da 10.000 vista per
+la prima volta con l'equity gia' a 9625, il floor del 10% diventava **8662 invece di 9000**: 338
+EUR di perdita in piu' permessi. Il capitale di una challenge e' un dato del contratto, non
+quello che si trova in cassa quando il programma guarda. Ora c'e' `capitale_iniziale` nella
+config, e il capitale dichiarato vince sulla baseline ereditata.
+
+**La squadra ha funzionato come doveva.** Io ho deciso, OpenCode ha misurato e mi ha trovato un
+difetto che non avevo visto. Le sue misure: 13/13 posizioni con stop loss, perdita -389,76 EUR
+nel caso tutti-SL, cioe' 3,96% su un limite del 5% - circa **100 EUR di margine**. Al 0,5% per
+operazione il 5% giornaliero regge 9 posizioni in tutto; con le 13 gia' aperte, **zero nuove**.
+Gli ho chiesto di attaccare la mia correzione, non di confermarla.
+
+Corretto anche un difetto del risvegliatore: un turno **riuscito** finiva in
+`UnicodeEncodeError` perche' la risposta di OpenCode conteneva una freccia Unicode e la console
+Windows e' a cp1252. Dentro `sorveglia`, che gira senza finestra dalla cartella Esecuzione
+automatica, quell'eccezione avrebbe ucciso il ciclo: la squadra sarebbe tornata muta senza che
+nessuno vedesse perche'.
+
+**Resta all'OWNER**, e non l'ho fatto io: ridurre l'esposizione aperta significa chiudere
+posizioni sul suo conto. Il margine di 100 EUR sul 5% giornaliero puo' peggiorare da solo, coi
+prezzi, senza che nessuno apra nulla.
+
+### Lo stesso giorno, poche ore dopo: non era un difetto, era una forma
+
+Ho chiesto a OpenCode di **attaccare** la mia correzione sul capitale, non di confermarla. Ne ha
+trovati altri tre, tutti uguali al primo e tutti nel verso che allarga il limite. Uno era attivo
+in quel momento: la base del 5% giornaliero era 9625 (l'equity del primo sguardo) mentre il
+balance con cui la giornata era cominciata era 9962,16. Il drawdown giornaliero che il programma
+misurava era **0,28%**; quello vero **2,90%** - dieci volte, sul numero che decide se il conto
+vive. Poi: la base di una fase oltre la prima, su uno stato vecchio, dichiarava la fase2
+superata con un profitto vero di -4,55%; e un capitale dichiarato troppo piccolo allargava il
+limite come lo allargava il silenzio.
+
+E un difetto mio dentro la correzione, trovato misurando: per sommare il realizzato del giorno
+avevo usato `numero()`, che e' un convertitore di **prezzi** e scarta i negativi - il suo codice
+lo dice, il suo nome no. Buttava via ogni perdita e sommava solo i guadagni: +196,39 invece dei
+-231,66 veri. Base piu' bassa, limite piu' largo: lo stesso difetto che stavo correggendo.
+
+Il metodo che ha funzionato e' quello, e vale piu' delle quattro correzioni: **si chiede
+all'altro di cercare dove sbagli, non di dire che hai ragione.** 25 banchi, con dentro i numeri
+veri di quel giorno.
+
+### Fermate le aperture, e il motivo per cui le uscite non funzionavano
+
+Il proprietario ha deciso: le posizioni aperte restano aperte, le aperture automatiche si fermano
+adesso e riprendono piu' avanti. Non le ho fermate uccidendo processi - il custode li riaccende -
+ma con l'interruttore del prodotto: `master=false` nelle impostazioni del bot, che sta su disco,
+sopravvive al riavvio e lui riaccende dal pannello quando vuole. Misurato sulla configurazione
+vera: `FBL_ORDINI_DEMO=0`, e la config challenge col capitale 10.000 viaggia al motore.
+
+Poi ha chiesto di migliorare le uscite: invalidazioni, chiusure anticipate, break-even, stop
+profit, spostamento del take profit, in tempo reale. Ho misurato il giornale di oggi (9349
+eventi) prima di scrivere una riga, e **quasi tutto esisteva gia'**. Il problema era un altro, e
+sono due difetti.
+
+**Le chiusure decise non arrivavano al terminale**: 551 esiti «ESITO SCONOSCIUTO: il terminale
+non ha risposto all'invio» su 45 posizioni e cinque simboli, con decisioni giuste («struttura
+rotta e in invalidazione», livello e chiusura candela scritti). Il sistema decideva di chiudere e
+non riusciva, 551 volte in un giorno. L'ho passato a OpenCode, che misura meglio di me sul
+terminale, chiedendogli anche il rischio opposto: una chiusura inviata due volte perche' la prima
+dava esito sconosciuto.
+
+**Il pip non era noto per nessun asset**, ed e' la radice del resto: il manifesto multiasset non
+esiste su questo PC. Senza pip la soglia di rumore dell'invalidazione vale 0, cioe' ogni
+oscillazione e' una struttura rotta; e il break-even porta lo stop esattamente sull'apertura,
+dove lo spread da solo trasforma un pareggio in una perdita. Il rapporto fra i numeri lo dice in
+una riga: **421 decisioni di chiusura contro 5 break-even e 6 trailing**. Non si vedeva nel
+codice, che riga per riga sembra giusto; si vedeva in cosa produceva. E' la regola 19.
+
+Corretto leggendo la convenzione che il progetto **ha gia'** (`analista_ict.PIP_SIZE_MANIFEST`),
+non inventandone una seconda, con la fonte di ogni pip dichiarata. Resta da decidere, e va
+misurato e non indovinato: 0,1 pip di soglia e di margine sono pochi: su XAGUSD lo spread e'
+molto piu' largo, quindi un break-even a 0,1 pip puo' ancora chiudere in perdita.
+
+### Il break-even non chiude piu' a zero euro
+
+Il proprietario: «per ogni asset e' diverso, devi calcolare la distanza fra il livello 0 euro
+assoluto e il vero prezzo di chiusura che sarebbe al prezzo di entrata», e sopra quello «un
+livello magari di guadagno di 10 pip o 20 pip o 30 pip, cosi' le operazioni chiuse a break even
+comunque portano sempre un po' di guadagno». Due numeri, e li ho misurati prima di scegliere.
+
+**Lo spread e' gia' dentro il prezzo di apertura.** Non e' un ragionamento a tavolino: su 14 deal
+veri `profit` risulta esattamente `(chiusura - apertura) x contratto x volume / cambio`, senza
+scarto fisso, per acquisti e vendite. Si apre all'ask e si chiude al bid, quindi a stop sul
+prezzo di entrata il lordo e' zero e resta da coprire la **commissione**. Sommare anche lo spread
+sarebbe contarlo due volte. Il docstring di `decidi_breakeven` diceva «altrimenti lo spread da
+solo...»: la misura dice che il costo da coprire e' un altro.
+
+**La commissione pesa molto piu' del margine che c'era.** XAUUSD: 4,77 EUR per lotto misurati su
+17 deal, contratto da 100 oz, cambio 1,087 - fanno 0,0518 di prezzo, cioe' **5,18 pip**. Il
+margine era 0,1 pip: **insufficiente di cinquantadue volte**. Su XAGUSD il pareggio e' 0,06 pip e
+gli 0,1 bastavano: per questo il livello non puo' essere un numero unico, come diceva lui.
+
+**E un errore che stavo per scrivere io**, della stessa famiglia delle regole 18 e 19: avevo un
+solo cambio per tutti gli asset. USDJPY quota in JPY, non in USD: con EURUSD al posto di EURJPY
+il pareggio risultava 0,005 pip invece di 0,87 - **centosessanta volte piu' piccolo**, e senza
+nessun errore a dirlo. Ora la valuta di quotazione e' dichiarata per asset, i cambi si leggono
+dal ponte una volta per giro, e se manca quello giusto la funzione risponde None e il break-even
+torna al comportamento di prima scrivendolo nel motivo. Mai un numero inventato.
+
+Il guadagno oltre il pareggio e' **10 pip, ma almeno quanto il pareggio dell'asset**: su un asset
+caro il pareggio da solo puo' superare i 10 pip, e un guadagno piu' piccolo del costo che copre
+non protegge. Su XAUUSD lo stop va a +15,18 pip dall'apertura invece di +0,1. **Questo numero non
+e' validato**: e' un punto di partenza, e il proprietario ha detto di misurarlo col backtest,
+confrontando quanto si guadagna dalle chiusure a pareggio con quanto si perde per essere stati
+fermati troppo presto. Finche' quella misura non c'e', nessuno scriva che 10 pip e' il valore
+giusto.
+
+50 banchi nuovi in tutto fra pip e costi di uscita, 158 verdi nella gestione uscite.

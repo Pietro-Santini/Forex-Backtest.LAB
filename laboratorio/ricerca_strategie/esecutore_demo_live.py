@@ -2730,6 +2730,7 @@ def valuta_e_persisti_challenge(
     conto: dict | None,
     *,
     percorso_stato: str | None = None,
+    balance_inizio_giorno: float | None = None,
 ) -> dict:
     """Valuta lo stato challenge e lo persiste. Fail-safe: in challenge senza equity,
     ritorna stato bloccante con motivo chiaro; in libero, comportamento normale."""
@@ -2768,18 +2769,47 @@ def valuta_e_persisti_challenge(
         salva_stato_challenge(stato, path)
         return stato
 
-    eq_iniziale = numero(prec.get("equity_iniziale"))
-    if eq_iniziale is None or eq_iniziale <= 0:
-        # prima inizializzazione: baseline = equity corrente
+    # BASELINE DEL DRAWDOWN TOTALE. Il capitale dichiarato nella config conto e' il dato del
+    # contratto (vedi regole_challenge.normalizza_config): senza di esso la baseline sarebbe
+    # l'equity del momento in cui il programma ha guardato il conto per la prima volta, e su una
+    # challenge gia' in perdita questo allarga il limite invece di stringerlo.
+    #
+    # Ma un capitale dichiarato SBAGLIATO VERSO IL BASSO allarga il limite allo stesso modo, e
+    # questa volta per colpa di chi lo scrive: OpenCode l'ha misurato l'8 dicembre 2026 attaccando
+    # la correzione (capitale dichiarato 9000 su un conto da 10.000, equity 9500: il drawdown
+    # totale risultava 0% invece del 5% vero). Il floor del limite totale e' baseline x (1 - dd%):
+    # una baseline piu' ALTA da' un floor piu' alto, cioe' un limite piu' STRETTO. Quindi fra il
+    # capitale dichiarato e quello ricordato si prende il MAGGIORE: un errore di scrittura puo'
+    # rendere il limite piu' prudente del dovuto, non piu' permissivo.
+    cap_dichiarato = numero(cfg.get("capitale_iniziale"))
+    cap_ricordato = numero(prec.get("equity_iniziale"))
+    candidati_baseline = [v for v in (cap_dichiarato, cap_ricordato) if v is not None and v > 0]
+    if candidati_baseline:
+        eq_iniziale = max(candidati_baseline)
+    else:
+        # prima inizializzazione senza capitale dichiarato: baseline = equity corrente
         eq_iniziale = eq_corr
     eq_picco = numero(prec.get("equity_picco"))
     if eq_picco is None or eq_picco <= 0:
         eq_picco = eq_corr
     eq_picco = max(eq_picco, eq_corr)
+    # BASE DEL DRAWDOWN GIORNALIERO. Era il difetto piu' pericoloso dei tre, e l'unico ATTIVO
+    # quando OpenCode l'ha misurato l'8 dicembre 2026: lo stato portava equity_start_giorno 9625,
+    # mentre il balance con cui la giornata era davvero cominciata era 9865,16 (ricostruito dallo
+    # storico dei deal: balance corrente meno il realizzato del giorno). FTMO calcola il 5% sul
+    # balance di inizio giornata, quindi il floor vero era 9371,90 e quello che il programma
+    # usava 9143,75: 228 EUR di perdita in piu' concessi, su un conto dove sforare chiude tutto.
+    # La causa e' la stessa del capitale: una baseline presa da "quello che c'era quando ho
+    # guardato" invece che dal dato vero. Qui il dato vero lo porta il chiamante, che ha accesso
+    # allo storico; e vale la stessa prudenza, perche' base piu' ALTA = floor piu' alto = limite
+    # piu' STRETTO: fra il balance di inizio giornata e quello ricordato si prende il MAGGIORE.
     giorno_prec = prec.get("giorno_chiave")
     eq_start_giorno = numero(prec.get("equity_start_giorno"))
     if giorno_prec != giorno or eq_start_giorno is None or eq_start_giorno <= 0:
         eq_start_giorno = eq_corr
+    bal_inizio = numero(balance_inizio_giorno)
+    if bal_inizio is not None and bal_inizio > 0:
+        eq_start_giorno = max(eq_start_giorno, bal_inizio)
 
     stato = valuta_stato_challenge(
         cfg,
@@ -2792,6 +2822,72 @@ def valuta_e_persisti_challenge(
     )
     salva_stato_challenge(stato, path)
     return stato
+
+
+def _numero_con_segno(valore) -> float | None:
+    """Un numero qualsiasi, negativo compreso.
+
+    NON si usa `numero()` per i soldi. `numero()` e' un convertitore di PREZZI: il suo contratto
+    dichiarato e' «valido solo se e' un numero finito e positivo», quindi scarta i negativi. Usata
+    per sommare il realizzato di una giornata, l'8 dicembre 2026 ha buttato via ogni perdita e
+    sommato solo i guadagni: +196,39 EUR invece dei -231,66 EUR veri, e il balance di inizio
+    giornata risultava piu' BASSO del reale, cioe' un limite piu' largo - lo stesso difetto che
+    stavo correggendo. Il nome «numero» non lo diceva; il suo codice si'.
+    """
+    if valore is None or isinstance(valore, bool):
+        return None
+    try:
+        n = float(valore)
+    except (TypeError, ValueError):
+        return None
+    if n != n or n in (float("inf"), float("-inf")):
+        return None
+    return n
+
+
+# Fuso del server del broker. FTMO-Demo chiude la giornata a mezzanotte dell'ora del server
+# (CE(S)T), non a mezzanotte UTC: in dicembre e' UTC+1. Non si scrive un numero fisso in mezzo al
+# codice, si lascia dichiarabile; il default 1 e' misurato su FTMO-Demo a dicembre 2026.
+FUSO_SERVER_ORE = float(os.environ.get("FBL_FUSO_SERVER_ORE") or 1)
+
+
+def balance_inizio_giornata(balance_corrente: float | None,
+                            fuso_ore: float | None = None) -> float | None:
+    """Il balance con cui la giornata del broker e' cominciata, ricostruito dallo storico.
+
+    PERCHE' ESISTE. FTMO calcola il 5% giornaliero sul balance di inizio giornata. Il programma
+    usava invece `equity_start_giorno`, che nasceva come «l'equity di quando ho guardato il conto
+    la prima volta». L'8 dicembre 2026 i due numeri erano 9865,16 e 9625,00: il floor vero era
+    9371,90, quello usato 9143,75, cioe' **228 EUR di perdita in piu' concessi** su un conto dove
+    sforare chiude tutto. La ricostruzione e' semplice e misurabile: balance di adesso meno il
+    realizzato dei deal chiusi oggi (profitto, commissioni e swap compresi: sono tutti dentro il
+    balance).
+
+    Ritorna None se lo storico non e' raggiungibile: chi chiama NON deve inventarsi un numero,
+    deve tenersi quello che ha. Un dato mancante non e' un dato uguale a zero.
+    """
+    bal = numero(balance_corrente)
+    if bal is None:
+        return None
+    fuso = FUSO_SERVER_ORE if fuso_ore is None else float(fuso_ore)
+    adesso = dt.datetime.now(dt.timezone.utc)
+    inizio_locale = (adesso + dt.timedelta(hours=fuso)).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    inizio_utc = inizio_locale - dt.timedelta(hours=fuso)
+    storico, _, err = get_json(f"{BRIDGE}/history_deals?" + urllib.parse.urlencode(
+        {"from_ts": int(inizio_utc.timestamp()), "to_ts": int(adesso.timestamp()) + 60}
+    ))
+    if err or not isinstance(storico, list):
+        return None
+    realizzato = 0.0
+    for d in storico:
+        if not isinstance(d, dict):
+            continue
+        for campo in ("profit", "commission", "swap", "fee"):
+            v = _numero_con_segno(d.get(campo))
+            if v is not None:
+                realizzato += v
+    return bal - realizzato
 
 
 def _limiti_attivi_da_stato(stato_challenge_valutato: dict | None) -> dict | None:
@@ -3722,7 +3818,15 @@ def main() -> int:
 
     equity_raw = numero((conto.get("account") or {}).get("equity"))
     equity = equity_raw if equity_raw is not None else 10000.0
-    stato_challenge_corrente = valuta_e_persisti_challenge(config_conto, conto)
+    bal_giorno = None
+    if conto.get("ok"):
+        bal_giorno = balance_inizio_giornata((conto.get("account") or {}).get("balance"))
+        if bal_giorno is None:
+            print("  Balance di inizio giornata NON ricostruibile (storico non raggiungibile): "
+                  "resta la base ricordata. Il 5% giornaliero potrebbe essere misurato su una "
+                  "base piu' bassa del vero.")
+    stato_challenge_corrente = valuta_e_persisti_challenge(
+        config_conto, conto, balance_inizio_giorno=bal_giorno)
     if config_conto.get("modalita") == "challenge":
         print(f"  Challenge: {stato_challenge_corrente.get('stato')} - {stato_challenge_corrente.get('motivo')}")
         if stato_challenge_corrente.get("blocco_fail_safe"):

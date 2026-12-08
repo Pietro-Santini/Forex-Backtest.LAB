@@ -75,3 +75,8 @@ laboratorio/ricerca_strategie/risultati/STATO_CHALLENGE.json
 # OpenCode su QUESTO PC. Non e' lavoro, e' memoria di una macchina: committarlo farebbe
 # ripartire il segnalibro di un altro PC da un punto che non c'entra nulla.
 cervello/SQUADRA/stato_risvegliatore.json
+
+# Scritture atomiche interrotte (scrive .NOME.PID.tmp, poi rinomina). Un processo fermato a
+# meta' le lascia sul posto: l'8 dicembre 2026 erano 11 in risultati/, non ignorate, e
+# finivano in ogni git status. Sono spazzatura di scrittura, non dati da versionare.
+*.tmp

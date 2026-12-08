@@ -1,5 +1,10 @@
 # SCHEDE DI LAVORO — una riga per attività
 
+> **Aggiornamento 8 dicembre 2026 ? ATTENZIONE.** Queste schede F0-F6 sono lo **storico**
+> del 30 novembre. La board attiva della collaborazione OpenCode + Claude Code e'
+> `BOARD.json` (letta con `strumenti/squadra.py bacheca`, tabella in `BACHECA.md`).
+> Regole in `REGOLE.md`.
+
 **Aggiornato:** 30 novembre 2026. **Fonte di verità:** `STATO-LAVORI.json`.
 **Legenda stato:** `da_fare` · `in_corso` · `fatto` · `bloccato` · `rinviato`
 **Legenda agente:** `regista` · `app` · `bot` · `ponte` · `ricerca` · `memoria` · `collaudo`

@@ -58,6 +58,32 @@ import subprocess
 import sys
 import time
 
+# L'8 dicembre 2026 un turno riuscito e' finito in errore su questa riga, non sul lavoro:
+# OpenCode aveva risposto con una freccia "->" scritta in Unicode, e la stampa su una console
+# Windows a cp1252 ha sollevato UnicodeEncodeError. Il segnalibro era gia' salvato, quindi il
+# messaggio non si e' perso, ma il comando usciva con errore - e dentro "sorveglia", che gira
+# senza finestra dalla cartella Esecuzione automatica, un'eccezione come questa ucciderebbe il
+# ciclo: la squadra tornerebbe a non camminare, senza che nessuno veda perche'. Il risvegliatore
+# non deve mai cadere per come e' scritta una risposta che ha ricevuto: qui l'uscita diventa
+# UTF-8, e piu' sotto ogni stampa passa da di_che(), che non solleva mai.
+for _flusso in ("stdout", "stderr"):
+    try:
+        getattr(sys, _flusso).reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
+def di_che(riga):
+    """Stampa senza mai sollevare: una console che non regge un carattere non e' un guasto."""
+    try:
+        print(riga)
+    except Exception:
+        try:
+            print(str(riga).encode("ascii", "replace").decode("ascii"))
+        except Exception:
+            pass
+
+
 RADICE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 SQUADRA = os.path.join(RADICE, "cervello", "SQUADRA")
 INBOX = os.path.join(SQUADRA, "INBOX-OPENCODE.md")
@@ -250,7 +276,7 @@ def una_volta(verboso=True):
     """0 = risvegliato, 1 = niente da fare, 2 = guasto."""
     if not os.path.exists(INBOX):
         if verboso:
-            print("La bacheca non c'e': %s" % INBOX)
+            di_che("La bacheca non c'e': %s" % INBOX)
         return 2
     with io.open(INBOX, encoding="utf-8") as f:
         testo = f.read()
@@ -258,17 +284,17 @@ def una_volta(verboso=True):
     da_dare = nuovi(testo, stato)
     if not da_dare:
         if verboso:
-            print("Niente di nuovo per OpenCode.")
+            di_che("Niente di nuovo per OpenCode.")
         return 1
     cli = trova_cli()
     if not cli:
         riga = "GUASTO: opencode-cli.exe non trovato (prova FBL_OPENCODE_CLI=<percorso>)"
-        print(riga)
+        di_che(riga)
         registra(riga)
         return 2
     quali = ", ".join(m["id"] for m in da_dare)
     if verboso:
-        print("Risveglio OpenCode su %s ..." % quali)
+        di_che("Risveglio OpenCode su %s ..." % quali)
     riuscito, detto = risveglia(da_dare, cli)
     if riuscito:
         stato = leggi_stato()
@@ -277,12 +303,12 @@ def una_volta(verboso=True):
         scrivi_stato(stato)
         registra("turno dato su %s - OpenCode ha detto: %s" % (quali, detto))
         if verboso:
-            print("Fatto. OpenCode ha detto: %s" % detto)
+            di_che("Fatto. OpenCode ha detto: %s" % detto)
         return 0
     # Il segnalibro NON si muove se il turno e' andato male: al prossimo giro si riprova,
     # altrimenti un guasto passeggero perderebbe un messaggio per sempre.
     registra("GUASTO su %s - %s" % (quali, detto))
-    print("Non risvegliato: %s" % detto)
+    di_che("Non risvegliato: %s" % detto)
     return 2
 
 
@@ -298,30 +324,30 @@ def main(argv=None):
 
     if a.comando == "stato":
         st = leggi_stato()
-        print("bacheca   : %s" % INBOX)
-        print("CLI       : %s" % (trova_cli() or "NON TROVATO"))
-        print("sessione  : %s" % (st.get("sessione") or "(ancora nessuna)"))
-        print("segnalibro: %s" % (st.get("ultimo_consegnato")
+        di_che("bacheca   : %s" % INBOX)
+        di_che("CLI       : %s" % (trova_cli() or "NON TROVATO"))
+        di_che("sessione  : %s" % (st.get("sessione") or "(ancora nessuna)"))
+        di_che("segnalibro: %s" % (st.get("ultimo_consegnato")
                                   or "(nessuno: la prima volta prende l ultimo messaggio)"))
         if os.path.exists(INBOX):
             with io.open(INBOX, encoding="utf-8") as f:
                 testo = f.read()
             da_dare = nuovi(testo, st)
-            print("in attesa : %s" % (", ".join(m["id"] for m in da_dare) if da_dare else "niente"))
+            di_che("in attesa : %s" % (", ".join(m["id"] for m in da_dare) if da_dare else "niente"))
         return 0
 
     if a.comando == "prova":
         cli = trova_cli()
         if not cli:
-            print("opencode-cli.exe non trovato")
+            di_che("opencode-cli.exe non trovato")
             return 2
         riuscito, detto = risveglia([], cli, prova=True)
-        print("%s: %s" % ("OK" if riuscito else "GUASTO", detto))
+        di_che("%s: %s" % ("OK" if riuscito else "GUASTO", detto))
         return 0 if riuscito else 2
 
     if a.comando == "sorveglia":
         ogni = max(10, a.ogni)
-        print("Sorveglio %s ogni %ds. Ctrl+C per smettere." % (INBOX, ogni))
+        di_che("Sorveglio %s ogni %ds. Ctrl+C per smettere." % (INBOX, ogni))
         registra("sorveglianza avviata, ogni %ds" % ogni)
         try:
             while True:

@@ -446,3 +446,90 @@ guardia sugli ordini invece di una sola nella porta unica. Quindi: una fixture `
 `conftest.py`, che vale anche per i banchi che nessuno ha ancora scritto.
 
 Banco: `laboratorio/ponte/test_dati_isolati.py`; isolamento in `laboratorio/ponte/conftest.py`.
+
+### 18. Una regola di sicurezza che tace per default non e' una regola
+
+Misurato l'8 dicembre 2026. Il conto FTMO 1515430247 e' una challenge 2-Step vera: superare
+il 5% giornaliero (circa 500 EUR su 10.000) **chiude il conto**, e il proprietario non era in
+casa per aprirne un altro. Il programma girava con `modalita: libero` e **nessun limite
+applicato**: ne' il 5% giornaliero, ne' il 10% totale, ne' un tetto alle posizioni. Nel
+frattempo l'esecutore apriva, e le posizioni aperte erano arrivate a 17.
+
+La causa non era un difetto del calcolo: `regole_challenge.py` calcola bene. Nelle
+impostazioni del bot **mancava del tutto il blocco `conto`**, e `normalizza_config` cade sul
+default «libero», cioe' «nessun limite». Un default prudente avrebbe fatto rumore; questo
+taceva, e il silenzio somigliava al funzionamento.
+
+Quindi: **ogni limite che protegge soldi o un conto si configura in modo esplicito e si
+misura sul conto vero prima di dire che e' attivo.** Non basta che il codice del limite
+esista; va misurato che la configurazione lo raggiunga. La misura e' una sola riga:
+`puo_aprire_nuova_posizione(cfg, stato, posizioni, margine_pct, rischio_pct)` deve dire **no**
+quando deve dire no. Se dice si' dove ti aspettavi un no, il limite non c'e'.
+
+Blocco scritto per FTMO: `modalita: challenge`, `tipo_challenge: two_step`, daily 5%,
+totale 10% sul balance iniziale, massimo 5 posizioni, margine massimo 20%, 0,5% per
+operazione. Banco: `laboratorio/ricerca_strategie/conto_challenge_impostazioni_test.py`.
+
+**E non era un difetto solo: era una forma.** Lo stesso giorno, chiedendo a OpenCode di
+ATTACCARE la correzione invece di confermarla, sono venuti fuori altri tre casi, tutti uguali a
+questo e tutti nel verso che **allarga** il limite:
+
+1. **La base del drawdown giornaliero** era `equity_start_giorno`, nata come «l'equity di quando
+   ho guardato il conto la prima volta»: 9625, mentre il balance con cui la giornata era davvero
+   cominciata era 9962,16. Floor vero 9464,05, floor usato 9143,75: **318 EUR di perdita in piu'
+   concessi**, ed era attivo in quel momento. Il drawdown giornaliero misurato era 0,28%; quello
+   vero 2,90%: **dieci volte**. Ora il balance di inizio giornata si ricostruisce dallo storico
+   (`balance_inizio_giornata`), e fra base ricordata e base vera vince la **piu' alta**, perche'
+   base piu' alta = floor piu' alto = limite piu' stretto.
+2. **La base di una fase oltre la prima**, se lo stato vecchio non la ricordava, cadeva sul
+   capitale iniziale: con capitale 10.000, fine fase1 a 11.000 ed equity 10.500 la fase2
+   risultava **superata** (+5,0%) mentre il profitto vero di fase era -4,55%. Ora in quel caso la
+   base e' l'equity corrente (profitto di fase 0%, nessuna promozione) e lo stato lo **dichiara**
+   con `base_fase_ricostruita`.
+3. **Un capitale dichiarato troppo piccolo** allarga il limite come lo allargava il silenzio:
+   capitale 9000 su un conto da 10.000 con equity 9500 dava drawdown totale 0% invece del 5%.
+   Ora fra capitale dichiarato e capitale ricordato vince il **maggiore**.
+
+Un livello sotto c'era anche questo, e l'ho scritto io: per sommare il realizzato del giorno
+avevo usato `numero()`, che e' un convertitore di **prezzi** e scarta i negativi come dichiara il
+suo codice. Buttava via ogni perdita e sommava solo i guadagni: +196,39 EUR invece dei -231,66
+veri, cioe' una base piu' bassa, cioe' un limite piu' largo - lo stesso difetto che stavo
+correggendo. Da qui due cose: **i soldi non si convertono con una funzione per i prezzi**
+(`_numero_con_segno`), e **la correzione di un difetto va attaccata, non confermata**: tutti e
+tre i casi li ha trovati OpenCode perche' gli ho chiesto di cercare dove sbagliavo io.
+
+### 19. Un'unita' di misura che manca non si nota: si vede nei numeri che produce
+
+Misurato l'8 dicembre 2026, dopo che il proprietario ha chiesto di migliorare le uscite
+(«fargli chiudere prima le operazioni... riconoscere le invalidazioni... spostare meglio gli
+stop a break-even o a stop profit, in tempo reale»). Quasi tutto quello che chiedeva **esisteva
+gia'** in `controllo_posizioni_live.py`: invalidazione misurata, chiusura anticipata,
+break-even, trailing, stop-profit, allineamento degli stop, due interruttori distinti. Non
+funzionava.
+
+Il manifesto `dati/MANIFESTO-MULTIASSET.json` **non esisteva su quel PC**, quindi
+`pip_size_dichiarati` era `{}` e il pip non era noto per **nessun** asset. Nessun errore, nessun
+allarme: il pip assente vale `None`, e `None` scivola dentro i calcoli senza protestare.
+
+- La soglia di rumore dell'invalidazione diventava **0**: lo dicono 421 motivi scritti nel
+  giornale di quel giorno, «pip non noto: soglia 0». Ogni minima rottura oltre il livello
+  contava come struttura rotta, e il sistema **chiudeva invece di accompagnare**.
+- `decidi_breakeven` portava lo stop **esattamente** sull'apertura, perche' il suo margine e'
+  `0.1 * pip`. Quel margine esiste proprio perche', come dice il suo stesso docstring,
+  «altrimenti lo spread da solo potrebbe far risultare una piccola perdita netta su un trade a
+  pareggio».
+- `decidi_trailing` e `decidi_stop_profit` ricevevano `pip=None`.
+
+**Dove si vedeva, e dove no.** Non nel codice, che sembra giusto riga per riga. Nei numeri che
+produceva: in un giorno **421 decisioni di chiusura contro 5 break-even e 6 trailing**. Un
+sistema che accompagna le posizioni non ha quel rapporto. Quindi: quando una funzione non fa
+quello che dovrebbe, prima di riscriverla si guarda **cosa ha prodotto**, e si controlla che
+ogni unita' di misura che usa sia arrivata davvero.
+
+La convenzione non si reinventa: era gia' dichiarata in `analista_ict.PIP_SIZE_MANIFEST`, e
+`carica_convenzioni()` ora la legge da la' quando il manifesto manca, perche' due tabelle di pip
+in due file sono due cervelli che prima o poi dicono numeri diversi. Il manifesto vince sempre
+quando c'e', e la fonte di ogni pip e' scritta in `pip_fonte`, cosi' chi legge un motivo sa se
+quel numero e' misurato sul broker o convenzionale.
+
+Banco: `laboratorio/ricerca_strategie/pip_convenzione_uscite_test.py`.
