@@ -77,6 +77,7 @@ def _rifiutato(bridge, commento):
     ("FBL-Py-ifvg_inv", "FBL-Py"),        # segnali_browser_decisore.py
     ("FBL-Py-trendline", "FBL-Py"),
     ("Sweeps & IFVG - segnale sweep", "Sweeps"),  # SegnaliBridge.exe
+    ("FBL-PB5A-valid_bos_pullback", "FBL-PB5A"),  # apertura_live_coda.py (validazione coda)
 ])
 def test_i_motori_secondari_non_aprono(commento, motore):
     """IL TEST CHE CHIUDE IL DIFETTO: un secondo apritore viene fermato alla porta."""

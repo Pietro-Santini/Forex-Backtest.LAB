@@ -12871,8 +12871,10 @@ function newFibExtLevels(){ return JSON.parse(JSON.stringify(fibExtDefaultLevels
 function prezzoLivelloFibExt(d,rapporto){
   const A=d.p1&&d.p1.price, B=d.p2&&d.p2.price;
   if(!Number.isFinite(A)||!Number.isFinite(B))return null;
-  // 0..1 sul tratto A→B; oltre 1 la proiezione parte da B nella direzione A→B.
-  return rapporto<=1 ? A+(B-A)*rapporto : B+(B-A)*rapporto;
+  // 0..1 sul tratto A->B; oltre 1 continua nella stessa direzione A->B.
+  // Formula unica (verificata sui numeri della figura del proprietario, 8 dicembre 2026):
+  // A=4564.117, B=4347.140 => 1.618 = 4213.049, 2.618 = 3996.072.
+  return A+(B-A)*rapporto;
 }
 // --- Modelli Fibonacci salvati (localStorage), come i modelli di disegno ma con la propria chiave ---
 // IL TERZO CASSETTO: I MODELLI DEI PROFILI E DEL VWAP (18 novembre 2026).
@@ -15067,7 +15069,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.206';
+const FBL_VERSIONE='2.2.207';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha

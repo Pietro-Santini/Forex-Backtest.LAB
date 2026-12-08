@@ -216,10 +216,15 @@ test('l\'estensione Fibonacci nasce da TRE click coi livelli 0..1 fra A e B e 1.
       return fuori;
     });
     const toll = 1e-9;
-    const atteso = (r) => r <= 1 ? attesi.A + (attesi.B - attesi.A) * r : attesi.B + (attesi.B - attesi.A) * r;
+    // Formula unica A + (B-A)*r (NON circolare: numeri della figura del proprietario).
+    // Figura proprietario (8 dicembre 2026): A=4564.117, B=4347.140 => 1.618=4213.049, 2.618=3996.072.
+    const Afig=4564.117, Bfig=4347.140;
+    assert.ok(Math.abs((Afig + (Bfig-Afig)*1.618) - 4213.049) < 0.01, 'controllo figura 1.618');
+    assert.ok(Math.abs((Afig + (Bfig-Afig)*2.618) - 3996.072) < 0.01, 'controllo figura 2.618');
+    const atteso = (r) => attesi.A + (attesi.B - attesi.A) * r;
     for (const r of [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618]) {
       assert.ok(Math.abs(prezzi[String(r)] - atteso(r)) < toll,
-        'il livello ' + r + ' deve valere ' + atteso(r) + ' (formula A→B / B+(B−A)×rapporto), invece vale ' + prezzi[String(r)]);
+        'il livello ' + r + ' deve valere ' + atteso(r) + ' (formula unica A+(B-A)*r, figura proprietario), invece vale ' + prezzi[String(r)]);
     }
     assert.ok(Math.abs(prezzi['0'] - attesi.A) < toll, 'il livello 0 deve stare su A');
     assert.ok(Math.abs(prezzi['1'] - attesi.B) < toll, 'il livello 1 deve stare su B');

@@ -244,7 +244,8 @@ def guadagno_oltre_pareggio(asset: str, pip: float | None,
     if pareggio is None:
         return None
 
-    if guadagno_pip is not None:
+    scelto_a_mano = guadagno_pip is not None
+    if scelto_a_mano:
         richiesto = max(0.0, float(guadagno_pip))
         da_mercato = richiesto * pip if isinstance(pip, (int, float)) and pip > 0 else None
     else:
@@ -252,6 +253,13 @@ def guadagno_oltre_pareggio(asset: str, pip: float | None,
         da_mercato = QUOTA_ATR * atr if atr is not None else None
 
     if da_mercato is None:
+        return pareggio
+
+    # Senza il movimento gia' percorso il tetto non puo' mordere: l'8 dicembre 2026 la misura
+    # mostrava un guadagno di 47.5 pip su XAUUSD M1 proprio in quel caso. Qui si sceglie la
+    # prudenza: niente guadagno oltre il pareggio finche' il percorso non e' noto.
+    if not scelto_a_mano and not (isinstance(movimento_percorso, (int, float))
+                                  and movimento_percorso > 0):
         return pareggio
 
     if isinstance(movimento_percorso, (int, float)) and movimento_percorso > 0:
@@ -279,6 +287,7 @@ def stop_di_pareggio(asset: str, lato: str, prezzo_apertura: float, pip: float |
         return None
     guadagno = 0.0
     attivo = GUADAGNO_ATTIVO if con_guadagno is None else bool(con_guadagno)
+    percorso_noto = isinstance(movimento_percorso, (int, float)) and movimento_percorso > 0
     if attivo:
         g = guadagno_oltre_pareggio(asset, pip, cambi, guadagno_pip,
                                     timeframe, movimento_percorso)
@@ -299,9 +308,12 @@ def stop_di_pareggio(asset: str, lato: str, prezzo_apertura: float, pip: float |
             f"{c.get('contratto')} - {c.get('fonte')}; lo spread NON e' sommato perche' e' gia' "
             f"dentro il prezzo di apertura. Guadagno oltre il pareggio {guadagno:.5g} "
             f"({in_pip(guadagno)}), "
-            + (f"da {QUOTA_ATR:.0%} dell'ATR mediano {timeframe or TF_PIU_PRUDENTE} misurato il "
-               f"{ATR_MISURATO_UTC}, con tetto a {QUOTA_PERCORSO:.0%} del movimento percorso"
-               if attivo else "guadagno SPENTO")
+            + ("guadagno SPENTO" if not attivo else
+               (f"da {QUOTA_ATR:.0%} dell'ATR mediano {timeframe or TF_PIU_PRUDENTE} misurato il "
+                f"{ATR_MISURATO_UTC}, con tetto a {QUOTA_PERCORSO:.0%} del movimento percorso"
+                if percorso_noto else
+                "nessun guadagno oltre il pareggio: il movimento gia' percorso non e' noto, "
+                "quindi il tetto non potrebbe mordere"))
             + f". Stop a {stop:.5g}, "
             f"distanza totale {distanza:.5g} dall'apertura {prezzo_apertura:.5g}."
         ),

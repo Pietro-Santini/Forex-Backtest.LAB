@@ -5277,7 +5277,7 @@ def _apritori_bloccati():
         #               di rischio e il custode che lo tiene vivo. E' l'apritore unico.
         #   Manuale, nome di una strategia, commento vuoto -> vengono dall'app, cioe' dal
         #               proprietario o dal bot che lui avvia. Non si zittiscono da qui.
-        grezzo = "FBL-ANA,FBL-Py,Sweeps"
+        grezzo = "FBL-ANA,FBL-Py,Sweeps,FBL-PB5A"
     return tuple(x.strip() for x in str(grezzo).split(",") if x.strip())
 
 

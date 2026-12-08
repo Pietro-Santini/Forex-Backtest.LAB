@@ -21,6 +21,11 @@ if str(QUI) not in sys.path:
 import controllo_posizioni_live as cpl
 import costi_uscita as cu
 
+# Un percorso gia' fatto cosi' grande che il tetto del 25% non morde: serve ai banchi che
+# vogliono misurare la scala dell'ATR, non il tetto. Senza percorso il criterio resta al
+# pareggio netto (scelta dell'8 dicembre 2026: un dato mancante non allarga nulla).
+PERCORSO_AMPIO = 1e6
+
 CAMBI = {"EUR": 1.0, "USD": 1.08697, "JPY": 174.0}
 
 
@@ -124,26 +129,32 @@ def test_il_guadagno_viene_dall_atr_del_timeframe_non_da_un_numero_fisso():
     Un numero fisso e' proprio quello che la misura ha smentito: dieci pip sono il 5% di una
     candela M1 sull'oro e sei volte e mezza una candela M1 intera su EURUSD.
     """
-    g = cu.guadagno_oltre_pareggio("XAGUSD", 0.01, CAMBI, timeframe="M5")
+    g = cu.guadagno_oltre_pareggio("XAGUSD", 0.01, CAMBI, timeframe="M5",
+                               movimento_percorso=PERCORSO_AMPIO)
     assert abs(g - cu.QUOTA_ATR * cu.ATR_MEDIANO[("XAGUSD", "M5")]) < 1e-12
 
 
 def test_il_guadagno_cresce_col_timeframe_sullo_stesso_asset():
-    g = [cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe=tf)
+    g = [cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe=tf,
+                                   movimento_percorso=PERCORSO_AMPIO)
          for tf in ("M1", "M5", "M15", "M30")]
     assert g == sorted(g) and g[0] < g[-1]
 
 
 def test_lo_stesso_timeframe_da_guadagni_diversi_su_asset_diversi():
-    oro = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="M1") / 0.01
-    euro = cu.guadagno_oltre_pareggio("EURUSD", 0.0001, CAMBI, timeframe="M1") / 0.0001
+    oro = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="M1",
+                                 movimento_percorso=PERCORSO_AMPIO) / 0.01
+    euro = cu.guadagno_oltre_pareggio("EURUSD", 0.0001, CAMBI, timeframe="M1",
+                                  movimento_percorso=PERCORSO_AMPIO) / 0.0001
     assert oro > 10 * euro, "un numero unico per tutti gli asset non ha senso"
 
 
 def test_il_timeframe_ignoto_prende_il_piu_prudente_non_il_piu_largo():
     """Regola 18: un dato mancante non deve ALLARGARE uno stop."""
-    ignoto = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="H4")
-    m1 = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe=cu.TF_PIU_PRUDENTE)
+    ignoto = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="H4",
+                                   movimento_percorso=PERCORSO_AMPIO)
+    m1 = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe=cu.TF_PIU_PRUDENTE,
+                               movimento_percorso=PERCORSO_AMPIO)
     assert abs(ignoto - m1) < 1e-12
     assert cu.atr_mediano("XAUUSD", None) == cu.ATR_MEDIANO[("XAUUSD", "M1")]
 
@@ -154,7 +165,8 @@ def test_il_movimento_percorso_e_un_tetto_al_guadagno():
     Senza questo tetto, su XAUUSD M30 il guadagno sarebbe 285 pip e a 1R percorsi
     bloccherebbe oltre meta' del movimento fatto: un ritracciamento normale lo colpirebbe.
     """
-    largo = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="M30")
+    largo = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="M30",
+                                       movimento_percorso=PERCORSO_AMPIO)
     stretto = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="M30",
                                          movimento_percorso=1.0)
     assert abs(stretto - cu.QUOTA_PERCORSO * 1.0) < 1e-12
@@ -204,7 +216,8 @@ def test_senza_pip_il_guadagno_dall_atr_funziona_comunque():
     ignoto un guadagno in pip diventa zero, e il break-even torna esattamente all'apertura.
     """
     pareggio = cu.distanza_pareggio_netto("XAUUSD", CAMBI)
-    g = cu.guadagno_oltre_pareggio("XAUUSD", None, CAMBI, timeframe="M1")
+    g = cu.guadagno_oltre_pareggio("XAUUSD", None, CAMBI, timeframe="M1",
+                                   movimento_percorso=PERCORSO_AMPIO)
     assert g > pareggio
     assert abs(g - cu.QUOTA_ATR * cu.ATR_MEDIANO[("XAUUSD", "M1")]) < 1e-12
 
@@ -262,7 +275,9 @@ def test_il_break_even_usa_il_pareggio_netto_sull_asset_noto():
     pareggio = cu.distanza_pareggio_netto("XAUUSD", CAMBI)
     atteso = 3780.0 + pareggio
     if cu.GUADAGNO_ATTIVO:
-        atteso += cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI)
+        # decidi_breakeven guarda M1 e passa il movimento gia' fatto (3785 - 3780 = 5.0).
+        atteso += cu.guadagno_oltre_pareggio("XAUUSD", 0.01, CAMBI, timeframe="M1",
+                                             movimento_percorso=5.0)
     assert abs(a["nuovo_sl"] - atteso) < 1e-9
     # 5,18 pip di pareggio: cinquanta volte gli 0,1 pip del margine vecchio.
     assert a["nuovo_sl"] - 3780.0 > 50 * 0.001
@@ -328,7 +343,8 @@ def test_un_cambio_non_valido_non_entra():
 def test_oggi_il_guadagno_e_acceso_e_vale_la_quota_di_atr():
     """Richiesta del proprietario dell'8 dicembre 2026: il guadagno lo decide la misura."""
     assert cu.GUADAGNO_ATTIVO is True
-    d = cu.stop_di_pareggio('XAUUSD', 'buy', 3780.0, 0.01, CAMBI, timeframe='M1')
+    d = cu.stop_di_pareggio('XAUUSD', 'buy', 3780.0, 0.01, CAMBI, timeframe='M1',
+                            movimento_percorso=PERCORSO_AMPIO)
     assert abs(d['guadagno'] - cu.QUOTA_ATR * cu.ATR_MEDIANO[('XAUUSD', 'M1')]) < 1e-12
     assert abs(d['stop'] - (3780.0 + d['pareggio'] + d['guadagno'])) < 1e-9
 
@@ -341,7 +357,8 @@ def test_lo_spegnimento_resta_possibile_e_dichiarato_nel_motivo():
 
 def test_il_motivo_dice_da_dove_viene_il_guadagno():
     """Un numero che muove uno stop su un conto vero deve poter essere riletto e contestato."""
-    d = cu.stop_di_pareggio('XAUUSD', 'buy', 3780.0, 0.01, CAMBI, timeframe='M15')
+    d = cu.stop_di_pareggio('XAUUSD', 'buy', 3780.0, 0.01, CAMBI, timeframe='M15',
+                            movimento_percorso=PERCORSO_AMPIO)
     assert 'ATR mediano M15' in d['motivo']
     assert cu.ATR_MISURATO_UTC in d['motivo']
     assert 'movimento percorso' in d['motivo']
@@ -374,7 +391,9 @@ def test_il_break_even_sul_conto_usa_lo_stato_dell_interruttore():
     a = cpl.decidi_breakeven(_pos_xau_a_1r(),
                              {'invalidata': False, 'riferimento': 3770.0}, 0.01, CAMBI)
     pareggio = cu.distanza_pareggio_netto('XAUUSD', CAMBI)
-    atteso = 3780.0 + pareggio + (cu.guadagno_oltre_pareggio('XAUUSD', 0.01, CAMBI)
+    atteso = 3780.0 + pareggio + (cu.guadagno_oltre_pareggio('XAUUSD', 0.01, CAMBI,
+                                                             timeframe='M1',
+                                                             movimento_percorso=5.0)
                                   if cu.GUADAGNO_ATTIVO else 0.0)
     assert abs(a['nuovo_sl'] - atteso) < 1e-9
 
@@ -392,3 +411,20 @@ def test_fra_due_misure_di_atr_si_tiene_la_piu_piccola():
         atteso = min(mattino, misure_sera[asset])
         assert abs(cu.ATR_MEDIANO[(asset, "M1")] - atteso) < 1e-12, (
             f"{asset} M1: tenuta la misura piu' larga invece della piu' stretta")
+
+
+def test_senza_il_movimento_percorso_non_si_aggiunge_guadagno():
+    """Il tetto e' il 25% di quanto il prezzo ha gia' fatto: se quel dato manca, il tetto non
+    puo' mordere e l'8 dicembre 2026 la misura dava 47.5 pip di guadagno su XAUUSD M1.
+    Senza percorso noto si resta al pareggio netto, e il motivo lo dice."""
+    cambi = CAMBI
+    senza = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, cambi, timeframe="M1")
+    pareggio = cu.distanza_pareggio_netto("XAUUSD", cambi)
+    assert senza == pareggio
+
+    con = cu.guadagno_oltre_pareggio("XAUUSD", 0.01, cambi, timeframe="M1",
+                                     movimento_percorso=2.0)
+    assert con > pareggio
+
+    d = cu.stop_di_pareggio("XAUUSD", "buy", 2000.0, 0.01, cambi, timeframe="M1")
+    assert "non e' noto" in d["motivo"]
