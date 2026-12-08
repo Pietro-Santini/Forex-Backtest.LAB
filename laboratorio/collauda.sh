@@ -25,6 +25,21 @@ for t in "${TESTS_BROWSER[@]}"; do
 done
 TESTS_BROWSER=("${NORM_TESTS[@]}")
 riga(){ echo "$1" | tee -a "$OUT"; }
+# UN COLLAUDO INTERROTTO NON DEVE SOMIGLIARE A UN COLLAUDO VERDE (8 dicembre 2026).
+# MISURATO: un giro e' finito a meta' (31 passi su 64, senza app_browser), ha scritto solo
+# spunte verdi e NON ha scritto la riga finale "Falliti:", uscendo con codice 0. Chi legge il
+# rapporto vede una fila di verdi e lo prende per un verde. Il guardiano del push non ci casca
+# (`guardia_git.py` pretende la stringa letterale "Falliti: 0"), ma una persona si'.
+# Ora qualunque uscita che non sia la fine naturale lascia scritto che il giro NON e' completo.
+_FINE_REGOLARE=0
+_chiusura(){
+  local esito=$?
+  if [ "$_FINE_REGOLARE" -eq 0 ]; then
+    echo "" >> "$OUT"
+    echo "Falliti: COLLAUDO INTERROTTO (uscita $esito) - questo rapporto NON e' completo e NON vale per la pubblicazione." >> "$OUT"
+  fi
+}
+trap _chiusura EXIT
 passo(){ # nome, comando...
   local nome="$1"; shift
   # Quanto ci mette ogni passo finisce nel riassunto: il problema si deve vedere PRIMA che diventi
@@ -214,4 +229,5 @@ fi
 grep -h "AVVISO" "$R"/*.log 2>/dev/null | sort -u | sed 's/^/- ⚠️ /' >> "$OUT"
 riga ""
 riga "Falliti: $FALLITI"
+_FINE_REGOLARE=1
 exit $FALLITI

@@ -53,6 +53,26 @@ collaudo che non e' mai stato visto fallire non e' una guardia, e' una decorazio
 - `CLAUDE.md`: la regola di pubblicazione ora dice che `FBL_VERSIONE` e `CACHE_NAME` sono un
   numero solo, e come misurare quale codice gira.
 
+### Poi: un collaudo interrotto somigliava a un collaudo verde
+
+Trovato di riflesso, mentre riparavo la guardia. Avevo modificato `collauda.sh` **mentre girava**:
+bash legge lo script a blocchi, il giro si e' troncato a **31 passi su 64** — senza `app_browser` —
+e ha scritto solo spunte verdi, **senza la riga finale `Falliti:`**, uscendo con codice 0. Chi
+legge un rapporto cosi' vede una fila di verdi e lo prende per un verde.
+
+Il guardiano del push non ci casca: `guardia_git.py` (riga 109) pretende la stringa letterale
+`Falliti: 0`, e un rapporto troncato non la contiene. Ma una persona si', ed e' esattamente il
+modo in cui il difetto delle versioni e' sopravvissuto quattro giorni: qualcuno guarda le spunte.
+
+Aggiunta una `trap _chiusura EXIT` in `collauda.sh`: qualunque uscita che non sia la fine naturale
+lascia scritto «Falliti: COLLAUDO INTERROTTO ... NON vale per la pubblicazione». Prova del rosso
+vera: interrotto il giro completo dopo dodici secondi, il rapporto si e' fermato a
+`versione_app_html` e ha scritto la riga di interruzione; `"Falliti: 0" in contenuto` = False,
+quindi il guardiano blocca ancora.
+
+Nota di metodo per me: **non si modifica uno script mentre lo si sta eseguendo.** Il verde che
+quel giro aveva prodotto non esisteva, e l'ho scoperto solo perche' ho contato i passi.
+
 ### In sospeso
 
 La cura arriva al proprietario **solo con la pubblicazione su `main`**: e' da la' che il ponte
