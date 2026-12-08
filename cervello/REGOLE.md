@@ -627,3 +627,36 @@ l'esecutore.
 
 Banco: `cervello/SQUADRA/test_risvegliatore.py`
 (`test_il_tetto_del_turno_e_piu_lungo_del_collaudo_che_racchiude`).
+
+### 23. Una strada nuova si AFFIANCA alla vecchia. Si toglie la vecchia molto dopo
+
+Decisa dal proprietario l'8 dicembre 2026, parlando di Tailscale, ma vale per ogni sostituzione:
+Supabase al posto di Firebase, il dominio al posto di Tailscale, i moduli al posto di
+`app.html`, un motore nuovo al posto di quello che c'e'.
+
+Le sue parole: «lo si fa piano piano pezzo per pezzo con cautela, visto che e' un qualcosa di
+sensibile e delicato che tiene tutto il funzionamento di connettivita' e gestione ponti».
+
+**Perche' non e' prudenza generica.** Tailscale e' presente in 47 punti di `app.html`, 25 nel
+ponte, 30 in `accesso_condiviso.py`, in tutto `server_oracle/`, nei banchi e nel collaudo
+GitHub. Il guasto peggiore non e' un errore a schermo: e' il proprietario che, fuori casa, non
+raggiunge piu' il ponte **mentre ha posizioni aperte su un conto vero**. Da li' non si torna
+indietro con un comando.
+
+LA REGOLA, in quattro righe.
+
+1. La strada nuova si costruisce **accanto** a quella vecchia, con un interruttore che sceglie.
+   Finche' dura, la vecchia resta accesa e funzionante.
+2. Ogni collegamento che passava dalla vecchia ha la **sua prova** sulla nuova. Un elenco, non
+   un'impressione.
+3. Si spegne **un pezzo per volta, dal meno critico al piu' critico**, e fra un pezzo e l'altro
+   si aspetta e si guarda: i guasti di rete non si vedono subito, si vedono quando la rete
+   cambia. Il canale degli ordini e' sempre l'ultimo, perche' e' l'unico dove un guasto costa
+   denaro.
+4. Il codice vecchio si rimuove **alla fine**. Finche' un pezzo e' spento ma non rimosso,
+   tornare indietro costa un interruttore; dopo la rimozione costa una pubblicazione.
+
+Il punto che si dimentica: non si toglie la vecchia strada il giorno in cui la nuova funziona.
+Si toglie il giorno in cui la nuova ha retto **abbastanza a lungo da non essere piu' una
+novita'**. E quando il guasto colpirebbe il proprietario lontano da casa, e' lui a dire che quel
+giorno e' arrivato.

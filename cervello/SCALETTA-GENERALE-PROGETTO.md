@@ -66,11 +66,48 @@ fuori da questo repository:
 | `PROGETTO.md` | 1378 | File madre; la sezione 3.6 e' la migrazione a vera applicazione |
 | `docs/BACKEND.md` | 100 | La parte Python: `backend/services/`, 16 file presi dal ponte |
 
-**IL RISCHIO, MISURATO OGGI: quella cartella NON E' SOTTO GIT.** Nessun `.git`, quindi nessuna
-copia su GitHub e nessuna storia. Sono 1793 righe di piano piu' tutto il codice gia' scritto, e
-un solo errore di cancellazione le porta via senza modo di tornare indietro. **Prima di
-qualunque lavoro di migrazione va messa al sicuro**: e' la decisione piu' urgente di questa
-parte, e spetta al proprietario perche' riguarda i suoi file e un repository nuovo.
+**DECISO dal proprietario l'8 dicembre 2026: la cartella RESTA DOV'E'.** Non va su GitHub e non
+sostituisce niente adesso. Il motivo e' suo e regge: e' un progetto grande, va **provato tutto
+intero e separatamente** prima di prendere il posto di quello che oggi funziona. Finche' non e'
+provato, non deve poter essere confuso con l'applicazione vera.
+
+**La storia ora c'e'**, dall'8 dicembre 2026: su autorizzazione del proprietario la cartella e'
+versionata e caricata nel repository **privato** `Pietro-Santini/Forex-Backtest-LAB-Migration`.
+1043 file. Fuori dalla storia, di proposito: `node_modules/` (si riscarica, da sola sono 64 dei
+80 MB), `dist/` (si rigenera), `backend/data/` (dati del programma), `__pycache__/`, e ogni
+forma di segreto - un segreto entrato in un repository non si toglie piu', nemmeno
+cancellandolo dopo. Prima del caricamento e' stato controllato che non ci fossero chiavi,
+password o token veri: i valori trovati sono di prova e dichiarati finti in
+`config/locale.json`.
+
+Resta un residuo da ripulire: sei file `.pyc` sono entrati nel primo salvataggio perche' il
+`.gitignore` non vale per i file gia' aggiunti. Toglierli richiede un comando che la guardia del
+repository ferma, quindi aspettano un via libera esplicito del proprietario. Sono prodotti
+dell'interprete e sporcano i confronti, ma non contengono niente di sensibile.
+
+### IL VINCOLO DELLA MIGRAZIONE, dettato dal proprietario
+
+> «la migrazione non deve cambiare nulla per quanto riguarda la funzionalita' e la grafica di
+> quello che e' pubblicato oggi e funziona, deve rimanere tutto lo stesso, cambia solo il codice
+> con tutto quello che e' il back end, altrimenti il front end deve essere lo stesso.»
+
+Questo non e' un desiderio: e' il **criterio di accettazione**, e cambia come si verifica tutto
+il blocco. Una migrazione iso-funzionale non si giudica a occhio ne' con la frase «sembra
+uguale». Serve un confronto, e il confronto si prepara PRIMA di spostare la prima riga.
+
+| Cosa si confronta | Come | Passa se |
+|---|---|---|
+| **Comportamento** | il banco di non-regressione gira sull'app di oggi e sulla nuova, stesse prove | stesso esito, prova per prova |
+| **Grafica** | immagini della stessa schermata prima e dopo, stesso dato e stessa dimensione di finestra | differenza **zero**, non «quasi» |
+| **Disposizione** | struttura della pagina confrontata elemento per elemento | nessun elemento perso, spostato o rinominato |
+| **Prestazioni** | tempo di avvio e peso misurati prima e dopo | la nuova non puo' essere piu' lenta: il senso della migrazione e' il contrario |
+| **Dispositivi** | telefono, tablet, PC | uguale su tutti e tre, non solo sul PC |
+
+**La trappola di questo tipo di lavoro**, scritta qui perche' arriva sempre: spostando il codice
+si trovano cose fatte male e viene voglia di raddrizzarle. **Non in questa fase.** Una migrazione
+che corregge anche i difetti non e' piu' confrontabile con l'originale: quando qualcosa si rompe,
+nessuno sa se e' lo spostamento o la correzione. I difetti trovati si **scrivono in un elenco** e
+si curano dopo, a migrazione finita e confrontata. Prima si sposta, e basta.
 
 Nel repo resta solo `cervello/MIGRAZIONE-NUOVA-APP.md` (84 righe), che e' un puntatore a quel
 progetto, e vive soltanto dentro `stash@{0}`: non e' su disco e non e' tracciato. Anche quello
@@ -86,11 +123,11 @@ carica **quando serve** e non tutta insieme.
 
 | # | Blocco | Chi | Chiuso quando |
 |---|---|---|---|
-| 2.0 | **METTERE AL SICURO la cartella Migration**: oggi non e' sotto git e non esiste altrove | **OWNER decide**, CC esegue | Esiste una copia versionata, o almeno una copia di sicurezza |
+| 2.0 | Cartella Migration al sicuro: **FATTO l'8 dicembre 2026**. Repository **privato** `Pietro-Santini/Forex-Backtest-LAB-Migration`, 1043 file, prima storia salvata. Resta dov'e' sul PC e si prova tutta intera prima di sostituire | fatto | Chiuso |
 | 2.1 | Ritrovare il piano di migrazione: **FATTO** l'8 dicembre 2026, percorsi qui sopra | subagente | Chiuso |
 | 2.2 | Verificare che la suddivisione proposta regga ancora oggi | CC | Tabella confermata o corretta, con il perche' |
-| 2.3 | **Banco di non-regressione PRIMA di spostare una riga**: l'app di adesso fa X, dopo la migrazione deve fare ancora X | CC progetta, OC esegue | Il banco e' verde sull'app attuale |
-| 2.4 | Migrazione a pezzi, un modulo per volta, ognuno con il collaudo verde | OC esegue, CC verifica | Nessun pezzo entra senza banco |
+| 2.3 | **Banco di non-regressione PRIMA di spostare una riga**: comportamento, grafica, disposizione, prestazioni e i tre dispositivi. Criterio: differenza ZERO, non «sembra uguale» | CC progetta, OC esegue | Il banco e' verde sull'app attuale, e le immagini di confronto esistono |
+| 2.4 | Migrazione a pezzi, un modulo per volta, ognuno con il collaudo verde. **Nessuna correzione di difetti durante lo spostamento**: si annotano e si curano dopo | OC esegue, CC verifica | Nessun pezzo entra senza banco; esiste l'elenco dei difetti rimandati |
 | 2.5 | Caricamento su richiesta: la funzione arriva quando serve | OC | Tempo di avvio misurato prima e dopo |
 
 **La regola che protegge questo blocco**: una migrazione senza banco di non-regressione non e'
@@ -103,7 +140,7 @@ prima del primo spostamento, non dopo.
 
 | # | Blocco | Chi | Chiuso quando |
 |---|---|---|---|
-| 3.0 | **Sciogliere una contraddizione**: il 24 novembre il proprietario ha scritto «duckdns no tailscale», ma `MIGRAZIONE.md` e `PROGETTO.md` dicono «Infrastruttura: Tailscale (non DuckDNS)». Le due cose non stanno insieme | **OWNER decide** | C'e' una riga sola, e vince su entrambi i documenti |
+| 3.0 | ~~Contraddizione duckdns / tailscale~~ **SCIOLTA dal proprietario l'8 dicembre 2026**: Tailscale si toglie, ma solo a sostituzione pronta e provata, un pezzo per volta. Il metodo e' qui sotto | **deciso** | Chiuso |
 | 3.1 | Inventario di cosa usa Tailscale. **Misurato l'8 dicembre**: codice attivo in `app.html` (47 punti), `bridge.py` (25), `accesso_condiviso.py` (30), `server_oracle/`, piu' i banchi e il collaudo GitHub | fatto l'inventario | Elenco dei punti di rottura, uno per uno |
 | 3.2 | Supabase: nel repo non c'e' codice, solo menzioni. Nella cartella Migration ci sono gia' `supabase/migrations/001_schema_indici_rls.sql`, `js/cloud/supabase/index.js` (139 righe) e 7 query **scritte e mai eseguite**. Il piano e' affiancarlo a Firebase con un selettore | CC progetta | Schema provato davvero, chiavi MAI nel repo |
 | 3.3 | Migrazione dei dati, con la strada di ritorno pronta | OC esegue, CC verifica | Si puo' tornare indietro senza perdere niente |
@@ -111,6 +148,43 @@ prima del primo spostamento, non dopo.
 
 **Limite**: i soldi, le password e i servizi di sistema restano del proprietario. Nessuna chiave
 nel repository, in nessun caso.
+
+### Come si toglie Tailscale, e perche' non si toglie in un colpo solo
+
+Decisione del proprietario, 8 dicembre 2026: «quando e' tutto pronto e preparato per funzionare
+correttamente [...] lo si fa piano piano pezzo per pezzo con cautela, visto che e' un qualcosa di
+sensibile e delicato che tiene tutto il funzionamento di connettivita' e gestione ponti».
+
+**Cosa c'e' in gioco, misurato.** Tailscale non e' una libreria: e' la strada su cui passa tutto.
+Codice attivo in `app.html` (47 punti), `bridge.py` (25), `accesso_condiviso.py` (30),
+`mt5_feed_server.py`, `segnali_bridge.py`, `desktop_shell.py`, tutto `server_oracle/`, piu' i
+banchi e un controllo nel collaudo GitHub. Il rischio peggiore non e' un errore a schermo: e' che
+il proprietario, fuori casa, non raggiunga piu' il ponte **mentre ha posizioni aperte su un conto
+vero**. Da li' non si torna indietro con un `git revert`.
+
+**Il metodo, in cinque passi. Nessuno salta il precedente.**
+
+1. **La strada nuova si AFFIANCA, non sostituisce.** Si costruisce il nuovo accesso (dominio e
+   server) accanto a Tailscale, con un interruttore che sceglie quale usare. Per tutto questo
+   tempo Tailscale resta acceso e funzionante: se la strada nuova non risponde, si torna alla
+   vecchia in un istante, senza ripubblicare niente.
+2. **Si misura la strada nuova mentre la vecchia regge.** Ogni collegamento che oggi passa da
+   Tailscale ha la sua prova sulla strada nuova: grafico, ordini, feed, segnali, accesso dal
+   telefono, accesso dal tablet, accesso da fuori casa. Un elenco, non un'impressione.
+3. **Si spegne un pezzo per volta, dal meno critico al piu' critico.** Prima i banchi e il
+   collaudo, poi i servizi di sola lettura, poi il feed, poi i segnali. **Per ultimo il canale
+   degli ordini**, che e' l'unico in cui un guasto costa denaro.
+4. **Dopo ogni pezzo spento si aspetta e si guarda.** Un periodo di uso vero prima del pezzo
+   successivo: i guasti di rete non si vedono subito, si vedono quando la rete cambia.
+5. **Solo alla fine si toglie il codice.** Finche' un pezzo e' spento ma non rimosso, tornare
+   indietro costa un interruttore. Dopo la rimozione costa una pubblicazione.
+
+**La regola che protegge questo blocco**: non si toglie la vecchia strada il giorno in cui la
+nuova funziona. Si toglie il giorno in cui la nuova ha retto abbastanza a lungo da non essere
+piu' una novita'. E chi decide che quel giorno e' arrivato e' il proprietario, non noi: e' lui
+che e' fuori casa quando la connessione serve.
+
+
 
 ---
 
