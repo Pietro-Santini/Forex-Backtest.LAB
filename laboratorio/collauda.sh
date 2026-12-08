@@ -31,9 +31,22 @@ riga(){ echo "$1" | tee -a "$OUT"; }
 # rapporto vede una fila di verdi e lo prende per un verde. Il guardiano del push non ci casca
 # (`guardia_git.py` pretende la stringa letterale "Falliti: 0"), ma una persona si'.
 # Ora qualunque uscita che non sia la fine naturale lascia scritto che il giro NON e' completo.
+# LA FINESTRA DI MT5 RESTA GIU' (8 dicembre 2026, chiesto dal proprietario).
+# A ogni passo che tocca il ponte, `mt5.initialize()` sul terminale gia' aperto porta MT5 in
+# primo piano e copre quello che la persona sta facendo. I banchi non c'entrano: usano un
+# MetaTrader5 finto. Per questo non basta ridurla una volta: un guardiano la rimette giu'
+# ogni volta che risale, per tutta la durata del giro. Ridotta a ICONA, non nascosta: resta
+# nella barra delle applicazioni e un clic la riporta su.
+_GUARDIANO_MT5=""
+if [ -z "${CI:-}" ] && command -v python >/dev/null 2>&1; then
+  python laboratorio/strumenti/mt5_finestra.py sorveglia --secondi 5400 >/dev/null 2>&1 &
+  _GUARDIANO_MT5=$!
+fi
+
 _FINE_REGOLARE=0
 _chiusura(){
   local esito=$?
+  [ -n "$_GUARDIANO_MT5" ] && kill "$_GUARDIANO_MT5" 2>/dev/null
   if [ "$_FINE_REGOLARE" -eq 0 ]; then
     echo "" >> "$OUT"
     echo "Falliti: COLLAUDO INTERROTTO (uscita $esito) - questo rapporto NON e' completo e NON vale per la pubblicazione." >> "$OUT"
