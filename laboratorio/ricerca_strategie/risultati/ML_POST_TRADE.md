@@ -3,11 +3,11 @@
 > Sola lettura: nessun ordine, nessuna modifica di stop/target, nessuna chiusura, nessuna pubblicazione. Ogni dato mancante è dichiarato.
 
 - **Schema**: `ml-post-trade-1`
-- **Generato**: 2026-12-09T09:02:14Z
-- **Firma sorgenti**: `6af66c240e9a161f0ae9c81ab142eba777d524196595e0dce0854ec35300df50`
+- **Generato**: 2026-12-09T09:36:30Z
+- **Firma sorgenti**: `8ab4551bc01c5e6a6c29b79358907b797f86eaec92dfb19b077389ebccdc78cd`
 - **Idempotenza**: fonti cambiate
-- **Posizioni analizzate**: 73 (aperte 11, chiuse recenti 62, finestra 7 giorni)
-- **Strategia nota**: 68 / 73
+- **Posizioni analizzate**: 75 (aperte 13, chiuse recenti 62, finestra 7 giorni)
+- **Strategia nota**: 70 / 75
 - **Conto**: 10013846026.00 / MetaQuotes-Demo — demo: True (demo confermata: login=10013846026, server=MetaQuotes-Demo, trade_mode=0, reale=false)
 - **Ordini inviati da questo modulo**: 0
 
@@ -15,24 +15,24 @@
 
 | fonte | stato | byte | sha256 (12) | offset UTC applicato |
 |---|---|---:|---|---|
-| ESITI_TRADE_CONDIVISI.json | ok | 5138 | 42d8907a985f | — |
-| OPPORTUNITA_LIVE.json | ok | 250631 | a390d7bcfd75 | — |
-| REGISTRO_TRADE_LIVE.json | ok | 5875105 | 61c207ddfbcc | — |
+| ESITI_TRADE_CONDIVISI.json | ok | 5138 | 419c67e39ef0 | — |
+| OPPORTUNITA_LIVE.json | ok | 219506 | 920dbc433e63 | — |
+| REGISTRO_TRADE_LIVE.json | ok | 5989346 | bf213a85f936 | — |
 | uscita2_regole.json | assente | 0 | dato non dis | — |
 | controllo_posizioni_eventi_2026-12-08.json | ok | 20120680 | c4ac584991ca | — |
-| controllo_posizioni_eventi_2026-12-09.json | ok | 26401 | eb8606ffb5c7 | — |
-| GET /positions | ok | 1836 | 0484ca326286 | — |
-| GET /account | ok | 243 | e9506d8168bc | — |
+| controllo_posizioni_eventi_2026-12-09.json | ok | 480204 | c5f1a19adfd6 | — |
+| GET /positions | ok | 2403 | a7edfb2f04ea | — |
+| GET /account | ok | 243 | 6ab59e4531ab | — |
 | GET /account_history | ok | 171967 | 506dcfd93387 | — |
-| GET /history EURUSD M1 | ok | 981704 | e5791a8e39b6 | 7200 |
-| GET /history EURUSD M5 | ok | 197947 | ada967ce6672 | 7200 |
-| GET /history EURUSD M15 | ok | 198936 | 60b4ddfa485c | 7200 |
-| GET /history GBPUSD M1 | ok | 1025135 | 1c9394717979 | 7200 |
-| GET /history GBPUSD M5 | ok | 206535 | 27ed10ad2c04 | 7200 |
-| GET /history GBPUSD M15 | ok | 206833 | eee8b038a4f1 | 7200 |
-| GET /history XAUUSD M1 | ok | 975669 | 1fb3ecb30a05 | 7200 |
-| GET /history XAUUSD M5 | ok | 196403 | a6d1d7328f4a | 7200 |
-| GET /history XAUUSD M15 | ok | 197295 | c82eaa2511dc | 7200 |
+| GET /history EURUSD M1 | ok | 981586 | 6b7a63a7ab19 | 7200 |
+| GET /history EURUSD M5 | ok | 197913 | 7f1e6a932d89 | 7200 |
+| GET /history EURUSD M15 | ok | 198936 | cd6874c4e8e6 | 7200 |
+| GET /history GBPUSD M1 | ok | 1025096 | 744957ee508d | 7200 |
+| GET /history GBPUSD M5 | ok | 206549 | 76eb4c338487 | 7200 |
+| GET /history GBPUSD M15 | ok | 206822 | 3dfbd9f751b3 | 7200 |
+| GET /history XAUUSD M1 | ok | 975668 | 28c560b949ea | 7200 |
+| GET /history XAUUSD M5 | ok | 196394 | 32aa211ca002 | 7200 |
+| GET /history XAUUSD M15 | ok | 197294 | 006385650e43 | 7200 |
 
 Le candele sono state lette con GET e usate così come restituite: nessuna candela inventata, nessun riempimento dei buchi, nessun fuso ricalcolato a mano.
 
@@ -45,6 +45,80 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 |---|---|---:|---:|---:|
 
 ## Posizioni
+
+### 153032470317 — XAUUSD SELL — APERTA
+
+- **Lotti**: 0.0800 — **entry**: 3779.13 — **SL**: 3784.49 — **TP**: 3767.27 — **P/L EUR**: -16.57
+- **Apertura**: 2026-12-09T09:31:22.499000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
+- **Strategia**: premium_discount (REGISTRO_TRADE_LIVE.json (ticket esatto, tentativi))
+- **Perché aperta**: segnale registrato: premium_discount; rilevato alle 2026-12-09T09:30:07Z; confidenza dichiarata: "alta"; fonte: REGISTRO_TRADE_LIVE.json (ticket esatto, tentativi)
+- **Concetti ICT/strutture**: premium/discount, zona di valore
+- **Sessione**: Londra (08-13 UTC) (stimata da orario UTC con convenzione dichiarata (non ora broker))
+
+#### Analisi post-apertura per timeframe
+
+| TF | barre | liquidità target | liquidità avversa | ChoCH avverso | ombre/spike | MFE R (entro chiusura) | MAE R (entro chiusura) | validazione | TP/SL in finestra | TP/SL prima chiusura | barre dopo chiusura |
+|---|---:|---|---|---|---|---:|---:|---|---|---|---:|
+| M1 | 5 | no | no | no | 1 | 0.00 | 0.70 | inconclusivo | TP=False / SL=False | TP=False / SL=False | 0 |
+| M5 | 1 | dato non disponibile | dato non disponibile | dato non disponibile | 0 | dato non disponibile | dato non disponibile | dato non disponibile: barre sufficienti non disponibili | TP=True / SL=True | TP=True / SL=True | 0 |
+| M15 | 0 | dato non disponibile | dato non disponibile | dato non disponibile | 0 | dato non disponibile | dato non disponibile | dato non disponibile: barre sufficienti non disponibili | TP=True / SL=True | TP=True / SL=True | 0 |
+
+- **Validazione globale**: inconclusivo
+- **Ombre/spike rilevate**: M1 2026-12-09T09:33:00Z superiore 2.27 (1.37 ATR)
+
+#### Proposte numeriche (nessun ordine)
+
+- Rischio iniziale: 5.36 price / 39.45 EUR; RR dopo costi attuale: 2.181; stop già a BE: False
+- Riferimento per R: per le posizioni aperte: SL/TP correnti di MT5; per le chiuse: SL/TP ultimi noti nello storico, non il rischio iniziale (vedi esito_reale.rr_affidabilita)
+- Stop più stretto: non applicabile — MAE massima misurata 0.7R > 0,4R: stringere esporrebbe a stop
+- Stop più largo: non applicabile — MAE massima 0.7R < 0,8R: allargare aumenterebbe il rischio senza misura
+- TP più vicino: non applicabile — dati insufficienti
+- TP più lontano: non applicabile — MFE misurata non superiore al target attuale
+- RR dopo costi con stop proposto: dato non disponibile
+- Costi dichiarati: {"costo_price": 0.0526087, "costo_eur": 0.3872, "componenti": {"slippage_price_2_pip": 0.02, "commissione_eur_2_x_1_50_per_lotto": 0.24, "commissione_price": 0.0326087, "pip_size_usato": 0.01, "valore_unita_eur_usato": 7.36}, "dichiarazione": "modello dichiarato: 1 pip per lato + 1,50 EUR per lotto per lato; non e' il costo reale del broker"}
+- Rischio di finire a SL (frequenza storica, **non previsione**): dato non disponibile — campione 0, livello dato non disponibile — campione globale troppo piccolo
+- Sessione: dato non disponibile — "dato non disponibile"
+- Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.7R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.7R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
+
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": -16.57, "prezzo_corrente": 3781.38, "motivo_broker": "dato non disponibile"}
+- **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
+
+### 153032461579 — XAUUSD SELL — APERTA
+
+- **Lotti**: 0.0700 — **entry**: 3777.96 — **SL**: 3783.72 — **TP**: 3766.88 — **P/L EUR**: -22.04
+- **Apertura**: 2026-12-09T09:30:04.128000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
+- **Strategia**: premium_discount (REGISTRO_TRADE_LIVE.json (ticket esatto, tentativi))
+- **Perché aperta**: segnale registrato: premium_discount; rilevato alle 2026-12-09T09:30:01Z; confidenza dichiarata: "alta"; fonte: REGISTRO_TRADE_LIVE.json (ticket esatto, tentativi)
+- **Concetti ICT/strutture**: premium/discount, zona di valore
+- **Sessione**: Londra (08-13 UTC) (stimata da orario UTC con convenzione dichiarata (non ora broker))
+
+#### Analisi post-apertura per timeframe
+
+| TF | barre | liquidità target | liquidità avversa | ChoCH avverso | ombre/spike | MFE R (entro chiusura) | MAE R (entro chiusura) | validazione | TP/SL in finestra | TP/SL prima chiusura | barre dopo chiusura |
+|---|---:|---|---|---|---|---:|---:|---|---|---|---:|
+| M1 | 6 | no | no | no | 1 | 0.00 | 0.85 | inconclusivo | TP=False / SL=False | TP=False / SL=False | 0 |
+| M5 | 1 | dato non disponibile | dato non disponibile | dato non disponibile | 0 | dato non disponibile | dato non disponibile | dato non disponibile: barre sufficienti non disponibili | TP=True / SL=True | TP=True / SL=True | 0 |
+| M15 | 0 | dato non disponibile | dato non disponibile | dato non disponibile | 0 | dato non disponibile | dato non disponibile | dato non disponibile: barre sufficienti non disponibili | TP=True / SL=True | TP=True / SL=True | 0 |
+
+- **Validazione globale**: inconclusivo
+- **Ombre/spike rilevate**: M1 2026-12-09T09:33:00Z superiore 2.27 (1.30 ATR)
+
+#### Proposte numeriche (nessun ordine)
+
+- Rischio iniziale: 5.76 price / 37.09 EUR; RR dopo costi attuale: 1.897; stop già a BE: False
+- Riferimento per R: per le posizioni aperte: SL/TP correnti di MT5; per le chiuse: SL/TP ultimi noti nello storico, non il rischio iniziale (vedi esito_reale.rr_affidabilita)
+- Stop più stretto: non applicabile — MAE massima misurata 0.85R > 0,4R: stringere esporrebbe a stop
+- Stop più largo: stop a 3784.3 — MAE massima misurata 0.85R (soglia dichiarata 0,8R) + 0,25R di margine
+- TP più vicino: non applicabile — dati insufficienti
+- TP più lontano: non applicabile — MFE misurata non superiore al target attuale
+- RR dopo costi con stop proposto: 1.725
+- Costi dichiarati: {"costo_price": 0.0526087, "costo_eur": 0.3388, "componenti": {"slippage_price_2_pip": 0.02, "commissione_eur_2_x_1_50_per_lotto": 0.21, "commissione_price": 0.0326087, "pip_size_usato": 0.01, "valore_unita_eur_usato": 6.44}, "dichiarazione": "modello dichiarato: 1 pip per lato + 1,50 EUR per lotto per lato; non e' il costo reale del broker"}
+- Rischio di finire a SL (frequenza storica, **non previsione**): dato non disponibile — campione 0, livello dato non disponibile — campione globale troppo piccolo
+- Sessione: dato non disponibile — "dato non disponibile"
+- Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.85R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.85R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
+
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": -22.04, "prezzo_corrente": 3781.38, "motivo_broker": "dato non disponibile"}
+- **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
 
 ### 600626754 — XAUUSD BUY — CHIUSA
 
@@ -1070,7 +1144,7 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 
 ### 153025514358 — EURUSD SELL — APERTA
 
-- **Lotti**: 0.0900 — **entry**: 1.09 — **SL**: 1.09 — **TP**: 1.08 — **P/L EUR**: -7.87
+- **Lotti**: 0.0900 — **entry**: 1.09 — **SL**: 1.09 — **TP**: 1.08 — **P/L EUR**: -7.62
 - **Apertura**: 2026-12-08T08:48:22.095000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
 - **Strategia**: choch_mss (REGISTRO_TRADE_LIVE.json (ticket esatto, tentativi))
 - **Perché aperta**: segnale registrato: choch_mss; rilevato alle 2026-12-08T08:48:15Z; confidenza dichiarata: "media"; fonte: REGISTRO_TRADE_LIVE.json (ticket esatto, tentativi)
@@ -1102,7 +1176,7 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 - Sessione: dato non disponibile — "dato non disponibile"
 - Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.13R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.13R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
 
-- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": -7.87, "prezzo_corrente": 1.08649, "motivo_broker": "dato non disponibile"}
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": -7.62, "prezzo_corrente": 1.08646, "motivo_broker": "dato non disponibile"}
 - **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
 
 ### 153025197252 — XAGUSD SELL — CHIUSA
@@ -2521,7 +2595,7 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 
 ### 153020065828 — XAUUSD SELL — APERTA
 
-- **Lotti**: 0.0100 — **entry**: 3756.95 — **SL**: 3817.00 — **TP**: 3666.00 — **P/L EUR**: -18.84
+- **Lotti**: 0.0100 — **entry**: 3756.95 — **SL**: 3817.00 — **TP**: 3666.00 — **P/L EUR**: -22.57
 - **Apertura**: 2026-12-07T12:29:41.330000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
 - **Strategia**: dato non disponibile (dato non disponibile)
 - **Perché aperta**: dato non disponibile: nessuna opportunità con asset/direzione/prezzi coerenti nei 180 minuti precedenti l'apertura
@@ -2553,12 +2627,12 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 - Sessione: dato non disponibile — "dato non disponibile"
 - Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.54R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.54R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
 
-- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": -18.84, "prezzo_corrente": 3777.33, "motivo_broker": "dato non disponibile"}
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": -22.569999999999997, "prezzo_corrente": 3781.38, "motivo_broker": "dato non disponibile"}
 - **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
 
 ### 153012709307 — GBPUSD BUY — APERTA
 
-- **Lotti**: 0.0300 — **entry**: 1.30 — **SL**: 1.29 — **TP**: 1.31 — **P/L EUR**: 4.83
+- **Lotti**: 0.0300 — **entry**: 1.30 — **SL**: 1.29 — **TP**: 1.31 — **P/L EUR**: 5.38
 - **Apertura**: 2026-12-04T13:39:02.924000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
 - **Strategia**: dato non disponibile (dato non disponibile)
 - **Perché aperta**: dato non disponibile: nessuna opportunità con asset/direzione/prezzi coerenti nei 180 minuti precedenti l'apertura
@@ -2578,24 +2652,24 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 
 #### Proposte numeriche (nessun ordine)
 
-- Rischio iniziale: 0.00761 price / 21.01 EUR; RR dopo costi attuale: 1.632; stop già a BE: False
+- Rischio iniziale: 0.00761 price / 21.02 EUR; RR dopo costi attuale: 1.632; stop già a BE: False
 - Riferimento per R: per le posizioni aperte: SL/TP correnti di MT5; per le chiuse: SL/TP ultimi noti nello storico, non il rischio iniziale (vedi esito_reale.rr_affidabilita)
 - Stop più stretto: non applicabile — MAE massima misurata 0.39R > 0,4R: stringere esporrebbe a stop
 - Stop più largo: non applicabile — MAE massima 0.39R < 0,8R: allargare aumenterebbe il rischio senza misura
 - TP più vicino: non applicabile — dati insufficienti
 - TP più lontano: non applicabile — MFE misurata non superiore al target attuale
 - RR dopo costi con stop proposto: dato non disponibile
-- Costi dichiarati: {"costo_price": 0.0002326, "costo_eur": 0.6422, "componenti": {"slippage_price_2_pip": 0.0002, "commissione_eur_2_x_1_50_per_lotto": 0.09, "commissione_price": 3.26e-05, "pip_size_usato": 0.0001, "valore_unita_eur_usato": 2760.98}, "dichiarazione": "modello dichiarato: 1 pip per lato + 1,50 EUR per lotto per lato; non e' il costo reale del broker"}
+- Costi dichiarati: {"costo_price": 0.00023259, "costo_eur": 0.6424, "componenti": {"slippage_price_2_pip": 0.0002, "commissione_eur_2_x_1_50_per_lotto": 0.09, "commissione_price": 3.259e-05, "pip_size_usato": 0.0001, "valore_unita_eur_usato": 2761.82}, "dichiarazione": "modello dichiarato: 1 pip per lato + 1,50 EUR per lotto per lato; non e' il costo reale del broker"}
 - Rischio di finire a SL (frequenza storica, **non previsione**): dato non disponibile — campione 0, livello dato non disponibile — campione globale troppo piccolo
 - Sessione: dato non disponibile — "dato non disponibile"
 - Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.39R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.39R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
 
-- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 4.83, "prezzo_corrente": 1.3023799999999999, "motivo_broker": "dato non disponibile"}
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 5.38, "prezzo_corrente": 1.30258, "motivo_broker": "dato non disponibile"}
 - **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
 
 ### 153012709233 — EURUSD BUY — APERTA
 
-- **Lotti**: 0.0400 — **entry**: 1.09 — **SL**: 1.08 — **TP**: 1.09 — **P/L EUR**: 4.22
+- **Lotti**: 0.0400 — **entry**: 1.09 — **SL**: 1.08 — **TP**: 1.09 — **P/L EUR**: 4.11
 - **Apertura**: 2026-12-04T13:39:02.729000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
 - **Strategia**: dato non disponibile (dato non disponibile)
 - **Perché aperta**: dato non disponibile: nessuna opportunità con asset/direzione/prezzi coerenti nei 180 minuti precedenti l'apertura
@@ -2627,12 +2701,12 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 - Sessione: dato non disponibile — "dato non disponibile"
 - Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.76R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.76R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
 
-- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 4.22, "prezzo_corrente": 1.08646, "motivo_broker": "dato non disponibile"}
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 4.11, "prezzo_corrente": 1.08643, "motivo_broker": "dato non disponibile"}
 - **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
 
 ### 153012488029 — GBPUSD BUY — APERTA
 
-- **Lotti**: 0.0800 — **entry**: 1.30 — **SL**: 1.30 — **TP**: 1.30 — **P/L EUR**: 22.28
+- **Lotti**: 0.0800 — **entry**: 1.30 — **SL**: 1.30 — **TP**: 1.30 — **P/L EUR**: 23.75
 - **Apertura**: 2026-12-04T13:31:19.656000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
 - **Strategia**: dato non disponibile (dato non disponibile)
 - **Perché aperta**: dato non disponibile: nessuna opportunità con asset/direzione/prezzi coerenti nei 180 minuti precedenti l'apertura
@@ -2652,24 +2726,24 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 
 #### Proposte numeriche (nessun ordine)
 
-- Rischio iniziale: 0.00381 price / 28.05 EUR; RR dopo costi attuale: 1.323; stop già a BE: False
+- Rischio iniziale: 0.00381 price / 28.06 EUR; RR dopo costi attuale: 1.323; stop già a BE: False
 - Riferimento per R: per le posizioni aperte: SL/TP correnti di MT5; per le chiuse: SL/TP ultimi noti nello storico, non il rischio iniziale (vedi esito_reale.rr_affidabilita)
 - Stop più stretto: non applicabile — MAE massima misurata 0.44R > 0,4R: stringere esporrebbe a stop
 - Stop più largo: non applicabile — MAE massima 0.44R < 0,8R: allargare aumenterebbe il rischio senza misura
 - TP più vicino: non applicabile — dati insufficienti
 - TP più lontano: non applicabile — MFE misurata non superiore al target attuale
 - RR dopo costi con stop proposto: dato non disponibile
-- Costi dichiarati: {"costo_price": 0.0002326, "costo_eur": 1.7125, "componenti": {"slippage_price_2_pip": 0.0002, "commissione_eur_2_x_1_50_per_lotto": 0.24, "commissione_price": 3.26e-05, "pip_size_usato": 0.0001, "valore_unita_eur_usato": 7362.62}, "dichiarazione": "modello dichiarato: 1 pip per lato + 1,50 EUR per lotto per lato; non e' il costo reale del broker"}
+- Costi dichiarati: {"costo_price": 0.00023259, "costo_eur": 1.713, "componenti": {"slippage_price_2_pip": 0.0002, "commissione_eur_2_x_1_50_per_lotto": 0.24, "commissione_price": 3.259e-05, "pip_size_usato": 0.0001, "valore_unita_eur_usato": 7364.85}, "dichiarazione": "modello dichiarato: 1 pip per lato + 1,50 EUR per lotto per lato; non e' il costo reale del broker"}
 - Rischio di finire a SL (frequenza storica, **non previsione**): dato non disponibile — campione 0, livello dato non disponibile — campione globale troppo piccolo
 - Sessione: dato non disponibile — "dato non disponibile"
 - Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.44R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.44R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
 
-- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 22.279999999999998, "prezzo_corrente": 1.3023799999999999, "motivo_broker": "dato non disponibile"}
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 23.75, "prezzo_corrente": 1.30258, "motivo_broker": "dato non disponibile"}
 - **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
 
 ### 153012483751 — EURUSD BUY — APERTA
 
-- **Lotti**: 0.0800 — **entry**: 1.08 — **SL**: 1.08 — **TP**: 1.09 — **P/L EUR**: 14.28
+- **Lotti**: 0.0800 — **entry**: 1.08 — **SL**: 1.08 — **TP**: 1.09 — **P/L EUR**: 14.06
 - **Apertura**: 2026-12-04T13:31:16.105000Z — **Chiusura**: dato non disponibile — **Fonte**: GET /positions
 - **Strategia**: dato non disponibile (dato non disponibile)
 - **Perché aperta**: dato non disponibile: nessuna opportunità con asset/direzione/prezzi coerenti nei 180 minuti precedenti l'apertura
@@ -2701,14 +2775,14 @@ Le candele sono state lette con GET e usate così come restituite: nessuna cande
 - Sessione: dato non disponibile — "dato non disponibile"
 - Confronto chiusura anticipata: ChoCH avverso mentre la posizione era aperta: nessuno | MAE massima fino alla chiusura: 0.71R | MAE massima includendo le barre dopo la chiusura (solo informativa): 0.71R | stop già a break-even: False | target toccato prima della chiusura: False | esito: confronto descrittivo; la decisione resta del proprietario, nessun ordine inviato
 
-- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 14.28, "prezzo_corrente": 1.08646, "motivo_broker": "dato non disponibile"}
+- **Esito reale**: {"stato": "APERTA", "pnl_non_realizzato_eur": 14.06, "prezzo_corrente": 1.08643, "motivo_broker": "dato non disponibile"}
 - **Lezione appresa**: posizione ancora aperta: esito reale non disponibile, solo P/L non realizzato validazione strutturale al momento dello snapshot: inconclusivo
 
 ## No-Wick — studio dei tre TP e confronto con i sei doppioni
 
 > Studio simultaneo su posizioni aperte e chiuse, in sola lettura. Ogni numero è ricalcolato da /account_history, /positions e /history; nessun valore è inventato.
 
-- **Snapshot**: 2026-12-09T09:02:12Z — firma fonti `6af66c240e9a161f0ae9c81ab142eba777d524196595e0dce0854ec35300df50` (include `/account_history`).
+- **Snapshot**: 2026-12-09T09:36:29Z — firma fonti `8ab4551bc01c5e6a6c29b79358907b797f86eaec92dfb19b077389ebccdc78cd` (include `/account_history`).
 - **Fonti**: GET `/positions`, `/account`, `/account_history`, `/history` (M1/M5/M15, offset 7200); SL/TP dei vincenti e SL dei perdenti misurati dal proprietario.
 - **Campione**: 3 vincenti, 6 perdenti, 0 posizioni aperte come controcampione. Nessun nuovo ciclo inseguito: una sola lettura.
 

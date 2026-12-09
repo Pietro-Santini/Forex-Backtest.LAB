@@ -2,8 +2,8 @@
 
 Generato da `osserva_trade_live.py`. **Pensato per essere richiamato ogni minuto da un'automazione separata** (il proprietario decide se e quando attivarla). Sola lettura del ponte: **zero POST, zero ordini, zero chiusure**.
 
-- Ultimo aggiornamento: 2026-12-09T09:01:40Z; conto demo: True.
-- Aperture viste: 6; nuove aperture: 0; nuove chiusure: 0; eventi in archivio: 139.
+- Ultimo aggiornamento: 2026-12-09T09:31:40Z; conto demo: True.
+- Aperture viste: 8; nuove aperture: 0; nuove chiusure: 0; eventi in archivio: 141.
 - Baseline prima corsa: nessuno: seme dai ticket correnti e da tutta la cronologia.
 - Strategia attribuita solo con ticket dichiarato nelle fonti; altrimenti «non attribuita». SL/TP toccato e' una conclusione verosimile dal prezzo di chiusura, non una prova intrabar.
 
@@ -148,6 +148,8 @@ Generato da `osserva_trade_live.py`. **Pensato per essere richiamato ogni minuto
 | CH-153025552942 | chiusura_nuova | 153025552942 | USDJPY | BUY | 0.13 | 160.589 | 160.33 | 161.083 | 161.083 | 36,70 | 2026-12-08T08:56:13Z | 2026-12-09T05:54:01Z | choch_mss |
 | CH-153025584297 | chiusura_nuova | 153025584297 | USDJPY | BUY | 0.13 | 160.598 | 160.33 | 161.14 | 161.14 | 40,25 | 2026-12-08T09:02:03Z | 2026-12-09T05:58:25Z | choch_mss |
 | CH-153012709387 | chiusura_nuova | 153012709387 | USDJPY | SELL | 0.05 | 160.47 | 161.185 | 159.073 | 161.185 | -20,49 | 2026-12-04T13:39:03Z | 2026-12-09T06:44:59Z | non attribuita |
+| AP-153032461579 | apertura_nuova | 153032461579 | XAUUSD | SELL | 0.07 | 3777.96 | 3783.72 | 3766.88 | 3780.21 | -14,50 | 2026-12-09T09:30:04Z | dato non disponibile | premium_discount |
+| AP-153032470317 | apertura_nuova | 153032470317 | XAUUSD | SELL | 0.08 | 3779.13 | 3784.49 | 3767.27 | 3779.69 | -4,12 | 2026-12-09T09:31:22Z | dato non disponibile | premium_discount |
 
 ## Riquadri di analisi
 
@@ -937,4 +939,12 @@ Perche' e' andata male — ticket 153012709387, USDJPY SELL: da entry 160.47 a c
 Numeri misurati: RR nominale 1.954, RR realizzato -1, durata 407156 secondi (2026-12-04T13:39:03Z -> 2026-12-09T06:44:59Z).
 SL 161.185 / TP 159.073: SL verosimile (chiusura sul livello); TP no (chiusura intermedia: percorso intrabar non disponibile). toll 3.58 point (0,5% della distanza entry-stop, minimo 0.5 point); il ponte non fornisce il percorso della candela
 Cosa correggere — Il prezzo e' andato 1.00 volte il rischio iniziale in direzione avversa (715 point di stop): verificare il filtro d'ingresso di questa strategia, non cambiare il solo stop.
+
+### AP-153032461579 — XAUUSD — premium_discount — analisi_da_fare=true
+
+Ticket 153032461579, XAUUSD, SELL, 0.07 lotti. | Entry 3777.96 / SL 3783.72 / TP 3766.88, prezzo corrente 3780.21. | Distanze misurate: stop 576 point, target 1108 point; RR nominale 1.924. | P/L non realizzato -14,50; apertura 2026-12-09T09:30:04Z. | Analisi da fare: verificare perche' questo ticket e' stato aperto e se stop/target coincidono con la configurazione della strategia; l'esito non e' disponibile all'apertura.
+
+### AP-153032470317 — XAUUSD — premium_discount — analisi_da_fare=true
+
+Ticket 153032470317, XAUUSD, SELL, 0.08 lotti. | Entry 3779.13 / SL 3784.49 / TP 3767.27, prezzo corrente 3779.69. | Distanze misurate: stop 536 point, target 1186 point; RR nominale 2.213. | P/L non realizzato -4,12; apertura 2026-12-09T09:31:22Z. | Analisi da fare: verificare perche' questo ticket e' stato aperto e se stop/target coincidono con la configurazione della strategia; l'esito non e' disponibile all'apertura.
 

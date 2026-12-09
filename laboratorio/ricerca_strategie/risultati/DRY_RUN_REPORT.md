@@ -1,6 +1,6 @@
 # DRY RUN REPORT — esecutore ordini demo
 
-**Data e ora UTC:** 2026-12-09T09:02:21Z · **modalita' della corsa:** DRY-RUN · **POST effettuate:** 0
+**Data e ora UTC:** 2026-12-09T09:39:30Z · **modalita' della corsa:** LIVE · **POST effettuate:** 0
 
 ## Dichiarazione
 
@@ -16,27 +16,27 @@
 
 | Misura | Valore |
 |---|---:|
-| Opportunita' lette da OPPORTUNITA_LIVE.json | 23 |
-| Duplicati rimossi (asset+TF+barra+formazione) | 10 |
-| Righe scritte nel registro | 1498 |
-| Candidate che passano tutti i filtri prima del tetto posizioni | 148 |
-| Candidate eseguibili (con prezzo vivo e sizing) | 68 |
+| Opportunita' lette da OPPORTUNITA_LIVE.json | 20 |
+| Duplicati rimossi (asset+TF+barra+formazione) | 7 |
+| Righe scritte nel registro | 1527 |
+| Candidate che passano tutti i filtri prima del tetto posizioni | 150 |
+| Candidate eseguibili (con prezzo vivo e sizing) | 70 |
 | Esito DRY-RUN | 0 |
 | Esito PRONTO_INVIO (decisa dal motore, POST in partenza) | 0 |
-| Esito INVIATO (eseguita, con ticket) | 68 |
+| Esito INVIATO (eseguita, con ticket) | 70 |
 | Esito RIFIUTATO_PONTE (pronta, il ponte ha detto no) | 0 |
-| Esito NON INVIATO | 125 |
+| Esito NON INVIATO | 128 |
 | Soglia di confidenza applicata | 70/100 |
 | Righe riparate dal giornale ESITI_POST.jsonl | 0 |
-| Righe con motore di apprendimento attivo | 1357 |
+| Righe con motore di apprendimento attivo | 1384 |
 | Candidate riprezzate | 0 |
-| Scartate | 1305 |
-| Posizioni demo aperte prima della corsa | 6 |
-| Slot disponibili (tetto 100) | 94 |
-| Sizing medio dei candidati | 0.047647 lotti |
-| Rischio totale dei candidati | 1774.72 EUR |
-| Rischio totale in % dell'equity | 38.0151 |
-| Equity usata per il calcolo | 4668.46 EUR |
+| Scartate | 1329 |
+| Posizioni demo aperte prima della corsa | 8 |
+| Slot disponibili (tetto 100) | 92 |
+| Sizing medio dei candidati | 0.048429 lotti |
+| Rischio totale dei candidati | 1858.62 EUR |
+| Rischio totale in % dell'equity | 40.1443 |
+| Equity usata per il calcolo | 4629.85 EUR |
 
 ## Fonti di validazione lette
 
@@ -46,7 +46,7 @@
 
 ## Freni di emergenza dichiarati
 
-- Rischio per singolo trade: **0.50%** dell'equity (scelta del proprietario).
+- Rischio per singolo trade: **1.00%** dell'equity (scelta del proprietario).
 - **Massimo 10 posizioni demo aperte PER ASSET** (regola del proprietario, configurabile con `FBL_MAX_POSIZIONI_PER_ASSET`): se un asset ne ha gia' 5, la candidata viene rifiutata prima di qualunque altro controllo.
 - Vecchio freno globale **100** posizioni, solo tecnico e configurabile con `FBL_MAX_POSIZIONI_APERTE`: non blocca prima del tetto per asset.
 - Massimo **0** ordini al giorno, contati nel registro (tetto configurabile con `FBL_MAX_ORDINI_GIORNO`).
@@ -59,20 +59,20 @@
 
 «Adesso lasciamo stare [le posizioni], poi facciamo in modo di tenere massimo 5 posizioni massime per ogni asset diverso».
 
-**Posizioni demo aperte lette da `GET /positions`: 6.**
+**Posizioni demo aperte lette da `GET /positions`: 8.**
 
 | Asset | Posizioni aperte | Stato |
 |---|---:|---|
 | EURUSD | 3 | libero |
 | GBPUSD | 2 | libero |
-| XAUUSD | 1 | libero |
+| XAUUSD | 3 | libero |
 
 **Dichiarazione:** Nessun asset e' al tetto: tutti gli asset restano liberi.
 Candidate rifiutate dal nuovo tetto in questa corsa: **60**.
 
 ## Prova interna (senza POST)
 
-Esito complessivo: **OK**. Con 5 posizioni XAUUSD finte: candidata XAUUSD → NON INVIATO (NON INVIATO — tetto 10 posizioni per asset raggiunto (asset=XAUUSD, aperte=10)); candidata EURUSD → DRY-RUN (supera gli altri filtri: lotti 0.21, RR 1.9999999999998224); stessa candidata con confidenza 60/100 → SCARTATO (confidenza 60/100 sotto la soglia 70).
+Esito complessivo: **OK**. Con 5 posizioni XAUUSD finte: candidata XAUUSD → NON INVIATO (NON INVIATO — tetto 10 posizioni per asset raggiunto (asset=XAUUSD, aperte=10)); candidata EURUSD → PRONTO_INVIO (supera gli altri filtri: lotti 0.43, RR 1.9999999999998224); stessa candidata con confidenza 60/100 → SCARTATO (confidenza 60/100 sotto la soglia 70).
 
 ## Candidati della corsa
 
@@ -144,6 +144,8 @@ Esito complessivo: **OK**. Con 5 posizioni XAUUSD finte: candidata XAUUSD → NO
 - **XAGUSD M15 rejection_wick** (LONG, Londra/New York (overlap 13:00-17:00 UTC)) — esito INVIATO, 0.03 lotti, 38.502 EUR di rischio, scarto 0.033%, ticket 600588637. Motivazione: presenti controlli da confermare: passo_02, passo_03, tf_M15
 - **XAUUSD M15 rejection_wick** (SHORT, Londra/New York (overlap 13:00-17:00 UTC)) — esito INVIATO, 0.13 lotti, 49.27 EUR di rischio, scarto 0.013%, ticket 600603890. Motivazione: presenti controlli da confermare: passo_02, passo_03, tf_M15
 - **XAUUSD M5 premium_discount** (LONG, Londra/New York (overlap 13:00-17:00 UTC)) — esito INVIATO, 0.1 lotti, 44.0743 EUR di rischio, scarto 0.008%, ticket 600626754. Motivazione: presenti controlli da confermare: passo_02, passo_03, tf_M15
+- **XAUUSD M30 premium_discount** (SHORT, Londra (08:00-17:00 UTC)) — esito INVIATO, 0.07 lotti, 41.02 EUR di rischio, scarto 0.007%, ticket 153032461579. Motivazione: presenti controlli da confermare: passo_02, passo_03, tf_M15
+- **XAUUSD H1 premium_discount** (SHORT, Londra (08:00-17:00 UTC)) — esito INVIATO, 0.08 lotti, 42.88 EUR di rischio, scarto 0.035%, ticket 153032470317. Motivazione: presenti controlli da confermare: passo_02, passo_03, tf_M15
 
 ## Nota operativa
 

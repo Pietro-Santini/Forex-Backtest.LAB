@@ -1,6 +1,6 @@
 # Rifiuti del ponte — esecutore ordini DEMO
 
-Ultimo aggiornamento: **2026-12-09T09:02:21Z** · totale rifiuti registrati: **0**.
+Ultimo aggiornamento: **2026-12-09T09:39:31Z** · totale rifiuti registrati: **0**.
 
 Cosa conta: le righe del registro con esito **RIFIUTATO_PONTE**, cioe' le opportunita' che avevano superato TUTTI i filtri interni (PRONTO_INVIO) e che il ponte ha rifiutato. Gli scarti interni (dati, livelli, RR, soglie) NON finiscono qui: restano SCARTATO nel registro.
 

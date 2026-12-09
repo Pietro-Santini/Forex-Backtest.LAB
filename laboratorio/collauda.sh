@@ -6,18 +6,58 @@
 set -u
 cd "$(dirname "$0")/.."
 R=laboratorio/risultati; mkdir -p "$R"
-OUT="$R/ultimo.md"; FALLITI=0
-VELOCE=0; TESTS_BROWSER=()
+FALLITI=0
+VELOCE=0; MIRATO=0; TUTTO=0; TESTS_BROWSER=()
 for a in "$@"; do
   case "$a" in
     --veloce|--fast) VELOCE=1 ;;
+    --mirato) MIRATO=1 ;;
+    --tutto) TUTTO=1 ;;
     *.test.mjs|app/*.test.mjs|laboratorio/app/*.test.mjs) TESTS_BROWSER+=("$a") ;;
     *) TESTS_BROWSER+=("$a") ;;
   esac
 done
+# --tutto vince sempre. Senza flag = completo.
+if [ "$TUTTO" -eq 1 ]; then MIRATO=0; fi
+OUT="$R/ultimo.md"
+if [ "$MIRATO" -eq 1 ]; then OUT="$R/ultimo_mirato.md"; fi
+
+# GRUPPI (mirato): APP PONTE SEGNALI SQUADRA MOTORE. MOTORE sempre acceso.
+GRUPPO_CORRENTE="MOTORE"
+GRUPPI_ATTIVI="APP PONTE SEGNALI SQUADRA MOTORE"
+GRUPPI_SALTATI=""
+FILE_CAMBIATI=""
+gruppo_attivo(){
+  case " $GRUPPI_ATTIVI " in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+if [ "$MIRATO" -eq 1 ]; then
+  FILE_CAMBIATI=$( (git diff --name-only HEAD; git ls-files -o --exclude-standard) 2>/dev/null | sed '/^$/d' | sort -u )
+  GRUPPI_ATTIVI="MOTORE"
+  if echo "$FILE_CAMBIATI" | grep -qE '(^|/)(app\.html|sw\.js)$|^installer_build/build/(app\.html|sw\.js)$'; then GRUPPI_ATTIVI="$GRUPPI_ATTIVI APP"; fi
+  if echo "$FILE_CAMBIATI" | grep -qE '^installer_build/build/bridge\.py$|^laboratorio/ponte/'; then GRUPPI_ATTIVI="$GRUPPI_ATTIVI PONTE"; fi
+  if echo "$FILE_CAMBIATI" | grep -qE '^installer_build/build/segnali_telegram/'; then GRUPPI_ATTIVI="$GRUPPI_ATTIVI SEGNALI"; fi
+  if echo "$FILE_CAMBIATI" | grep -qE '^cervello/SQUADRA/'; then GRUPPI_ATTIVI="$GRUPPI_ATTIVI SQUADRA"; fi
+  GRUPPI_SALTATI=""
+  for g in APP PONTE SEGNALI SQUADRA MOTORE; do
+    if gruppo_attivo "$g"; then :; else GRUPPI_SALTATI="$GRUPPI_SALTATI $g"; fi
+  done
+  GRUPPI_SALTATI=$(echo "$GRUPPI_SALTATI" | xargs)
+  GRUPPI_ATTIVI=$(echo "$GRUPPI_ATTIVI" | xargs)
+fi
 if [ "$VELOCE" -eq 1 ] && [ ${#TESTS_BROWSER[@]} -eq 0 ]; then
   while IFS= read -r f; do [ -n "$f" ] && TESTS_BROWSER+=("$f"); done < <(git diff --name-only -- laboratorio/app/*.test.mjs; git ls-files --others --exclude-standard -- laboratorio/app/*.test.mjs)
 fi
+
+# Modalita' diagnostica: stampa gruppi/uscita e termina (usata dal banco, nessun collaudo).
+for _a in "$@"; do
+  if [ "$_a" = "--stampa-gruppi" ]; then
+    echo "MIRATO=$MIRATO"
+    echo "OUT=$OUT"
+    echo "GRUPPI_ATTIVI=$GRUPPI_ATTIVI"
+    echo "GRUPPI_SALTATI=${GRUPPI_SALTATI:-nessuno}"
+    exit 0
+  fi
+done
 # Normalizza in percorsi relativi a laboratorio/ (node --test si lancia da cd laboratorio)
 NORM_TESTS=()
 for t in "${TESTS_BROWSER[@]}"; do
@@ -83,6 +123,10 @@ _chiusura(){
 trap _chiusura EXIT
 passo(){ # nome, comando...
   local nome="$1"; shift
+  if [ "$MIRATO" -eq 1 ] && ! gruppo_attivo "$GRUPPO_CORRENTE"; then
+    riga "- ~ $nome (saltato: mirato, gruppo $GRUPPO_CORRENTE)"
+    return 0
+  fi
   # Quanto ci mette ogni passo finisce nel riassunto: il problema si deve vedere PRIMA che diventi
   # un collaudo annullato (vedi il commento su app_browser piu' sotto).
   local t0=$SECONDS
@@ -112,13 +156,17 @@ if ! "$PY" -c "import pytest" >/dev/null 2>&1; then
 fi
 
 : > "$OUT"
-if [ "$VELOCE" -eq 1 ]; then
+if [ "$MIRATO" -eq 1 ]; then
+  riga "# Collaudo MIRATO $(date -u '+%Y-%m-%d %H:%M') UTC - commit $(git rev-parse --short HEAD 2>/dev/null) - gruppi: $GRUPPI_ATTIVI - saltati: ${GRUPPI_SALTATI:-nessuno}"
+  riga "# Non vale per la pubblicazione: il rapporto completo resta in laboratorio/risultati/ultimo.md."
+elif [ "$VELOCE" -eq 1 ]; then
   riga "# Collaudo VELOCE $(date -u '+%Y-%m-%d %H:%M') UTC - commit $(git rev-parse --short HEAD 2>/dev/null)"
   riga "# Non vale per la pubblicazione: lanciare bash laboratorio/collauda.sh completo."
 else
   riga "# Collaudo $(date -u '+%Y-%m-%d %H:%M') UTC - commit $(git rev-parse --short HEAD 2>/dev/null)"
 fi
 riga ""
+GRUPPO_CORRENTE="APP"
 passo sintassi_app node laboratorio/strumenti/sintassi_app.mjs
 passo versione_sw bash -c 'grep -q "forex-backtest-lab-v[0-9][0-9.]*\"" sw.js'
 # LA VERSIONE DENTRO app.html DEVE COMBACIARE CON QUELLA DI sw.js (13 novembre 2026).
@@ -158,14 +206,17 @@ passo versione_app_html bash -c '
     exit 1
   fi'
 if [ "$VELOCE" -eq 0 ]; then
+  GRUPPO_CORRENTE="PONTE"
   passo collaudo_lucchetto "$PY" -m pytest -q laboratorio/test_collaudo_lucchetto.py
   passo ponte_python "$PY" -m pytest -q laboratorio/ponte
+  GRUPPO_CORRENTE="SEGNALI"
   passo interprete_segnali bash -c 'cd installer_build/build/segnali_telegram && "$0" test_parser.py && "$0" test_formati_reali.py && "$0" test_syntra_audcad.py && "$0" test_accesso.py && "$0" test_accesso_numero.py && "$0" test_accesso_senza_premere.py && "$0" test_credenziali.py && "$0" test_sale_seguite.py' "$PY"
   # MISURATO 1/12/2026: il custode dei processi essenziali (laboratorio/ricerca_strategie/
   # custode_processi_test.py) e il selftest del motore ICT (analista_ict.py --selftest) non
   # erano mai eseguiti dal collaudo: nessun 'pytest laboratorio/ricerca_strategie' esisteva
   # qui. Solo questi due, non tutta la cartella (centinaia di script di ricerca, molti con
   # rete vera/durata lunga, non adatti a girare nel collaudo).
+  GRUPPO_CORRENTE="MOTORE"
   passo custode_processi "$PY" -m pytest -q laboratorio/ricerca_strategie/custode_processi_test.py
   passo sentinella_sistema "$PY" -m pytest -q laboratorio/ricerca_strategie/sentinella_sistema_test.py
   passo analista_ict_selftest "$PY" laboratorio/ricerca_strategie/analista_ict.py --selftest
@@ -192,6 +243,7 @@ if [ "$VELOCE" -eq 0 ]; then
   passo ml_esito_posizione_aperta "$PY" -m pytest -q laboratorio/ricerca_strategie/test_ml_post_trade_esito_aperta.py
   # La seconda verifica (REGOLE.md 2.2). ISOLATO: lavora su una copia temporanea della board,
   # quindi il suo esito non cambia quando qualcuno chiude un task.
+  GRUPPO_CORRENTE="SQUADRA"
   passo squadra_seconda_verifica "$PY" -I cervello/SQUADRA/test_verifica_cc.py
   # Lo strumento della squadra. Stava fuori dal giro perche' l'8 dicembre 2026 andava da
   # 18/18 a 6 falliti su 18 solo perche' un task passava a "fatto": leggeva la board VERA.
@@ -202,6 +254,7 @@ if [ "$VELOCE" -eq 0 ]; then
   # una bacheca che nessuno legge non da' errori. Il banco NON lancia OpenCode: legge il
   # formato della bacheca vera, il segnalibro e il percorso del CLI.
   passo risvegliatore_squadra "$PY" -I cervello/SQUADRA/test_risvegliatore.py
+  GRUPPO_CORRENTE="MOTORE"
   passo choch_detector "$PY" -m pytest -q laboratorio/ricerca_strategie/choch_detector_test.py
   passo analista_ict_loop "$PY" -m pytest -q laboratorio/ricerca_strategie/analista_ict_loop_test.py
   passo motore_apprendimento_selftest "$PY" laboratorio/ricerca_strategie/motore_apprendimento.py --selftest
@@ -228,6 +281,8 @@ if [ "$VELOCE" -eq 0 ]; then
   # di Roma danno finestre UTC diverse in CET e CEST, il pannello viene convertito
   # DST-aware, i quattro agenti di ricerca leggono la stessa tavola.
   passo sessioni_mercato "$PY" -m pytest -q laboratorio/ricerca_strategie/sessioni_mercato_test.py
+  # Banco del collaudo mirato (legge lo script, non lancia collaudi).
+  passo collaudo_mirato "$PY" -m pytest -q laboratorio/test_collaudo_mirato.py
 else
   riga "- ~ ponte_python (saltato: --veloce)"
   riga "- ~ interprete_segnali (saltato: --veloce)"
@@ -280,6 +335,7 @@ PARALLELI=$(nproc 2>/dev/null || echo 4)
 # 45 minuti sono il triplo abbondante del giro normale, che con i banchi in parallelo sta
 # intorno agli 11 minuti: non puo' scattare per lentezza, solo per un blocco vero.
 TETTO_BROWSER=${TETTO_BROWSER:-2700}
+GRUPPO_CORRENTE="APP"
 if [ "$VELOCE" -eq 1 ]; then
   if [ ${#TESTS_BROWSER[@]} -eq 0 ]; then
     riga "- ? app_browser (nessun test selezionato in --veloce; passa file .test.mjs o modifica banchi)"

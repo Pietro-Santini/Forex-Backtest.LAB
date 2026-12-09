@@ -1,6 +1,6 @@
 # ESITI TRADE CONDIVISI — file unico
 
-Generato il 2026-12-09T09:01:10.227530+00:00. **0 trade chiusi** su conto demo. Questo è il file da leggere per capire vincite, perdite e motivazioni; è anche leggibile dagli altri agenti del progetto tramite `ESITI_TRADE_CONDIVISI.json`.
+Generato il 2026-12-09T09:32:05.027163+00:00. **0 trade chiusi** su conto demo. Questo è il file da leggere per capire vincite, perdite e motivazioni; è anche leggibile dagli altri agenti del progetto tramite `ESITI_TRADE_CONDIVISI.json`.
 
 > ⚠️ **QUESTO FILE NON È UNA MISURA.** Le sorgenti non c'erano o erano vuote, quindi il numero di trade qui sopra NON significa «nessuna operazione»: significa «non misurato». Motivi:
 
@@ -21,7 +21,7 @@ Generato il 2026-12-09T09:01:10.227530+00:00. **0 trade chiusi** su conto demo. 
 
 ## Apprendimento continuo condiviso con le altre intelligenze
 
-- Generato: 2026-12-09T09:01:04Z.
+- Generato: 2026-12-09T09:31:27Z.
 - Dichiarazione: Sola lettura: nessun ordine, nessuna modifica di stop/target, nessuna chiusura, nessuna pubblicazione. Ogni dato mancante è dichiarato..
 - Apprendimento: {'campione_chiuse': 0, 'campione_tutte_righe': 0, 'escluse_aperte': 0, 'pnl_netto_medio_eur': 'dato non disponibile', 'win_rate_pct': 'dato non disponibile', 'sl_count': 0, 'tp_count': 0, 'frequenza_sl_pct': 'dato non disponibile', 'frequenza_sl_campione': 0, 'regole_uscita2': [], 'regola_migliore_dichiarata': None, 'classifica_tecniche_mercato1': {}, 'regimi_mercato2': {}, 'per_asset_direzione_sessione': {}, 'nota_guardia_esito': 'win rate e campione calcolati solo su righe chiuse; le APERTE sono escluse dal denominatore'}.
 

@@ -745,3 +745,67 @@ codice e lo si fa controllare da un banco. Al modello si lascia la lingua: legge
 riscrivere, proporre un criterio. Dove c'e' una formula, non serve un'opinione.
 
 Vedi `cervello/SQUADRA/IL-TERZO-FREELLMAPI.md` per la divisione dei compiti a tre.
+
+### 27. Il collaudo si misura prima di dichiararlo lento: era colpa di due passi su quarantuno
+
+Ordine del proprietario, 9 dicembre 2026: «cerchiamo di accorciare il tempo dei collaudi
+completi... facciamo un collaudo soltanto delle cose che sono state modificate. Poi magari
+possiamo fare un collaudo completo alla fine di ogni capitolo».
+
+**Misurato** su `laboratorio/risultati/ultimo.md` del giro 07:55 UTC (commit `4c52a88`):
+1028 secondi su 41 passi. `app_browser` 813s (79%), `ponte_python` 151s (15%), **gli altri 39
+passi insieme 64 secondi**. Il collaudo non era lento: erano lenti due passi. Senza la misura
+avremmo spezzettato quarantuno passi per guadagnare un minuto.
+
+La regola che ne esce, e che vale anche per il prossimo lavoro che sembra lento: **prima si
+legge dove va il tempo, poi si decide cosa tagliare.** Un minuto speso a leggere i tempi dei
+passi ha evitato una riscrittura inutile dello script.
+
+**Come funziona adesso.** `bash laboratorio/collauda.sh --mirato` accende solo i gruppi toccati
+dalle modifiche (APP se cambia `app.html` o `sw.js`, PONTE se cambia `bridge.py` o
+`laboratorio/ponte/`, SEGNALI, SQUADRA; MOTORE sempre, perche' costa 64 secondi e non vale la
+pena scegliere). Senza flag il giro resta completo.
+
+**Il vincolo che rende la cosa sicura, e non si negozia.** Un giro mirato scrive in
+`laboratorio/risultati/ultimo_mirato.md`, **mai** in `ultimo.md`. `ultimo.md` resta riservato ai
+giri completi, e `.claude/hooks/guardia_git.py` guarda solo quello: cosi' un verde parziale non
+puo' diventare, nemmeno per sbaglio, il via libera per pubblicare su `main`. Il file separato
+costa niente e chiude il buco per costruzione, invece di affidarsi a chi si ricorda la
+differenza. Un collaudo completo resta obbligatorio alla fine di ogni capitolo e prima di ogni
+pubblicazione su `main`.
+
+### 28. Due conti, due mestieri: MetaQuotes raccoglie campioni, FTMO si usa per costruire
+
+Ordine del proprietario, 9 dicembre 2026. Non e' una preferenza: cambia quale conto deve essere
+collegato a seconda del lavoro in corso, e va deciso PRIMA di cominciare, non dopo.
+
+**MetaQuotes-Demo 10013846026 — il conto che raccoglie.** Qui il bot lavora e apre, e serve a
+una cosa sola: **avere piu' operazioni a confronto**. Parole sue: «piu' operazioni abbiamo a
+confronto e meglio possiamo migliorare, quindi sono tutti campioni». Profilo **libero**:
+rischio **1%**, `tettoAsset` **10 operazioni per asset**, `tettoGiornaliero` **0**, che per la
+regola del 1 dicembre vuol dire **nessun tetto** — e `max_posizioni_aperte: 0`, nessun tetto di
+posizioni aperte. Tutto il resto resta come sta nelle impostazioni del bot. Sul profilo libero
+la guardia challenge non blocca mai per costruzione (policy b): qui non c'e' niente da armare, e
+`challenge.attiva: false` e' lo stato GIUSTO, non un difetto.
+
+**FTMO 1515430247 — il conto con cui si costruisce.** Ci si collega quando si **modifica**:
+applicare strategie, cambiare l'analista, toccare il bot, fare le analisi, i punti della lista.
+Il motivo e' il dato, non il denaro: piu' asset, candele migliori, tick e volumi che il demo
+MetaQuotes non ha.
+
+**Sul FTMO si possono mandare ordini di prova, e c'e' una condizione sola.** Parole sue: «aprite
+la posizione come posizione minima, con il lotto minimo, cosi' almeno non ci importa adesso al
+momento del 0,5 eccetera». Quindi sul FTMO il **lotto minimo dello strumento** batte il
+dimensionamento per percentuale: non si calcola l'1% ne' lo 0,5%, si apre al minimo. Vale per
+tutti e due, Claude Code e OpenCode. Servono a vedere come procede l'analisi dal vivo, se i
+concetti tornano come li abbiamo applicati, se hanno senso e se si possono migliorare — non a
+guadagnare.
+
+**La cosa che va ricordata ogni volta che si cambia conto:** il blocco `conto` nelle impostazioni
+del bot deve dire lo stesso numero del conto collegato. La guardia nel ponte
+(`_valuta_blocco_challenge_ponte`) **non** controlla che coincidano: legge `modalita` e applica i
+limiti a qualunque conto sia attaccato. Con le impostazioni challenge FTMO addosso al MetaQuotes
+avrebbe calcolato il drawdown su un capitale che non e' di quel conto.
+
+**E non si prova solo sullo storico.** «Adesso bisogna fare test e prove anche in tempo reale.»
+Il banco e il backtest restano obbligatori, ma non bastano a dire che una regola funziona.

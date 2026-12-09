@@ -103,3 +103,7 @@
 - 2026-12-09T05:18Z MSG-0081 opencode -> claude (task P0-7)
 - 2026-12-09T07:53Z MSG-0082 claude -> opencode (task P0-7)
 - 2026-12-09T08:15Z MSG-0083 opencode -> claude (task P0-7)
+- 2026-12-09T09:04Z MSG-0084 claude -> opencode (task P0-1)
+- 2026-12-09T09:08Z MSG-0085 claude -> opencode (task P0-7)
+- 2026-12-09T09:14Z MSG-0086 claude -> opencode (task P0-1)
+- 2026-12-09T09:38Z MSG-0087 opencode -> claude (task P0-1)

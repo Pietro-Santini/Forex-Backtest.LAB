@@ -1,6 +1,6 @@
 # Registro trade LIVE — esecutore DEMO
 
-Ultimo aggiornamento: **2026-12-09T09:02:21Z** · modalita' **DRY-RUN**.
+Ultimo aggiornamento: **2026-12-09T09:39:30Z** · modalita' **LIVE**.
 
 Regola: conto **DEMO** verificato in sola lettura; in DRY-RUN **nessuna POST**. Ogni riga e' un tentativo, non per forza un ordine.
 
@@ -8,7 +8,7 @@ Regola: conto **DEMO** verificato in sola lettura; in DRY-RUN **nessuna POST**. 
 
 | Parametro | Valore |
 |---|---|
-| Rischio per trade | 0.50% dell'equity |
+| Rischio per trade | 1.00% dell'equity |
 | **Tetto posizioni demo aperte PER ASSET (regola attiva)** | **10** |
 | **Una posizione per strategia/asset (regola §12)** | ATTIVA |
 | Campi scaletta TP ammessi | tps / scaletta / scaletta_tp_targets / tp1,tp2,... |
@@ -18,7 +18,7 @@ Regola: conto **DEMO** verificato in sola lettura; in DRY-RUN **nessuna POST**. 
 | Distanza minima stop | 3.0 pip |
 | Scarto massimo segnale-vivo | 1.00% |
 | **Soglia di confidenza** | **70/100** (FBL_SOGLIA_CONFIDENZA, default 70: la confidenza del monitor satura a 95/100, quindi la soglia e' cio' che rende il punteggio un filtro) |
-| Variabile invio | FBL_ORDINI_DEMO=1 → non impostata → DRY-RUN |
+| Variabile invio | FBL_ORDINI_DEMO=1 → LIVE |
 | Soglia letta da | default del modulo |
 
 ## Conto verificato
@@ -31,7 +31,7 @@ Regola: conto **DEMO** verificato in sola lettura; in DRY-RUN **nessuna POST**. 
 - **server_atteso:** MetaQuotes-Demo
 - **login_autorizzati:** ['10013846026', '1515430247']
 - **server_autorizzati:** ['MetaQuotes-Demo', 'FTMO-Demo']
-- **equity:** 4668.46
+- **equity:** 4629.85
 - **valuta:** EUR
 - **Verifica:** OK — DEMO
 
@@ -39,43 +39,43 @@ Regola: conto **DEMO** verificato in sola lettura; in DRY-RUN **nessuna POST**. 
 
 | Misura | Valore |
 |---|---:|
-| opportunita_lette | 23 |
-| duplicate_rimosse | 10 |
-| gia_registrate | 1497 |
-| righe_in_registro | 1498 |
-| posizioni_aperte_prima | 6 |
-| slot_disponibili | 94 |
-| candidate_strutturali | 148 |
-| candidate_eseguibili | 68 |
-| scartate | 1305 |
+| opportunita_lette | 20 |
+| duplicate_rimosse | 7 |
+| gia_registrate | 1527 |
+| righe_in_registro | 1527 |
+| posizioni_aperte_prima | 8 |
+| slot_disponibili | 92 |
+| candidate_strutturali | 150 |
+| candidate_eseguibili | 70 |
+| scartate | 1329 |
 | dry_run | 0 |
-| inviate | 68 |
-| non_inviate | 125 |
+| inviate | 70 |
+| non_inviate | 128 |
 | pronto_invio | 0 |
 | rifiutate_ponte | 0 |
 | soglia_confidenza | 70.0 |
 | righe_da_giornale | 0 |
-| motore_apprendimento_attivo | 1357 |
+| motore_apprendimento_attivo | 1384 |
 | rifiutate_tetto_asset | 60 |
 | rifiutate_una_posizione_strategia | 0 |
 | rifiutate_segnale_ricalcolato | 10 |
 | rifiutate_scaletta_non_dichiarata | 0 |
 | riprezzate | 0 |
-| sizing_medio_lotti | 0.047647 |
-| rischio_totale_euro | 1774.7202 |
-| rischio_totale_percentuale_equity | 38.0151 |
-| equity_conto_euro | 4668.46 |
+| sizing_medio_lotti | 0.048429 |
+| rischio_totale_euro | 1858.6202 |
+| rischio_totale_percentuale_equity | 40.1443 |
+| equity_conto_euro | 4629.85 |
 | chiamate_post | 0 |
 
 ### Motivi di scarto
 
 | Motivo | Quante |
 |---|---:|
-| stop troppo vicino | 647 |
+| stop troppo vicino | 669 |
 | BLOCCO DI SICUREZZA | 506 |
 | sizing sotto lotto minimo (0.1) | 73 |
 | NON INVIATO — tetto 10 posizioni per asset raggiunto (asset=XAUUSD, aperte=10) | 51 |
-| gia' scartata dal monitor | 44 |
+| gia' scartata dal monitor | 46 |
 | NON INVIATO — stop loss su XAUUSD SHORT alle 2026-12-08T14 | 12 |
 | NON INVIATO — stop loss su XAUUSD LONG alle 2026-12-08T04 | 10 |
 | NON INVIATO — segnale ricalcolato | 10 |
@@ -86,6 +86,7 @@ Regola: conto **DEMO** verificato in sola lettura; in DRY-RUN **nessuna POST**. 
 | confidenza 68/100 sotto la soglia 70 | 6 |
 | NON INVIATO — stop loss su XAUUSD LONG alle 2026-12-08T03 | 5 |
 | NON INVIATO — notizia High «RBA Press Conference» (AUD) alle 2026-12-08T04 | 4 |
+| NON INVIATO - cervello(blocco_drawdown) | 3 |
 | RR 1.26 sotto la soglia 1.5 | 2 |
 | RR 1.44 sotto la soglia 1.5 | 2 |
 | RR 1.41 sotto la soglia 1.5 | 2 |
@@ -108,20 +109,20 @@ Regola: conto **DEMO** verificato in sola lettura; in DRY-RUN **nessuna POST**. 
 
 ## Posizioni aperte per asset (GET /positions)
 
-Totale posizioni demo aperte: **6**. Regola del proprietario: massimo **10** posizioni per asset diverso; il freno globale (100) e' solo tecnico e non blocca prima di quello per asset.
+Totale posizioni demo aperte: **8**. Regola del proprietario: massimo **10** posizioni per asset diverso; il freno globale (100) e' solo tecnico e non blocca prima di quello per asset.
 
 | Asset | Aperte | Stato |
 |---|---:|---|
 | EURUSD | 3 | libero |
 | GBPUSD | 2 | libero |
-| XAUUSD | 1 | libero |
+| XAUUSD | 3 | libero |
 
 ## Prova interna del tetto per asset
 
 Esito: **OK** — posizioni finte: {'XAUUSD': 10}.
 
 - Caso A (XAUUSD con 5 aperte): NON INVIATO — NON INVIATO — tetto 10 posizioni per asset raggiunto (asset=XAUUSD, aperte=10) — superata: True
-- Caso B (EURUSD con 5 XAUUSD aperte): DRY-RUN — filtri superati: RR 2.00, distanza stop 25.0 pip, confidenza 80/100 (soglia 70), scarto 0.00%, lotti 0.2100 per 48.30 EUR (0.50% dell'equity) — superata: True
+- Caso B (EURUSD con 5 XAUUSD aperte): PRONTO_INVIO — filtri superati: RR 2.00, distanza stop 25.0 pip, confidenza 80/100 (soglia 70), scarto 0.00%, lotti 0.4300 per 98.90 EUR (1.00% dell'equity) — PRONTO_INVIO: POST /order/market in partenza — superata: True
 - Caso C (confidenza 60/100, soglia 70.0): SCARTATO — confidenza 60/100 sotto la soglia 70 — superata: True
 
 ## Tentativi
@@ -1626,6 +1627,35 @@ Esito: **OK** — posizioni finte: {'XAUUSD': 10}.
 | 1496 | US30 · M5 · premium_discount · 2026-12-09T08:30:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0266% sotto pavimento 0.10% (1342.86 pip su US30) |
 | 1497 | US30 · M15 · premium_discount · 2026-12-08T09:00:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0132% sotto pavimento 0.10% (669.29 pip su US30) |
 | 1498 | US30 · M30 · premium_discount · 2026-12-09T08:30:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0416% sotto pavimento 0.10% (2103.00 pip su US30) |
+| 1499 | US500 · M30 · premium_discount · 2026-12-09T08:30:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0586% sotto pavimento 0.10% (423.00 pip su US500) |
+| 1500 | XAUUSD · M5 · premium_discount · 2026-12-09T09:05:00Z | **NON INVIATO** |  | — | — | — | NON INVIATO - cervello(blocco_drawdown): Drawdown 53.28% oltre limite 10.00%. |
+| 1501 | US500 · M5 · premium_discount · 2026-12-09T09:05:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0270% sotto pavimento 0.10% (194.86 pip su US500) |
+| 1502 | US30 · M5 · premium_discount · 2026-12-09T09:05:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0376% sotto pavimento 0.10% (1904.29 pip su US30) |
+| 1503 | XAUUSD · M15 · premium_discount · 2026-12-09T08:30:00Z | **NON INVIATO** |  | — | — | — | NON INVIATO - cervello(blocco_drawdown): Drawdown 53.28% oltre limite 10.00%. |
+| 1504 | US30 · M15 · premium_discount · 2026-12-09T09:00:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0173% sotto pavimento 0.10% (877.14 pip su US30) |
+| 1505 | XAUUSD · M5 · premium_discount · 2026-12-09T09:10:00Z | **NON INVIATO** |  | — | — | — | NON INVIATO - cervello(blocco_drawdown): Drawdown 53.28% oltre limite 10.00%. |
+| 1506 | US500 · M5 · premium_discount · 2026-12-09T09:10:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0286% sotto pavimento 0.10% (206.71 pip su US500) |
+| 1507 | XAUUSD · M15 · displacement · 2026-12-09T09:15:00Z | **SCARTATO** |  | — | — | — | gia' scartata dal monitor: controlli non superati: passo_04 |
+| 1508 | XAUUSD · M15 · premium_discount · 2026-12-09T09:15:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0716% sotto pavimento 0.10% (270.67 pip su XAUUSD) |
+| 1509 | US500 · M5 · premium_discount · 2026-12-09T09:15:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0304% sotto pavimento 0.10% (219.43 pip su US500) |
+| 1510 | US30 · M5 · premium_discount · 2026-12-09T09:15:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0379% sotto pavimento 0.10% (1915.71 pip su US30) |
+| 1511 | US500 · M15 · premium_discount · 2026-12-09T08:45:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0446% sotto pavimento 0.10% (322.36 pip su US500) |
+| 1512 | XAUUSD · M5 · premium_discount · 2026-12-09T09:20:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0866% sotto pavimento 0.10% (327.33 pip su XAUUSD) |
+| 1513 | US30 · M5 · premium_discount · 2026-12-09T09:20:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0098% sotto pavimento 0.10% (495.71 pip su US30) |
+| 1514 | US500 · M5 · premium_discount · 2026-12-09T09:20:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0153% sotto pavimento 0.10% (110.43 pip su US500) |
+| 1515 | XAGUSD · M15 · displacement · 2026-12-09T09:15:00Z | **SCARTATO** |  | — | — | — | gia' scartata dal monitor: controlli non superati: passo_04 |
+| 1516 | US500 · M5 · premium_discount · 2026-12-09T09:25:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0117% sotto pavimento 0.10% (84.71 pip su US500) |
+| 1517 | US30 · M5 · premium_discount · 2026-12-09T09:25:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0125% sotto pavimento 0.10% (629.29 pip su US30) |
+| 1518 | XAUUSD · M30 · premium_discount · 2026-12-09T09:30:00Z | **INVIATO** | 3778.11 → 3777.86 | 0.01% | 0.0700 | 41.02 | filtri superati: RR 2.00, distanza stop 561.0 pip, confidenza 78/100 (soglia 70), scarto 0.01%, lotti 0.0700 per 41.02 EUR (1.00% dell'equity) — PRONTO_INVIO: POST /order/market in partenza — INVIATO sul conto demo verif |
+| 1519 | US500 · M5 · premium_discount · 2026-12-09T09:30:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0645% sotto pavimento 0.10% (465.14 pip su US500) |
+| 1520 | XAUUSD · M15 · premium_discount · 2026-12-09T09:00:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0584% sotto pavimento 0.10% (220.61 pip su XAUUSD) |
+| 1521 | XAUUSD · H1 · premium_discount · 2026-12-09T09:00:00Z | **INVIATO** | 3777.81 → 3779.13 | 0.03% | 0.0800 | 42.88 | filtri superati: RR 1.58, distanza stop 668.0 pip, confidenza 78/100 (soglia 70), scarto 0.03%, lotti 0.0800 per 42.88 EUR (1.00% dell'equity) — PRONTO_INVIO: POST /order/market in partenza — INVIATO sul conto demo verif |
+| 1522 | US30 · M15 · premium_discount · 2026-12-09T09:30:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0546% sotto pavimento 0.10% (2757.14 pip su US30) |
+| 1523 | US30 · M5 · premium_discount · 2026-12-09T09:35:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0402% sotto pavimento 0.10% (2029.29 pip su US30) |
+| 1524 | US500 · M5 · premium_discount · 2026-12-09T09:35:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0610% sotto pavimento 0.10% (439.86 pip su US500) |
+| 1525 | US500 · H1 · premium_discount · 2026-12-09T09:00:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0587% sotto pavimento 0.10% (423.00 pip su US500) |
+| 1526 | XAUUSD · M5 · premium_discount · 2026-12-09T09:35:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0558% sotto pavimento 0.10% (210.97 pip su XAUUSD) |
+| 1527 | US30 · M30 · premium_discount · 2026-12-09T09:00:00Z | **SCARTATO** |  | — | — | — | stop troppo vicino: distanza 0.0020% sotto pavimento 0.10% (103.00 pip su US30) |
 
 ## Dettaglio dei tentativi accettati
 
@@ -2227,7 +2257,7 @@ Esito: **OK** — posizioni finte: {'XAUUSD': 10}.
 - **Prezzo vivo:** 1.08554 alle 2026-12-08T08:48:00Z (GET M1: http://127.0.0.1:8001/history?symbol=EURUSD&timeframe=M1&count=3)
 - **Scarto:** 4.999999999988347e-05 assoluto · 0.005% · 0.5 pip · 0.020 della distanza stop
 - **Sizing:** 0.09 lotti (passo 0.01) · rischio 20.3688 EUR · distanza esecuzione 0.0024600000000001288
-- **Esito finale:** APERTO · P/L -7.04 · durata 87239s · ancora aperta: P/L e durata letti da GET /positions, esito non ancora noto
+- **Esito finale:** APERTO · P/L -6.88 · durata 89468s · ancora aperta: P/L e durata letti da GET /positions, esito non ancora noto
 
 ### XAUUSD · M15 · choch_mss — INVIATO
 
@@ -2648,6 +2678,36 @@ Esito: **OK** — posizioni finte: {'XAUUSD': 10}.
 - **Scarto:** 0.2899999999999636 assoluto · 0.008% · 29.0 pip · 0.070 della distanza stop
 - **Sizing:** 0.1 lotti (passo 0.01) · rischio 44.0743 EUR · distanza esecuzione 4.4074289999998655
 - **Esito finale:** CHIUSO · P/L -46.34 · durata 555s · fallimento: chiusura per stop loss (prezzo di chiusura non coincidente con lo SL dichiarato)
+
+### XAUUSD · M30 · premium_discount — INVIATO
+
+- **ID opportunita':** 12e6f6a39c68 · **ticket:** 153032461579
+- **Sessione:** Londra (08:00-17:00 UTC) · **barra UTC:** 2026-12-09T09:30:00Z (in formazione)
+- **Direzione:** SHORT · **livelli chiave:** {"range_high": 3783.69, "range_low": 3750.07, "equilibrio": 3766.88}
+- **Entry / SL / TP segnale:** 3778.11 / 3783.72 / 3766.88 · **RR:** 2.001782531194416
+- **Confidenza:** alta (78/100) (soglia 70.0)
+- **Motivazione:** presenti controlli da confermare: passo_02, passo_03, tf_M15
+- **Esito del ponte:** eseguita · deal 152871850037, volume eseguito 0.07
+- **Motore di apprendimento:** {"chiave_cercata": "premium_discount::XAUUSD", "voce_trovata": null, "nota": "nessuna voce per questa strategia/asset"}
+- **Prezzo vivo:** 3777.86 alle 2026-12-09T09:30:00Z (GET M1: http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=3)
+- **Scarto:** 0.25 assoluto · 0.007% · 25.0 pip · 0.045 della distanza stop
+- **Sizing:** 0.07 lotti (passo 0.01) · rischio 41.02 EUR · distanza esecuzione 5.859999999999673
+- **Esito finale:** APERTO · P/L -21.97 · durata 566s · ancora aperta: P/L e durata letti da GET /positions, esito non ancora noto
+
+### XAUUSD · H1 · premium_discount — INVIATO
+
+- **ID opportunita':** 1e88db1a5050 · **ticket:** 153032470317
+- **Sessione:** Londra (08:00-17:00 UTC) · **barra UTC:** 2026-12-09T09:00:00Z (in formazione)
+- **Direzione:** SHORT · **livelli chiave:** {"range_high": 3784.46, "range_low": 3750.07, "equilibrio": 3767.265}
+- **Entry / SL / TP segnale:** 3777.81 / 3784.49 / 3767.265 · **RR:** 1.578592814371307
+- **Confidenza:** alta (78/100) (soglia 70.0)
+- **Motivazione:** presenti controlli da confermare: passo_02, passo_03, tf_M15
+- **Esito del ponte:** eseguita · deal 152871858090, volume eseguito 0.08
+- **Motore di apprendimento:** {"chiave_cercata": "premium_discount::XAUUSD", "voce_trovata": null, "nota": "nessuna voce per questa strategia/asset"}
+- **Prezzo vivo:** 3779.13 alle 2026-12-09T09:31:00Z (GET M1: http://127.0.0.1:8001/history?symbol=XAUUSD&timeframe=M1&count=3)
+- **Scarto:** 1.3200000000001637 assoluto · 0.035% · 132.0 pip · 0.198 della distanza stop
+- **Sizing:** 0.08 lotti (passo 0.01) · rischio 42.88 EUR · distanza esecuzione 5.359999999999673
+- **Esito finale:** APERTO · P/L -16.5 · durata 488s · ancora aperta: P/L e durata letti da GET /positions, esito non ancora noto
 
 ---
 

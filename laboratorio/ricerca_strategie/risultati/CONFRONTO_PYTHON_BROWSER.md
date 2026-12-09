@@ -1,6 +1,6 @@
 # Confronto decisore Python / browser
 
-Corsa generata il 2026-12-09T09:02:05.125797+00:00 (UTC).
+Corsa generata il 2026-12-09T09:39:10.759204+00:00 (UTC).
 
 ## Come si legge questa pagina (per chi non programma)
 
