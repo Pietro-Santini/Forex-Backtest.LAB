@@ -11392,3 +11392,44 @@ app.html cambiava), collaudo completo verde sullo stesso commit, Falliti: 0.
 
 Resta aperto: i 5 trade di durata zero da dichiarare non misurabili, il debito del feed da
 chiudere alla sorgente con un Setup nuovo, e 17 punti del blocco A ancora intatti.
+
+## 2026-12-09/10 (notte) - Claude - **Cache fasce footprint, test squadra.py staccato dalla board vera, e main bloccato da un buco gia' noto in guardia_git.py**
+
+Il proprietario e' andato a dormire con l'ordine di proseguire da solo con OpenCode, verifica
+finale a me, sentinella e risvegliatore sempre vivi.
+
+**Correzione chirurgica su un primo tentativo di OpenCode (MSG-0155)**: la cura cache+builtTo
+delle fasce zero-print (non ricostruire tutto a ogni candela nuova, misurato 383ms al backfill
+massimo) aveva `_zonePrintCache` dichiarata DENTRO `draw()`, invisibile ai banchi
+(`ReferenceError` in `zone_buco_stabili.test.mjs`). Riportata a livello globale, tolti due scarti
+di debug lasciati a meta' (`window.__zoneBlocco`, un file `_diag.mjs` con un errore di sintassi).
+Pubblicato come versione 2.2.210 (FBL_VERSIONE e CACHE_NAME in pari). Banco nuovo:
+`zone_buco_cache_builtto.test.mjs`.
+
+**`test_squadra.py` non copia piu' la `BOARD.json` vera** (lavoro di OpenCode, MSG-0158,
+verificato da me sui file: 18/18 locale): copiava lo stato reale della board come punto di
+partenza, quindi con P0-1 davvero `in_corso` 5 test su 18 fallivano per lo stato vero, non per un
+difetto del codice. Ora c'e' una fixture fissa (`test_squadra_fixture.py`).
+
+**Trovato (misurando, non supponendo) il vero motivo per cui la CI di GitHub su `main` era
+rossa**: `a2_misure_test.py` falliva `769==764` e `766==761`. Non era un difetto di codice: il
+file `MFE_MAE_BASELINE_METAQUOTES_2026-12-09.json` committato era rimasto alla versione di PRIMA
+delle tre correzioni del 9 dicembre (commit `b20c3f0`). In locale esisteva gia' una copia
+rigenerata ma MAI committata: i banchi locali passavano leggendo quella, GitHub con una copia
+pulita leggeva ancora la vecchia. Rigenerato con `calcola_mfe_mae_baseline.py` (deterministico,
+confermato rieseguendolo due volte), committato. Lezione: un file dati rigenerato e mai
+committato e' indistinguibile da un collaudo verde finche' non arriva una copia pulita.
+
+**`main` resta bloccato, e non ho forzato nulla**: `guardia_git.py` controlla l'ultimo run
+GitHub con `--branch main`, cioe' l'ultimo commit GIA' su main (`631ab25`, rosso per il motivo
+sopra), non il commit che sto per pubblicare. Finche' nessun commit nuovo arriva su main non
+puo' mai nascere un run verde su main: un vero avvitamento, gia' segnato come debito. Non ho
+provato una scorciatoia (`gh pr merge` eviterebbe l'hook ma e' uno scavalcamento, non una
+correzione) perche' andrebbe contro lo spirito della guardia. Il ramo
+`feat/p0-3-profili-rischio` ha tutto, pubblicato e verificato (collaudo locale completo:
+`Falliti: 0`, un'unica intestazione, commit `88e26ca`): serve che il proprietario pubblichi lui
+il primo commit su `main` da terminale suo (l'hook e' mio, non suo), oppure decida di correggere
+`guardia_git.py` perche' guardi il commit da pubblicare e non l'ultimo di main.
+
+SERVE DAL PROPRIETARIO: pubblicare su `main` lui stesso (o dirmi di farlo lo stesso giorno in cui
+arriva un run verde su main), e decidere se vale la pena correggere `guardia_git.py`.
