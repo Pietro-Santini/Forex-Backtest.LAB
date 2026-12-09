@@ -12,6 +12,82 @@ e a `LISTA-COMPLETA-RICHIESTE.md` (registro dell'8 novembre). Questa lista racco
 quello rimasto da fare da entrambi i registri più le scoperte di questa sessione, a capitoli,
 nell'ordine di lavoro concordato.
 
+## ★ CAPITOLO ΩΩ — ORDINE DEL 9 DICEMBRE 2026: LA SCALETTA È STATA RIFATTA DA CAPO
+
+**L’ordine di lavoro di questo file è cambiato.** La scaletta ordinata per priorità vive ora in
+**`cervello/SCALETTA-MAIN-2026-12-09.md`**, che **supera** `cervello/SCALETTA-GENERALE-PROGETTO.md`
+e il PDF `cervello/SQUADRA/dal-terzo/SCALETTA-PROGETTO-2026-12-09.pdf`. Questo file resta il
+**registro delle parole del proprietario** e delle prove; quello è l’ordine in cui si lavora.
+
+**Perché.** Parole del proprietario, 9 dicembre 2026: «Attenzione sulla scaletta creata ora da
+free LLM è molto restrittiva e non contiene tutti i punti reali interi della lisa main
+proprietario in più non ci sono nemmeno i concetti di backtest miglioramento analisi cioè tutte
+le cose che avevo scritto a inizio sessione». Aveva ragione: al terzo avevo dato da scrivere i
+capitoli su un materiale che non conteneva le sue parole di inizio sessione, e il terzo non ha
+inventato quello che non aveva.
+
+**Due ordini espliciti del 9 dicembre, che riscrivono le priorità:**
+
+1. **Il blocco BOT / ANALISI / STRATEGIE / STRUMENTI è il PRIMO.** «ti dico subito che i primi
+   punti devono essere questi che ti ho reincollato in questo messaggio del discorso bot analisi
+   strategie e utilizzo di tutti gli strumenti quindi prendi in mano questa parte e continuiamo a
+   lavorare da qui».
+2. **La migrazione è l’ULTIMO punto.** «l’intento della migrazione deve essere fatto per ultimo
+   non tra i primi punti». Nella scaletta vecchia era la Parte 2: era sbagliato. Spostare un
+   programma che perde soldi lo lascia un programma che perde soldi, in un’altra forma.
+
+### ΩΩ.1 — I 18 capitoli del blocco A (dettaglio in `SCALETTA-MAIN-2026-12-09.md`)
+
+A1 analisi forense degli esiti (chiusure, aperture, TP, SL, stop-profit, BE: cosa va bene e cosa
+va male) · A2 arbitro di apertura APRI/NON APRIRE/ATTENDI con bias e tutti gli indicatori ·
+A3 analista live migliorato con i dati veri · A4 backtest sullo storico sulle operazioni svolte
+e sui concetti appresi · A5 timing, sessioni e momentum della giornata e della settimana ·
+A6 macroeconomia giornaliera e settimanale · A7 concentrazioni di volumi, profili volumetrici,
+imbalance, naked volume · A8 footprint in autonomia e autoapprendimento · A9 combo multi-TF e
+la pazienza · A10 notizie da Forex Factory, prima/durante/dopo · A11 ordini pendenti piazzati
+su livelli **e togliti da solo** quando la struttura non regge · A12 tutti gli strumenti e
+indicatori, nessuno escluso, coi settaggi del proprietario · A13 poche strategie (3-5) e
+indicatori costruiti da noi · A14 autoapprendimento continuo con versione, rollback e guardrail
+· A15 mai più SL e TP a pochi pip dall’entrata (il 20 pip NON come vincolo rigido) ·
+A16 squadra di agenti che si parlano, stesso asset/TF, più schemi e scelta del migliore ·
+A17 ragionare da istituzione: stop del retail, prese di liquidità, liquidità lasciata indietro ·
+A18 uscite: invalidazione di struttura, BE, stop-profit, chiusura anticipata.
+
+### ΩΩ.2 — I NUMERI DELLE CHALLENGE, dati dal proprietario il 9 dicembre 2026
+
+Validi **sia per FTMO sia per Upcomers**: **perdita massima totale 10%**, **perdita massima
+giornaliera 5%**, **obiettivo finale 5% / 10%**.
+
+Aritmetica che ne segue, e che comanda lo schema del conto prop: con rischio 0,5% per operazione
+il 5% giornaliero sono **10 perdite di fila**; con rischio 1% sono **5**. Su un win rate del 39%
+una striscia di 5 perdite non è sfortuna, è la normalità. Quindi: **rischio 0,5% sul prop, e un
+tetto di operazioni al giorno**. E con PF 0,64 **una challenge non si passa**: per questo il
+blocco A viene prima del blocco B, e sul conto prop l’apertura automatica non si accende finché
+i numeri non migliorano.
+
+### ΩΩ.3 — I NUMERI DI PARTENZA E GLI OBIETTIVI
+
+Partenza dichiarata dal proprietario: **win rate 39,1%**, **profit factor 0,64**. (Il report
+dell’8 dicembre dava 36,36% su 154 chiusi e PF 0,663: **quale sia il campione vero è la prima
+cosa da stabilire**, capitolo A1.4.) Obiettivi: **WR ≥ 50%, meglio 60-70%**, **R/R 1:2 - 1:5**,
+**PF sopra 1,3** come sopravvivenza e sopra 1,6 come obiettivo, **per schema di conto e per
+asset**, non come media unica.
+
+### ΩΩ.4 — IL RICONTROLLO DEL «FATTO» (ordine del 9 dicembre)
+
+«Dobbiamo rifare tutto in check anche della lista main proprietario che le cose fatte siano
+effettivamente fatte e funzionanti». Ogni voce marcata fatta in questo file va risposta con
+**una prova**: il commit (sha), il banco in `laboratorio/` che la tiene ferma e che gira verde
+oggi, oppure la misura (comando e risultato). Tre esiti e nessun quarto: **FATTO E PROVATO** ·
+**FATTO MA NON PROVATO** (manca il banco: si scrive) · **NON FATTO** (torna in scaletta).
+
+**Perché questo controllo non è una formalità.** Dal 4 all’8 dicembre 2026 `FBL_VERSIONE`
+(2.2.185) e `CACHE_NAME` (2.2.205) non combaciavano: il ponte serviva la copia congelata dentro
+l’eseguibile e **nessuna correzione ad `app.html` arrivava all’app aperta dall’icona**. Per
+quattro giorni il lavoro era «fatto» e non girava.
+
+---
+
 Legenda stato: **APERTO** = non iniziato · **IN CORSO** = iniziato, non ancora verde/pubblicato
 · **FATTO E TESTATO** = banco verde, pubblicato, verificato su `origin/main` · **BLOCCATO** =
 serve un'azione o decisione del proprietario.

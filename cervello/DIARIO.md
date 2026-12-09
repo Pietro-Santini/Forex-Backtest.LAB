@@ -1,5 +1,73 @@
 # DIARIO
 
+## 9 DICEMBRE 2026 (nono giro) - La scaletta era restrittiva, e l'ordine era sbagliato
+
+**Il proprietario ha fermato il lavoro su una cosa precisa:** il PDF della scaletta che gli
+avevo consegnato stanotte era **restrittivo** e non conteneva i punti reali. Parole sue:
+«Attenzione sulla scaletta creata ora da free LLM e' molto restrittiva e non contiene tutti i
+punti reali interi della lisa main proprietario in piu' non ci sono nemmeno i concetti di
+backtest miglioramento analisi cioe' tutte le cose che avevo scritto a inizio sessione».
+
+**Aveva ragione, e la causa e' mia, non del terzo.** Al terzo ho dato da scrivere i capitoli
+su un materiale che **non conteneva le sue parole di inizio sessione**: analisi forense degli
+esiti, backtest sullo storico, concetti appresi, footprint, macro, combo multi-TF, notizie,
+ordini pendenti autonomi, squadra di valutatori, ragionamento istituzionale. Il terzo non ha
+inventato quello che non aveva - ha fatto esattamente il suo lavoro di lingua sul materiale
+sbagliato. **Non si chiede a un modello di lingua di ricordarsi di cose che non gli hai dato.**
+
+**E l'ordine era sbagliato in modo grave.** In `cervello/SCALETTA-GENERALE-PROGETTO.md` la
+**migrazione era la Parte 2**, subito dopo il riordino. Il proprietario l'ha spostata in fondo:
+«l'intento della migrazione deve essere fatto per ultimo non tra i primi punti». Ed e' la cosa
+giusta: spostare un programma che perde soldi (WR 39,1%, PF 0,64) lo lascia un programma che
+perde soldi, in un'altra forma. Prima si fa funzionare, poi si sposta.
+
+### Cosa e' stato scritto oggi
+
+`cervello/SCALETTA-MAIN-2026-12-09.md`, che **supera** la scaletta generale e il PDF. Dentro:
+il blocco A (bot, analisi, strategie, strumenti) per primo, con 18 capitoli che coprono una per
+una le frasi del proprietario; il blocco B con i due schemi di conto; il blocco C per il
+ricontrollo del «fatto»; poi stabilita', interfaccia, ICT, pulizia, infrastruttura, e la
+migrazione **ultima**. Ogni capitolo ha le sue parole, cosa vuol dire in pratica, **come si
+misura che e' fatto**, chi lo fa e da cosa dipende.
+
+### I numeri nuovi, dati oggi dal proprietario
+
+Limiti delle challenge prop firm, validi **sia per FTMO sia per Upcomers**: perdita massima
+totale **10%**, perdita massima giornaliera **5%**, obiettivo **5-10%**. Da qui esce
+l'aritmetica che comanda il conto prop: con rischio 0,5% il 5% giornaliero sono 10 perdite di
+fila, con rischio 1% sono 5. Su un win rate del 39% una striscia di 5 perdite non e' sfortuna,
+e' la normalita'. **Quindi sul conto prop il rischio sta a 0,5% e le operazioni al giorno hanno
+un tetto.** E con PF 0,64 una challenge non si passa: nessun R/R salva un sistema che perde.
+
+### Il primo passo, e perche' e' quello
+
+**A1: la tabella forense degli esiti.** Ogni operazione chiusa con asset, timeframe, strategia,
+distanze entry-SL-TP in pip E in ATR, motivo di chiusura, R, MFE, MAE, sessione, notizie,
+profilo. Senza quella tabella ogni capitolo della scaletta e' un'opinione, compreso il mio
+giudizio su cosa migliorare. Blocca su un difetto noto: **551 chiusure con «ESITO SCONOSCIUTO»**
+nel ponte, che sono 551 buchi nella tabella.
+
+### Due difetti di oggi, entrambi sul "come sappiamo le cose"
+
+1. **Un rapporto di collaudo con due esiti.** Due collaudi (il mio e quello di OpenCode)
+   avevano scritto sullo stesso `laboratorio/risultati/ultimo.md`: due intestazioni e due righe
+   `Falliti:`, una verde e una rossa. Chi legge vede la riga che gli conviene. Chiuso con un
+   lucchetto, banco `laboratorio/test_collaudo_lucchetto.py`.
+2. **Il lucchetto si misura sull'eta', non sul processo.** Il primo tentativo guardava
+   `kill -0 $pid`: su Windows, da Git Bash, un PID forestiero non risponde mai, quindi lo script
+   leggeva **ogni** lucchetto come morto e partiva comunque. L'ho scoperto solo perche' il banco
+   e' andato in timeout: il collaudo stava davvero girando. **Una guardia che non si prova non e'
+   una guardia.**
+
+### E una cosa che ha trovato OpenCode, non io
+
+Dopo la patch, OC ha misurato prima di lanciare e ha trovato un **collaudo orfano** (PID 13636)
+vivo **senza lucchetto**: l'aveva lanciato il mio banco, il trap aveva rilasciato il lucchetto
+quando avevo ucciso il bash padre col timeout, e il figlio era sopravvissuto. Se OC avesse
+lanciato senza misurare, avremmo rifatto lo stesso pasticcio. **Misurare prima di agire ha
+funzionato, e non ero io a farlo.**
+
+
 ## 8 DICEMBRE 2026 (ottavo giro) - Il break-even ora sa quanto vale una candela
 
 **Richiesta del proprietario**: «mettimi il guadagno a 10 pip, 20 pip, 30 pip, cioe' quello lo
