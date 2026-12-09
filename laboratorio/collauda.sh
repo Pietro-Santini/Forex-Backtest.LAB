@@ -37,6 +37,33 @@ riga(){ echo "$1" | tee -a "$OUT"; }
 # MetaTrader5 finto. Per questo non basta ridurla una volta: un guardiano la rimette giu'
 # ogni volta che risale, per tutta la durata del giro. Ridotta a ICONA, non nascosta: resta
 # nella barra delle applicazioni e un clic la riporta su.
+# UN COLLAUDO ALLA VOLTA (9 dicembre 2026). Il 9 dicembre due collaudi - il mio e quello di
+# OpenCode - sono partiti insieme e hanno scritto sullo STESSO laboratorio/risultati/ultimo.md:
+# il rapporto conteneva due intestazioni e due righe «Falliti:», una verde e una rossa. La
+# pubblicazione si decide da quella riga, quindi un rapporto con due esiti e' peggio di nessun
+# rapporto. Da qui il lucchetto: il secondo collaudo si rifiuta di partire.
+#
+# IL LUCCHETTO SI MISURA SULL'ETA', NON SUL PROCESSO (misurato lo stesso giorno): il primo
+# tentativo guardava `kill -0 $pid`, e su Windows, da Git Bash, un PID che viene da Python o
+# da un altro ambiente non risponde MAI. Risultato: lo script leggeva ogni lucchetto come
+# morto e partiva comunque. L'eta' invece si legge sempre. Un collaudo intero sta sotto l'ora
+# e mezza, quindi un lucchetto piu' vecchio di TETTO_LUCCHETTO_MIN e' avanzo di un collaudo
+# morto male e si prende.
+LOCK="$R/collaudo.lock"
+TETTO_LUCCHETTO_MIN=${FBL_TETTO_LUCCHETTO_MIN:-95}
+if ! mkdir "$LOCK" 2>/dev/null; then
+  _eta_min=$(find "$LOCK" -maxdepth 0 -mmin "+$TETTO_LUCCHETTO_MIN" 2>/dev/null | head -1)
+  if [ -z "$_eta_min" ]; then
+    echo "COLLAUDO GIA' IN CORSO (lucchetto $LOCK, meno di $TETTO_LUCCHETTO_MIN minuti)." >&2
+    echo "Non ne parte un secondo: il rapporto $OUT e' uno solo e due collaudi lo mischiano." >&2
+    echo "Se sei sicuro che non giri nessuno: rmdir -r \"$LOCK\" e rilancia." >&2
+    exit 2
+  fi
+  echo "Lucchetto piu' vecchio di $TETTO_LUCCHETTO_MIN minuti: avanzo di un collaudo morto, lo riprendo." >&2
+  rm -rf "$LOCK" && mkdir "$LOCK" || { echo "Non riesco a prendere il lucchetto $LOCK" >&2; exit 2; }
+fi
+echo $$ > "$LOCK/pid"
+
 _GUARDIANO_MT5=""
 if [ -z "${CI:-}" ] && command -v python >/dev/null 2>&1; then
   python laboratorio/strumenti/mt5_finestra.py sorveglia --secondi 5400 >/dev/null 2>&1 &
@@ -47,6 +74,7 @@ _FINE_REGOLARE=0
 _chiusura(){
   local esito=$?
   [ -n "$_GUARDIANO_MT5" ] && kill "$_GUARDIANO_MT5" 2>/dev/null
+  [ -n "${LOCK:-}" ] && rm -rf "$LOCK" 2>/dev/null
   if [ "$_FINE_REGOLARE" -eq 0 ]; then
     echo "" >> "$OUT"
     echo "Falliti: COLLAUDO INTERROTTO (uscita $esito) - questo rapporto NON e' completo e NON vale per la pubblicazione." >> "$OUT"
@@ -130,6 +158,7 @@ passo versione_app_html bash -c '
     exit 1
   fi'
 if [ "$VELOCE" -eq 0 ]; then
+  passo collaudo_lucchetto "$PY" -m pytest -q laboratorio/test_collaudo_lucchetto.py
   passo ponte_python "$PY" -m pytest -q laboratorio/ponte
   passo interprete_segnali bash -c 'cd installer_build/build/segnali_telegram && "$0" test_parser.py && "$0" test_formati_reali.py && "$0" test_syntra_audcad.py && "$0" test_accesso.py && "$0" test_accesso_numero.py && "$0" test_accesso_senza_premere.py && "$0" test_credenziali.py && "$0" test_sale_seguite.py' "$PY"
   # MISURATO 1/12/2026: il custode dei processi essenziali (laboratorio/ricerca_strategie/

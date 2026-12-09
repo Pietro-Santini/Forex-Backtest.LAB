@@ -1958,3 +1958,18 @@ E' la terza volta che lo stesso sbaglio costa un collaudo: il sistema operativo 
 l'orologio (18 novembre), il fuso (oggi). La forma e' sempre quella - **il banco eredita
 l'ambiente invece di dichiararlo** - e vale la pena cercarla a mano ogni volta che si scrive una
 prova che dipende da dove o quando gira.
+
+## 9 dicembre 2026 - Un rapporto con due esiti non dice niente
+
+Due collaudi partiti insieme (il mio e quello di OpenCode) hanno scritto sullo STESSO
+`laboratorio/risultati/ultimo.md`: dentro c'erano due intestazioni `# Collaudo` e due righe
+`Falliti:`, una verde e una rossa. La pubblicazione si decide da quella riga, quindi un
+rapporto cosi' e' peggio di nessun rapporto: chi lo legge vede la riga che gli conviene.
+Ora c'e' un lucchetto (`laboratorio/risultati/collaudo.lock`) e il secondo collaudo esce 2
+senza scrivere. Banco: `laboratorio/test_collaudo_lucchetto.py`.
+
+**E il lucchetto si misura sull'ETA', non sul processo.** Il primo tentativo guardava
+`kill -0 $pid`: su Windows, da Git Bash, un PID che viene da Python o da un altro ambiente
+non risponde MAI, quindi lo script leggeva ogni lucchetto come morto e partiva comunque.
+L'ho scoperto solo perche' il banco e' andato in timeout a 120 secondi: il collaudo stava
+davvero girando. Una guardia che non si prova non e' una guardia.
