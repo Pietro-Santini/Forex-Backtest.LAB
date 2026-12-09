@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -436,7 +437,43 @@ def cmd_messaggio(radice: Path, args) -> int:
         f.write(blocco)
     aggiorna_log(radice, "MSG-%04d %s -> %s (task %s)" % (n, args.da, args.a, args.task or "—"))
     print("MSG-%04d consegnato a %s in INBOX-%s.md" % (n, args.a, destinatario))
+    sveglia = _sveglia_destinatario(radice, args.a)
+    if sveglia:
+        print(sveglia)
     return 0
+
+
+def _sveglia_destinatario(radice: Path, a: str) -> str:
+    """Consegnare non basta: bisogna anche suonare il campanello.
+
+    Misurato l'8 dicembre 2026 due volte, e la seconda e' costata quattro ore. La prima:
+    sette messaggi a OpenCode senza risposta, perche' scrivere nella bacheca NON chiama
+    nessuno - e' un file. La seconda: OpenCode aveva finito alle 22:42 e aspettava una
+    decisione; se n'e' accorto il proprietario alle 02:59. Lui non deve accorgersene.
+
+    Quindi la sveglia non e' piu' un passo che qualcuno puo' dimenticare: la fa la consegna.
+    Chi la vuole spenta mette FBL_SVEGLIA_AUTO=0.
+    """
+    if os.environ.get("FBL_SVEGLIA_AUTO", "1").strip() in ("0", "no", "false"):
+        return ""
+    if a == "opencode":
+        strumento = radice / "strumenti" / "risvegliatore.py"
+        if not strumento.exists():
+            return "(risvegliatore non trovato: OpenCode NON e' stato svegliato)"
+        try:
+            subprocess.Popen([sys.executable, str(strumento), "una-volta"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return "OpenCode svegliato (turno vero, non solo il file)."
+        except Exception as e:  # non deve mai far fallire la consegna
+            return "(sveglia di OpenCode fallita: %s - il messaggio e' comunque consegnato)" % e
+    if a == "claude":
+        # Claude Code non si sveglia da un file: e' la sua sentinella, lanciata da lui in
+        # secondo piano, che torna appena questo messaggio compare. Qui non c'e' niente da
+        # fare se non dirlo, perche' un silenzio creduto sveglia e' il difetto di partenza.
+        return "Claude Code verra' richiamato dalla sua sentinella (sentinella_risposte.py)."
+    if a == "terzo":
+        return "Il terzo non ha turni propri: lo chiama chi gli serve, con terzo.py."
+    return ""
 
 
 def cmd_leggi(radice: Path, args) -> int:

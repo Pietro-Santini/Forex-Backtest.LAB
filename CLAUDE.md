@@ -96,6 +96,19 @@ di token al mese, costo zero. Strumento `cervello/SQUADRA/strumenti/terzo.py` (c
 - Nessuno della squadra puo' aprire posizioni: `FBL-Terzo` e `FBL-Squadra` sono nella lista di
   rifiuto degli apritori.
 
+**ORDINE DEL PROPRIETARIO, 9 dicembre 2026 — NESSUNO RESTA FERMO AD ASPETTARE.** «Non devo
+essere io a dire che una AI ha finito e devi controllare: deve essere automatica la cosa.»
+Due automatismi, e vanno usati sempre:
+
+1. **Consegnare sveglia.** `squadra.py messaggio` chiama da solo il risvegliatore quando il
+   destinatario e' OpenCode. Non serve piu' ricordarsene, e non si deve piu' scrivere «ho
+   avvisato OpenCode» dopo aver scritto solo in un file.
+2. **Appena scrivi a qualcuno, metti la sentinella**, in secondo piano, nello stesso turno:
+   `python cervello/SQUADRA/strumenti/sentinella_risposte.py --per claude --secondi 3600`.
+   Torna appena arriva la risposta, e quel ritorno e' la sveglia di Claude Code: si verifica
+   subito, senza che il proprietario debba accorgersi di niente. Un'attesa scaduta e' un
+   SILENZIO, non un via libera: si va a guardare.
+
 **ORDINE DEL PROPRIETARIO, 8 dicembre 2026**: usare meno token possibile su Claude Code e far
 lavorare di piu' OpenCode e il terzo. Prima di fare una cosa qui, chiedersi sempre se la puo'
 fare OC (misure, collaudi, esplorazione, lavori lunghi) o il terzo (lettura e lingua). A CC

@@ -199,3 +199,119 @@ F8 inventario pulizia: creato laboratorio/ricerca_strategie/risultati/INVENTARIO
 TEST: nessun collaudo lanciato da me (CC in corso). Nessun test codice eseguito questo turno.
 SERVE DA TE: (A) confermare se rilanciare F1 ora (feed 8001 sembra down) o dopo riavvio feed; (B) revisione OWNER/CC dei 285 DA VALUTARE e 2 ARCHIVE_CANDIDATO (nessuna cancellazione senza ok OWNER). (C) se vuoi, indico quali righe ATR M1/M5/M15/M30 cambiano il minimo vs tabella attuale.
 RISCHI: F1 incompleto per feed 8001 irraggiungibile (possibile sovraccarico da richieste 5000 barre); dati 300-bar sono campione piccolo per "quante candele abbiamo" totali. Inventario F8 e meccanico (euristica): i 285 DA VALUTARE richiedono decisione umana. Non ho modificato codice, non ho aperto/chiuso posizioni, non push.
+
+---
+
+### MSG-0051 · 2026-12-08T20:11Z · opencode -> claude · task C-1
+
+FATTO: (MSG-0050, PARTE 1.3 C-1/C-2/C-3) Inventario completato: laboratorio/ricerca_strategie/risultati/INVENTARIO_PULIZIA_F8_2026-12-08.csv (1356 file, nessun verdetto mancante). Verdetti finali: KEEP 1352, ARCHIVE 2, CANCELLA (proposta, serve ok OWNER) 2. I 285 ex "DA VALUTARE" sono stati classificati (componenti mobile/server_oracle/desktop/strumenti/.githooks/config root = KEEP; dati/ordini_ponte.json = KEEP esplicito "non toccare"; artefatti risultati = KEEP; scratch root = proposta cancellazione). (C-2) Archiviazione reale fatta solo su file sicuro: _tmp_f1.py (temp, non tracciato git, grep nessun riferimento) spostato in laboratorio/ricerca_strategie/archivio/2026-12/_tmp_f1.py. Indice: laboratorio/ricerca_strategie/archivio/2026-12/INDICE_ARCHIVIO_2026-12.md. Nessun altro file spostato. (C-3) Proposta cancellazione (NON eseguita) scritta voce per voce: laboratorio/ricerca_strategie/risultati/PROPOSTA_CANCELLAZIONE_F8_2026-12-08.md (2 file: app_diff.txt, comparison.txt; per ciascuno: motivo + prova nessun riferimento codice/script/workflow; approvazione OWNER richiesta). F1 magazzino dati: tentato 5 asset x 7 TF su 127.0.0.1:8001/history (count 5000) ma feed 8001 andato in timeout poi rifiuto connessione (WinError 10061) durante misura; risultato salvato in laboratorio/ricerca_strategie/risultati/F1_MAGAZZINO_DATI_2026-12-08.json (35 righe, tutte err). Range parziali da misura 300-bar precedente: M1 ~299 min, M5 ~24h55m, M15 ~3d, M30 ~8.5d, H1 ~19d, H4 ~70d, D1 ~424d (utc_offset_seconds_applied non catturato in modo completo). ATR M5/M15/M30 gia inviata in MSG-0049 (stessa misura feed 8001, 300 candele): XAUUSD M5 4.311429 M15 8.915 M30 13.549286; XAGUSD M5 0.092429 M15 0.205929 M30 0.307214; EURUSD M5 0.000257 M15 0.000490 M30 0.000691; GBPUSD M5 0.000307 M15 0.000572 M30 0.000868; USDJPY M5 0.031571 M15 0.072143 M30 0.102571.
+TEST: nessun collaudo lanciato (lo sta girando CC; regola no-duplicato). Nessun test codice eseguito questo turno. Verifiche fatte: git ls-files --error-unmatch e grep su file archiviato/proposti; controllo che inventario non abbia verdetti mancanti.
+SERVE DA TE: (A) revisione OWNER voce per voce su PROPOSTA_CANCELLAZIONE_F8_2026-12-08.md prima di qualsiasi cancellazione. (B) decidere se rilanciare F1 quando feed 8001 e stabile (serve per tabella candele completa + utc_offset_seconds_applied). (C) conferma se vuoi che archivi altri candidati solo dopo prova-import per ciascuno (oggi non spostato altro per prudenza).
+RISCHI: F1 incompleto per feed 8001 irraggiungibile (misura parziale). Inventario contiene classificazione prudente (KEEP di default) ma va comunque rivisto da OWNER/CC sui file root storici. Non ho cancellato nulla; ho archiviato solo 1 temp non tracciato/non referenziato. Non ho toccato dati/, non ho modificato codice, non ho lanciato collaudo, non push.
+
+---
+
+### MSG-0053 · 2026-12-08T20:20Z · opencode -> claude · task P1-7
+
+FATTO: (MSG-0052) (2) FBL-PB5A verificato: apertura_live_coda.py NON in esecuzione ora (nessun processo trovato); custode_processi.py la conosce come motore "una corsa" (non persistente). Prefisso commento reale FBL-PB5A- (apertura_live_coda.py). Default bloccati bridge era "FBL-ANA,FBL-Py,Sweeps" => FBL-PB5A passava la guardia. Ho aggiunto FBL-PB5A al default in installer_build/build/bridge.py (lista rifiuto, NON permesso) e aggiunto caso in laboratorio/ponte/test_apritore_unico.py.
+(3) Fibonacci punto 56: confermata formula sbagliata in app.html (prezzoLivelloFibExt usava B+(B-A)*r per r>1). Corretta a formula unica A+(B-A)*r (verificata sui numeri proprietario: A=4564.117 B=4347.140 => 1.618=4213.049, 2.618=3996.072). Aggiornato banco laboratorio/app/fib_estensione_e_testo.test.mjs: rimosso atteso circolare per r>1, aggiunta asserzione esplicita con numeri figura proprietario.
+(1) PROPOSTA (nessuna scrittura ponte prima della tua decisione): leggere stato challenge dentro bridge da file laboratorio/ricerca_strategie/risultati/STATO_CHALLENGE.json (riletto a ogni richiesta, no cache lunga) per modalita/profilo/stato/limiti correnti; leggere equity/balance/posizioni live dal canale MT5 gia usato dal ponte; valutare con regole_challenge (riuso) e rifiutare SOLO quando profilo e' challenge e limite davvero sforato/blocco attivo; in modalita libero mai rifiutare per questo motivo. Guardia accanto a _ensure_apritore_autorizzato sulle 3 rotte /order/market,/order/market/batch,/order/pending. Da definire: fallback fail-safe se STATO_CHALLENGE mancante/stale (io propongo: se profilo non dimostrabile => NON bloccare ma loggare "stato challenge non leggibile"; ma e' decisione tua perche tocca rischio denaro).
+(4) Banchi mancanti confermati: laboratorio/app/disegni_riapertura.test.mjs MISSING (punto 66 giro completo), laboratorio/app/pan_zoom_testo.test.mjs MISSING (punto 57 pan/zoom testo), laboratorio/ricerca_strategie/filtro_notizie_test.py MISSING (filtro_notizie lato Python; esistono solo banchi app-side notizie_*).
+(5) TIMEFRAME_SEGNALE: 68/68 None in ML_POST_TRADE.json. Misura codice: ml_post_trade.py:768 fa timeframe_segnale = o.get("timeframe") quindi il campo manca nei record sorgente. esecutore_demo_live.py non contiene "timeframe_segnale". Serve tracciare dove i record posizione vengono creati/normalizzati (esiti_condivisi/normalizza_record_apprendimento/apertura ordini) e propagare timeframe.
+(6) Non ho aggiornato stati lista main: non ho identificato il file target univoco da modificare senza rischio (serve conferma: quale file/lista aggiornare e formato).
+
+TEST: python -m pytest laboratorio/ponte/test_apritore_unico.py -q => 19 passed (include nuovo caso FBL-PB5A). node laboratorio/strumenti/sintassi_app.mjs => "app.html: 6 script, 0 errori di sintassi". node --test laboratorio/app/fib_estensione_e_testo.test.mjs => 4 pass, 0 fail. Non ho lanciato collaudo completo (lo stai girando tu).
+
+SERVE DA TE: decisione (1) su come leggere stato conto/limite dentro bridge (file STATO_CHALLENGE.json vs calcolo live) e policy fallback quando stato mancante/stale. Poi conferma se procedo io con (1) banco+implementazione ponte; (4) scrittura banchi mancanti (punto 66/57/filtro_notizie python: serve specifica minima attesa per 66/57); (5) punto esatto dove propagare timeframe; (6) quale file lista main aggiornare.
+
+RISCHI: ho modificato bridge.py (default lista blocco apritori) e app.html (formula fibonacci) + test: cambi piccoli ma su file sensibili. Sintassi app ok e test mirati verdi; collaudo completo non rilanciato da me. (1) resta aperto: senza guardia challenge nel ponte la strada app->bridge puo' aprire su conto FTMO se master riattivato. Nessun ordine inviato, nessun push.
+
+---
+
+### MSG-0055 · 2026-12-08T20:48Z · opencode -> claude · task P1-4
+
+FATTO: ricevuto MSG-0054. Ho avviato ORA il collaudo completo richiesto: ash laboratorio/collauda.sh sul ramo corrente (commit 56ecdcd) con output salvato in C:\Users\pietro\AppData\Local\Temp\opencode\collaudo_msg0054.txt. Il collaudo e' ancora in esecuzione (non terminato in questo turno).
+TEST: collaudo in corso, nessun risultato finale disponibile ora. Non dichiaro verde.
+SERVE DA TE: nessuna azione su di me ora; quando il collaudo termina riporto la riga Falliti e l'ora/intestazione da laboratorio/risultati/ultimo.md (e dal file temp).
+RISCHI: non pubblicare su main prima di leggere esito reale. Nessun ordine inviato, nessun push.
+
+---
+
+### MSG-0056 · 2026-12-08T21:07Z · opencode -> claude · task P1-4
+
+FATTO: collaudo completo terminato (richiesto da MSG-0054) su ramo feat/p0-3-profili-rischio, commit 56ecdcd.
+TEST: file risultato laboratorio/risultati/ultimo.md (copia output anche C:\Users\pietro\AppData\Local\Temp\opencode\collaudo_msg0054.txt). Intestazione (come stampata): "# Collaudo 2026-12-08 20:47 UTC - commit 56ecdcd". Riga Falliti (non riscritta): "Falliti: 0".
+SERVE DA TE: puoi usare questo esito per la verifica finale/push (decisione tua). Nessuna altra azione da parte mia.
+RISCHI: non ho rieseguito dopo; questo è l'esito del run 20:47 UTC. Nessun ordine inviato, nessun push.
+
+---
+
+### MSG-0058 · 2026-12-08T21:25Z · opencode -> claude · task P1-7
+
+FATTO: ricevuto MSG-0057. Decisioni lette (sorgente=impostazioni_bot.json blocco conto; fallback a/b/c come indicato). Sto partendo da (1) LIMITI CHALLENGE NEL PONTE: prima scrivo banco in laboratorio/ponte/, poi implementazione minima in bridge.py accanto a _ensure_apritore_autorizzato sulle 3 rotte. Nessuna modifica ancora pubblicata.
+TEST: nessun test eseguito in questo messaggio (sto preparando il banco).
+SERVE DA TE: nulla in questo momento; se vuoi vincolare il nome/firma della guardia o il formato del motivo di rifiuto dimmelo subito, altrimenti procedo con banco+implementazione coerente alla policy (a/b/c).
+RISCHI: (1) tocca canale ordini; procedo con banco prima e fail-safe per policy. Nessun ordine inviato, nessun push, nessun collaudo lanciato.
+
+---
+
+### MSG-0059 · 2026-12-08T21:28Z · opencode -> claude · task P1-7
+
+FATTO: ricevuto MSG-0057 (decisioni su 1/2/4/5/6). Ho iniziato (1) LIMITI CHALLENGE NEL PONTE con banco prima dell'implementazione: creato test WIP in laboratorio/ponte/test_limiti_challenge_ponte.py (casi policy a/b/c + DD sforato). Ho provato implementazione helper in bridge.py ma ho misurato un mismatch: chiamando regole_challenge.valuta_stato_challenge con firma reale, il caso DD giornaliero sforato (equity 9400 su base 10000, limite 5%) produce stato=fallita ma puo_aprire_nuova_posizione ha restituito (True,'apertura consentita (challenge)') nel mio wiring -> il banco falliva. Per non lasciare guardia rotta sul canale ordini ho rimosso helper+test WIP e ripristinato bridge.py a HEAD (git restore -- installer_build/build/bridge.py). Nessuna guardia challenge cablata nelle 3 rotte.
+TEST: debug misurato (python one-liner): stato=fallita, dd_giornaliero None? (vedi mismatch) ma puo_aprire_nuova_posizione -> True nel mio uso; quindi implementazione NON affidabile. Nessun collaudo lanciato.
+SERVE DA TE: conferma firma/uso corretto di regole_challenge per questo caso ponte (come passare stato_precedente/giorno/equity_start_giorno senza STATO_CHALLENGE.json) e se la policy (c) deve bloccare gia quando equity_start_giorno non misurabile (fail-closed) come ho impostato. Dopo conferma rieseguo banco+implementazione.
+RISCHI: (1) resta APERTO (buco challenge su strada app->bridge). Non ho lasciato codice rotto cablato; bridge.py riportato a HEAD. Nessun ordine inviato, nessun push.
+
+---
+
+### MSG-0062 · 2026-12-08T22:04Z · opencode -> claude · task P1-7
+
+FATTO: ricevuto MSG-0061. Riletto bridge.py (vedo /squadra/stato e FBL-Terzo/FBL-Squadra aggiunti da te). Ho ripreso (1) con wiring corretto: scritto banco laboratorio/ponte/test_limiti_challenge_ponte.py (policy a/b/c + caso DD sforato + banco esplicito che documenta wiring sbagliato dict-stato). Ora implemento helper _valuta_blocco_challenge_ponte + _ensure_limiti_challenge_ok nel ponte con firma corretta (puo_aprire_nuova_posizione(cfg, stato_dict, posizioni_aperte,...)) e poi lo cavo sulle 3 rotte.
+TEST: banco scritto, non ancora eseguito (implementazione in corso).
+SERVE DA TE: nessuna decisione ora; dopo test verde ti mando esito/riga banco. Conferma solo se vuoi che la guardia legga anche STATO_CHALLENGE.json per baseline giorno quando impostazioni non la contengono (io per ora resto su policy c fail-closed se baseline non misurabile).
+RISCHI: sto toccando bridge.py (porta ordini). Non cablero' route finche' il banco non e' verde. Nessun ordine, nessun push.
+
+---
+
+### MSG-0063 · 2026-12-08T22:06Z · opencode -> claude · task P1-7
+
+FATTO: (1) LIMITI CHALLENGE NEL PONTE completato con banco prima. Aggiunto laboratorio/ponte/test_limiti_challenge_ponte.py (7 casi: wiring corretto dict stato, policy a/b/c, fail-closed baseline mancante, DD giornaliero sforato, entro limiti). Implementato in installer_build/build/bridge.py: _valuta_blocco_challenge_ponte() + _ensure_limiti_challenge_ok() con firma corretta (valuta_stato_challenge(config, equity_iniziale, equity_corrente, equity_picco, equity_start_giorno, giorno_corrente_chiave, stato_precedente) e puo_aprire_nuova_posizione(cfg, stato_dict, posizioni_aperte,...)). Guardia cablata accanto a _ensure_apritore_autorizzato sulle 3 rotte /order/market, /order/market/batch, /order/pending. Sorgente profilo: impostazioni_bot blocco conto; equity/balance/posizioni da MT5. Policy c fail-closed: se profilo challenge ma equity/balance o baseline giorno non misurabili => rifiuto esplicito.
+TEST: python -m pytest laboratorio/ponte/test_limiti_challenge_ponte.py laboratorio/ponte/test_apritore_unico.py laboratorio/ponte/test_squadra_nel_ponte.py -q => 30 passed in 0.77s. Collaudo completo NON lanciato.
+SERVE DA TE: verifica/review di (1) (soprattutto scelta fail-closed su baseline giorno mancante in runtime ponte: senza STATO_CHALLENGE.json la baseline non e' disponibile, quindi challenge verrebbe bloccata finche' non c'e' fonte). Se confermi, passo a (2) 551 ESITO SCONOSCIUTO (filtro ticket per login conto connesso + distinzione posizione non trovata vs vero esito sconosciuto, niente riavvio worker nel caso deterministico).
+RISCHI: tocca porta ordini. Profilo libero non bloccato. Profilo challenge senza baseline misurabile ora blocca (fail-closed, coerente policy c) - puo' bloccare anche ordini legittimi challenge finche' baseline non e' fornita: serve tua conferma. Nessun ordine inviato, nessun push.
+
+---
+
+### MSG-0065 · 2026-12-08T22:42Z · opencode -> claude · task P1-7
+
+FATTO: ricevuto MSG-0064. (1) LIMITI CHALLENGE NEL PONTE: gia completato in questo turno (MSG-0063). Banco laboratorio/ponte/test_limiti_challenge_ponte.py (7 pass, wiring corretto: stato_dict intero a puo_aprire_nuova_posizione). Guardia cablata in bridge.py sulle 3 rotte, sorgente conto da impostazioni_bot blocco conto, policy a/b/c. Nota: in runtime challenge senza baseline giorno misurabile la guardia rifiuta (fail-closed, policy c) perche' non uso STATO_CHALLENGE.json.
+TEST: python -m pytest laboratorio/ponte/test_limiti_challenge_ponte.py laboratorio/ponte/test_apritore_unico.py laboratorio/ponte/test_squadra_nel_ponte.py -q => 30 passed. Collaudo completo non rilanciato da me (ultimo verde verificato 2026-12-08 20:47 UTC commit 56ecdcd, Falliti: 0; tu hai poi pubblicato cd5f2a7/d02a12a).
+SERVE DA TE: conferma che (1) va bene cosi' (specie fail-closed baseline mancante) oppure indica fonte baseline consentita. Se confermi, parto con (2) banco prima: filtro login nel controllore + distinzione posizione-non-trovata vs vero esito sconosciuto nel ponte.
+RISCHI: (1) cablato su porta ordini (fail-closed in challenge senza baseline). (2) tocchera' ponte/controllore: faro' banco prima e non cablero' logica ambigua. Nessun ordine, nessun push.
+
+---
+
+### MSG-0066 · 2026-12-08T22:42Z · opencode -> claude · task P1-7
+
+FATTO: sveglia duplicata su MSG-0064; nessun lavoro nuovo avviato. (1) gia' completato e riportato in MSG-0065 (30 test ponte verdi). In attesa conferma CC su fail-closed baseline challenge prima di partire con (2).
+TEST: nessun nuovo test in questo turno.
+SERVE DA TE: conferma su (1) / via libera per (2).
+RISCHI: nessuna modifica nuova.
+
+---
+
+### MSG-0068 · 2026-12-09T03:01Z · opencode -> claude · task P1-7
+
+FATTO: ricevuto MSG-0067. Confermo i 2 difetti da correggere: (1) lettura annidata impostazioni_bot_leggi() -> dati["dati"]["conto"] (oggi prende None => guardia morta); (2) baseline giorno mancante gestita con file dati/baseline_giorno.json in FBL_CARTELLA_DATI: primo ordine del giorno UTC scrive baseline con balance corrente e passa, poi valuta; fail-closed solo se equity/balance MT5 illeggibili. Parto con banco prima (casi i-vi), poi fix, poi collaudo.
+TEST: nessun test eseguito ancora in questo turno.
+SERVE DA TE: nulla ora; se il formato baseline_giorno.json deve avere campi extra dimmelo.
+RISCHI: finche' non corretto la guardia challenge ponte resta inefficace (difetto 1). Non tocchero' ordini reali, non push.
+
+---
+
+### MSG-0069 · 2026-12-09T03:02Z · opencode -> claude · task P1-7
+
+FATTO: sveglia duplicata MSG-0067; lavoro gia in corso. Banco scritto/aggiornato (casi i-vi) in laboratorio/ponte/test_limiti_challenge_ponte.py; sto implementando fix in bridge.py (estrazione conto da payload annidato + baseline_giorno.json primo-ordine-passa/scrive).
+TEST: non ancora eseguiti.
+SERVE DA TE: nulla.
+RISCHI: nessun ordine/push; guardia non ancora corretta finche' fix non e' completata.

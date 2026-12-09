@@ -90,3 +90,50 @@ def test_i_ruoli_del_terzo_vietano_tutti_i_conti():
     for nome, prompt in terzo.RUOLI.items():
         assert "NON contare" in prompt, nome
         assert "non e' nel testo" in prompt, nome
+
+
+# ------------------------------------------- nessuno resta inchiodato ad aspettare (9 dic 2026)
+
+def test_consegnare_un_messaggio_sveglia_chi_lo_riceve():
+    """Scrivere nella bacheca NON chiama nessuno: e' un file. Due volte e' costato caro,
+    la seconda quattro ore. La sveglia non puo' essere un passo che qualcuno dimentica."""
+    import squadra
+    assert hasattr(squadra, "_sveglia_destinatario")
+    sorgente = (RADICE / "cervello" / "SQUADRA" / "strumenti" / "squadra.py").read_text(
+        encoding="utf-8")
+    i_consegna = sorgente.index('print("MSG-%04d consegnato')
+    i_sveglia = sorgente.index("sveglia = _sveglia_destinatario")
+    assert i_sveglia > i_consegna, "la sveglia deve seguire la consegna, nella stessa funzione"
+
+
+def test_la_sveglia_non_puo_far_fallire_la_consegna():
+    """Un messaggio consegnato e una sveglia fallita e' un guaio piccolo. Un messaggio perso
+    perche' la sveglia e' esplosa e' un guaio grande."""
+    sorgente = (RADICE / "cervello" / "SQUADRA" / "strumenti" / "squadra.py").read_text(
+        encoding="utf-8")
+    corpo = sorgente[sorgente.index("def _sveglia_destinatario"):]
+    corpo = corpo[:corpo.index("\ndef ", 10)]
+    assert "except Exception" in corpo
+    assert "il messaggio e' comunque consegnato" in corpo
+
+
+def test_la_sentinella_distingue_il_silenzio_dal_via_libera():
+    """Il difetto da cui nasce: un'attesa senza risposta non e' un permesso a proseguire."""
+    sys.path.insert(0, str(RADICE / "cervello" / "SQUADRA" / "strumenti"))
+    import sentinella_risposte as sr
+    r = sr.attendi("claude", secondi=0)
+    assert r["arrivato"] is False
+    assert "non un via libera" in r["motivo"]
+
+
+def test_la_sentinella_vede_il_messaggio_nuovo(tmp_path, monkeypatch):
+    import sentinella_risposte as sr
+    finta = tmp_path / "INBOX-CLAUDE.md"
+    finta.write_text("# INBOX\n\n### MSG-0007 · x\n\ncorpo\n", encoding="utf-8")
+    monkeypatch.setattr(sr, "percorso_casella", lambda per: finta)
+    assert sr.ultimo_numero("claude") == 7
+    finta.write_text(finta.read_text(encoding="utf-8")
+                     + "\n---\n\n### MSG-0008 · y\n\nnuovo\n", encoding="utf-8")
+    r = sr.attendi("claude", secondi=0)   # gia' presente prima della partenza: non e' nuovo
+    assert r["arrivato"] is False
+    assert sr.ultimo_numero("claude") == 8
