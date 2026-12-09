@@ -1,0 +1,80 @@
+# Collaudo MIRATO 2026-12-09 10:56 UTC - commit 2c7d7bd - gruppi: MOTORE APP SQUADRA - saltati: PONTE SEGNALI
+# Non vale per la pubblicazione: il rapporto completo resta in laboratorio/risultati/ultimo.md.
+
+- ✅ sintassi_app (1s)
+- ✅ versione_sw (0s)
+- ✅ versione_app_html (0s)
+- ~ collaudo_lucchetto (saltato: mirato, gruppo PONTE)
+- ~ ponte_python (saltato: mirato, gruppo PONTE)
+- ~ interprete_segnali (saltato: mirato, gruppo SEGNALI)
+- ✅ custode_processi (5s)
+- ✅ sentinella_sistema (1s)
+- ✅ analista_ict_selftest (0s)
+- ✅ posizioni_opposte (1s)
+- ✅ tetto_giornaliero_zero (0s)
+- ✅ impostazioni_bot_nel_motore (2s)
+- ✅ profili_rischio_esecutore (1s)
+- ✅ esiti_condivisi_fonte (1s)
+- ✅ conti_demo_autorizzati (1s)
+- ✅ conto_challenge_impostazioni (0s)
+- ✅ pip_convenzione_uscite (0s)
+- ✅ strategia_nome_incrociato (1s)
+- ✅ costi_uscita_break_even (1s)
+- ✅ ml_esito_posizione_aperta (1s)
+- ✅ squadra_seconda_verifica (2s)
+- ✅ squadra_strumento (4s)
+- ✅ risvegliatore_squadra (0s)
+- ✅ choch_detector (6s)
+- ✅ analista_ict_loop (13s)
+- ✅ motore_apprendimento_selftest (0s)
+- ✅ motore_apprendimento_esecutore (1s)
+- ✅ monitor_live_opportunita (1s)
+- ✅ ponte_analista_opportunita (1s)
+- ✅ una_posizione_per_strategia (1s)
+- ✅ controllo_posizioni (6s)
+- ✅ sizing_rischio (1s)
+- ✅ esecutore_demo_live (2s)
+- ✅ confidenza_progressiva (1s)
+- ✅ regole_challenge (1s)
+- ✅ cervello_decisioni (1s)
+- ✅ normalizza_record_apprendimento (1s)
+- ✅ motorello_appreso_cambia_decisione (1s)
+- ✅ dxy_conferma (1s)
+- ✅ magazzino_candele (2s)
+- ✅ sessioni_mercato (1s)
+- ✅ collaudo_mirato (4s)
+- ✅ app_browser (827s)
+- ⚠️ AVVISO (a) altro conto, conto dichiarato = ["altrui"] | conto locale dopo = "12345"
+- ⚠️ AVVISO (a) trades nel punto di applicazione = ["mio"] | giornale = ["mio"]
+- ⚠️ AVVISO (b) conto dopo il messaggio = "12345" | giornale = ["suo"]
+- ⚠️ AVVISO (b) stesso conto = ["sua"]
+- ⚠️ AVVISO (c) altro conto come parte davvero = ["mia"]
+- ⚠️ AVVISO (d) stesso conto come parte davvero = ["stessa"]
+- ⚠️ AVVISO (e) punto di applicazione, senza cambio conto = ["mia"]
+- ⚠️ AVVISO MT5 collegato sul conto 11111 -> sulGrafico=1 inTabella=1 frecce=2 tag={"mt5Login":"11111","mt5Server":"Broker"}
+- ⚠️ AVVISO MT5 spento del tutto -> sulGrafico=1 inTabella=1 frecce=2 tag={"mt5Login":"11111","mt5Server":"Broker"}
+- ⚠️ AVVISO collegato ma conto non ancora noto (finestra duplicata) -> sulGrafico=0 inTabella=0 frecce=0 tag={}
+- ⚠️ AVVISO conto ignoto -> [] | conto noto -> ["mia"]
+- ⚠️ AVVISO contoNelSalvataggio = null
+- ⚠️ AVVISO costruito.conto = {"vivo":true,"vista":"mt5","mt5":{"login":"68794","server":"Broker-Demo"}}
+- ⚠️ AVVISO dopoCambio = {"posizioni":[],"pendenti":[]}
+- ⚠️ AVVISO dopoRitorno = {"posizioni":["A"],"pendenti":["pA"]}
+- ⚠️ AVVISO duplicata senza conto noto = {"collegato":true,"modo":"live","contoAttivo":null,"tag":{"mt5Login":"68794","mt5Server":"Broker-Demo"},"accountInfo":null,"posizioneAltroConto":false,"posizioneSenzaConto":false,"tradeAltroConto":false,"tradeSenzaConto":false}
+- ⚠️ AVVISO duplicata via flusso reale = {"connesso":false,"tag":{}}
+- ⚠️ AVVISO fraFinestre = ["reale","sim"]
+- ⚠️ AVVISO grafico scollegato, posizioni sincronizzate (mt5MonitorOnly) -> sulGrafico=1 inTabella=1 frecce=2 tag={"mt5Login":"11111","mt5Server":"Broker"}
+- ⚠️ AVVISO ponte su un altro conto = {"tagCheCredevamo":"11111","posizioni":[{"id":"mia","ticket":111,"tag":"11111"}],"contiDiversiInLista":1,"sulGrafico":1,"inTabella":1}
+- ⚠️ AVVISO posizioni viste = {"conLogin":true,"altroLogin":false,"senzaLogin":false,"simulata":false}
+- ⚠️ AVVISO primo = {"parcheggiate":2,"riprese":0}
+- ⚠️ AVVISO rilettura fuori dal Live = {"prima":true,"subito":false,"forzata":true,"dopoForzata":false}
+- ⚠️ AVVISO salvate = ["sim"]  pendenti salvati = []
+- ⚠️ AVVISO secondo = {"parcheggiate":1,"riprese":2}
+- ⚠️ AVVISO spedito.conto   = {"vivo":true,"vista":"mt5","mt5":{"login":"68794","server":"Broker-Demo"}}
+- ⚠️ AVVISO tabella MT5 collegato sul conto 11111 -> 1🔴 Live 🖥️ 👤 Manuale 💱 ForexEURUSD11:35BUY1.09885———0.10–1.09048-76,77 €Vai a GraficoSelezionaBEChiudi
+- ⚠️ AVVISO tabella MT5 spento del tutto -> 1🔴 Live 🖥️◻ 👤 Manuale 💱 ForexEURUSD11:35BUY1.09885———0.10–1.09048-76,77 €Vai a GraficoSelezionaBEChiudi
+- ⚠️ AVVISO tabella collegato ma conto non ancora noto (finestra duplicata) -> 
+- ⚠️ AVVISO tabella grafico scollegato, posizioni sincronizzate (mt5MonitorOnly) -> 1🔴 Live 🖥️ 👤 Manuale 💱 ForexEURUSD11:35BUY1.09885———0.10–1.09048-76,77 €Vai a GraficoSelezionaBEChiudi
+- ⚠️ AVVISO tetto dopo riapertura = {"totale":3000,"tetto":3000,"dettaglio":{"grafico":3000}} | si puo scrivere = false | salvato dopo una scrittura = 3000
+- ⚠️ AVVISO trade visti = {"senzaLogin":false,"conLogin":true,"altro":false,"simulato":false}
+
+Falliti: 0

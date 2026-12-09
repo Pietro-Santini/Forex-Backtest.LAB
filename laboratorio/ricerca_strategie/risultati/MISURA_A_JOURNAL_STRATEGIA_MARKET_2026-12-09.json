@@ -1,0 +1,215 @@
+[
+  {
+    "file": "laboratorio/ricerca_strategie/risultati/REGISTRO_TRADE_LIVE.json",
+    "N_record_trade_like": 0,
+    "market": 0,
+    "empty_or_missing": 0,
+    "other_non_empty": 0,
+    "winner_key_for_market": [],
+    "market_by_asset": [],
+    "market_by_date": [],
+    "empty_by_asset_top": [],
+    "empty_by_date_top": [],
+    "top_other_values": [],
+    "samples_market": []
+  },
+  {
+    "file": "laboratorio/ricerca_strategie/risultati/ML_POST_TRADE.json",
+    "N_record_trade_like": 76,
+    "market": 0,
+    "empty_or_missing": 76,
+    "other_non_empty": 0,
+    "winner_key_for_market": [
+      [
+        "(nessuna chiave trovata)",
+        76
+      ]
+    ],
+    "market_by_asset": [],
+    "market_by_date": [],
+    "empty_by_asset_top": [
+      [
+        "XAUUSD",
+        37
+      ],
+      [
+        "XAGUSD",
+        23
+      ],
+      [
+        "USDJPY",
+        8
+      ],
+      [
+        "EURUSD",
+        5
+      ],
+      [
+        "GBPUSD",
+        3
+      ]
+    ],
+    "empty_by_date_top": [
+      [
+        "(senza_data)",
+        76
+      ]
+    ],
+    "top_other_values": [],
+    "samples_market": []
+  },
+  {
+    "file": "laboratorio/ricerca_strategie/risultati/ESITI_TRADE_CONDIVISI.json",
+    "N_record_trade_like": 0,
+    "market": 0,
+    "empty_or_missing": 0,
+    "other_non_empty": 0,
+    "winner_key_for_market": [],
+    "market_by_asset": [],
+    "market_by_date": [],
+    "empty_by_asset_top": [],
+    "empty_by_date_top": [],
+    "top_other_values": [],
+    "samples_market": []
+  },
+  {
+    "file": "laboratorio/ricerca_strategie/risultati/ESITI_POST.jsonl",
+    "N_record_trade_like": 71,
+    "market": 0,
+    "empty_or_missing": 71,
+    "other_non_empty": 0,
+    "winner_key_for_market": [
+      [
+        "(nessuna chiave trovata)",
+        71
+      ]
+    ],
+    "market_by_asset": [],
+    "market_by_date": [],
+    "empty_by_asset_top": [
+      [
+        "XAUUSD",
+        36
+      ],
+      [
+        "XAGUSD",
+        23
+      ],
+      [
+        "USDJPY",
+        8
+      ],
+      [
+        "EURUSD",
+        3
+      ],
+      [
+        "GBPUSD",
+        1
+      ]
+    ],
+    "empty_by_date_top": [
+      [
+        "(senza_data)",
+        71
+      ]
+    ],
+    "top_other_values": [],
+    "samples_market": []
+  },
+  {
+    "file": "laboratorio/ricerca_strategie/risultati/STORICO_BROKER_METAQUOTES_RAW_2026-12-09.json",
+    "N_record_trade_like": 816,
+    "market": 0,
+    "empty_or_missing": 816,
+    "other_non_empty": 0,
+    "winner_key_for_market": [
+      [
+        "(nessuna chiave trovata)",
+        816
+      ]
+    ],
+    "market_by_asset": [],
+    "market_by_date": [],
+    "empty_by_asset_top": [
+      [
+        "XAUUSD",
+        529
+      ],
+      [
+        "XAGUSD",
+        150
+      ],
+      [
+        "USDJPY",
+        61
+      ],
+      [
+        "GBPUSD",
+        48
+      ],
+      [
+        "EURUSD",
+        28
+      ]
+    ],
+    "empty_by_date_top": [
+      [
+        "2026-12-02",
+        195
+      ],
+      [
+        "2026-12-04",
+        172
+      ],
+      [
+        "2026-11-30",
+        136
+      ],
+      [
+        "2026-12-01",
+        125
+      ],
+      [
+        "2026-12-07",
+        71
+      ],
+      [
+        "2026-12-08",
+        52
+      ],
+      [
+        "2026-12-03",
+        34
+      ],
+      [
+        "2026-11-27",
+        17
+      ],
+      [
+        "2026-12-09",
+        6
+      ],
+      [
+        "2026-11-29",
+        4
+      ]
+    ],
+    "top_other_values": [],
+    "samples_market": []
+  },
+  {
+    "file": "cervello/BACKUP-LOCALE-2026-12-08-rimanenti/REGISTRO_TRADE_LIVE.json",
+    "N_record_trade_like": 0,
+    "market": 0,
+    "empty_or_missing": 0,
+    "other_non_empty": 0,
+    "winner_key_for_market": [],
+    "market_by_asset": [],
+    "market_by_date": [],
+    "empty_by_asset_top": [],
+    "empty_by_date_top": [],
+    "top_other_values": [],
+    "samples_market": []
+  }
+]

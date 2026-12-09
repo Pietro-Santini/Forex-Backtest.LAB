@@ -232,6 +232,9 @@ if [ "$VELOCE" -eq 0 ]; then
   # esattamente sull apertura. Misurato l 8 dicembre 2026: 421 decisioni di chiusura contro
   # 5 break-even e 6 trailing in un giorno.
   passo pip_convenzione_uscite "$PY" -m pytest -q laboratorio/ricerca_strategie/pip_convenzione_uscite_test.py
+  # Il nome della strategia deve essere lo STESSO da tutte e due le implementazioni (app e
+  # Python): e' il banco che impedisce al difetto "market" di tornare. Vedi il file.
+  passo strategia_nome_incrociato "$PY" -m pytest -q laboratorio/ricerca_strategie/strategia_nome_incrociato_test.py
   # Il break-even che non chiude piu a zero euro: il pareggio NETTO copre la commissione
   # misurata (XAUUSD 5,18 pip, dove il margine vecchio era 0,1 pip) e sopra quello sta un
   # guadagno dichiarato. La valuta di QUOTAZIONE decide il cambio: su USDJPY sbagliarla

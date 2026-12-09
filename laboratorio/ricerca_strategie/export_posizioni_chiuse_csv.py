@@ -15,6 +15,16 @@ from typing import Any
 
 ND = "dato non disponibile"
 
+try:
+    from strategia_nome import etichetta_strategia, risolvi_strategia_info
+except Exception:
+    # fallback: import relativo se eseguito da root repo
+    try:
+        from laboratorio.ricerca_strategie.strategia_nome import etichetta_strategia, risolvi_strategia_info
+    except Exception:
+        etichetta_strategia = None
+        risolvi_strategia_info = None
+
 # Colonne richieste dal punto + colonne utili per audit.
 COLONNE = [
     "ticket",
@@ -26,6 +36,7 @@ COLONNE = [
     "sessione",
     "confidenza",
     "tecnica",
+    "origine",
     "motivo_apertura",
     "entry",
     "sl",
@@ -97,15 +108,24 @@ def riga_csv(pos: dict[str, Any]) -> dict[str, Any]:
         pnl = pos.get("pnl")
     pnl = _nd(pnl)
 
-    # strategia: non fidarsi di "dato non disponibile" come stringa truthy; scendi nel dict.
-    tecnica = pos.get("tecnica")
-    if tecnica in (None, "", ND):
-        strat = pos.get("strategia")
-        if isinstance(strat, dict):
-            tecnica = strat.get("nome_formazione") or strat.get("tecnica") or strat.get("name")
-        elif isinstance(strat, str):
-            tecnica = strat
-    tecnica = _nd(tecnica)
+    # strategia: REGOLA UNICA (MSG-0104/0106/0108) - nome strategia != origine.
+    # Rifiuta tipi ordine (market/...) e marcatori manuale (origine, non nome).
+    # Se mancante: motivo esplicito (non determinabile / manuale).
+    info = risolvi_strategia_info(pos) if risolvi_strategia_info else None
+    if info is not None:
+        tecnica = info["nome"] if info["nome"] else etichetta_strategia(pos)
+        origine = info.get("origine") or ""
+    else:
+        # fallback legacy (non dovrebbe accadere)
+        tecnica = pos.get("tecnica")
+        if tecnica in (None, "", ND):
+            strat = pos.get("strategia")
+            if isinstance(strat, dict):
+                tecnica = strat.get("nome_formazione") or strat.get("tecnica") or strat.get("name")
+            elif isinstance(strat, str):
+                tecnica = strat
+        tecnica = _nd(tecnica)
+        origine = ""
 
     motivo_chiusura = pos.get("motivo_chiusura")
     if motivo_chiusura in (None, "", ND):
@@ -126,6 +146,7 @@ def riga_csv(pos: dict[str, Any]) -> dict[str, Any]:
         "sessione": _nd(pos.get("sessione")),
         "confidenza": _nd(pos.get("confidenza")),
         "tecnica": tecnica,
+        "origine": _nd(origine) if origine else ND,
         "motivo_apertura": motivo,
         "entry": _nd(pos.get("entry") or pos.get("ingresso") or pos.get("prezzo_apertura")),
         "sl": _nd(pos.get("sl")),

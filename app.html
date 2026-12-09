@@ -36693,23 +36693,59 @@ function fblUnisciRigaMt5(dest,src){
 // Ritorna {riga,aggiunta}: 'riga' e' quella da usare d'ora in poi (la nuova appena scritta, o
 // la vecchia aggiornata), 'aggiunta' dice se e' finita DAVVERO nel Journal - cosi' chi chiama
 // non conta due volte lo stesso profitto nell'equity curve.
-// v2.2.143 — IL CAMPO "Strategia" DEL TRADE JOURNAL VIENE RIEMPITO DAL SEGNALE.
-// Il select e il salvataggio esistono gia' (vedi journalStrategySelect e il listener change):
-// qui si valorizza il campo quando il trade nasce, con il NOME REALE dichiarato nei dati del
-// segnale. Nessun nome fabbricato: se non c'e', il campo resta vuoto e si dice «dato non
-// disponibile». Una scelta gia' fatta a mano NON viene mai sovrascritta.
-const FBL_STRATEGIA_CAMPI=['strategy','strategiaNome','strategia','nomeStrategia','nomeRegola',
-  'nome','nome_formazione','regola','formazione','nomeFormazione','bosNome'];
+// v2.2.143+ — REGOLA UNICA STRATEGIA (MSG-0104/0106/0108).
+// Due fatti distinti: NOME strategia (o '') e ORIGINE apertura (manuale/bot/sala_segnali/ponte/'').
+// Precedenza nome: strategy,strategiaNome,strategia,nomeStrategia,nomeRegola,nome_formazione,regola,bosNome,nomeFormazione.
+// Rifiutati come nome: tipi ordine (market/limit/stop/...) e marcatori manuale (Manuale/manual) che sono ORIGINE.
+// Se strategia e' un dict (ML_POST_TRADE) si legge nome_formazione/tecnica/name dentro.
+// Nessun nome inventato. Una scelta gia' fatta a mano NON viene mai sovrascritta.
+// Ordine storico INTATTO: vedi la nota in laboratorio/ricerca_strategie/strategia_nome.py.
+// 'nome' porta il nome LEGGIBILE della strategia nei segnali del canale ombra; a difendere la
+// colonna dai tipi di ordine ci pensa FBL_STRATEGIA_TIPO_ORDINE, non l'ordine delle chiavi.
+const FBL_STRATEGIA_CAMPI=['strategy','strategiaNome','strategia','nomeStrategia','nomeRegola','nome',
+  'nome_formazione','regola','formazione','nomeFormazione','bosNome'];
+const FBL_STRATEGIA_TIPO_ORDINE={'market':1,'market_execution':1,'limit':1,'stop':1,'stop_limit':1,'stop limit':1,'stoplimit':1,'instant':1,'pending':1,'buy':1,'sell':1,'buy_limit':1,'sell_limit':1,'buy_stop':1,'sell_stop':1,'ordine':1,'order':1};
+// Parole contenitore: non sono nomi di strategia da nessuna chiave. La difesa della colonna
+// sta QUI, nei valori, non nell'ordine delle chiavi: vedi la nota sopra FBL_STRATEGIA_CAMPI.
+const FBL_STRATEGIA_GENERICI={'setup':1,'segnale':1,'signal':1,'trade':1,'operazione':1,'posizione':1,'position':1,'strategia':1,'strategy':1,'regola':1,'rule':1,'formazione':1,'formation':1,'nome':1,'name':1};
+const FBL_STRATEGIA_ORIGINE_MANUALE={'manuale':1,'manual':1,'manually':1,'manual trade':1,'manual_trade':1};
+const FBL_STRATEGIA_ND={'dato non disponibile':1,'n/a':1,'na':1,'none':1,'null':1,'non disponibile':1,'unknown':1,'non attribuita':1,'non_attribuita':1,'-':1,'--':1,'---':1};
+function _fblStrNorm(v){ return String(v==null?'':v).trim(); }
+function _fblStrRifiutatoNome(s){ const lo=s.toLowerCase(); return !!(FBL_STRATEGIA_ND[lo]||FBL_STRATEGIA_TIPO_ORDINE[lo]||FBL_STRATEGIA_GENERICI[lo]||FBL_STRATEGIA_ORIGINE_MANUALE[lo]); }
+function _fblStrDaDict(v){
+  const ks=['nome_formazione','tecnica','name','nomeStrategia','strategy','strategiaNome'];
+  for(const k of ks){ const s=_fblStrNorm(v&&v[k]); if(s&&!_fblStrRifiutatoNome(s)) return s; }
+  return '';
+}
+function fblJournalOrigineStrategia(fonte, profondita){
+  if(!fonte||typeof fonte!=='object'||profondita>3)return '';
+  const campi=['origine','origin','source','fonte_apertura','fonte'];
+  for(const k of campi){ const s=_fblStrNorm(fonte[k]).toLowerCase(); if(FBL_STRATEGIA_ORIGINE_MANUALE[s]) return 'manuale';
+    if(s==='bot'||s==='ea'||s==='robot'||s==='algo'||s==='algoritmo'||s==='demo'||s==='demo_sale') return 'bot';
+    if(s==='sala_segnali'||s==='sala segnali'||s==='signal_room'||s==='sala'||s==='segnali') return 'sala_segnali';
+    if(s==='ponte'||s==='bridge'||s==='copy'||s==='copytrade') return 'ponte'; }
+  for(const k of ['nome','nomeFormazione','formazione']){ const v=fonte[k]; if(v!=null&&typeof v!=='object'){ if(FBL_STRATEGIA_ORIGINE_MANUALE[_fblStrNorm(v).toLowerCase()]) return 'manuale'; } }
+  if(fonte.tgAMano===true){ if(fonte.tgSala||fonte.tgGruppo||fonte.tgSegnaleId) return 'sala_segnali'; return 'manuale'; }
+  if(fonte.tgSala||fonte.tgGruppo||fonte.tgSegnaleId) return 'sala_segnali';
+  const magic=fonte.mt5Magic!=null?fonte.mt5Magic:fonte.magic;
+  if(magic!=null){ const m=Number(magic); if(Number.isFinite(m)&&m!==0) return 'bot'; }
+  for(const k of ['segnale','meta','signal']){ const vv=fonte[k]; if(vv&&typeof vv==='object'){ const o=fblJournalOrigineStrategia(vv,(profondita||0)+1); if(o) return o; } }
+  return '';
+}
 function fblJournalNomeStrategia(fonte, profondita){
   if(!fonte||typeof fonte!=='object'||profondita>3)return '';
   for(const k of FBL_STRATEGIA_CAMPI){
     const v=fonte[k];
+    if(v!=null&&typeof v==='object'&&!Array.isArray(v)){
+      if(k==='strategia'){ const s=_fblStrDaDict(v); if(s) return s; }
+      continue;
+    }
     if(v!=null&&typeof v!=='object'){
-      const s=String(v).trim();
-      if(s)return s;
+      const s=_fblStrNorm(v);
+      if(s&&!_fblStrRifiutatoNome(s))return s;
     }
   }
-  for(const k of ['segnale','meta']){
+  for(const k of ['segnale','meta','signal']){
     if(fonte[k]&&typeof fonte[k]==='object'){
       const n=fblJournalNomeStrategia(fonte[k],(profondita||0)+1);
       if(n)return n;
@@ -36737,18 +36773,37 @@ function fblJournalNomeStrategia(fonte, profondita){
   } }catch(e){}
   return '';
 }
+function fblJournalStrategiaInfo(fonte){
+  const nome=fblJournalNomeStrategia(fonte||{},0);
+  const origine=fblJournalOrigineStrategia(fonte||{},0);
+  let motivo='';
+  if(!nome){ if(origine==='manuale') motivo='origine manuale, nessun nome formazione registrato';
+    else if(origine) motivo='origine '+origine+', nessun nome formazione registrato';
+    else motivo='nessun campo strategia riconosciuto nei dati'; }
+  return {nome:nome,origine:origine,motivo_mancante:motivo};
+}
+function fblJournalEtichettaStrategia(fonte){
+  const info=fblJournalStrategiaInfo(fonte||{});
+  if(info.nome) return info.nome;
+  if(info.origine==='manuale') return 'Manuale (apertura a mano)';
+  if(info.origine) return 'non determinabile ('+info.origine+')';
+  return 'dato non disponibile';
+}
 function fblJournalAssegnaStrategia(dest,fonte){
   if(!dest||typeof dest!=='object')return dest;
   // REGOLA DI PRECEDENZA: se l utente ha gia' scelto, quella scelta e' definitiva.
   if(dest.strategy!=null&&String(dest.strategy).trim())return dest;
-  const nome=fblJournalNomeStrategia(fonte||dest,0);
-  if(nome){
-    dest.strategy=nome;
-    try{ if(!tradeStrategies.includes(nome)){ tradeStrategies.push(nome); journalStrategyOptionsDirty=true; } }catch(e){}
+  const info=fblJournalStrategiaInfo(fonte||dest);
+  if(info.nome){
+    dest.strategy=info.nome;
+    try{ if(!tradeStrategies.includes(info.nome)){ tradeStrategies.push(info.nome); journalStrategyOptionsDirty=true; } }catch(e){}
   }else{
-    // Nessun nome nei dati: campo vuoto e dichiarazione esplicita, mai "Senza strategia".
+    // Nessun nome nei dati: campo vuoto e dichiarazione esplicita, mai nome inventato.
+    // "Manuale" e' ORIGINE (non strategia): la si mostra a parte, non come nome.
     dest.strategy='';
     dest.strategyNota='dato non disponibile';
+    dest.strategyMotivo=info.motivo_mancante||'non determinabile';
+    if(info.origine && !dest.origine) dest.origine=info.origine;
   }
   try{ scheduleSave(); }catch(e){}
   return dest;
