@@ -664,11 +664,35 @@ riassunto.
 
 # BLOCCO F — IL MATERIALE ICT DA INSTAGRAM
 
-- **F.1** 59 post estratti, schedati in `cervello/SQUADRA/dal-terzo/ict/`. **Sono proposte.**
-- **F.2** **19 post ancora da scaricare**: serve l'accesso a Instagram del proprietario. Fermo
-  su di lui.
-- **F.3** Da scheda a **regola misurabile**: ogni concetto diventa una condizione calcolabile
-  sui dati che abbiamo, con il suo numero fuori campione. Alimenta A17.
+**Stato misurato il 9 dicembre 2026** (misurato, non ricordato):
+
+- Il profilo @ict dichiara **139 post**. Indice: `cervello/ICT-STUDIO/INDICE-COMPLETO-GRIGLIA.md`.
+- **88 file OCR** in `cervello/ICT-STUDIO/ocr/`, **59 schede** in
+  `cervello/SQUADRA/dal-terzo/ict/`. **Sono proposte, non regole.**
+- **`ict_ondata.py` trova ZERO post da fare**: il terzo ha finito il materiale che ha.
+- Restano circa **71 DA LEGGERE** e **11 PARZIALI** (slide non leggibili senza OCR). I conteggi
+  esatti vanno rifatti riga per riga **con Python**. (La cifra «19 post rimasti» che avevo
+  scritto prima era sbagliata.)
+
+**LA CATENA, e chi puo' fare cosa** — la distinzione che conta:
+
+1. **Estrazione da Instagram: la fa un BROWSER, non il terzo.** Il terzo (FreeLLMAPI) e' un
+   router di testo locale: **non ha un browser e non puo' aprire Instagram**. Il browser lo
+   guida Claude in Chrome, dove il proprietario e' gia' collegato al suo account. **Nessuno
+   della squadra inserisce credenziali**: se serve un accesso, lo fa lui. Non si aggirano
+   blocchi ne' limiti di frequenza: se Instagram rallenta, si va piu' piano e si scrive.
+2. **Dal testo alla scheda: questo il terzo lo fa da solo**, ed e' esattamente il lavoro di
+   lingua che gli si puo' dare: `ict_ondata.py --paralleli 4`, un agente per post. Due schede
+   per ondata si verificano **contro il testo OCR da cui vengono**, perche' una scheda che dice
+   cose non presenti nel testo e' peggio di nessuna scheda.
+3. **Dalla scheda alla regola misurabile: NON il terzo.** Una regola e' una condizione
+   calcolabile sui dati che abbiamo davvero, con timeframe, invalidazione e numero fuori
+   campione. Quello che non si puo' calcolare oggi va dichiarato **NON CALCOLABILE**, non
+   spacciato per pronto. File: `cervello/ICT-STUDIO/REGOLE-OPERATIVE-ESTRATTE.md`.
+4. **Consegna all'analista**: `cervello/ICT-STUDIO/INDICE-CONCETTI-PER-ANALISTA.md`. Alimenta
+   **A17**. La consegna e' il documento: il codice dell'analista non si tocca in questo ramo.
+
+**Dove gira:** ramo separato `ict-estrazione`, in parallelo al blocco A. Non pubblica su `main`.
 
 ---
 
