@@ -671,6 +671,51 @@ struttura · che la chiusura anticipata per invalidazione avvenga davvero · che
 pendente venga **cancellato da solo** quando la struttura cade (A11) · che la guardia rifiuti
 l'ordine che sforerebbe il 5% giornaliero (B.2).
 
+### B-TEST.5 — IL TETTO SCRITTO PRIMA, e la misura del 9 dicembre alle 06:00
+
+Il proprietario ha chiesto (9 dicembre): «apriamo il conto meta quotes e facciamo continuare al
+bot le aperture automatiche almeno abbiamo sempre piu' materiale su dove fare analisi piu'
+mirata con piu' dati e dettagli». Il motivo e' giusto: A1 ha bisogno di casi. Ma lo stato
+misurato dice che **oggi non si puo' accendere**, e dice anche esattamente cosa manca.
+
+**Misurato con `curl -s http://127.0.0.1:8000/health` (sola lettura, come impone la regola):**
+
+| Cosa | Valore letto | Serve |
+|---|---|---|
+| Conto collegato | **FTMO 1515430247**, FTMO-Demo | MetaQuotes 10013846026 |
+| Guardia challenge | `attiva: false`, `limiti_attivi: {}` | `attiva: true` coi limiti pieni |
+| Versione servita | 2.2.206 (`copia aggiornata`) | 2.2.207, che contiene la guardia |
+| Posizioni aperte | 5 | sotto il tetto, con spazio |
+| `master` | `false` | `true`, ma solo dopo il resto |
+
+**Accendere adesso vorrebbe dire aperture automatiche sulla challenge FTMO con nessun limite
+armato.** E' la combinazione peggiore possibile: il 5% giornaliero chiude il conto e nel ponte
+in esecuzione non c'e' niente che lo fermi.
+
+**I due passi che solo il proprietario puo' fare**, e non per formalita': la sua regola del 19
+novembre 2026 lo vieta agli agenti — «il programma deve continuare a girare senza essere
+riavviato. Sono io che pigio il pulsante aggiorna, non tu».
+
+1. **Aggiornare l'app** col suo pulsante: porta l'installazione da 2.2.206 a 2.2.207, cioe'
+   porta dentro il codice della guardia. Poi il riavvio la arma.
+2. **Collegare il conto MetaQuotes** in MT5: la password e' sua e nessun agente la inserisce.
+
+**Dopo quei due passi, e solo allora**, questo e' il tetto da rispettare per le aperture
+automatiche di raccolta dati:
+
+- **Solo MetaQuotes.** Verificato in `/health` che `mt5_account.login` sia 10013846026 **prima**
+  di mettere `master: true`. Se dice ancora 1515430247, non si accende.
+- **Rischio 0,5% per operazione**, anche se il conto e' libero: i dati devono somigliare a
+  quelli del conto prop, altrimenti A1 misura un sistema che non useremo.
+- **Massimo 5 posizioni aperte insieme**, come adesso.
+- **Un giro di raccolta alla volta, dichiarato**: data di inizio, asset ammessi, e un controllo
+  ogni giorno su quante operazioni sono entrate e con che esito.
+- **Le distanze minime di A15 valgono subito.** Raccogliere altre operazioni con SL e TP a pochi
+  pip dall'entrata non produce materiale: produce rumore, e peggiora la media che stiamo
+  cercando di capire.
+- **Si spegne** (`master: false`) se in un giorno entrano piu' operazioni del previsto, se
+  compare un'apertura senza motivo registrato, o se il proprietario lo dice.
+
 **Chi:** Claude Code decide e verifica, OpenCode misura. **Nessuno apre niente prima del
 cancello.**
 
