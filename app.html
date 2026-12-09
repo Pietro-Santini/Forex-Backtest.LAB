@@ -15088,7 +15088,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.209';
+const FBL_VERSIONE='2.2.210';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -28330,7 +28330,10 @@ let fblSezioniDraw={};
 // ridisegno si ri-scansionavano fino a 12000 candele per ricalcolare le stesse zone.
 // Le zone dipendono solo da asset, timeframe, soglia, finestra e contenuto del footprint:
 // se nulla di questo cambia, il risultato di prima si riusa e il disegno torna veloce.
-let _zonePrintCacheKey=null, _zonePrintCacheVal=null;      // nome della sezione -> ms accumulati
+// Cache delle fasce a buco di contratti: chiave (senza la lunghezza dei dati) + fasce
+// gia' costruite + builtTo (indice dell'ultima candela vista). Globale (non dentro draw())
+// perche' deve sopravvivere a ogni ridisegno, non solo essere letta li' dentro.
+let _zonePrintCache=null;
 let fblCronoSezioni=false;  // spento di default: il disegno di tutti i giorni non paga niente
 function fblSezFine(nome,t0){
  const ora=performance.now();
@@ -30988,30 +30991,52 @@ function draw(){
    // LE FASCE NON DIPENDONO PIU' DALLA VISTA (richiesto del proprietario, 9 dicembre 2026).
  // Misurato: calcolarle "sulla finestra visibile" le faceva nascere, morire e ricomparire a ogni
  // spostamento e a ogni zoom — 30 fasce su 30 cambiavano a ogni passo, e una fascia viva fuori dal
- // blocco scelto spariva del tutto. Adesso l'insieme si calcola UNA SOLA VOLTA sull'intera serie
- // disponibile, si ricorda a INDICE DI CANDELA ASSOLUTO (come fanno le zone degli indicatori) e si
- // trasforma in pixel solo quando si disegna: spostarsi e zoomare NON cambiano quali fasce
- // esistono, cambiano solo quale pezzo di fascia si vede.
+ // blocco scelto spariva del tutto. Adesso l'insieme si calcola a INDICE DI CANDELA ASSOLUTO
+ // (come fanno le zone degli indicatori) e si trasforma in pixel solo quando si disegna:
+ // spostarsi e zoomare NON cambiano quali fasce esistono, cambiano solo quale pezzo si vede.
+ // COME TENGONO LE ZONE DEGLI INDICATORI (cure builtTo): una chiave che NON contiene la lunghezza
+ // dei dati, piu' l'indice dell'ultima candela gia' costruita. Misurato: con rows.length nella
+ // chiave, ogni candela nuova (dati vivi) invalidava tutto e rifaceva ~400 ms nello stesso
+ // fotogramma (383 ms al backfill massimo di 10.080 candele). Ora le candele nuove costruiscono
+ // solo le fasce nuove (misurato: sort+taglio 1,7 ms).
  const _chiaveZona=[currentAssetKey||'',currentTF,_footprintImbMinRows,_footprintImbMax,
-   'fisse-v1',rows.length,footprintVersione].join('|');
- let zones=_zonePrintCacheKey===_chiaveZona?_zonePrintCacheVal:null;
- if(zones===null){
-   const _zoneEntries=[];
-   for(let absIdx=0;absIdx<rows.length;absIdx++){
+   'fisse-v2',footprintVersione].join('|');
+ if(!_zonePrintCache||_zonePrintCache.chiave!==_chiaveZona){
+   _zonePrintCache={chiave:_chiaveZona, zones:[], builtTo:0};
+ }
+ const _cacheZona=_zonePrintCache;
+ const _quanteCandele=rows.length;
+ if(_cacheZona.builtTo<_quanteCandele){
+   // 1) le candele che non sono ancora state viste.
+   const _nuoveEntries=[];
+   for(let absIdx=_cacheZona.builtTo;absIdx<_quanteCandele;absIdx++){
      const r=rows[absIdx];
      if(!r)continue;
      const real=footprintByBucket[footprintBucketStart(parseDateTime(r.date))];
-     _zoneEntries.push({r,barStart:absIdx,barEnd:absIdx,
+     _nuoveEntries.push({r,barStart:absIdx,barEnd:absIdx,
        fpAR:(real&&Object.keys(real.rows).length)?real:null});
    }
-   zones=footprintBuildZeroPrintZones(_zoneEntries,_footprintImbMinRows);
+   // 2) le fasce vecchie ancora APERTE (il prezzo non e' mai tornato dentro) si allargano con le
+   //    candele nuove: una fascia aperta ieri arriva fino a oggi, non si ferma a ieri.
+   for(const z of _cacheZona.zones){
+     if(z.mitigated)continue;
+     for(const e of _nuoveEntries){
+       if(!e.fpAR)continue;
+       if(e.r.low<=z.hiPrice&&e.r.high>=z.loPrice){ z.barEnd=e.barEnd; z.mitigated=true; break; }
+       z.barEnd=e.barEnd;
+     }
+   }
+   // 3) le fasce delle candele nuove, unite a quelle vecchie.
+   const _nuove=footprintBuildZeroPrintZones(_nuoveEntries,_footprintImbMinRows);
+   _cacheZona.zones=_cacheZona.zones.concat(_nuove);
    // Il tetto si applica sull'insieme STABILE: prima le fasce con piu' righe, e a parita' di
    // righe la piu' recente (la piu' giovane). Mai "le prime N della finestra visibile", che
    // rendeva il taglio un blocco di candele che scorreva con la vista.
-   zones.sort((a,b)=>(b.count-a.count)||(b.barStart-a.barStart));
-   if(zones.length>_footprintImbMax)zones=zones.slice(0,_footprintImbMax);
-   _zonePrintCacheKey=_chiaveZona; _zonePrintCacheVal=zones;
+   _cacheZona.zones.sort((a,b)=>(b.count-a.count)||(b.barStart-a.barStart));
+   if(_cacheZona.zones.length>_footprintImbMax)_cacheZona.zones=_cacheZona.zones.slice(0,_footprintImbMax);
+   _cacheZona.builtTo=_quanteCandele;
  }
+ const zones=_cacheZona.zones;
  ctx.save();
  ctx.globalAlpha=_footprintImbAlpha;
  ctx.fillStyle=_footprintImbColor;
