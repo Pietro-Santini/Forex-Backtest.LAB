@@ -307,6 +307,9 @@ def calcola_mfe_mae_m1(
     if t_close < t_open:
         base["motivo"] = "finestra non valida: timeClose precedente a timeOpen"
         return base
+    if t_close == t_open:
+        base["motivo"] = "durata zero: nessun intervallo da misurare (open==close stesso secondo)"
+        return base
 
     candele_vita = _filtra_candele_vita_trade(candele or [], t_open, t_close)
     base["candele_n_filtrate_vita_trade"] = len(candele_vita)

@@ -3853,7 +3853,7 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
              <div class="fbOptRow" style="flex-wrap:wrap;row-gap:8px">
                <label style="flex:1 1 100%;min-width:150px"><input type="checkbox" id="footprintImbalanceEnabled"> Evidenzia zone a buco di contratti (zero print)</label>
                <span style="display:inline-flex;align-items:center;gap:5px">Righe minime <input id="footprintImbalanceMinRows" type="number" min="1" max="20" step="1" value="1" style="width:50px"></span>
-               <span style="display:inline-flex;align-items:center;gap:5px">Max zone in vista <input id="footprintImbalanceMaxRects" type="number" min="1" max="30" step="1" value="8" style="width:50px"></span>
+               <span style="display:inline-flex;align-items:center;gap:5px">Max zone in vista <input id="footprintImbalanceMaxRects" type="number" min="1" max="500" step="1" value="8" style="width:50px"></span>
                <span style="display:inline-flex;align-items:center;gap:5px">Colore <input id="footprintImbalanceColor" type="color" class="colorPick" value="#8a97a8"></span>
                <span style="display:inline-flex;align-items:center;gap:5px" title="Opacità massima del colore delle zone, da 0% (invisibile) a 100% (pieno)">Opacità <input id="footprintImbalanceOpacity" type="number" min="0" max="100" step="1" value="30" style="width:56px">%</span>
              </div>
@@ -8765,7 +8765,13 @@ async function restoreDrawingsFromBackupIfNewer(savedState,uid){
    try{ const raw=localStorage.getItem(DRAWINGS_BACKUP_KEY+'_scollegato'); if(raw)candidates.push(JSON.parse(raw)); }catch(e){}
    try{ const b=await idbGet('drawingsBackupScollegato'); if(b)candidates.push(b); }catch(e){}
    const buone=candidates.filter(b=>b&&b.v===1&&b.assetDrawings&&typeof b.assetDrawings==='object');
-   let valid=buone.filter(b=>(b.uid||null)===(uid||null));
+   // UNA COPIA SENZA FIRMA SI ADOTTA, UNA FIRMATA DA UN ALTRO ACCOUNT NO (9 dicembre 2026).
+   // MISURATO (disegni persi dopo un aggiornamento): le copie dei disegni sul disco sono
+   // scritte con `uid:null` — la firma dell'account arriva dal modulo cloud, che all'avvio non
+   // c'e' ancora — mentre al ripristino l'account risulta GIA' collegato. Il filtro «uid
+   // uguale» scartava tutte le copie sul disco e l'app ripartiva senza un solo disegno.
+   // Cambia solo chi ha il diritto di leggere la copia, non dove sta: non e' un reset a vuoto.
+   let valid=buone.filter(b=>!b.uid||(b.uid||null)===(uid||null));
    // SENZA ACCOUNT NON SI RESTA A MANI VUOTE (12 novembre 2026).
    // Il filtro per uid e' giusto quando un account C'E': i disegni di un altro non si mostrano.
    // Ma se nessuno e' collegato, pretendere `uid === null` buttava via proprio i disegni di
@@ -9695,7 +9701,20 @@ function collectLightSessionState(){
  return {
    version:SESSION_VERSION,
    savedAt:Date.now(),
-   fields:Object.fromEntries(SESSION_CONFIG_FIELD_IDS.map(id=>[id,$(id)?$(id).value:undefined])),
+   // LO STILE COPIATO DA UN DISEGNO SELEZIONATO NON E' UN DEFAULT DELL'UTENTE. Selezionando un
+   // disegno la toolbar mostra il SUO stile (per modificarlo live), ma qui si fotografa la
+   // sessione: salvando quella copia, dopo un ricaricamento diventava il default dei disegni
+   // nuovi, e un disegno con opacita' 0 rendeva invisibili tutte le linee successive.
+   // Si salva il catastico (i valori di PRIMA della selezione), non la copia.
+   fields:Object.fromEntries(SESSION_CONFIG_FIELD_IDS.map(id=>{
+     if(_toolbarDaSelezione&&_toolbarBackupStile){
+       const chiaveStile=id==='drawColor'?'color':id==='drawWidth'?'lineWidth'
+         :id==='drawOpacity'?'opacity':id==='drawFillColor'?'fillColor'
+         :id==='drawFillOpacity'?'fillOpacity':null;
+       if(chiaveStile&&_toolbarBackupStile[chiaveStile]!=null)return [id,_toolbarBackupStile[chiaveStile]];
+     }
+     return [id,$(id)?$(id).value:undefined];
+   })),
    currentTF,idx,viewEnd,masterTime,followLatest, // lo zoom NON entra nel pacchetto: vedi fblZoomDispositivoSalva
    gridSpacingIdx,drawDashedDefault,drawDottedDefault,anchorSnap,straightLockToggle,positionsVisible,tpSlZoneFillVisible,volProfileMode,linesMode,fibMode,drawingLayerVisible,
    footprintEnabled,footprintRowPips,footprintImbalanceEnabled,footprintArEnabled,footprintAutoRow,footprintShowCandle,footprintShowBars,footprintShowPoc,
@@ -15069,7 +15088,7 @@ const FBL_VERSIONE_BUNDLE='__FBL_VERSIONE__';
 // DA QUI IN AVANTI la pagina porta con se' il proprio numero, e il pannello lo dice insieme
 // a quello pubblicato. Se sono diversi, LO DICE - non si puo' piu' credere di avere una cura
 // che in realta' non sta girando.
-const FBL_VERSIONE='2.2.208';
+const FBL_VERSIONE='2.2.209';
 // RICHIESTO (telefono/tablet: "mi chiede sempre i permessi per i file a ogni riapertura, solo
 // quando e' strettamente necessario"): la richiesta del browser parte SOLO se c'e' un tocco
 // dell'utente in corso (es. ha appena scelto un asset). Senza tocco non si chiede niente: chi ha
@@ -15800,16 +15819,22 @@ function styleFromUI(type){
  // stile copiato dal disegno selezionato, si ripristina PRIMA di leggere, cosi' il disegno
  // nuovo nasce con lo stile che c'era prima della selezione (mai con quello del disegno).
  try{ ripristinaStileToolbarDaSelezione(); }catch(e){}
- const opacity=Math.max(0,Math.min(100,Number($('drawOpacity')?.value)))/100;
- const fillOpacity=Math.max(0,Math.min(100,Number($('drawFillOpacity')?.value)))/100;
+ // UN CAMPO VUOTO NON E' UNO ZERO: `Number('')` fa 0 e `Number.isFinite(0)` e' vero, quindi il
+ // fallback qui sotto non scattava mai e la linea nasceva invisibile (ripagato 4 volte).
+ const opRaw=$('drawOpacity')?$('drawOpacity').value:null;
+ const opNum=Number(opRaw);
+ const opacity=(opRaw==null||String(opRaw)===''||!Number.isFinite(opNum))?1:Math.max(0,Math.min(100,opNum))/100;
+ const foRaw=$('drawFillOpacity')?$('drawFillOpacity').value:null;
+ const foNum=Number(foRaw);
+ const fillOpacity=(foRaw==null||String(foRaw)===''||!Number.isFinite(foNum))?.12:Math.max(0,Math.min(100,foNum))/100;
  return {
    color:$('drawColor')?.value||defaultColorFor(type),
    lineWidth:Math.max(1,Math.min(10,Number($('drawWidth')?.value)||2)),
    dashed:!!drawDashedDefault&&!drawDottedDefault,
    dotted:!!drawDottedDefault,
-   opacity:Number.isFinite(opacity)?opacity:1,
+   opacity:opacity,
    fillColor:$('drawFillColor')?.value||$('drawColor')?.value||defaultColorFor(type),
-   fillOpacity:Number.isFinite(fillOpacity)?fillOpacity:.12
+   fillOpacity:fillOpacity
  };
 }
 // ===================== Profilo volumetrico (VWAP ancorato / Volume Profile ancorato o ad
@@ -30960,44 +30985,48 @@ function draw(){
    // (168h anche a M1 ≈ 10080 candele) — copre in pratica sempre tutto lo storico footprint REALE
    // disponibile per l'asset, senza scandire per intero uno storico Storico/backtest di anni
    // quando i dati footprint reali coprono comunque un periodo molto più corto.
-   const _ZONE_LOOKBACK_MAX=2000;
-   const _zoneScanStart=Math.max(0,dataStart-_ZONE_LOOKBACK_MAX);
-   const _chiaveZona=[currentAssetKey||'',currentTF,_footprintImbMinRows,_footprintImbMax,
-     _ZONE_LOOKBACK_MAX,dataStart,dataEnd,footprintVersione].join('|');
-   let zones=_zonePrintCacheKey===_chiaveZona?_zonePrintCacheVal:null;
+   // LE FASCE NON DIPENDONO PIU' DALLA VISTA (richiesto del proprietario, 9 dicembre 2026).
+ // Misurato: calcolarle "sulla finestra visibile" le faceva nascere, morire e ricomparire a ogni
+ // spostamento e a ogni zoom — 30 fasce su 30 cambiavano a ogni passo, e una fascia viva fuori dal
+ // blocco scelto spariva del tutto. Adesso l'insieme si calcola UNA SOLA VOLTA sull'intera serie
+ // disponibile, si ricorda a INDICE DI CANDELA ASSOLUTO (come fanno le zone degli indicatori) e si
+ // trasforma in pixel solo quando si disegna: spostarsi e zoomare NON cambiano quali fasce
+ // esistono, cambiano solo quale pezzo di fascia si vede.
+ const _chiaveZona=[currentAssetKey||'',currentTF,_footprintImbMinRows,_footprintImbMax,
+   'fisse-v1',rows.length,footprintVersione].join('|');
+ let zones=_zonePrintCacheKey===_chiaveZona?_zonePrintCacheVal:null;
+ if(zones===null){
    const _zoneEntries=[];
-   if(zones===null)
-   for(let absIdx=_zoneScanStart;absIdx<=dataEnd&&absIdx<rows.length;absIdx++){
+   for(let absIdx=0;absIdx<rows.length;absIdx++){
      const r=rows[absIdx];
      if(!r)continue;
-     // Stessa formula di x(i) qui sopra, generalizzata a un indice ASSOLUTO (non solo relativo
-     // alla finestra visibile: x(i) prende i come offset dentro `data`, qui serve anche per
-     // candele PRIMA di dataStart, quindi si ricalcola direttamente da `start`) — per una candela
-     // fuori schermo a sinistra il risultato è semplicemente una coordinata minore di pad.l, mai
-     // disegnata direttamente (solo usata per il ritaglio del rettangolo più sotto).
-     const xx=pad.l+(absIdx-start+.5)*cw/n;
      const real=footprintByBucket[footprintBucketStart(parseDateTime(r.date))];
-     const hasReal=!!(real&&Object.keys(real.rows).length);
-     _zoneEntries.push({r,xx,xxLeft:xx-bw/2,xxRight:xx+bw/2,fpAR:hasReal?real:null});
+     _zoneEntries.push({r,barStart:absIdx,barEnd:absIdx,
+       fpAR:(real&&Object.keys(real.rows).length)?real:null});
    }
-   if(zones===null){
-     zones=footprintBuildZeroPrintZones(_zoneEntries,_footprintImbMinRows)
-       .sort((a,b)=>b.count-a.count).slice(0,_footprintImbMax);
-     _zonePrintCacheKey=_chiaveZona; _zonePrintCacheVal=zones;
-   }
-   ctx.save();
-   ctx.globalAlpha=_footprintImbAlpha;
-   ctx.fillStyle=_footprintImbColor;
-   zones.forEach(z=>{
-     const zTop=y(z.hiPrice), zBot=y(z.loPrice);
-     // Ritaglio orizzontale al bordo sinistro dell'area grafico: una zona nata prima della
-     // finestra visibile ha xStart fuori schermo (coordinata minore di pad.l) — la disegniamo
-     // comunque, ma mai oltre pad.l, altrimenti si estenderebbe (invisibilmente, ma inutilmente)
-     // anche sopra l'asse/etichette a sinistra.
-     const zXStart=Math.max(pad.l,Math.min(z.xStart,z.xEnd)), zXEnd=Math.max(z.xStart,z.xEnd);
-     ctx.fillRect(zXStart,zTop,Math.max(1,zXEnd-zXStart),Math.max(1,zBot-zTop));
-   });
-   ctx.restore();
+   zones=footprintBuildZeroPrintZones(_zoneEntries,_footprintImbMinRows);
+   // Il tetto si applica sull'insieme STABILE: prima le fasce con piu' righe, e a parita' di
+   // righe la piu' recente (la piu' giovane). Mai "le prime N della finestra visibile", che
+   // rendeva il taglio un blocco di candele che scorreva con la vista.
+   zones.sort((a,b)=>(b.count-a.count)||(b.barStart-a.barStart));
+   if(zones.length>_footprintImbMax)zones=zones.slice(0,_footprintImbMax);
+   _zonePrintCacheKey=_chiaveZona; _zonePrintCacheVal=zones;
+ }
+ ctx.save();
+ ctx.globalAlpha=_footprintImbAlpha;
+ ctx.fillStyle=_footprintImbColor;
+ const _xDiCandela=(absIdx)=>pad.l+(absIdx-start+.5)*cw/n;
+ zones.forEach(z=>{
+   const zTop=y(z.hiPrice), zBot=y(z.loPrice);
+   // Ritaglio SOLO per disegnare: a sinistra il bordo dell'area grafico, a destra quello destro.
+   // Una fascia che non tocca l'area visibile non si disegna affatto: prima ne usciva un
+   // "fantasma" largo 1 px appiccicato al bordo sinistro, perche' la larghezza era forzata a >= 1.
+   const zXStart=Math.max(pad.l,_xDiCandela(z.barStart)-bw/2);
+   const zXEnd=Math.min(w-pad.r,_xDiCandela(z.barEnd)+bw/2);
+   if(zXEnd<=zXStart)return;
+   ctx.fillRect(zXStart,zTop,zXEnd-zXStart,Math.max(1,zBot-zTop));
+ });
+ ctx.restore();
  }
  _tSez=fblSezFine('zoneZeroPrint',_tSez);
  // La linea VPOC della finestra visibile, prima delle candele cosi' non le attraversa sopra.
@@ -56384,6 +56413,13 @@ async function fblPareggioChiusuraGiro(t){
   const lista=(typeof positions!=='undefined')?(positions||[]):[];
   for(const pos of lista){
    if(!pos)continue;
+   // SOLO LE POSIZIONI DI UN MODULO AUTOMATICO. Quelle aperte e gestite a mano dall'utente non
+   // si toccano mai, qualunque valore abbia il loro stop: se l'utente ha messo il suo stop a
+   // pareggio, quel pareggio e' una sua scelta e non un invito a spostarlo.
+   // Campi veri nel sorgente: origin 'MOTORE_AUTO' (motore), demoGestione true (demo/sala),
+   // tgGruppo (sala segnali). origin assente = dati vecchi o posizione dell'utente => si salta.
+   // (BOS_AUTO e' escluso: l'indicatore BOS si gestisce da se' con bosSyncAutoPos.)
+   if(pos.origin!=='MOTORE_AUTO' && pos.demoGestione!==true && !pos.tgGruppo)continue;
    const d=fblPareggioChiusuraDecide(pos,quando);
    if(!d||d.azione==='nessuna')continue;
    // Il tentativo si traccia PRIMA: se il ponte rifiuta, il giro dopo non riprova subito.
@@ -58999,7 +59035,7 @@ function footprintNumbersMinBwNow(){ const v=Math.round(Number($('footprintNumbe
 function footprintBackfillHoursNow(){ const v=Number($('footprintBackfillHours')?.value); return (Number.isFinite(v)&&v>=1)?Math.min(168,v):150; } // default richiesto: 150 ore
 function footprintImbalanceEnabledNow(){ return !!$('footprintImbalanceEnabled')?.checked; }
 function footprintImbalanceMinRowsNow(){ const v=Math.round(Number($('footprintImbalanceMinRows')?.value)); return (Number.isFinite(v)&&v>=1)?Math.min(20,v):1; }
-function footprintImbalanceMaxRectsNow(){ const v=Math.round(Number($('footprintImbalanceMaxRects')?.value)); return (Number.isFinite(v)&&v>=1)?Math.min(30,v):8; }
+function footprintImbalanceMaxRectsNow(){ const v=Math.round(Number($('footprintImbalanceMaxRects')?.value)); return (Number.isFinite(v)&&v>=1)?Math.min(500,v):8; }
 function footprintImbalanceColorNow(){ return $('footprintImbalanceColor')?.value||'#8a97a8'; }
 // Opacità massima (0-100%) del colore delle zone zero-print; default 30% = valore fisso di prima.
 function footprintImbalanceOpacityNow(){ const raw=$('footprintImbalanceOpacity')?.value; const v=(raw===''||raw==null)?NaN:Number(raw); return (Number.isFinite(v)?Math.max(0,Math.min(100,v)):30)/100; }
@@ -60973,24 +61009,27 @@ function footprintFindZeroPrintRowsForCandle(fp,r){
 // e usato solo per decidere candela-footprint-dettagliata-vs-normale) — così le zone zero-print
 // restano visibili anche quando uno zoom verso l'esterno fa tornare le candele al disegno normale
 // (troppo strette per il footprint riga-per-riga), esattamente come già succede per i pallini.
-function footprintBuildZeroPrintZones(entries,minRows){
- const zones=[];
- for(let i=0;i<entries.length;i++){
-   const e=entries[i];
-   if(!e.fpAR)continue;
-   const groups=footprintFindZeroPrintRowsForCandle(e.fpAR,e.r).filter(g=>g.count>=minRows);
-   groups.forEach(g=>{
-     let endXX=e.xxRight, mitigated=false;
-     for(let j=i+1;j<entries.length;j++){
-       const later=entries[j];
-       if(later.r.low<=g.hiPrice&&later.r.high>=g.loPrice){ endXX=later.xx; mitigated=true; break; }
-       endXX=later.xxRight;
-     }
-     zones.push({loPrice:g.loPrice,hiPrice:g.hiPrice,xStart:e.xxLeft,xEnd:endXX,count:g.count,mitigated});
-   });
+ // Le fasce si ricordano con gli INDICI DI CANDELA (barStart/barEnd), non con i pixel: il
+ // pixel dipende dallo zoom e cambierebbe a ogni ridisegno. La mitigazione si cerca su tutta la
+ // serie passata, non solo fino all'ultima candela visibile.
+ function footprintBuildZeroPrintZones(entries,minRows){
+  const zones=[];
+  for(let i=0;i<entries.length;i++){
+    const e=entries[i];
+    if(!e.fpAR)continue;
+    const groups=footprintFindZeroPrintRowsForCandle(e.fpAR,e.r).filter(g=>g.count>=minRows);
+    groups.forEach(g=>{
+      let endIdx=e.barEnd, mitigated=false;
+      for(let j=i+1;j<entries.length;j++){
+        const later=entries[j];
+        if(later.r.low<=g.hiPrice&&later.r.high>=g.loPrice){ endIdx=later.barEnd; mitigated=true; break; }
+        endIdx=later.barEnd;
+      }
+      zones.push({loPrice:g.loPrice,hiPrice:g.hiPrice,barStart:e.barStart,barEnd:endIdx,count:g.count,mitigated});
+    });
+  }
+  return zones;
  }
- return zones;
-}
 // ABSORPTION / REJECTION sugli stoppini — RICHIESTO ESPLICITAMENTE dopo uno screenshot di
 // riferimento di un indicatore commerciale (DeepCharts). ONESTÀ SUL DATO (non solo sul codice):
 // quello screenshot è materiale di marketing — nessuno fuori da quel team conosce la LORO

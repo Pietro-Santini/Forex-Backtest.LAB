@@ -249,6 +249,10 @@ if [ "$VELOCE" -eq 0 ]; then
   # deve stare in un campo del record, e quello che manca si dichiara mancante. Mai una
   # causa inventata ("chiusa per paura"): quella e' una storia, non una misura.
   passo didascalia_trade "$PY" -m pytest -q laboratorio/ricerca_strategie/didascalia_trade_test.py
+  # Le misure per A2 (l'arbitro apri/non-apri/attendi): soglie e percorsi misurati sugli 816
+  # trade della baseline, con N dichiarato a ogni numero e i casi N<30 scritti "non dato"
+  # invece di un numero che nessuno puo' fidarsi.
+  passo a2_misure "$PY" -m pytest -q laboratorio/ricerca_strategie/a2_misure_test.py
   # Il break-even che non chiude piu a zero euro: il pareggio NETTO copre la commissione
   # misurata (XAUUSD 5,18 pip, dove il margine vecchio era 0,1 pip) e sopra quello sta un
   # guadagno dichiarato. La valuta di QUOTAZIONE decide il cambio: su USDJPY sbagliarla

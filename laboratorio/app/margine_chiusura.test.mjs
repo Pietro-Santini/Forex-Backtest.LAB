@@ -58,8 +58,13 @@ const PREPARA = () => {
 
 // Una posizione REALE (ticket presente, prezzi veri nel ponte) con costi a zero: il pareggio
 // esatto e' l'entrata. bid 1,08498 / ask 1,08502: lo spread normale di 0,4 pip.
-const REALE = (side, bid, ask) => {
+// `modulo`: chi gestisce la posizione. Dall'9 dicembre 2026 il GIRO del pareggio tocca solo le
+// posizioni di un modulo automatico (origin 'MOTORE_AUTO', demoGestione, tgGruppo): una
+// posizione dell'utente, aperta e gestita a mano, resta intatta qualunque valore abbia il suo
+// stop. Senza `modulo` la posizione e' dell'utente.
+const REALE = (side, bid, ask, modulo) => {
   const pos = {asset: 'EURUSD', side: side, entry: 1.08500, mt5Ticket: 4242, sl: 1.08500, tp: 0};
+  if(modulo)pos.origin = modulo;
   mt5RealPositions = [{
     ticket: 4242, symbol: 'EURUSD', side: side, price_open: 1.08500,
     bid: bid, ask: ask, sl: 1.085, tp: 0,
@@ -252,7 +257,7 @@ test('il giro sposta lo stop sul conto e, se il conto rifiuta, l\'app non mente 
       let chiamate = 0;
       window.fetchMt5WithTimeout = async () => { chiamate++; return {ok: true}; };
       window.fetchMt5Positions = async () => {};
-      const pos = REALE('BUY', 1.08498, 1.08502);
+      const pos = REALE('BUY', 1.08498, 1.08502, 'MOTORE_AUTO');
       positions = [pos];
       const primo = await fblPareggioChiusuraGiro(t(21, 45));
       const slDopo = pos.sl;
@@ -263,7 +268,7 @@ test('il giro sposta lo stop sul conto e, se il conto rifiuta, l\'app non mente 
       // IL PONTE CHE RIFIUTA: lo stop non si sposta.
       let chiamate2 = 0;
       window.fetchMt5WithTimeout = async () => { chiamate2++; return {ok: false, message: 'rifiutato'}; };
-      const pos2 = REALE('BUY', 1.08498, 1.08502);
+      const pos2 = REALE('BUY', 1.08498, 1.08502, 'MOTORE_AUTO');
       pos2.sl = 1.085;
       positions = [pos2];
       const giroRifiutato = await fblPareggioChiusuraGiro(t(21, 45));
@@ -305,7 +310,7 @@ test('il ritorno al pareggio esatto aspetta cinque minuti come l\'altro, se il c
       window.fetchMt5WithTimeout = async () => { chiamate++; return {ok: false, message: 'rifiutato'}; };
       window.fetchMt5Positions = async () => {};
       // Il fermo col margine, il mercato stabilizzato: il giro dovrebbe riportarlo al pareggio esatto.
-      const pos = REALE('BUY', 1.08600, 1.08604);
+      const pos = REALE('BUY', 1.08600, 1.08604, 'MOTORE_AUTO');
       pos.sl = 1.08;
       pos.beChiusura = {prezzo: 1.08, esatto: 1.085, margine: 0.005, fase: 'chiusura', at: t(21, 45)};
       positions = [pos];

@@ -251,20 +251,19 @@ def test_flag_granularita_m1_insufficiente():
     assert "limite superiore" in res["nota_granularita"].lower()
 
 
-def test_durata_zero_open_uguale_close():
-    # bordo: open==close (durata 0) => massimo teorico 1, candela che contiene l'istante valida
+def test_durata_zero_open_uguale_close_non_calcolabile():
+    # MSG-0132: trade durata zero (open==close stesso secondo) => non_calcolabile.
+    # Il movimento della candela M1 non e' un intervallo vissuto dal trade.
     t0 = 1_700_000_041
     trade = {"side": "BUY", "timeOpen": t0, "timeClose": t0, "entry": 100.0}
     candele = [
         {"time": 1_700_000_000, "high": 101.5, "low": 99.5, "open": 100.0, "close": 100.2},
-        {"time": 1_700_000_060, "high": 999, "low": 1, "open": 100.0, "close": 100.2},  # dopo
     ]
     res = calcola_mfe_mae_m1(trade, candele, sorgente="test")
-    assert massimo_teorico_candele_vita_trade(t0, t0) == 1
-    assert res["stato"] == "calcolato"
-    assert res["candele_n_filtrate_vita_trade"] == 1
-    assert res["candele_n_massimo_teorico"] == 1
-    assert res["mfe"] == 1.5
+    assert res["stato"] == "non_calcolabile"
+    assert res["mfe"] is None
+    assert res["mae"] is None
+    assert "durata zero" in res["motivo"].lower()
 
 
 def test_invariante_no_duplicati_e_non_oltre_massimo_teorico():
