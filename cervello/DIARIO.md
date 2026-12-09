@@ -11345,3 +11345,50 @@ della validazione col backtest». Accenderlo sara' una riga.
 Il banco che tiene fermo tutto questo e' quello che misura il difetto: chiedere 0 pip deve dare
 un guadagno pari al pareggio, non zero. Cosi' nessuno in futuro crede di aver spento il guadagno
 scrivendo uno zero.
+
+## 2026-12-09 (nono giro) - Claude - **Il percorso dei trade si misura, e il collaudo verde saltava due banchi**
+
+Giornata del blocco A1 della scaletta: l'analisi forense degli esiti. Alla fine A1 ha un
+fondamento vero, e nel farlo e' uscito un difetto nel collaudo che valeva piu' del lavoro.
+
+**La baseline non era un'opinione.** 816 posizioni chiuse tirate dal broker MetaQuotes, non
+numeri a memoria: WR 37,13%, PF lordo 0,6346, P/L lordo -5338,29. Il 39,1% che il proprietario
+ricordava non era sbagliato: era una fotografia precedente con meno chiuse, e lo ha confermato
+lui stesso. Da oggi il bersaglio e' un numero che si rifa' con un comando.
+
+**Il 551 non esisteva.** «551 chiusure ESITO SCONOSCIUTO» sembrava un buco enorme nella tabella.
+Misurato: zero occorrenze nei file dei risultati. Erano 551 eventi su 45 ticket nel log del
+ponte del 3 dicembre, cioe' una tempesta di log, non 551 righe vuote. Un difetto chiuso perche'
+non c'era: lo avevo letto male io.
+
+**Una regola sola per il nome della strategia**, usata dall'app e da Python, col banco incrociato
+che confronta le due implementazioni sugli stessi casi. Nel farlo ho causato io una regressione:
+avevo tolto la chiave `nome` dall'ordine, e in un segnale ombra `nome` e' il nome leggibile.
+Il banco del browser l'ha presa. Lezione: l'ordine delle chiavi era storia, non disordine.
+
+**MFE e MAE dalle candele M1**, cioe' quanta strada ha fatto il prezzo a favore e contro durante
+ogni trade. Qui il lavoro vero e' stato verificare, non scrivere. Il primo file consegnato
+diceva «776 calcolati» ed era vero: i numeri c'erano, ed erano sbagliati. **Nove erano
+negativi**, e una distanza non puo' essere negativa. Da quell'assurdo sono usciti tre difetti,
+uno dopo l'altro, ognuno trovato solo perche' il precedente era stato chiuso: la finestra
+accettata per allineamento invece che per copertura; le candele fuori dalla vita del trade (e la
+candela che INIZIA alla chiusura, 43 trade); la candela duplicata dal feed ogni 1440 righe, al
+confine del blocco di un giorno. L'ultimo non era lo storico sporco, come sembrava: la posizione
+del duplicato segue la finestra richiesta, non i dati. Tutto nella regola 30.
+
+**E il difetto che vale piu' di tutti: il collaudo completo era verde e saltava due banchi.**
+`mfe_mae_m1_test.py` e `didascalia_trade_test.py` esistevano e passavano a mano, ma
+`collauda.sh` non li chiamava. Avrei pubblicato dicendo «collaudo verde» con due banchi mai
+eseguiti dal collaudo. Aggiunti al gruppo MOTORE. Da oggi: chi scrive un banco aggiunge il passo
+nello stesso turno.
+
+**Come si lavora, misurato.** Quattro giri di correzione su MFE/MAE, ognuno chiuso leggendo il
+JSON e ricalcolando a mano, mai il riassunto di chi lo aveva scritto. Tre trade ricalcolati da
+zero interrogando il feed: coincidono al centesimo. Un collaudo riferito verde non e' un
+collaudo verde, e un file che contiene numeri non e' un file che contiene numeri giusti.
+
+Pubblicato su main: 521cbfc, versione 2.2.208 (CACHE_NAME e FBL_VERSIONE insieme, perche'
+app.html cambiava), collaudo completo verde sullo stesso commit, Falliti: 0.
+
+Resta aperto: i 5 trade di durata zero da dichiarare non misurabili, il debito del feed da
+chiudere alla sorgente con un Setup nuovo, e 17 punti del blocco A ancora intatti.

@@ -108,6 +108,46 @@ dicembre, chiusure decise che non arrivavano al terminale, **non 551 righe vuote
 tabella**. OpenCode ha cercato la stringa nei file dei risultati il 9 dicembre: zero
 occorrenze. Il difetto resta da chiudere, ma non si racconta piu' come un buco da 551 righe.
 
+**STATO AL 9 DICEMBRE 2026, ore 13:25 UTC — A1 HA IL SUO FONDAMENTO. Pubblicato su `main`
+(521cbfc), collaudo completo verde sullo stesso commit, `Falliti: 0`.**
+
+Quello che esiste e si rifa' con un comando:
+
+- **La baseline del broker**: 816 posizioni chiuse di MetaQuotes-Demo 10013846026, tirate da
+  `/history_deals`. WR 37,13%, PF lordo 0,6346, P/L lordo -5338,29, netto -5349,04. SL 574,
+  TP 175. Grezzo in `STORICO_BROKER_METAQUOTES_RAW_2026-12-09.json`, da non rigenerare.
+  Commit `2c7d7bd`. **Avvertenza scritta nel file:** le commissioni demo sono 0, quindi questo
+  PF non si confronta uno a uno con FTMO.
+- **Il nome della strategia**: una regola sola (`strategia_nome.py` e il suo specchio `.mjs`)
+  usata dall'app e da Python, con due fatti separati — **nome** (vuoto se non determinabile,
+  mai inventato) e **origine** (manuale, bot, sala segnali, ponte). Banco incrociato che
+  confronta le due implementazioni sugli stessi casi: 17 verdi. Commit `6932136`.
+- **MFE e MAE dalle candele M1**, cioe' quanta strada ha fatto il prezzo a favore e contro
+  durante ogni trade: 769 su 816 misurati, 47 dichiarati non calcolabili col motivo, e 119
+  marcati **limite superiore** perche' vivono meno di due minuti (con M1 non si misura meglio;
+  con i tick si misurerebbe). Commit `b20c3f0`.
+- **Le didascalie**: due o tre frasi per ogni operazione, scritte **solo** con i dati
+  registrati, piu' la riga «Fatti / Mancanti». Nessuna causa inventata. In
+  `didascalia_trade.py`, con le colonne nel CSV export.
+
+Quello che in A1 resta aperto:
+
+- I **5 trade di durata zero** vanno dichiarati non misurabili invece di ricevere il movimento
+  di un minuto intero (affidato a OpenCode).
+- Il **debito del feed**: `/registratore/csv` duplica la candela di confine ogni 1440 righe e
+  sposta la finestra di un'ora. Corretto a valle (dedupe e autocalibrazione), da chiudere alla
+  sorgente in `mt5_feed_server.py` con un Setup nuovo. Vedi regola 30.
+- Il **backfill** delle righe storiche del Journal (la colonna strategia e' corretta nel codice,
+  le righe vecchie no): reversibile, con copia e rapporto, **da approvare dal proprietario**.
+- La **tempesta ESITO SCONOSCIUTO** nel ponte, qui sopra.
+
+**Lezione del giro, che vale per tutti i punti che seguono:** il primo file MFE/MAE consegnato
+diceva «776 calcolati» ed era vero — i numeri c'erano, ed erano sbagliati. Nove erano negativi,
+e una distanza non puo' essere negativa. Ci sono voluti **quattro giri** di verifica, ognuno
+chiuso ricalcolando a mano e non leggendo il riassunto di chi aveva scritto il file. **Un
+collaudo riferito verde non e' un collaudo verde**, e in questo stesso giro il completo era
+verde mentre saltava due banchi che nessuno aveva aggiunto a `collauda.sh`.
+
 ---
 
 ### A2 — L'ARBITRO DI APERTURA: aprire o non aprire, e perche'
