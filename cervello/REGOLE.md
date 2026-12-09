@@ -847,3 +847,48 @@ La causa probabile e' una conversione in ora locale invece che UTC in
 `installer_build/build/mt5_feed_server.py`, ma **non e' misurata fino in fondo**: resta
 un'ipotesi, e va corretta alla sorgente con un Setup nuovo. L'autocalibrazione serve comunque
 anche a correzione fatta.
+
+### 30. Una distanza non puo' essere negativa: l'assurdo nel dato trova il difetto nel codice
+
+Misurato il 9 dicembre 2026, calcolando MFE e MAE dalle candele M1 sulle 816 posizioni chiuse
+del broker MetaQuotes.
+
+MFE e MAE sono **distanze**: quanto il prezzo e' andato a favore e quanto contro, a partire
+dall'entrata. Per definizione sono sempre maggiori o uguali a zero. Nel primo file consegnato,
+**nove record su 776 erano negativi**. Nessuno se ne era accorto, perche' il riassunto diceva
+«776 calcolati, 40 non calcolabili» e il riassunto era vero: i numeri c'erano. Erano sbagliati.
+
+Da quel numero impossibile sono usciti tre difetti veri, uno dopo l'altro:
+
+1. **La finestra si accettava per allineamento, con tolleranza 60 secondi.** Una finestra
+   traslata di 25 secondi passava, e gli estremi presi non coprivano la vita del trade. Il
+   criterio giusto e' la **copertura**: la prima candela sta a o prima dell'apertura, l'ultima
+   copre la chiusura. Lo scarto resta solo come diagnostica. E la finestra si **arrotonda al
+   minuto** prima di chiederla, cosi' il fuso non si confonde con l'arrotondamento.
+2. **Si calcolava su tutte le candele restituite**, padding compreso: 776 su 776 includevano
+   minuti fuori dalla vita del trade. Entrano solo le candele che si sovrappongono a
+   [apertura, chiusura), e **la candela che inizia alla chiusura non entra**: 43 trade chiudono
+   su un multiplo esatto di 60 secondi, e uno vissuto 5 secondi dava MFE 1,08 invece di 0,27.
+3. **Il feed duplica la candela di confine ogni 1440 righe**, cioe' a ogni blocco di un giorno.
+   Non e' lo storico sporco: la posizione del duplicato **segue la finestra richiesta**, non i
+   dati, ed e' stabile a parita' di finestra. Misurato con finestre crescenti su USDJPY: 1440
+   righe nessun duplicato, 1500 minuti uno, 3000 due, 10000 quattro, e
+   `righe_uniche = righe_totali - duplicati`, quindi **nessuna candela persa**. Si deduplica a
+   valle e nessun trade puo' superare il massimo teorico di candele. Il difetto in
+   `installer_build/build/mt5_feed_server.py` resta un **debito**, non chiuso.
+
+Le tre cose che restano, oltre il caso:
+
+- **Un assurdo nel dato non si aggiusta: si segue.** Un valore impossibile e' il regalo piu'
+  grande che un dato possa fare, perche' si vede. Dietro i nove negativi c'erano 776 valori
+  gonfiati che nessuno avrebbe mai visto.
+- **Dove lo strumento non arriva, si dichiara.** 119 trade su 769 vivono meno di due minuti o
+  dentro due candele: per loro MFE e MAE sono un **limite superiore**, non il percorso, e il
+  campo lo dice. Con i tick si misurerebbe. I 47 non calcolabili portano il motivo e nessuno
+  zero finto. **Meno numeri veri valgono piu' di tanti numeri plausibili.**
+- **Un trade con durata zero non ha nulla da misurare.** Apre e chiude nello stesso secondo:
+  attribuirgli il movimento di un minuto intero di mercato non e' un limite superiore, e'
+  rumore. Va dichiarato non calcolabile.
+- **Il verde non copre il codice che non ha un passo nel collaudo.** I due banchi nuovi
+  esistevano e passavano, ma `collauda.sh` non li chiamava: il completo era verde senza
+  guardarli. Un banco fuori dal collaudo e' un banco che un giorno nessuno fara' girare.
