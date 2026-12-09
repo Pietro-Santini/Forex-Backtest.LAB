@@ -599,6 +599,83 @@ A15.
 
 ---
 
+# BLOCCO B-TEST — APRIRE POSIZIONI VERE PER PROVARE (autorizzato, ma NON ancora)
+
+**Parole del proprietario, 9 dicembre 2026:** «E poi per quanto riguarda un concetto separato
+per fare test potete aprire posizioni sui due conti meta quotes e ftmo posizioni in tempo reale
+per fare dei test di funzionamento e verifiche di strategie se funzionano, validazioni,
+spostamenti eccetera eccetera ma questo lo farete quando arriviamo al punto preciso dove
+applicare queste cose».
+
+**L'autorizzazione esiste, ed è scritta qui perché non si perda. È anche DIFFERITA, e la
+seconda metà della frase conta quanto la prima: «quando arriviamo al punto preciso».** Finché
+quel punto non è arrivato, nessuno della squadra apre posizioni per provare. Oggi
+`master: false`: le aperture sono spente, e restano spente.
+
+### B-TEST.1 — I due conti non sono la stessa cosa
+
+| | MetaQuotes **10013846026** | FTMO **1515430247** |
+|---|---|---|
+| Tipo | demo pura | challenge 2-Step, €10k Free Trial |
+| Cosa si rischia sbagliando | niente | **il conto si chiude** |
+| Uso per i test | **è qui che si prova** | solo conferme finali |
+| Stato | **password non disponibile**: serve al proprietario darla | collegato e attivo |
+
+**Quindi la regola è una sola: si prova su MetaQuotes, non su FTMO.** Il 5% giornaliero chiude
+il conto FTMO nel giorno stesso in cui viene sforato, e un test è per definizione una cosa che
+può andare storta. Su FTMO si va solo per l'ultima conferma, poche operazioni, e **con il
+via libera esplicito del proprietario in quel momento**: questa autorizzazione del 9 dicembre
+copre il principio, non la singola giornata.
+
+### B-TEST.2 — IL CANCELLO: cosa deve essere vero PRIMA della prima posizione di test
+
+Cinque condizioni, tutte e cinque, ognuna verificabile con una misura:
+
+1. **A1 fatto**: la tabella forense esiste e sappiamo dove si perdono i soldi. Provare prima di
+   sapere cosa non funziona non è un test, è un'altra operazione a caso.
+2. **A15 fatto**: nessuna apertura con SL o TP a pochi pip dall'entrata. È il difetto che il
+   proprietario ha visto più volte: non si prova un sistema che lo ha ancora.
+3. **A2 fatto**: l'arbitro registra APRI / NON APRIRE / ATTENDI con il motivo. Un test di cui
+   non si sa perché ha aperto non misura niente.
+4. **La guardia dei limiti è DAVVERO ARMATA nel ponte che gira** (vedi il difetto qui sotto, che
+   oggi non lo è).
+5. **Un tetto scritto prima di cominciare**: quante operazioni, su quale asset, con quale
+   lottaggio, per quanto tempo, e chi le chiude se qualcosa va storto.
+
+### B-TEST.3 — DIFETTO MISURATO IL 9 DICEMBRE: la guardia della challenge NON è attiva
+
+Misurato con `curl -s http://127.0.0.1:8000/health` sul ponte che sta girando adesso:
+
+- `mt5_account`: login **1515430247**, server FTMO-Demo. Giusto.
+- `impostazioni_bot.json` dice `modalita: challenge`, `max_daily_drawdown_pct: 5.0`,
+  `max_total_drawdown_pct: 10.0`, `max_posizioni_aperte: 5`. **Giusto, e combacia con i numeri
+  dati dal proprietario oggi.**
+- Ma `/health` risponde `challenge: {attiva: false, stato: "sconosciuto", limiti_attivi: {}}`.
+
+**Cioe': il profilo è configurato da challenge, e il ponte in esecuzione non applica nessun
+limite.** La causa probabile è scritta in `CLAUDE.md`: la guardia è nel codice del ponte ma
+**si attiva al riavvio dell'app**, e il ponte che gira è ancora quello vecchio. Il `/health`
+dichiara infatti `app.versione: 2.2.206` mentre il repository è a 2.2.207.
+
+**Conseguenza operativa, non negoziabile:** finché `/health` non risponde `challenge.attiva:
+true` con `limiti_attivi` pieno, **nessuna posizione di test su FTMO**, nemmeno una. Non si
+prova la sicurezza di un conto fidandosi del file di configurazione: si misura la risposta del
+ponte.
+
+### B-TEST.4 — Che cosa si proveranno, quando il cancello si apre
+
+Nell'ordine, e ognuna è una prova con un esito scritto: che l'ordine arrivi a MT5 dalla porta
+unica e da nessun'altra parte · che il lottaggio rispetti il rischio del profilo attivo · che
+lo spostamento a BE scatti al pareggio netto e non prima (A18) · che lo stop-profit segua la
+struttura · che la chiusura anticipata per invalidazione avvenga davvero · che un ordine
+pendente venga **cancellato da solo** quando la struttura cade (A11) · che la guardia rifiuti
+l'ordine che sforerebbe il 5% giornaliero (B.2).
+
+**Chi:** Claude Code decide e verifica, OpenCode misura. **Nessuno apre niente prima del
+cancello.**
+
+---
+
 # BLOCCO C — IL CHECK: «FATTO» E' DAVVERO FATTO E FUNZIONA?
 
 **Parole del proprietario:** «Dobbiamo rifare tutto in check anche della lista main

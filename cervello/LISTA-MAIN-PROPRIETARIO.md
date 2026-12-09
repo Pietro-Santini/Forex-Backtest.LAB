@@ -73,6 +73,33 @@ cosa da stabilire**, capitolo A1.4.) Obiettivi: **WR ≥ 50%, meglio 60-70%**, *
 **PF sopra 1,3** come sopravvivenza e sopra 1,6 come obiettivo, **per schema di conto e per
 asset**, non come media unica.
 
+### ΩΩ.5 — AUTORIZZAZIONE DIFFERITA: posizioni di test sui due conti (9 dicembre 2026)
+
+**Parole del proprietario:** «potete aprire posizioni sui due conti meta quotes e ftmo posizioni
+in tempo reale per fare dei test di funzionamento e verifiche di strategie se funzionano,
+validazioni, spostamenti eccetera eccetera **ma questo lo farete quando arriviamo al punto
+preciso dove applicare queste cose**».
+
+**L'autorizzazione è registrata, e è DIFFERITA.** Dettaglio completo nel blocco B-TEST di
+`cervello/SCALETTA-MAIN-2026-12-09.md`. In breve:
+
+- Si prova su **MetaQuotes 10013846026** (demo pura), non su **FTMO 1515430247** (challenge: il
+  5% giornaliero chiude il conto). Su FTMO solo l'ultima conferma, poche operazioni, **con via
+  libera esplicito del proprietario in quel momento**.
+- **BLOCCATO su di lui**: la password del conto MetaQuotes non è disponibile.
+- **Cancello, cinque condizioni**: A1 fatto, A15 fatto, A2 fatto, guardia dei limiti davvero
+  armata nel ponte in esecuzione, e un tetto scritto prima (quante operazioni, quale asset,
+  quale lottaggio, per quanto, chi chiude).
+- Oggi `master: false`: aperture spente, e restano spente.
+
+**DIFETTO MISURATO LO STESSO GIORNO, che tiene chiuso il cancello:** `/health` del ponte in
+esecuzione risponde `challenge: {attiva: false, stato: "sconosciuto", limiti_attivi: {}}` mentre
+`impostazioni_bot.json` dice `modalita: challenge` con 5% e 10% corretti. Il profilo è da
+challenge e **il ponte non applica nessun limite**: la guardia si attiva al riavvio dell'app e
+il ponte che gira è ancora il vecchio (`app.versione 2.2.206` contro 2.2.207 nel repository).
+Finché `/health` non dice `challenge.attiva: true` con `limiti_attivi` pieno, **nessuna
+posizione di test su FTMO**.
+
 ### ΩΩ.4 — IL RICONTROLLO DEL «FATTO» (ordine del 9 dicembre)
 
 «Dobbiamo rifare tutto in check anche della lista main proprietario che le cose fatte siano
