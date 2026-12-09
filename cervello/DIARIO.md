@@ -11433,3 +11433,20 @@ il primo commit su `main` da terminale suo (l'hook e' mio, non suo), oppure deci
 
 SERVE DAL PROPRIETARIO: pubblicare su `main` lui stesso (o dirmi di farlo lo stesso giorno in cui
 arriva un run verde su main), e decidere se vale la pena correggere `guardia_git.py`.
+
+## 2026-12-09 (notte) - DECISIONE IN SOSPESO PER IL PROPRIETARIO - footprint: "buco di tick" non "di contratti"
+
+OpenCode ha misurato (MSG-0160, sola lettura, nessun ordine): su questo broker (MetaQuotes-Demo)
+i tick del footprint hanno `last` e `volume` sempre a 0 (misurato su 3 ore, 5 asset, centinaia di
+migliaia di tick). Il prezzo (bid/ask) c'e', il VOLUME dei contratti NON c'e'. Il footprint "a
+buco di contratti" oggi si costruisce su un peso scritto in codice, non su volumi veri: le fasce
+restano una misura di assenza di TICK su un livello, non di contratti.
+
+NON e' una decisione tecnica, e' una scelta di prodotto: non l'ho presa io. SERVE DAL
+PROPRIETARIO, due cose separate:
+1. Se il pannello deve dire "zone a buco di TICK" invece di "a buco di CONTRATTI" (onesto sul
+   dato che questo broker manda davvero).
+2. Se il peso costruito in codice resta com'e', o se il footprint va spento su questo broker
+   finche' il volume non e' reale.
+
+OpenCode nel frattempo prosegue su un altro pezzo che non dipende da questa risposta.
