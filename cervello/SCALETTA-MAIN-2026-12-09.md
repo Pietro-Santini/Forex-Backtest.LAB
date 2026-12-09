@@ -769,6 +769,33 @@ riassunto.
 4. **Consegna all'analista**: `cervello/ICT-STUDIO/INDICE-CONCETTI-PER-ANALISTA.md`. Alimenta
    **A17**. La consegna e' il documento: il codice dell'analista non si tocca in questo ramo.
 
+**ORDINE DEL PROPRIETARIO, 9 dicembre 2026:** «tu su Instagram non devi fare assolutamente
+nulla. Quello che devi fare e' free LLM. E non tu. Cioe', l'estrapolazione dei dati non lo devi
+fare tu. Dalla pagina Instagram. ICT. Ma lo devi fare free LLM.»
+
+**Si puo' fare, e lo strumento c'e':** `cervello/SQUADRA/strumenti/terzo_immagini.py` manda le
+slide a un modello con la vista e salva la trascrizione in `cervello/ICT-STUDIO/ocr/`. Non usa
+`auto`, che instrada anche su modelli di solo testo: quelli non vedono l'immagine e rispondono
+comunque, inventando.
+
+**MA OGGI IL TERZO NON PUO' LEGGERE LE IMMAGINI, e il motivo e' misurato** (9 dicembre, provato
+con un'immagine di prova su tutti e otto i modelli con la vista):
+
+- `gemini-3.8-flash`, `gemini-3.5-flash`, `gemini-2.5-flash`: HTTP 429, esauriti, **reset fra
+  circa 17 ore**.
+- `qwen2.5-vl-72b`, `ling-3.0-flash-vl`, `gpt-4o`, `gpt-4o-mini`: HTTP 503, **nessuna chiave
+  del fornitore configurata** nel pannello di FreeLLMAPI.
+- `llama-3.2-90b-vista`: HTTP 404, voce del catalogo vecchia, il modello non esiste piu' a monte.
+
+Il terzo **sul testo funziona** (provato: risponde). E' solo la vista che non ha una strada.
+**Serve una decisione del proprietario**: aggiungere le chiavi dei fornitori nel pannello di
+FreeLLMAPI, oppure aspettare il reset di gemini. Finche' non c'e' una strada con la vista, le
+slide non si leggono — e non si fingono lette.
+
+**Il passo meccanico resta da decidere:** qualcuno deve mettere le immagini delle slide su
+disco, perche' il terzo non ha un browser. Quel passo e' salvataggio, non lettura: nessuno deve
+leggere i post, l'estrapolazione e' del terzo.
+
 **Dove gira:** ramo separato `ict-estrazione`, in parallelo al blocco A. Non pubblica su `main`.
 
 ---

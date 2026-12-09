@@ -88,6 +88,37 @@ RADICE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path
 SQUADRA = os.path.join(RADICE, "cervello", "SQUADRA")
 INBOX = os.path.join(SQUADRA, "INBOX-OPENCODE.md")
 STATO = os.path.join(SQUADRA, "stato_risvegliatore.json")
+
+
+MESSAGGIO_WORKTREE = """RIFIUTATO: questo e' un worktree, non il checkout principale.
+Il risvegliatore qui aprirebbe una SECONDA sessione di OpenCode, e due sessioni farebbero
+le stesse cose in contemporanea (misurato il 9 dicembre 2026, segnalato dal proprietario).
+Lancialo dal checkout principale. Per scrivere a OpenCode da un worktree, usa squadra.py
+con --radice che punta al cervello/SQUADRA del checkout principale.
+"""
+
+
+def _dentro_un_worktree(radice=None):
+    """Vero se questa copia del repository e' un worktree e non il checkout principale.
+
+    MISURATO IL 9 DICEMBRE 2026, segnalato dal proprietario: «su Open Code ... sono attive 2
+    sessioni diverse. Cioe', 2 sessioni fanno le stesse identiche cose. In contemporanea».
+    La causa: RADICE si ricava da __file__, quindi lanciato dentro un worktree il
+    risvegliatore usa `<worktree>/cervello/SQUADRA/stato_risvegliatore.json`, che e' una COPIA
+    SEPARATA. Non trovandoci nessuna sessione ne apriva una NUOVA, e da quel momento due
+    sessioni di OpenCode lavoravano in parallelo sulle stesse cose: collaudi doppi, costo
+    doppio, e due bacheche diverse.
+
+    Le sessioni erano `ses_da72ac16bffeDW9g7D69GdKzci` (checkout principale, quella buona) e
+    `ses_da6cc5752ffeGDzWPaOwq6ZSVJ` (worktree del ramo ICT, buttata).
+
+    Il riconoscimento e' semplice e non costa niente: nel checkout principale `.git` e' una
+    CARTELLA, in un worktree e' un FILE che punta altrove.
+    """
+    radice = radice or RADICE
+    punto_git = os.path.join(radice, ".git")
+    return os.path.isfile(punto_git)
+
 LOG = os.path.join(SQUADRA, "LOG-RISVEGLIATORE.md")
 
 # Un tetto serve perche' un turno incastrato non deve bloccare tutto. Ma il tetto va misurato
@@ -355,6 +386,10 @@ def una_volta(verboso=True):
 
 
 def main(argv=None):
+    if _dentro_un_worktree():
+        sys.stderr.write(MESSAGGIO_WORKTREE)
+        return 2
+
     p = argparse.ArgumentParser(description="Da' a OpenCode il turno che la bacheca non gli da'.")
     sub = p.add_subparsers(dest="comando")
     sub.add_parser("una-volta")

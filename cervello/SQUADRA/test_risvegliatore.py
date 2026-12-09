@@ -243,3 +243,37 @@ def test_quando_la_butta_lo_scrive():
         sorgente = f.read()
     assert "sessione_buttata" in sorgente
     assert "perche" in sorgente
+
+
+# ---------------------------------------------------------------------------
+# UNA SOLA SESSIONE DI OPENCODE (9 dicembre 2026)
+#
+# Il proprietario ha visto due sessioni di OpenCode fare le stesse cose in
+# contemporanea: collaudi doppi e costo doppio. La causa era che RADICE si ricava da
+# __file__, quindi dentro un worktree il risvegliatore leggeva una COPIA SEPARATA di
+# stato_risvegliatore.json, non ci trovava nessuna sessione e ne apriva una nuova.
+# ---------------------------------------------------------------------------
+
+def test_il_checkout_principale_non_e_un_worktree():
+    import risvegliatore as r
+    assert r._dentro_un_worktree() is False
+
+
+def test_un_worktree_e_riconosciuto(tmp_path):
+    """In un worktree `.git` e' un FILE che punta altrove, non una cartella."""
+    import risvegliatore as r
+    finto = tmp_path / "finto-worktree"
+    finto.mkdir()
+    (finto / ".git").write_text("gitdir: ../.git/worktrees/x\n", encoding="utf-8")
+    assert r._dentro_un_worktree(str(finto)) is True
+
+
+def test_il_risvegliatore_si_rifiuta_dentro_un_worktree(tmp_path, monkeypatch, capsys):
+    """main() esce 2 e NON sveglia nessuno: e' il freno alla seconda sessione."""
+    import risvegliatore as r
+    finto = tmp_path / "finto-worktree"
+    finto.mkdir()
+    (finto / ".git").write_text("gitdir: ../.git/worktrees/x\n", encoding="utf-8")
+    monkeypatch.setattr(r, "RADICE", str(finto))
+    assert r.main(["una-volta"]) == 2
+    assert "RIFIUTATO" in capsys.readouterr().err
