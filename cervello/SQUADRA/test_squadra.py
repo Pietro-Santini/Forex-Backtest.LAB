@@ -19,12 +19,20 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 STRUMENTO = QUI / "strumenti" / "squadra.py"
+if str(QUI) not in sys.path:
+    sys.path.insert(0, str(QUI))
+from test_squadra_fixture import board as board_fittizia
 
 
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="squadra_test_"))
-        shutil.copy(QUI / "BOARD.json", self.tmp / "BOARD.json")
+        # BOARD SINTETICA, fissa: il banco non legge (e non dipende da) la board vera.
+        # Misurato il 9 dicembre 2026: con la board vera copiata, P0-1 risultava in_corso e i test
+        # che devono prenderlo fallivano — il collaudo si rompeva ogni volta che cambiava lo
+        # stato reale, senza che il codice avesse un difetto.
+        (self.tmp / "BOARD.json").write_text(
+            json.dumps(board_fittizia(), ensure_ascii=False, indent=2), encoding="utf-8")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
