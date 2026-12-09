@@ -263,6 +263,20 @@ def risveglia(elenco, cli, prova=False):
         scrivi_stato(dati)
 
     if errore:
+        if _sessione_da_buttare(errore):
+            # LA SESSIONE SI PUO' ROMPERE, E ALLORA NON SERVE A NIENTE TENERLA.
+            # Misurato il 9 dicembre 2026: «messages[2].reasoning_details: cannot preserve this
+            # message field across protocols; stateful assistant history requires matching
+            # provider_metadata». La cronologia della sessione era stata scritta da un modello
+            # e riletta con un protocollo diverso, e da quel momento OGNI turno moriva allo
+            # stesso punto: il segnalibro non andava piu' avanti e OpenCode sembrava morto.
+            # Una sessione serve a ricordare, non a bloccare: se e' incompatibile si butta.
+            dati = leggi_stato()
+            vecchia = dati.pop("sessione", None)
+            dati["sessione_buttata"] = {"id": vecchia, "quando": _adesso(), "perche": errore[:300]}
+            scrivi_stato(dati)
+            return False, ("sessione di OpenCode incompatibile e buttata (%s): il prossimo "
+                           "turno ne apre una nuova. Errore: %s" % (vecchia, errore[:200]))
         return False, "OpenCode ha risposto con un errore: %s" % errore
     if esito.returncode != 0:
         return False, "il CLI e' uscito con %s: %s" % (esito.returncode, (esito.stderr or "")[:300])
@@ -270,6 +284,22 @@ def risveglia(elenco, cli, prova=False):
     if not detto:
         return False, "il turno e' finito senza che OpenCode dicesse niente"
     return True, detto[:600]
+
+
+def _sessione_da_buttare(errore):
+    """L'errore dice che la CRONOLOGIA non si puo' piu' leggere, non che il lavoro e' sbagliato.
+
+    Si riconosce da come e' fatto, non da una stringa sola: questi messaggi cambiano con le
+    versioni del CLI. Se parla di cronologia, di campi che non si conservano fra protocolli o
+    di metadati del fornitore che non combaciano, la sessione e' da rifare.
+    """
+    t = (errore or "").lower()
+    indizi = ("cannot preserve this message field",
+              "across protocols",
+              "stateful assistant history",
+              "provider_metadata",
+              "reasoning_details")
+    return any(i in t for i in indizi)
 
 
 def registra(riga):

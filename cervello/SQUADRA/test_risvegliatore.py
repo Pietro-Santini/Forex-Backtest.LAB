@@ -217,3 +217,29 @@ def test_il_tetto_del_turno_e_piu_lungo_del_collaudo_che_racchiude():
     DURATA_COLLAUDO_MISURATA_S = 900
     assert r.TETTO_TURNO_S > DURATA_COLLAUDO_MISURATA_S * 1.5, (
         "il tetto deve lasciare spazio al collaudo PIU' il lavoro di misura dello stesso turno")
+
+
+# ------------------------------------- una sessione rotta non deve fermare la squadra (9 dic)
+
+def test_riconosce_una_sessione_incompatibile():
+    """Misurato il 9 dicembre 2026: la cronologia scritta con un protocollo e riletta con un
+    altro faceva morire OGNI turno allo stesso punto, e OpenCode sembrava morto."""
+    vero = ("messages[2].reasoning_details: cannot preserve this message field across "
+            "protocols; stateful assistant history requires matching provider_metadata")
+    assert R._sessione_da_buttare(vero)
+
+
+def test_non_butta_la_sessione_per_un_errore_qualunque():
+    """Buttarla a ogni intoppo vorrebbe dire perdere la memoria del lavoro ogni volta."""
+    for innocuo in ("rate limit exceeded", "file non trovato", "timeout della rete",
+                    "il test e' fallito", ""):
+        assert not R._sessione_da_buttare(innocuo), innocuo
+
+
+def test_quando_la_butta_lo_scrive():
+    """Una sessione sparita senza spiegazione e' peggio di una sessione rotta."""
+    with io.open(os.path.join(RADICE, "cervello", "SQUADRA", "strumenti",
+                              "risvegliatore.py"), encoding="utf-8") as f:
+        sorgente = f.read()
+    assert "sessione_buttata" in sorgente
+    assert "perche" in sorgente

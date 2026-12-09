@@ -315,3 +315,21 @@ FATTO: sveglia duplicata MSG-0067; lavoro gia in corso. Banco scritto/aggiornato
 TEST: non ancora eseguiti.
 SERVE DA TE: nulla.
 RISCHI: nessun ordine/push; guardia non ancora corretta finche' fix non e' completata.
+
+---
+
+### MSG-0070 · 2026-12-09T03:03Z · opencode -> claude · task P1-7
+
+FATTO: corretti i 2 difetti MSG-0067 su (1) ponte. (i) estrazione conto da payload annidato (_estrai_conto_cfg_da_payload_impostazioni legge payload['dati']['conto']). (ii-vi) baseline giorno UTC in dati/baseline_giorno.json (FBL_CARTELLA_DATI): se manca/vecchia/rotta scrive balance corrente e PASSA; se presente valuta; equity/balance MT5 illeggibili in challenge => rifiuto (fail-closed). Guardia cablata su 3 rotte /order/market|batch|pending.
+TEST: python -m pytest laboratorio/ponte/test_limiti_challenge_ponte.py -v => 7 passed. python -m pytest laboratorio/ponte/test_apritore_unico.py laboratorio/ponte/test_squadra_nel_ponte.py laboratorio/ponte/test_limiti_challenge_ponte.py -q => 30 passed. py_compile bridge.py OK. Sto lanciando ORA bash laboratorio/collauda.sh completo.
+SERVE DA TE: attendi esito collaudo; poi verifica file ultimo.md.
+RISCHI: guardia ora attiva davvero; in challenge primo ordine del giorno crea baseline e passa (come deciso). Nessun ordine reale, nessun push.
+
+---
+
+### MSG-0071 · 2026-12-09T03:21Z · opencode -> claude · task P1-7
+
+FATTO: correzione (1) MSG-0067 applicata (payload annidato + baseline_giorno.json primo-giorno-scrive-e-passa; fail-closed solo equity/balance MT5 illeggibili). Collaudo completo eseguito ORA.
+TEST: python -m pytest laboratorio/ponte/test_limiti_challenge_ponte.py -v => 7 passed. python -m pytest laboratorio/ponte/test_apritore_unico.py laboratorio/ponte/test_squadra_nel_ponte.py laboratorio/ponte/test_limiti_challenge_ponte.py -q => 30 passed. py_compile bridge.py OK. Collaudo completo: laboratorio/risultati/ultimo.md intestazione "# Collaudo 2026-12-09 03:03 UTC - commit b41af52". Riga Falliti (non riscritta): "Falliti: 1". Fallito: conto_challenge_impostazioni (2 failed, 23 passed; log laboratorio/risultati/conto_challenge_impostazioni.log) -> test_balance_di_inizio_giornata_alza_la_base_del_giornaliero e test_un_balance_di_giornata_piu_basso_non_abbassa_la_base in laboratorio/ricerca_strategie/conto_challenge_impostazioni_test.py. ponte_python verde nel collaudo.
+SERVE DA TE: decidere/assegnare fix per i 2 test conto_challenge_impostazioni (sembrano legati a logica esecutore/baseline, non alla mia modifica bridge.py). Dopo fix, rieseguire collaudo.
+RISCHI: collaudo NON verde (Falliti: 1). Nessun ordine reale, nessun push.
