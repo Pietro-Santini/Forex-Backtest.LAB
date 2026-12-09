@@ -5343,6 +5343,221 @@ def _guardia_apritore_unico_attiva():
     return str(os.environ.get("FBL_APRITORE_UNICO", "1")).strip() not in ("0", "no", "false")
 
 
+
+def _estrai_conto_cfg_da_payload_impostazioni(payload):
+    """Estrae blocco conto da payload impostazioni_bot.
+
+    impostazioni_bot_leggi() ritorna {"ok":..., "dati": {...impostazioni...}, "salvato_at":...}.
+    Quindi il conto sta in payload["dati"]["conto"] (annidato), non in payload["conto"].
+    """
+    if not isinstance(payload, dict):
+        return None
+    dati = payload.get("dati")
+    if isinstance(dati, dict):
+        conto = dati.get("conto") if isinstance(dati.get("conto"), dict) else dati.get("challenge")
+        if isinstance(conto, dict):
+            return conto
+    # compatibilita' se qualcuno passa gia' il dict impostazioni diretto
+    conto = payload.get("conto") if isinstance(payload.get("conto"), dict) else payload.get("challenge")
+    return conto if isinstance(conto, dict) else None
+
+
+def _baseline_giorno_utc(percorso_baseline, giorno_utc, balance_corrente):
+    """Legge/scrive baseline giornaliera UTC (policy MSG-0067).
+
+    Ritorna (equity_start_giorno, baseline_creata_ora, errore).
+    - se file manca/rotto o e' di giorno diverso: scrive baseline col balance corrente e ritorna creata_ora=True
+    - se file del giorno corrente: ritorna valore letto, creata_ora=False
+    """
+    def _n(x):
+        try:
+            v = float(x)
+            return v if v == v and abs(v) != float('inf') else None
+        except Exception:
+            return None
+    giorno = str(giorno_utc or "").strip()
+    bal = _n(balance_corrente)
+    if not giorno:
+        return None, False, "giorno UTC non valido"
+    obj = None
+    try:
+        if percorso_baseline and os.path.isfile(percorso_baseline):
+            with open(percorso_baseline, "r", encoding="utf-8") as f:
+                obj = json.load(f)
+    except Exception:
+        obj = None
+    if isinstance(obj, dict) and str(obj.get("giorno") or "").strip() == giorno:
+        esg = _n(obj.get("equity_start_giorno"))
+        if esg is not None:
+            return esg, False, None
+    # baseline mancante/vecchia/rotta: scriverla col balance corrente e lasciar passare
+    if bal is None:
+        return None, False, "balance corrente non disponibile per baseline"
+    nuovo = {
+        "giorno": giorno,
+        "equity_start_giorno": bal,
+        "scritto_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    try:
+        cartella = os.path.dirname(percorso_baseline)
+        if cartella:
+            os.makedirs(cartella, exist_ok=True)
+        tmp = percorso_baseline + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(nuovo, f, ensure_ascii=False)
+        os.replace(tmp, percorso_baseline)
+    except Exception as e:
+        return None, False, f"impossibile scrivere baseline: {e}"
+    return bal, True, None
+
+
+def _valuta_blocco_challenge_ponte(conto_cfg, equity, balance, posizioni_aperte,
+                                  equity_start_giorno=None, giorno_corrente_chiave=None,
+                                  stato_precedente=None, margine_usato_pct=None,
+                                  rischio_operazione_pct=None):
+    """Valuta se la challenge/limiti conto devono bloccare un'apertura (puro, testabile).
+
+    Policy (MSG-0057):
+      (a) profilo NON leggibile -> NON bloccare, loggare "profilo conto non leggibile"
+      (b) profilo = libero -> MAI rifiutare
+      (c) profilo = challenge MA stato/equity NON misurabile -> RIFIUTARE
+    Wiring (MSG-0061): puo_aprire_nuova_posizione(cfg, stato_dict, posizioni_aperte,...)
+    dove stato_dict e' il dict intero restituito da valuta_stato_challenge.
+    """
+    if not isinstance(conto_cfg, dict):
+        return {"blocca": False, "motivo": "profilo conto non leggibile (policy a)", "policy": "a"}
+    modalita = str(conto_cfg.get("modalita") or conto_cfg.get("profilo") or "libero").strip().lower()
+    if modalita in ("", "libero", "free"):
+        return {"blocca": False, "motivo": "profilo libero", "policy": "b"}
+    if modalita != "challenge":
+        return {"blocca": False, "motivo": f"profilo conto non leggibile (modalita={modalita!r}) (policy a)", "policy": "a"}
+
+    def _n(x):
+        try:
+            v = float(x)
+            return v if v == v and abs(v) != float('inf') else None
+        except Exception:
+            return None
+
+    eq = _n(equity)
+    bal = _n(balance)
+    if eq is None or bal is None:
+        return {"blocca": True, "motivo": "profilo challenge: equity/balance non misurabile (policy c)", "policy": "c"}
+
+    esg = _n(equity_start_giorno)
+    prev = stato_precedente if isinstance(stato_precedente, dict) else {}
+    if esg is None:
+        esg = _n(prev.get("equity_start_giorno"))
+    if esg is None:
+        return {"blocca": True, "motivo": "profilo challenge: equity_start_giorno non misurabile (policy c)", "policy": "c"}
+
+    try:
+        from regole_challenge import config_conto_da_impostazioni, valuta_stato_challenge, puo_aprire_nuova_posizione as _puo
+    except Exception:
+        try:
+            from laboratorio.ricerca_strategie.regole_challenge import config_conto_da_impostazioni, valuta_stato_challenge, puo_aprire_nuova_posizione as _puo
+        except Exception as e:
+            return {"blocca": True, "motivo": f"profilo challenge: regole_challenge non disponibili ({e}) (policy c)", "policy": "c"}
+
+    cfg = config_conto_da_impostazioni({"conto": conto_cfg})
+    if str(cfg.get("modalita")) != "challenge":
+        return {"blocca": False, "motivo": "profilo libero", "policy": "b"}
+
+    eq_iniziale = _n(prev.get("equity_iniziale")) or _n(conto_cfg.get("capitale_iniziale")) or _n(cfg.get("capitale_iniziale")) or esg
+    eq_picco = _n(prev.get("equity_picco"))
+    if eq_picco is None:
+        eq_picco = max(eq, esg, eq_iniziale)
+    giorno = giorno_corrente_chiave or prev.get("giorno_corrente_chiave")
+    stato = valuta_stato_challenge(cfg, eq_iniziale, eq, eq_picco, esg, giorno, prev)
+    ok, motivo = _puo(cfg, stato, int(_n(posizioni_aperte) or 0), margine_usato_pct, rischio_operazione_pct)
+    if ok:
+        return {"blocca": False, "motivo": motivo, "policy": "ok", "stato": stato.get("stato")}
+    return {"blocca": True, "motivo": motivo, "policy": "limite", "stato": stato.get("stato")}
+
+
+def _valuta_blocco_challenge_ponte_runtime(payload_impostazioni, equity, balance, posizioni_aperte,
+                                           percorso_baseline, giorno_utc, stato_precedente=None):
+    """Valutazione runtime con policy baseline giorno (MSG-0067)."""
+    conto = _estrai_conto_cfg_da_payload_impostazioni(payload_impostazioni)
+    if not isinstance(conto, dict):
+        return {"blocca": False, "motivo": "profilo conto non leggibile (policy a)", "policy": "a"}
+    modalita = str(conto.get("modalita") or conto.get("profilo") or "libero").strip().lower()
+    if modalita in ("", "libero", "free"):
+        return {"blocca": False, "motivo": "profilo libero", "policy": "b"}
+    if modalita != "challenge":
+        return {"blocca": False, "motivo": f"profilo conto non leggibile (modalita={modalita!r}) (policy a)", "policy": "a"}
+
+    def _n(x):
+        try:
+            v = float(x)
+            return v if v == v and abs(v) != float('inf') else None
+        except Exception:
+            return None
+    eq = _n(equity)
+    bal = _n(balance)
+    if eq is None or bal is None:
+        return {"blocca": True, "motivo": "profilo challenge: equity/balance non misurabile (policy c)", "policy": "c"}
+
+    esg, creata, err = _baseline_giorno_utc(percorso_baseline, giorno_utc, bal)
+    if err and esg is None:
+        # se non si riesce neanche a creare baseline perche' balance mancante sarebbe gia' sopra; qui e' errore scrittura
+        # ma balance c'e': in caso di errore scrittura trattiamo come fail-closed in challenge (dato non misurabile)
+        return {"blocca": True, "motivo": f"profilo challenge: baseline giorno non misurabile ({err}) (policy c)", "policy": "c"}
+    if creata:
+        return {"blocca": False, "motivo": "baseline giorno UTC scritta (primo ordine del giorno): passa", "policy": "baseline_creata", "equity_start_giorno": esg}
+
+    return _valuta_blocco_challenge_ponte(
+        conto_cfg=conto,
+        equity=eq, balance=bal, posizioni_aperte=posizioni_aperte,
+        equity_start_giorno=esg, giorno_corrente_chiave=giorno_utc,
+        stato_precedente=stato_precedente,
+    )
+
+
+def _ensure_limiti_challenge_ok(rotta):
+    """Guardia challenge sulla porta unica ordini (MSG-0057/0067)."""
+    try:
+        payload = impostazioni_bot_leggi()
+    except Exception:
+        payload = None
+    conto = _estrai_conto_cfg_da_payload_impostazioni(payload)
+    if not isinstance(conto, dict):
+        try:
+            print("[ChallengeGuard] profilo conto non leggibile (policy a) - nessun blocco")
+        except Exception:
+            pass
+        return
+    modalita = str(conto.get("modalita") or conto.get("profilo") or "libero").strip().lower()
+    if modalita in ("", "libero", "free"):
+        return
+
+    equity = balance = None
+    pos_n = None
+    try:
+        import MetaTrader5 as _mt5
+        ai = _mt5.account_info()
+        if ai is not None:
+            equity = getattr(ai, 'equity', None)
+            balance = getattr(ai, 'balance', None)
+        poss = _mt5.positions_get()
+        if poss is not None:
+            pos_n = len(poss)
+    except Exception:
+        pass
+
+    giorno_utc = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d")
+    percorso_baseline = os.path.join(_cartella_dati_bot(), "baseline_giorno.json")
+    esito = _valuta_blocco_challenge_ponte_runtime(
+        payload_impostazioni=payload,
+        equity=equity, balance=balance, posizioni_aperte=pos_n,
+        percorso_baseline=percorso_baseline,
+        giorno_utc=giorno_utc,
+        stato_precedente=None,
+    )
+    if esito.get("blocca"):
+        raise HTTPException(403, f"Blocco challenge/limiti conto ({rotta}): {esito.get('motivo')}")
+    return
+
 def _ensure_apritore_autorizzato(comment, rotta):
     """Rifiuta un ordine che dichiari un motore secondario come mittente."""
     if not _guardia_apritore_unico_attiva():
@@ -6452,6 +6667,7 @@ def order_market(body: OrderRequest):
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     _ensure_apritore_autorizzato(body.comment, "/order/market")
+    _ensure_limiti_challenge_ok("/order/market")
     side = body.side.upper()
     if side not in ("BUY", "SELL"):
         raise HTTPException(status_code=400, detail="side deve essere 'BUY' o 'SELL'.")
@@ -6504,6 +6720,7 @@ def order_market_batch(body: dict):
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     _ensure_apritore_autorizzato(body.get("comment"), "/order/market/batch")
+    _ensure_limiti_challenge_ok("/order/market/batch")
     symbol = body.get("symbol")
     side = str(body.get("side", "")).upper()
     if side not in ("BUY", "SELL"):
@@ -6860,6 +7077,7 @@ def order_pending(body: PendingOrderRequest):
         raise HTTPException(status_code=400, detail="Non connesso: chiama prima /connect")
     _ensure_trading_allowed()
     _ensure_apritore_autorizzato(body.comment, "/order/pending")
+    _ensure_limiti_challenge_ok("/order/pending")
     side = body.side.upper()
     kind = body.kind.upper()
     if (side, kind) not in _PENDING_ORDER_TYPES:

@@ -163,9 +163,10 @@ def test_il_capitale_dichiarato_vince_sulla_baseline_ereditata(tmp_path):
     import esecutore_demo_live as mod
 
     percorso = str(tmp_path / "STATO_CHALLENGE.json")
+    oggi = mod._giorno_chiave_utc_now()
     mod.salva_stato_challenge(
         {"equity_iniziale": 9625.0, "equity_picco": 9625.0,
-         "equity_start_giorno": 9625.0, "giorno_chiave": "2026-12-08"},
+         "equity_start_giorno": 9625.0, "giorno_chiave": oggi},
         percorso,
     )
     cfg = config_conto_da_impostazioni({"conto": dict(CONTO_FTMO, capitale_iniziale=10000.0)})
@@ -184,9 +185,10 @@ def test_senza_capitale_dichiarato_la_baseline_resta_quella_ereditata(tmp_path):
     import esecutore_demo_live as mod
 
     percorso = str(tmp_path / "STATO_CHALLENGE.json")
+    oggi = mod._giorno_chiave_utc_now()
     mod.salva_stato_challenge(
         {"equity_iniziale": 9625.0, "equity_picco": 9625.0,
-         "equity_start_giorno": 9625.0, "giorno_chiave": "2026-12-08"},
+         "equity_start_giorno": 9625.0, "giorno_chiave": oggi},
         percorso,
     )
     cfg = config_conto_da_impostazioni({"conto": CONTO_FTMO})
@@ -249,7 +251,8 @@ def test_un_capitale_dichiarato_troppo_piccolo_non_allarga_il_limite(tmp_path):
     import esecutore_demo_live as mod
 
     percorso = str(tmp_path / "STATO_CHALLENGE.json")
-    mod.salva_stato_challenge({"equity_iniziale": 10000.0, "giorno_chiave": "2026-12-08"}, percorso)
+    oggi = mod._giorno_chiave_utc_now()
+    mod.salva_stato_challenge({"equity_iniziale": 10000.0, "giorno_chiave": oggi}, percorso)
     cfg = config_conto_da_impostazioni({"conto": dict(CONTO_FTMO, capitale_iniziale=9000.0)})
     st = mod.valuta_e_persisti_challenge(
         cfg, {"account": {"equity": 9500.0, "balance": 9500.0, "margin": 0.0}},
@@ -264,9 +267,10 @@ def test_balance_di_inizio_giornata_alza_la_base_del_giornaliero(tmp_path):
     import esecutore_demo_live as mod
 
     percorso = str(tmp_path / "STATO_CHALLENGE.json")
+    oggi = mod._giorno_chiave_utc_now()
     mod.salva_stato_challenge(
         {"equity_iniziale": 10000.0, "equity_start_giorno": 9625.0,
-         "giorno_chiave": "2026-12-08"}, percorso)
+         "giorno_chiave": oggi}, percorso)
     cfg = config_conto_da_impostazioni({"conto": dict(CONTO_FTMO, capitale_iniziale=10000.0)})
     conto = {"account": {"equity": 9673.33, "balance": 9730.5, "margin": 1400.0}}
 
@@ -275,7 +279,7 @@ def test_balance_di_inizio_giornata_alza_la_base_del_giornaliero(tmp_path):
 
     mod.salva_stato_challenge(
         {"equity_iniziale": 10000.0, "equity_start_giorno": 9625.0,
-         "giorno_chiave": "2026-12-08"}, percorso)
+         "giorno_chiave": oggi}, percorso)
     con = mod.valuta_e_persisti_challenge(
         cfg, conto, percorso_stato=percorso, balance_inizio_giorno=9962.16)
     assert con["equity_start_giorno"] == 9962.16
@@ -289,9 +293,10 @@ def test_un_balance_di_giornata_piu_basso_non_abbassa_la_base(tmp_path):
     import esecutore_demo_live as mod
 
     percorso = str(tmp_path / "STATO_CHALLENGE.json")
+    oggi = mod._giorno_chiave_utc_now()
     mod.salva_stato_challenge(
         {"equity_iniziale": 10000.0, "equity_start_giorno": 9900.0,
-         "giorno_chiave": "2026-12-08"}, percorso)
+         "giorno_chiave": oggi}, percorso)
     cfg = config_conto_da_impostazioni({"conto": dict(CONTO_FTMO, capitale_iniziale=10000.0)})
     st = mod.valuta_e_persisti_challenge(
         cfg, {"account": {"equity": 9700.0, "balance": 9700.0, "margin": 0.0}},
