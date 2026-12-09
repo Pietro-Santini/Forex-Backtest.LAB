@@ -101,10 +101,12 @@ numero. Una percentuale senza N non vale.
 **Dipende da:** niente. **E' il primo passo di tutto il blocco A.** Senza questa tabella non si
 sa cosa migliorare, e tutti i capitoli seguenti sarebbero congetture.
 
-**Difetto noto da chiudere dentro A1:** **551 chiusure con «ESITO SCONOSCIUTO»** nel ponte. Il
+**Difetto noto da chiudere dentro A1:** la tempesta **«ESITO SCONOSCIUTO»** nel ponte. Il
 ponte deve distinguere «posizione non trovata» dal vero esito sconosciuto, e filtrare per
-conto/login prima di dichiarare una chiusura. 551 righe senza esito sono 551 buchi nella
-tabella.
+conto/login prima di dichiarare una chiusura. Il numero va rimesso a posto: erano **551 eventi su 45 ticket** nel *log del ponte* del 3
+dicembre, chiusure decise che non arrivavano al terminale, **non 551 righe vuote nella
+tabella**. OpenCode ha cercato la stringa nei file dei risultati il 9 dicembre: zero
+occorrenze. Il difetto resta da chiudere, ma non si racconta piu' come un buco da 551 righe.
 
 ---
 
@@ -754,7 +756,7 @@ riassunto.
 
 # BLOCCO D — STABILITA' E DIFETTI NOTI (si chiudono mentre va avanti il blocco A)
 
-- **D.1 — 551 chiusure «ESITO SCONOSCIUTO»**: il ponte deve distinguere «posizione non trovata»
+- **D.1 — la tempesta «ESITO SCONOSCIUTO»** (551 eventi su 45 ticket nel log del 3 dicembre): il ponte deve distinguere «posizione non trovata»
   dal vero esito sconosciuto e filtrare per conto/login. Blocca A1. **OpenCode.**
 - **D.2 — Guardia di push** (`.claude/hooks/guardia_git.py`): controlla l'ultimo run di `main`
   invece del commit che si sta pubblicando. Puo' far passare per verde un commit mai provato.

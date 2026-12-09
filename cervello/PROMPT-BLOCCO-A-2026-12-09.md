@@ -40,7 +40,7 @@ a pochi pip di distanza; (3) quali uscite erano sbagliate nelle due direzioni (c
 perdita dopo essere andate a favore, e chiuse troppo presto); (4) su quale campione
 escono davvero WR 39,1% e PF 0,64, dato che il report dell'8 dicembre dava 36,36% su
 154 chiusi e PF 0,663.
-Prima va chiuso il difetto che la blocca: 551 chiusure «ESITO SCONOSCIUTO» nel ponte.
+Prima va chiuso il difetto che la blocca: la tempesta «ESITO SCONOSCIUTO» nel ponte (551 eventi su 45 ticket nel log del 3 dicembre, non 551 righe di tabella).
 Il ponte deve distinguere «posizione non trovata» dal vero esito sconosciuto e filtrare
 per conto/login.
 
@@ -90,7 +90,7 @@ e NON proporre modifiche al bot prima di avermeli mostrati.
   congettura su un conto con il 5% giornaliero costa il conto.
 - **Vieta la percentuale senza campione.** E' il modo in cui un sistema si convince di
   funzionare: una media alta che nasconde un asset in perdita.
-- **Chiude il difetto prima della misura.** 551 chiusure senza esito sono 551 righe vuote
+- **Chiude il difetto prima della misura.** La tempesta va comunque chiusa
   nella tabella: misurare su un campione bucato da' un numero preciso e sbagliato.
 - **Dice chi non deve contare.** Il terzo, misurato, ha risposto 241 righe invece di 545 e
   13 file invece di 4 con la stessa sicurezza della risposta giusta. Il conteggio va a Python.
