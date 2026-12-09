@@ -25,6 +25,14 @@ except Exception:
         etichetta_strategia = None
         risolvi_strategia_info = None
 
+try:
+    from didascalia_trade import genera_didascalia_trade
+except Exception:
+    try:
+        from laboratorio.ricerca_strategie.didascalia_trade import genera_didascalia_trade
+    except Exception:
+        genera_didascalia_trade = None
+
 # Colonne richieste dal punto + colonne utili per audit.
 COLONNE = [
     "ticket",
@@ -51,6 +59,8 @@ COLONNE = [
     "esito",
     "stato",
     "fonte",
+    "didascalia",
+    "didascalia_dati_mancanti",
 ]
 
 
@@ -136,7 +146,7 @@ def riga_csv(pos: dict[str, Any]) -> dict[str, Any]:
             motivo_chiusura = er
     motivo_chiusura = _nd(motivo_chiusura)
 
-    return {
+    r = {
         "ticket": _nd(pos.get("ticket")),
         "asset": _nd(pos.get("asset") or pos.get("simbolo")),
         "direzione": _nd(pos.get("direzione") or pos.get("direction")),
@@ -162,6 +172,18 @@ def riga_csv(pos: dict[str, Any]) -> dict[str, Any]:
         "stato": _nd(pos.get("stato")),
         "fonte": _nd(pos.get("fonte_posizione") or pos.get("fonte")),
     }
+    if genera_didascalia_trade is not None:
+        try:
+            d = genera_didascalia_trade(pos)
+            r["didascalia"] = d.get("didascalia") or d.get("testo") or ""
+            r["didascalia_dati_mancanti"] = d.get("didascalia_dati_mancanti") or ""
+        except Exception:
+            r["didascalia"] = ""
+            r["didascalia_dati_mancanti"] = "errore generazione didascalia"
+    else:
+        r["didascalia"] = ""
+        r["didascalia_dati_mancanti"] = "modulo didascalia non disponibile"
+    return r
 
 
 def esporta_csv(posizioni: list[dict[str, Any]], percorso_output: Path) -> int:

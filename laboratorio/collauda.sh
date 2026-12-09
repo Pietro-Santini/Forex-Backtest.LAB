@@ -235,6 +235,20 @@ if [ "$VELOCE" -eq 0 ]; then
   # Il nome della strategia deve essere lo STESSO da tutte e due le implementazioni (app e
   # Python): e' il banco che impedisce al difetto "market" di tornare. Vedi il file.
   passo strategia_nome_incrociato "$PY" -m pytest -q laboratorio/ricerca_strategie/strategia_nome_incrociato_test.py
+  # MFE/MAE dalle candele M1: tiene fermi i tre difetti misurati il 9 dicembre 2026 su 816
+  # posizioni del broker. Uno: la finestra chiesta al feed va ARROTONDATA al minuto e si
+  # accetta per COPERTURA (prima candela <= apertura, ultima >= chiusura), non per
+  # allineamento, altrimenti 9 trade davano MFE o MAE NEGATIVO, che per una distanza e'
+  # impossibile. Due: si contano solo le candele DENTRO la vita del trade, e la candela che
+  # INIZIA alla chiusura non entra (43 trade chiudono su un multiplo esatto di 60 secondi e
+  # avevano l'MFE gonfiato). Tre: il feed duplica una candela ogni 1440 righe, al confine del
+  # blocco di un giorno, quindi si deduplica e nessun trade puo' avere piu' candele del
+  # massimo teorico.
+  passo mfe_mae_m1 "$PY" -m pytest -q laboratorio/ricerca_strategie/mfe_mae_m1_test.py
+  # La didascalia di un trade si scrive SOLO con i dati registrati: ogni numero che compare
+  # deve stare in un campo del record, e quello che manca si dichiara mancante. Mai una
+  # causa inventata ("chiusa per paura"): quella e' una storia, non una misura.
+  passo didascalia_trade "$PY" -m pytest -q laboratorio/ricerca_strategie/didascalia_trade_test.py
   # Il break-even che non chiude piu a zero euro: il pareggio NETTO copre la commissione
   # misurata (XAUUSD 5,18 pip, dove il margine vecchio era 0,1 pip) e sopra quello sta un
   # guadagno dichiarato. La valuta di QUOTAZIONE decide il cambio: su USDJPY sbagliarla

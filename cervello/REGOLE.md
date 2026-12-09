@@ -809,3 +809,41 @@ avrebbe calcolato il drawdown su un capitale che non e' di quel conto.
 
 **E non si prova solo sullo storico.** «Adesso bisogna fare test e prove anche in tempo reale.»
 Il banco e il backtest restano obbligatori, ma non bastano a dire che una regola funziona.
+
+### 29. Le etichette possono essere giuste e la finestra sbagliata: si misura col prezzo
+
+Misurato il 9 dicembre 2026, cercando le candele M1 storiche per calcolare MFE e MAE sulle 816
+posizioni della baseline.
+
+**La sorgente giusta.** `/history` del feed (porta 8001) sa solo **contare indietro da adesso**
+(`copy_rates_from_pos`): per questo a chi chiede una finestra passata restituisce candele
+recenti, senza lamentarsi. La rotta che accetta una finestra vera e usa `copy_rates_range` e'
+**`/registratore/csv`**, con `asset`, `simbolo`, `tipo=mt5`, `cosa=candele|tick`, `da_ms`,
+`a_ms`. Il magazzino candele locale copre solo gli ultimi giorni (misurato: dal 4 dicembre),
+quindi non basta per una finestra lunga.
+
+**Il difetto.** Chiedendo le 09:00-09:05Z si ottengono le candele etichettate 08:00-08:05Z. Un
+ora di scarto, identico su due date diverse, quindi non e' l'ora legale.
+
+**Come si e' deciso quale delle due fosse sbagliata, e questa e' la regola.** Non per
+ragionamento: **confrontando i prezzi**. La candela etichettata 08:00 dalla rotta chiude a
+3765,75; la candela etichettata 08:00 da `/history` chiude a 3765,75. Identiche. Quindi le
+**etichette sono giuste** (UTC vero) ed e' la **scelta della finestra** a essere spostata. Senza
+quel confronto si sarebbe potuto "correggere" l'etichetta, cioe' rovinare un dato buono.
+
+**Perche' non si compensa con «+1 ora».** Quello scarto e' la differenza fra due fusi (il PC e il
+server MT5), e cambia quando cambia l'ora legale di uno dei due. Un `+3600` cablato oggi, a
+marzo, darebbe MFE calcolati su finestre sbagliate **che sembrano giustissimi**: e' lo scarto
+`-9000` del 21 novembre da capo.
+
+**Quello che si fa.** Il lettore si **autocalibra a ogni richiesta**: chiede la finestra,
+confronta l'etichetta della prima candela con l'inizio chiesto, se c'e' scarto lo misura, rifa'
+la richiesta spostata e **ricontrolla**. Se al secondo giro ancora non coincide, il risultato e'
+«non calcolabile, scarto misurato N secondi» — mai uno zero, mai un numero. Lo scarto misurato,
+la sorgente, il numero di candele e la finestra effettiva si scrivono **accanto al risultato**:
+se un giorno cambia si vede nel dato, invece di scoprirlo dai numeri strani.
+
+La causa probabile e' una conversione in ora locale invece che UTC in
+`installer_build/build/mt5_feed_server.py`, ma **non e' misurata fino in fondo**: resta
+un'ipotesi, e va corretta alla sorgente con un Setup nuovo. L'autocalibrazione serve comunque
+anche a correzione fatta.
