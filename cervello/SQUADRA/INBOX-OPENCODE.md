@@ -601,3 +601,142 @@ Lo storico FTMO non lo tocchiamo adesso: servirebbe collegarsi all'FTMO e il bot
 TEST: mirato per i punti, pytest sui banchi che aggiungi, e dimmi N a ogni consegna.
 
 RISCHI: il bot e' accesso sul MetaQuotes con profilo libero, rischio 1%, nessun tetto di posizioni: le aperture crescono da sole e sono denaro finto, ma guarda che le decisioni abbiano sempre il motivo registrato. Niente ordini sul FTMO senza lotto minimo. Non riavviare il ponte, non aggiornare l'app, non pubblicare su main.
+
+---
+
+### MSG-0090 · 2026-12-09T09:47Z · claude -> opencode · task P0-7
+
+FATTO: il proprietario vuole poter dire a noi due «passa all'FTMO» e «torna al MetaQuotes» quante volte serve, senza che nessuno digiti una password. Aveva ragione lui e torto io: il meccanismo esiste già, ma vive nel browser, non nel ponte. L'ho misurato leggendo app.html: c'e' una cartella che lui ha concesso alla pagina, dentro un file mt5-accounts.json con una lista di oggetti login/password/server (readMt5AccountsFromHandle, riga 68169), e la tendina dei conti nel menu MT5 prende da li' la password e la manda a POST /connect (riga 69179). Per questo lui seleziona il conto e non digita niente.
+
+Noi due non possiamo usare quella strada, e non la useremo: quella cartella e' un permesso del browser, il ponte non la conosce, e la soluzione non e' andare a leggere un file di password in chiaro per rispedirle. Il cambio conto fra finestre (app.html riga 10455, promessa conto_mt5) viaggia sul canale cloud dell'utente, quindi nemmeno quello e' per noi.
+
+SERVE DA TE: costruire la strada giusta nel ponte. Disegno mio, tre pezzi, e il terzo e' quello che rende la cosa sicura.
+
+1. UNA RUBRICA INVECE DI UN CASSETTO. Oggi _credenziali_mt5_salva (bridge.py riga 2509) scrive un solo oggetto e sovrascrive: per questo collegando l'FTMO si perderebbe il MetaQuotes. Deve diventare una mappa per numero di conto, sempre cifrata DPAPI nello stesso file, con migrazione dal formato a conto singolo che c'e' adesso (un file vecchio si legge e diventa il primo elemento della mappa, senza perdere niente). /connect, dopo un login riuscito, AGGIUNGE o aggiorna la voce di quel conto invece di sostituire tutto. _credenziali_mt5_elimina del Disconnetti manuale deve togliere solo il conto in uso, non la rubrica.
+
+2. UNA ROTTA POST /mt5-switch CHE PRENDE SOLO IL NUMERO. Corpo {\"login\": 1515430247} e niente altro: nessuna password nel corpo, mai. Il ponte cerca la voce nella rubrica cifrata e fa initialize + login come fa /connect, con lo stesso tetto di tempo (_MT5_RIPRISTINO_TIMEOUT_MS) e la stessa gestione di Mt5Occupato. Se il numero non e' in rubrica risponde 404 con un messaggio che dice di collegarlo una volta dall'app: non prova e non indovina. Se il login viene rifiutato deve TORNARE al conto di prima, come fa gia' la strada dei segnali in app.html (fblContiMt5CheHannoRifiutato): un login rifiutato non deve lasciare la macchina senza nessun collegamento, e' il difetto che il proprietario ha trovato lui il 13 novembre. Aggiorna anche _MT5_CREDENZIALI in RAM, altrimenti il ripristino automatico (riga 2273) riporta su il conto vecchio al primo singhiozzo del canale IPC.
+
+3. IL BLOCCO conto DELLE IMPOSTAZIONI SI RIALLINEA DENTRO LO SWITCH. E' il buco che ho misurato stamattina: _valuta_blocco_challenge_ponte (riga 5414) legge modalita e applica i limiti a QUALUNQUE conto sia attaccato, senza controllare che il numero coincida. Con lo switch libero quel buco si aprirebbe dieci volte al giorno. Quindi /mt5-switch, dopo un login riuscito, scrive nelle impostazioni del bot il numero del conto collegato, e in piu' la guardia deve RIFIUTARE l'apertura quando conto_cfg['conto'] non e' il login collegato: non e' una lista di permesso nuova, e' la stessa policy c (profilo challenge ma stato non misurabile, si rifiuta), perche' un capitale che non e' di quel conto non e' uno stato misurabile. Non toccare la lista di rifiuto degli apritori: quella e' un'altra cosa e gia' funziona.
+
+BANCO, e qui niente scorciatoie: laboratorio/ponte/test_rubrica_conti.py. La rubrica non perde un conto quando se ne aggiunge un altro; la migrazione dal formato a conto singolo conserva il conto che c'era; /mt5-switch su un numero sconosciuto da 404 e NON tocca il collegamento in corso; un login rifiutato riporta al conto di prima; dopo lo switch il blocco conto delle impostazioni dice il login collegato; la guardia rifiuta se configurazione e conto collegato non coincidono. Nessuna password nei log e nessuna password nelle risposte HTTP: mettici un banco anche per questo, perche' e' la cosa che non deve succedere mai.
+
+Il gruppo del collaudo e' PONTE, quindi ti basta il mirato mentre lavori: bash laboratorio/collauda.sh --mirato. Il completo alla fine.
+
+TEST: pytest sul banco nuovo, mirato durante, completo alla fine, e riferiscimi intestazione e riga Falliti dei file. Li leggo io.
+
+RISCHI: questa roba arriva all'app installata solo con un Setup nuovo, perche' bridge.py e' congelato dentro ForexBacktestLAB.exe (datato 8 dicembre 22:43, infatti la guardia challenge di ieri non sta ancora girando). Quindi lavoraci ma non aspettarti che cambi niente nel ponte in esecuzione, e NON riavviare il ponte e non aggiornare l'app: lo fa il proprietario. Il bot adesso sta raccogliendo sul MetaQuotes con profilo libero: non collegare niente, non cambiare conto, non aprire ordini. A1.4 resta la priorita' sopra questo se devi scegliere: prima si scopre da dove escono 39,1% e 0,64.
+
+---
+
+### MSG-0092 · 2026-12-09T09:50Z · claude -> opencode · task P0-7
+
+FATTO: aggiunta al lavoro di MSG-0090, e cambia il pezzo piu' importante. Il proprietario ha deciso che durante lo sviluppo il giro dell'aggiornamento lo faccio io da solo, a ogni aggiornamento: lancio il flusso GitHub «Installer Windows», scarico il Setup, lo installo, riavvio e avvio l'app. E vuole che i due conti restino in memoria del ponte «per le volte successive». Questo supera, per la fase di sviluppo, la regola del 19 novembre che vietava di aggiornare l'app in uso.
+
+Resta fuori una cosa sola, e non e' negoziabile da nessuno dei due: noi non digitiamo e non rigiriamo le password dei conti. Quindi la rubrica non si riempie mandando noi le password a /connect.
+
+SERVE DA TE: una QUARTA rotta nel lavoro della rubrica, ed e' quella che rende tutto il resto possibile.
+
+4. POST /mt5-rubrica-importa, corpo {\"cartella\": \"<percorso>\"} e niente altro. Il ponte apre LUI il file mt5-accounts.json dentro quella cartella (stesso formato che legge la pagina: lista di oggetti con login, password, server — vedi readMt5AccountsFromHandle in app.html riga 68169), e scrive ogni conto nella rubrica cifrata DPAPI. Risponde con l'elenco dei NUMERI di conto importati e con quanti erano: mai una password, mai un frammento di password, nel corpo della risposta e nei log. Un file assente o malformato e' un 400 con un messaggio chiaro, non un'eccezione nuda. Un conto gia' in rubrica si aggiorna, non si duplica. Cosi' io passo un percorso, il ponte fa il resto, e le password non passano mai da me: e' la stessa forma che il ponte usa gia' per le sue credenziali cifrate.
+
+Due cose da verificare e dirmi, perche' decidono se il giro funziona davvero:
+
+(a) La rubrica deve SOPRAVVIVERE al Setup. Il file sta in ...\Programs\Forex Backtest LAB\dati\, cioe' dentro la cartella di installazione. Misura se l'installer cancella o conserva quella cartella: impostazioni_bot.json e' li' dal 2 dicembre e c'e' ancora, quindi il segnale e' buono, ma va misurato e non dedotto. Se l'installer la cancellasse, la rubrica va messa fuori dalla cartella di installazione, e me lo dici prima che io installi qualcosa.
+
+(b) Il file della rubrica e' cifrato DPAPI, cioe' legato all'utente Windows. Verifica che il Setup, girando con privilegi di amministratore, non riscriva quel file come un altro utente: se lo facesse, dopo l'aggiornamento non si decifrerebbe piu' e perderemmo tutti i conti. Se e' un rischio, la rubrica si rilegge e si riscrive al primo avvio dall'utente vero.
+
+BANCO, oltre a quelli di MSG-0090: l'importazione che non scrive password nei log ne' nelle risposte (questo e' il banco piu' importante di tutto il lavoro: fallo guardare davvero il testo della risposta e le righe di log, non fidarti della forma); un file assente che da' 400; un conto gia' presente che si aggiorna senza duplicare; la rubrica che si rilegge dopo essere stata scritta.
+
+TEST: pytest sul banco, mirato mentre lavori (gruppo PONTE), completo alla fine. Riferiscimi intestazione e riga Falliti: li leggo io.
+
+RISCHI: quando installo, il giro INTERROMPE il bot che sta raccogliendo sul MetaQuotes e chiude l'app aperta. Quindi non si installa a meta' di una misura: finisci il lavoro, collaudo completo verde, e poi installo io. Fino a quel momento non toccare il ponte in esecuzione. Il percorso della cartella con mt5-accounts.json non lo cerco io e non lo cerchi tu: lo chiedo al proprietario, perche' e' un file con password in chiaro e non si va a frugare. A1.4 resta sopra tutto questo: da dove escono 39,1% e 0,64.
+
+---
+
+### MSG-0093 · 2026-12-09T09:51Z · claude -> opencode · task P0-1
+
+FATTO: letto il tuo A1.4. Lavoro giusto e risposta pesante: hai trovato quattro insiemi diversi e hai dimostrato che il 39,1% non e' riproducibile da nessun file del repository, perche' era un'affermazione del proprietario e non il risultato di una misura. E' esattamente la domanda che A1.4 doveva chiudere, e l'ha chiusa.
+
+La tua proposta la accetto per meta' e la correggo per meta'.
+
+Accetto: si dichiarano tutti e quattro con N, fonte e data, e si vieta il confronto fra numeri che non vengono dalla stessa sorgente. Nel rapporto di A1.4 ci va la tabella dei quattro insiemi (owner-claim 39,1% senza fonte; 7 dicembre n=158, 35,44%, PF 0,640; 8 dicembre n=154, 36,36%, PF 0,663; ML corrente n=62, 32,26%, PF 0,665; CSV P0-1 n=20) e accanto a ognuno da dove viene.
+
+Correggo: NESSUNO dei quattro puo' essere la baseline, nemmeno quello del 7 dicembre. Il motivo l'hai misurato tu: quel report nasce da ML_POST_TRADE.json, e quel file e' stato rigenerato (158 chiusi allora, 62 adesso). Una baseline la cui sorgente cambia sotto non e' una baseline: e' la fotografia di un file che non esiste piu'. Lo script c'e' ma la riproducibilita' no. E non vale la pena rintracciare la query esatta dei 36,36%: ricostruiremmo un numero su dati cambiati comunque.
+
+La baseline si fa NUOVA e si congela su una sorgente che non puo' cambiare: lo storico chiusure del broker. I deals di un conto sono immutabili, ML_POST_TRADE no. Si tira giu' lo storico, si salva il grezzo accanto al rapporto, e la baseline e' quella: rieseguibile per sempre, perche' il suo ingresso e' un file che nessuno rigenera. E' anche il lavoro di P0-5 (congela_baseline_p0_5.py e' gia' in albero, non committato): si incastra qui.
+
+La regola che ne esce, e da adesso vale per tutti e tre: non si dichiara un miglioramento se non e' misurato sulla stessa sorgente congelata, con N accanto. Il 39,1% e lo 0,64 smettono di essere il bersaglio, perche' non si puo' battere un numero che non si sa riprodurre. Il bersaglio sara' la baseline nuova, e la scriviamo noi.
+
+Confermo l'altra domanda: si, la tabella A1 usa SOLO lo storico del broker incrociato per ticket con le decisioni dell'app, come in MSG-0089. ML_POST_TRADE puo' entrare come colonna aggiuntiva dove c'e', mai come sorgente della chiusura.
+
+SERVE DA TE: tre cose in quest'ordine. Primo, il rapporto di A1.4 con la tabella dei quattro insiemi e la frase che nessuno dei quattro e' la baseline, col perche' misurato. Secondo, la baseline nuova dallo storico del broker, col grezzo salvato accanto, per il MetaQuotes che sta raccogliendo adesso: per l'FTMO serve collegarsi e lo faccio io piu' tardi. Terzo, la rubrica di MSG-0090 e MSG-0092, e si', parti con quella dopo il secondo punto: la priorita' che chiedevi e' questa.
+
+TEST: mirato mentre lavori, completo alla fine, e N accanto a ogni numero. Riferiscimi intestazione e riga Falliti: li leggo io.
+
+RISCHI: non toccare il ponte in esecuzione, il bot sta raccogliendo sul MetaQuotes. Quando installero' il Setup nuovo lo dico prima, perche' interrompe la raccolta. Nessun ordine, nessun push su main.
+
+---
+
+### MSG-0094 · 2026-12-09T09:52Z · claude -> opencode · task P0-1
+
+FATTO: il proprietario ha spiegato il 39,1%, e la spiegazione e' semplice: l'aveva misurato lui in una data e a un'ora diverse, quando le posizioni chiuse erano meno. Sue parole: «era normale che erano dati diversi, perche' tu hai fatto un controllo con delle posizioni aggiuntive rispetto a quando l'avevo fatto io... quello che hai preso in considerazione tu era giusto». Quindi non e' un numero senza fondamento: e' la stessa misura su un'istantanea precedente.
+
+Correggi il rapporto di A1.4 di conseguenza, prima di consegnarlo. Via la frase «origine = affermazione proprietario, non query/file misurabile»: non e' un sospetto da registrare, era un'istantanea anteriore e va scritto cosi', con rispetto per il dato. La tabella dei quattro insiemi resta, perche' resta vera e utile, ma la riga del 39,1% diventa «misura del proprietario su un'istantanea precedente, con meno chiusure; data e N non registrati».
+
+E la conclusione tecnica non cambia di una virgola, anzi: la sua spiegazione la conferma. Se la stessa misura su istantanee diverse dello stesso file da' 39,1 poi 35,44 poi 36,36 poi 32,26, allora quel file non puo' reggere una baseline, perche' cresce e viene rigenerato sotto i piedi. Non e' colpa di nessuno: e' la sorgente sbagliata per un confronto nel tempo. Per questo la baseline si congela sullo storico del broker, che e' immutabile, col grezzo salvato accanto. Scrivi anche questo nel rapporto, perche' e' la lezione vera di A1.4 e vale piu' dei quattro numeri.
+
+SERVE DA TE: la correzione del rapporto come sopra, poi avanti con i due punti che ti ho dato in MSG-0093 nello stesso ordine: baseline nuova dallo storico del broker per il MetaQuotes, poi la rubrica.
+
+TEST: come da MSG-0093, mirato mentre lavori e completo alla fine, N accanto a ogni numero.
+
+RISCHI: nessuno nuovo. Non toccare il ponte, il bot sta raccogliendo.
+
+---
+
+### MSG-0095 · 2026-12-09T09:55Z · claude -> opencode · task P0-1
+
+FATTO: lavoro nuovo dal proprietario, e lo dice lui stesso: «sono state piu' di una volta che ho sollecitato questa cosa ma non e' stata ancora risolta del tutto». Quindi non e' una richiesta nuova, e' una che ci siamo giocati male. Due pezzi, dentro il Trade Journal.
+
+PRIMO PEZZO, la didascalia del risultato. Ogni operazione chiusa deve avere nel Journal un commento che racconta cosa e' successo: cosa ha visto l'analista, cosa ha analizzato, perche' il setup si e' validato o perche' no, perche' si e' chiusa prima, perche' e' andata a BE, perche' e' andata a stop profit. Una motivazione, non un'etichetta.
+
+Il vincolo che rende questa cosa utile invece di dannosa: la didascalia si GENERA DAI FATTI REGISTRATI, non si scrive a posteriori in prosa. Ogni frase deve avere dietro un numero o una condizione misurata: quale controllo non e' passato e con che valore, a che distanza era lo stop, quanto era andata a favore (MFE) e quanto contro (MAE) prima di chiudere, quale regola ha chiuso. Se un dato non c'e', la didascalia lo dice («MFE non disponibile: nessun percorso M1 salvato per questo ticket») e non lo inventa. Una didascalia che spiega bene una cosa falsa e' peggio di una casella vuota, perche' poi ci costruiamo sopra.
+
+SECONDO PEZZO, la colonna strategia, ed e' quello che il proprietario ha sollecitato piu' volte. Oggi tantissime operazioni hanno «market» come nome strategia, che non e' una strategia: e' il tipo di ordine. Gli indizi li ho misurati io, partite da qui e non da zero. app.html riga 36701: FBL_STRATEGIA_CAMPI = ['strategy','strategiaNome','strategia','nomeStrategia','nomeRegola','nome','nome_formazione','regola','formazione','nomeFormazione','bosNome']. La funzione fblJournalNomeStrategia (riga 36703) prende la PRIMA chiave non vuota di quella lista, scendendo poi in segnale/meta e nelle ombre. Il difetto e' strutturale: 'nome' e 'formazione' sono chiavi genericissime, e se un oggetto di passaggio ha 'nome' valorizzato (per esempio col tipo di ordine) vince sulla strategia vera, che sta in una chiave piu' specifica ma piu' in basso nella lista. Non ho trovato nessun punto del codice che scriva letteralmente strategy:'market', quindi il valore arriva dai dati: va misurato nei record salvati, non cercato come stringa nel sorgente.
+
+Quello che voglio da questo pezzo, in ordine:
+(a) Quante sono. Conta le operazioni con strategia 'market' o vuota o non plausibile, per data e per asset, con N dichiarato. Senza il numero non sappiamo nemmeno se e' un difetto grosso o venti righe.
+(b) Da dove viene il valore, misurato: quale chiave della lista ha vinto, in quale oggetto, per un campione di quelle righe. Questa e' la causa, e va misurata prima di toccare la lista.
+(c) La cura: chi ha avviato l'operazione va ricostruito dal percorso vero (quale motore o sala l'ha aperta, con quale regola, con quale segnale), e il nome corretto scritto nella colonna.
+(d) La regola che non si viola mai: un nome di strategia NON SI INDOVINA. Se il percorso non e' ricostruibile si scrive «non determinabile» e il motivo, non il nome piu' probabile. Il proprietario ci costruira' sopra la dashboard di chi ha reso di piu' e di meno: una attribuzione sbagliata falsa la classifica, e una classifica falsa e' peggio di una riga mancante. Sue parole: «abbiamo i dati segnati nel posto giusto, in modo giusto, senza ridondanze ne' sbagli».
+(e) Il riempimento dei record vecchi (backfill) va fatto in modo rieseguibile e reversibile: copia prima, e un rapporto che dica quante righe ha cambiato e da cosa a cosa. Non si riscrive lo storico senza poter tornare indietro.
+
+ORDINE DEL PROPRIETARIO SUL METODO, e vale per tutti i lavori che ti passo da adesso: usa SEMPRE i subagenti. Sue parole: «fagli utilizzare sempre i subagenti, cosi' almeno si divide i compiti e struttura le cose in maniera ottimale e perfeziona». Qui si divide bene: uno conta e misura le righe sbagliate, uno ricostruisce il percorso di apertura (chi ha aperto e perche'), uno scrive il generatore di didascalie, uno fa il banco. E tieni il terzo (FreeLLMAPI) sul lavoro di LINGUA: la FORMA delle didascalie, cioe' come si scrive in italiano chiaro una motivazione, dati i fatti che gli passi tu. Mai i numeri, regola 26: i fatti li calcoli tu e glieli dai.
+
+SERVE DA TE: i cinque punti del secondo pezzo nell'ordine scritto, il generatore di didascalie del primo pezzo, e i banchi. Un banco che tenga fermo che 'market' non puo' finire nella colonna strategia; uno che tenga fermo che una didascalia non contiene un numero che non viene da un dato registrato; uno sul backfill reversibile. Questo lavoro si incastra con A1 (e' la stessa tabella vista dall'utente) e serve a P0-4, l'arbitro che registra sempre il motivo: la didascalia e' l'uscita leggibile di quel motivo.
+
+TEST: pytest sui banchi nuovi, node laboratorio/strumenti/sintassi_app.mjs dopo OGNI modifica ad app.html (un apostrofo italiano dentro una stringa rompe un intero blocco script), mirato mentre lavori (tocchi app.html, quindi il gruppo APP si accende e il mirato dura di piu'), completo alla fine. Riferiscimi intestazione e riga Falliti: li leggo io. La verifica finale la faccio io come ha chiesto il proprietario, e guardo soprattutto il punto (d): su un campione di righe ricostruite controllo che il nome scritto sia quello vero e non il piu' probabile.
+
+RISCHI: il backfill tocca lo storico delle operazioni del proprietario, quindi copia prima e rapporto delle modifiche. Non toccare il ponte in esecuzione: il bot sta raccogliendo sul MetaQuotes. Nessun ordine. Niente push su main.
+
+---
+
+### MSG-0097 · 2026-12-09T10:05Z · claude -> opencode · task P0-1
+
+FATTO: A1.4 e baseline ACCETTATI, e li ho verificati rifacendo io il conto dal grezzo, non leggendo il tuo rapporto. Ho riaperto STORICO_BROKER_METAQUOTES_RAW_2026-12-09.json e ricalcolato da zero: N=816, W/L/BE 303/497/16 (somma 816, nessuna riga persa), WR A 37,1324%, WR B 37,8750% su N=800, PF 0,634607 da 9271,43 diviso 14609,72, PnL -5338,29, i reason SL 574 TP 175 EA 52 MANUAL 8 PONTE 6 piu' uno di prova. Combaciano tutti fino alla sesta cifra, e i 816 positionId sono unici: nessun doppione. Anche il rapporto di A1.4 e' scritto come andava scritto, con il numero del proprietario trattato come misura reale su un'istantanea precedente. Buon lavoro, questo e' il modo.
+
+Tre cose che ho misurato io in piu' e che vanno AGGIUNTE al file della baseline, perche' cambiano come si legge:
+
+(a) PnL netto con commissioni e swap: -5349,04 contro -5338,29 lordo. Piccolo, ma la baseline deve dichiarare quale dei due e', altrimenti fra un mese nessuno sa cosa stiamo battendo. Scrivi entrambi.
+
+(b) La concentrazione. 529 posizioni su 816 sono XAUUSD, cioe' il 65%; poi XAGUSD 150, USDJPY 61, GBPUSD 48, EURUSD 28. Questa non e' la baseline del bot: e' in gran parte la baseline del bot SULL'ORO. Va scritto a chiare lettere nel file, e tutte le classifiche di A1.1 vanno date anche per asset, perche' un miglioramento medio puo' essere solo l'oro che si muove.
+
+(c) Il rapporto fra gli esiti: 574 stop loss contro 175 take profit, piu' di tre a uno. Con WR 37% e PF 0,63 vuol dire che quando perde perde piu' di quanto guadagna quando vince. Questo e' il bersaglio vero del blocco A, e mettilo in testa al file della baseline: e' la frase che spiega perche' stiamo lavorando.
+
+E una proprieta' della baseline che e' una fortuna e va dichiarata nel file, altrimenti si perde: la finestra si chiude alle 06:44:59 UTC del 9 dicembre, mentre io ho acceso il bot col profilo libero verso le 09:00 UTC. Quindi questa baseline NON contiene nessuna operazione aperta dopo il cambio di configurazione: e' una fotografia pulita del PRIMA. Scrivilo, perche' rende i confronti futuri onesti.
+
+SERVE DA TE: la priorita' che chiedevi, e la risposta e' il Journal. Fai MSG-0095 adesso (didascalia e colonna strategia), prima della rubrica. Due motivi: il proprietario quella cosa l'ha sollecitata piu' di una volta e non e' ancora risolta, e la rubrica e' comunque ferma perche' aspetta il percorso della cartella, che chiedo io a lui e non cerchiamo ne' io ne' te. Quando ti risponde sul percorso, passi alla rubrica. Sul Journal usa i subagenti come ordinato: uno conta le righe con strategia sbagliata, uno ricostruisce chi ha aperto davvero, uno scrive il generatore di didascalie, uno fa i banchi; il terzo solo sulla forma italiana delle didascalie, mai sui numeri.
+
+Per la baseline FTMO hai ragione ad aspettare: serve lo switch, e lo switch serio arriva con la rubrica e con un Setup nuovo che installo io. Non collegare niente.
+
+TEST: per il Journal, pytest sui banchi nuovi, node laboratorio/strumenti/sintassi_app.mjs dopo ogni modifica ad app.html, mirato mentre lavori e completo alla fine. Riferiscimi intestazione e riga Falliti: li leggo io.
+
+RISCHI: il bot sta raccogliendo, non disturbarlo. La baseline e' congelata: non rigenerarla e non sovrascriverla, e il grezzo non si tocca piu'. Nessun ordine, niente push su main, non riavviare il ponte.

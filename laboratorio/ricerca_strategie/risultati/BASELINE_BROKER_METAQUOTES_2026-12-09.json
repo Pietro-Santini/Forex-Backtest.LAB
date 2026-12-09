@@ -1,0 +1,61 @@
+{
+  "congelato_utc": "2026-12-09 09:58:25Z",
+  "tipo": "baseline_broker_storico_immutabile",
+  "sorgente": {
+    "endpoint": "GET http://127.0.0.1:8000/history_deals?from_ts=1735689600&to_ts=2000000000",
+    "conto_login": 10013846026,
+    "conto_server": "MetaQuotes-Demo",
+    "conto_nome": "Pietro Sanini",
+    "raw_salvato_accanto": "laboratorio/ricerca_strategie/risultati/STORICO_BROKER_METAQUOTES_RAW_2026-12-09.json",
+    "nota": "Sorgente broker (history_deals). Dati immutabili a parita di conto/estrazione; NON derivati da ML_POST_TRADE."
+  },
+  "finestra_utc": {
+    "time_min": 1795755635,
+    "time_max": 1796798699,
+    "time_min_utc": "2026-11-27T05:00:35Z",
+    "time_max_utc": "2026-12-09T06:44:59Z"
+  },
+  "campione": {
+    "N_posizioni_chiuse": 816,
+    "W_profit_gt_0": 303,
+    "L_profit_lt_0": 497,
+    "BE_profit_eq_0": 16,
+    "N_con_profit_numerico": 816
+  },
+  "metriche": {
+    "WR_A_pct_WIN_su_WIN_LOSS_BE": 37.1324,
+    "WR_B_pct_WIN_su_WIN_LOSS": 37.875,
+    "PF_gross_pos_su_gross_neg": 0.634607,
+    "pnl_netto_somma_profit": -5338.29,
+    "gross_profit_pos": 9271.43,
+    "gross_loss_neg_assoluto": 14609.72,
+    "nota_commissioni_swap": "Il campo profit e quello restituito dal broker/history_deals; commission/swap presenti come campi separati nel raw (non sommati qui in pnl_netto_somma_profit)."
+  },
+  "breakdown": {
+    "per_symbol": {
+      "XAUUSD": 529,
+      "XAGUSD": 150,
+      "USDJPY": 61,
+      "GBPUSD": 48,
+      "EURUSD": 28
+    },
+    "per_reason": {
+      "SL": 574,
+      "TP": 175,
+      "EA": 52,
+      "MANUAL": 8,
+      "PONTE": 6,
+      "prova invio ordini 2.2.178, chiusura subito dopo": 1
+    },
+    "per_side": {
+      "BUY": 415,
+      "SELL": 401
+    }
+  },
+  "limiti": [
+    "Baseline solo MetaQuotes-Demo 10013846026; NON mescolare con FTMO.",
+    "N=816 ma resta un conto demo/singolo conto: usare come baseline congelata di questo conto, non come prova universale.",
+    "MFE/MAE, motivo strategia, timeframe decisione non sono in history_deals: richiedono join con decisioni app (A1 tabella).",
+    "Nessun WR/PF dichiarato \"migliorato\" senza confronto sulla stessa sorgente congelata e stesso conto."
+  ]
+}
