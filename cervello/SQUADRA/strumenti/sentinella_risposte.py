@@ -69,10 +69,15 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     r = attendi(a.per, a.secondi, a.intervallo)
     if r["arrivato"]:
-        print(f"RISPOSTA ARRIVATA: MSG-{r['numero']:04d}")
-        print(r["testo"][:4000])
+        corpo = f"RISPOSTA ARRIVATA: MSG-{r['numero']:04d}\n{r['testo'][:4000]}"
     else:
-        print(f"SILENZIO: {r['motivo']}")
+        corpo = f"SILENZIO: {r['motivo']}"
+    try:
+        print(corpo)
+    except UnicodeEncodeError:
+        import sys
+        sys.stdout.buffer.write(corpo.encode("utf-8", errors="replace"))
+        sys.stdout.buffer.write(b"\n")
     return 0
 
 
