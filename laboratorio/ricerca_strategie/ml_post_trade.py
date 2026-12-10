@@ -1685,6 +1685,7 @@ def costruisci_record(pos, sorgenti, stats):
         "tp": pos.get("tp"),
         "prezzo_chiusura": pos.get("uscita"),
         "pnl_eur": pnl_val,
+        "pnl_netto_eur": pnl_val,
         "pnl_non_realizzato_eur": (pnl_val if posizione_aperta else NON_DISP),
         "r_multiple": r_multiple,
         "r": r_multiple,
