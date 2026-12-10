@@ -34918,11 +34918,19 @@ const NEWS_IMPACT_LABEL_IT={Low:'Bassa',Medium:'Media',High:'Alta'};
 // chiamata in draw(). Riusa lo stile di drawZoneTooltip() per coerenza visiva.
 function drawNewsHoverPreview(ctx,dot){
  const events=dot.events;
+ const _fmtActual=(ev)=>{
+   const v=ev?ev.actual:null;
+   if(v==null||String(v).trim()==='')return '';
+   const u=(ev.actualUnit!=null&&String(ev.actualUnit).trim()!=='')?(' '+String(ev.actualUnit).trim()):'';
+   return String(v).trim()+u;
+ };
  const lines=[];
  if(events.length===1){
    const ev=events[0];
    lines.push(`${ev.country||'—'} • ${NEWS_IMPACT_LABEL_IT[ev.impact]||ev.impact||'—'}`);
    lines.push(ev.title||'');
+   const a=_fmtActual(ev);
+   if(a)lines.push('Actual: '+a);
  }else{
    lines.push(`${events.length} notizie in questo pallino`);
    const countries=[...new Set(events.map(e=>e.country||'—'))];
@@ -34931,6 +34939,12 @@ function drawNewsHoverPreview(ctx,dot){
    events.forEach(e=>{ if(counts[e.impact]!=null)counts[e.impact]++; });
    const sevParts=['High','Medium','Low'].filter(k=>counts[k]>0).map(k=>`${NEWS_IMPACT_LABEL_IT[k]}: ${counts[k]}`);
    if(sevParts.length)lines.push(sevParts.join(' · '));
+   // Mostra gli actual gia' noti (compatti), cosi' restano visibili senza riaprire il popup.
+   const noti=events.map(e=>{ const a=_fmtActual(e); return a?((e.country||'')+': '+a).trim():''; }).filter(Boolean);
+   if(noti.length){
+     const head='Actual: '+noti.slice(0,3).join(' · ');
+     lines.push(noti.length>3?head+' (+'+(noti.length-3)+')':head);
+   }
  }
  if(!lines.length)return;
  drawZoneTooltip(ctx,dot.x,dot.y-dot.r-4,lines,'#1a2530',undefined,false);
@@ -52834,11 +52848,17 @@ async function fblNewsActualCarica(ev,ora){
       +'&quando='+encodeURIComponent(fblNewsActualTesto(ev.date))
       +'&impatto='+encodeURIComponent(fblNewsActualTesto(ev.impact)));
     let risposta=null,errore=false;
+    // Timeout esplicito: stesso problema che fetchMt5WithTimeout risolve (ponte che accetta
+    // la connessione ma non risponde -> promessa appesa in fblNewsActualInVolo). Base URL
+    // lasciata a MT5_FEED_URL come prima (non cambio rotta/base). 30 s = pavimento default.
+    const _ac=new AbortController();
+    const _tm=setTimeout(()=>_ac.abort(),30000);
     try{
-      const r=await fetch(url,{cache:'no-store'});
+      const r=await fetch(url,{cache:'no-store',signal:_ac.signal});
       if(!r||!r.ok)throw new Error('risposta non valida');
       risposta=await r.json();
     }catch(e){ errore=true; }
+    finally{ clearTimeout(_tm); }
     const v=(risposta&&typeof risposta==='object')?risposta:{};
     const esito=errore
       ? {valore:null,unita:'',fonte:'',motivo:'fonte non raggiungibile'}
@@ -52860,6 +52880,38 @@ async function fblNewsActualAggiornaRiga(ev,token){
   // documento, e document.getElementById qui non lo troverebbe mai.
   const val=$('newsEventActualValore');
   if(val)val.textContent=fblNewsActualRiga(esito);
+}
+// Prefetch limitato: riempie ev.actual per gli eventi gia' usciti (High/Medium) cosi' il valore
+// resta visibile nel grafico (hover) senza riaprire il popup. Cap piccolo per non consumare quota
+// /news/actual; fblNewsActualCarica deduplica e memoizza (TTL 10 min) da sola.
+async function fblNewsActualPrefetch(eventi, limite){
+  const list=Array.isArray(eventi)?eventi:[];
+  const max=Math.max(0, Number(limite)||0);
+  let fatti=0;
+  let cambiati=0;
+  for(const ev of list){
+    if(fatti>=max) break;
+    if(!ev || !fblNewsActualDeveChiedere(ev)) continue;
+    fatti++;
+    try{
+      const esito=await fblNewsActualCarica(ev, Date.now());
+      if(esito && esito.valore!=null && (ev.actual==null || String(ev.actual).trim()==='')){
+        ev.actual = esito.valore;
+        if(esito.unita) ev.actualUnit = esito.unita;
+        cambiati++;
+        try{
+          const A=notizieArchivioCarica();
+          const e=notizieVoce(ev);
+          const k=e?notizieChiave(e):'';
+          if(k && A[k] && !A[k].act){
+            A[k].act=String(esito.valore);
+            notizieArchivioSalva(A);
+          }
+        }catch(e2){}
+      }
+    }catch(e){}
+  }
+  if(cambiati>0){ try{ notizieGraficoAggiorna(); }catch(e){} }
 }
 function openNewsEventModal(ev,backContext){
   const token=++newsEventModalToken;
@@ -54941,6 +54993,8 @@ async function refreshNewsFeed(){
        // Ogni calendario che passa di qui lascia qualcosa nell'archivio: e' l'unico momento in cui
        // le notizie esistono, e domani questa stessa lista sara' gia' stata sostituita.
        try{ if(notizieArchivioAggiungi(newsEvents))notizieCloudPubblica(); }catch(e){}
+       // Prefetch limitato dell'actual (cap 3) cosi' resta visibile sul grafico senza popup (A18/P1-4).
+       try{ void fblNewsActualPrefetch(newsEvents, 3); }catch(e){}
      }
      // Se il bridge non risponde o dà errore: NON tocchiamo newsEvents (si tiene l'ultima
      // copia buona, o resta vuota se non ne abbiamo mai avuta una) — mai un errore visibile
