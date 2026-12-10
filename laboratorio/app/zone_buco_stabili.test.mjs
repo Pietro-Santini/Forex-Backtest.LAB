@@ -67,7 +67,7 @@ test('zoommare, a grafico fermo, non cambia quali fasce esistono', async () => {
         z.loPrice.toFixed(6) + '|' + z.hiPrice.toFixed(6) + '|' + z.count
         + '|' + z.barStart + '>' + z.barEnd + '|' + (z.mitigated ? 'm' : 'a')
       );
-      const elenco = () => (_zonePrintCacheVal || []).map(etichetta).join(';');
+      const elenco = () => ((_zonePrintCache && _zonePrintCache.zones) || []).map(etichetta).join(';');
       viewEnd = 799; visibleCount = 80; draw();
       const zoom80 = elenco();
       visibleCount = 120; draw();
@@ -95,7 +95,7 @@ test('spostarsi nel grafico non cambia quali fasce esistono', async () => {
   try{
     const r = await pagina.evaluate((dati) => {
       eval(dati);
-      const elenco = () => (_zonePrintCacheVal || []).map(z =>
+      const elenco = () => ((_zonePrintCache && _zonePrintCache.zones) || []).map(z =>
         z.loPrice.toFixed(6) + '|' + z.count + '|' + z.barStart + '>' + z.barEnd).join(';');
       visibleCount = 120;
       viewEnd = 799; draw(); const pos = elenco();
