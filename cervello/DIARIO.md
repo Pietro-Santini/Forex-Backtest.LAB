@@ -11450,3 +11450,16 @@ PROPRIETARIO, due cose separate:
    finche' il volume non e' reale.
 
 OpenCode nel frattempo prosegue su un altro pezzo che non dipende da questa risposta.
+
+## 2026-12-10 (notte) - DECISIONE IN SOSPESO PER IL PROPRIETARIO - archivio news piu' lungo dei 12 giorni
+
+OpenCode ha misurato (MSG-0176, sola lettura, nessun ordine): la fonte news del ponte
+(`GET http://127.0.0.1:8000/news`) copre solo UNA SETTIMANA (06/12-11/12), non i 12 giorni della
+baseline (816 trade dal 27/11). Quindi solo i trade dall'06/12 in poi possono avere una news
+addosso: un limite della fonte, non un buco di misura. Effetto misurato sul campione coperto
+(N=65 trade vicino a un evento High): WR 32.3%/PF 0.56 contro WR 38.4%/PF 0.64 senza evento, ma
+la maggioranza del gruppo nasce da UN SOLO discorso (ECB President-Designate, 7 dicembre) — non
+e' una regola, e' un campione piccolo e concentrato.
+
+SERVE DAL PROPRIETARIO: decidere se procurarsi una fonte/archivio news piu' lungo (esterna, o una
+raccolta locale a partire da oggi) per poter giudicare la news sui 12 giorni della baseline.
