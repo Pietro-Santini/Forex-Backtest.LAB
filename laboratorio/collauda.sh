@@ -253,6 +253,9 @@ if [ "$VELOCE" -eq 0 ]; then
   # trade della baseline, con N dichiarato a ogni numero e i casi N<30 scritti "non dato"
   # invece di un numero che nessuno puo' fidarsi.
   passo a2_misure "$PY" -m pytest -q laboratorio/ricerca_strategie/a2_misure_test.py
+  passo popolazione_chiuse "$PY" -m pytest -q laboratorio/ricerca_strategie/test_popolazione_chiuse.py
+  passo esiti_contesto "$PY" -m pytest -q laboratorio/ricerca_strategie/test_analisi_esiti_contesto.py
+  passo congela_baseline_p0_5 "$PY" -m pytest -q laboratorio/ricerca_strategie/test_congela_baseline_p0_5.py
   # Il break-even che non chiude piu a zero euro: il pareggio NETTO copre la commissione
   # misurata (XAUUSD 5,18 pip, dove il margine vecchio era 0,1 pip) e sopra quello sta un
   # guadagno dichiarato. La valuta di QUOTAZIONE decide il cambio: su USDJPY sbagliarla
