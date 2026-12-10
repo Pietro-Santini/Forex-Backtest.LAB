@@ -117,6 +117,22 @@ def test_esito_ignoto_non_fa_rimandare_l_ordine(monkeypatch):
     assert "controlla le posizioni" in testo.lower(), (
         "va detto cosa fare adesso, cioe' verificare prima di riprovare: %r" % testo)
 
+def test_esito_ignoto_riporta_ultimo_errore_worker(monkeypatch):
+    """Quando il worker segnala esito ignoto, il dettaglio deve portare l ultimo errore
+    MT5/worker: senza questo la tempesta ESITO SCONOSCIUTO e cieca."""
+    bridge = _bridge()
+    _finta_mt5(bridge, monkeypatch, [None])
+    monkeypatch.setattr(bridge, "_last_worker_order_error", (10013, "Invalid request"), raising=False)
+
+    with pytest.raises(Exception) as errore:
+        bridge._send_trying_fillings({"symbol": "EURUSD", "volume": 0.01, "type_filling": 0})
+
+    testo = str(getattr(errore.value, "detail", errore.value))
+    assert "SCONOSCIUTO" in testo.upper()
+    assert "10013" in testo or "Invalid request" in testo, (
+        "il dettaglio deve includere ultimo errore del worker, altrimenti la diagnosi e cieca: %r" % testo)
+
+
 
 # ---------------------------------------------------------------------------------------------
 # 3. CONTROLLO: un rifiuto vero resta un rifiuto, e il 10030 fa ancora cambiare modalita'

@@ -1646,6 +1646,9 @@ def _riavvia_mt5_order_worker():
     _start_mt5_order_worker()
 
 
+_last_worker_order_error = None
+
+
 def _worker_order_send(request: dict, timeout: float = 8.0):
     """Manda `request` al worker ordini (porta 8002) invece di chiamare mt5.order_send() in
     QUESTO processo - vedi il commento sopra _mt5_order_worker_proc per il perche'. Stesso
@@ -1656,6 +1659,7 @@ def _worker_order_send(request: dict, timeout: float = 8.0):
     ha risposto - il worker viene riavviato subito, cosi' il PROSSIMO tentativo (mai questo)
     trova un processo pulito."""
     import types
+    global _last_worker_order_error
 
     # PRIMA DI INVIARE: il worker e' gia' collegato a MT5? (3 dicembre 2026, MISURATO: il primo
     # initialize() di un processo dura 33-97 s e lo congela tutto.) Senza questo controllo un
@@ -1676,15 +1680,18 @@ def _worker_order_send(request: dict, timeout: float = 8.0):
         with urllib.request.urlopen(richiesta, timeout=timeout) as resp:
             dati = json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
+        _last_worker_order_error = f"worker non raggiungibile: {exc}"
         _stampa_custode(f"[OrderWorker] richiesta ordine fallita, riavvio il worker: {exc}")
         _riavvia_mt5_order_worker()
         return None
     esito = dati.get("esito")
     if esito is None:
+        _last_worker_order_error = dati.get("last_error")
         _stampa_custode(f"[OrderWorker] esito ignoto riportato dal worker, lo riavvio: "
                         f"{dati.get('last_error')}")
         _riavvia_mt5_order_worker()
         return None
+    _last_worker_order_error = None
     return types.SimpleNamespace(**esito)
 
 
@@ -5764,12 +5771,15 @@ def _send_trying_fillings(request: dict):
             global mt5_connected, _mt5_canale_trading_rotto
             mt5_connected = False
             _mt5_canale_trading_rotto = True
+            dettaglio_ultimo = _last_worker_order_error
+            dettaglio_ultimo_txt = f" Ultimo errore MT5/worker: {dettaglio_ultimo!r}." if dettaglio_ultimo else ""
             raise HTTPException(
                 status_code=502,
                 detail=("ESITO SCONOSCIUTO: il terminale non ha risposto all'invio. L'operazione "
                         "potrebbe essere stata eseguita lo stesso. NON e' stata rimandata, per non "
                         "rischiare un doppione: controlla le posizioni prima di riprovare. Il "
-                        "worker ordini e' stato riavviato per il prossimo tentativo."),
+                        "worker ordini e' stato riavviato per il prossimo tentativo."
+                        + dettaglio_ultimo_txt),
             )
         if result.retcode == mt5.TRADE_RETCODE_DONE or result.retcode == 10010:
             # Un vero order_send e' arrivato fino in fondo: il canale trading funziona di
@@ -5818,9 +5828,11 @@ def _send_and_check(request: dict):
         # da solo il worker ordini per il PROSSIMO tentativo, mai per questo.
         mt5_connected = False
         _mt5_canale_trading_rotto = True
+        dettaglio_ultimo = _last_worker_order_error
+        dettaglio_ultimo_txt = f" Ultimo errore MT5/worker: {dettaglio_ultimo!r}." if dettaglio_ultimo else ""
         raise HTTPException(status_code=500,
             detail="order_send non ha risposto. Il worker ordini e' stato riavviato per il "
-                   "prossimo tentativo.")
+                   "prossimo tentativo." + dettaglio_ultimo_txt)
     if result.retcode != mt5.TRADE_RETCODE_DONE:
         msg = RETCODE_MESSAGES.get(result.retcode, f"codice {result.retcode}")
         raise HTTPException(status_code=400, detail=f"Ordine rifiutato dal broker: {msg} (retcode {result.retcode})")
