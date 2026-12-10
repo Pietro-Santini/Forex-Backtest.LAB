@@ -1,0 +1,54 @@
+{
+  "1_rollback_multiplo": {
+    "decisioni_tutte_applicate": true,
+    "file_v1_parametri_multipli": true,
+    "file_dopo_rollback_vuoto": true,
+    "rigenerazione_da_dati_buoni_vuota": true,
+    "rollback_informativo_valori": {
+      "rr_min": 1.5,
+      "distanza_min_pip": 3,
+      "pausa_dopo_stop": 0
+    },
+    "ok": true
+  },
+  "2_guardrail_rischio_trade": {
+    "rischio_06_bloccato": true,
+    "rischio_04_passa": true,
+    "aumento_rischio_bloccato": true,
+    "ok": true
+  },
+  "3_guardrail_challenge": {
+    "dd_giornaliero_blocca": true,
+    "dd_totale_blocca": true,
+    "challenge_bloccata_blocca": true,
+    "sotto_limiti_passa": true,
+    "ok": true
+  },
+  "4_arbitro_stop_invalido": {
+    "arbitro_blocca_stop_invalido": true,
+    "arbitro_blocca_rr_invalido": true,
+    "arbitro_apri_quando_ok": true,
+    "a4_coerente": true,
+    "ok": true
+  },
+  "5_campione_minimo_variante": {
+    "londra_29_bloccata": true,
+    "londra_30_creata": true,
+    "variante_cervello_campione_30": true,
+    "report_sotto_soglia_senza_variante": true,
+    "report_sopra_soglia_con_variante": true,
+    "ok": true
+  },
+  "6_end_to_end_completo": {
+    "motore_genera_parametro": true,
+    "parametro_rr_min": 2.0,
+    "parametro_attiva": true,
+    "esecutore_consuma": true,
+    "arbitro_apri_con_parametri": true,
+    "arbitro_blocca_ignora_parametri": true,
+    "rollback_esecutore_vuoto": true,
+    "arbitro_indipendente_dopo_rollback": true,
+    "rigenerazione_dati_buoni_vuota": true,
+    "ok": true
+  }
+}
