@@ -2,7 +2,7 @@
 
 Generato da `laboratorio/ricerca_strategie/a2_misure.py`. Sorgenti (sola lettura): `STORICO_BROKER_METAQUOTES_RAW_2026-12-09.json` (816 trade) e `MFE_MAE_BASELINE_METAQUOTES_2026-12-09.json` (`calcolati_n=764`, `non_calcolabili_n=52`).
 
-Per sapere **su quale copia** dei due file sono state fatte queste misure, se un altro agente li riscrive: SHA-256 (primi 16 caratteri) al momento del calcolo — RAW `fc6dde759e0bfe78`, MFE/MAE `3c3285eaec5e84be`. Il generatore del MFE/MAE dichiara `generato_utc=2026-12-09T13:29:33.357722+00:00`.
+Per sapere **su quale copia** dei due file sono state fatte queste misure, se un altro agente li riscrive: SHA-256 (primi 16 caratteri) al momento del calcolo — RAW `fc6dde759e0bfe78`, MFE/MAE `ba6430e872d96d34`. Il generatore del MFE/MAE dichiara `generato_utc=2026-12-09T23:13:10.199950+00:00`.
 
 Definizioni usate in tutto il documento: **WR** = trade con `profit > 0` in percentuale (un `profit == 0` non e' un vincente: misurati 16 piatti su 816); **PF** = somma dei profit positivi diviso il valore assoluto della somma dei negativi; **R** = `|priceOpen - sl|` iniziale preso dallo storico RAW; **mfe_r** = `mfe / R`.
 
@@ -538,6 +538,54 @@ Proposta: su **XAUUSD** (N 529, WR 33.6%, PF 0.46 — il gruppo piu' numeroso e 
 - **Qualunque criterio sul percorso** («aprirlo solo se prima va a favore di 1R»): `mfe_r` e `mae_r` sono null su 816/816 nel file MFE/MAE e misurano un **esito**, non un ingresso. Applicare una regola del genere significa giudicare col senn di poi.
 - **Direzione secca (solo SELL o solo BUY)**: misurato, solo SELL da PF 0.69 contro 0.59 del solo BUY, ma su N 401/415 la differenza puo' venire da pochi trade; non ha una ragione di mercato misurabile in questi file, solo un numero.
 - **R:R teorico sotto 1** (79 trade): l'effetto misurato e' nullo (WR 34.5% contro 37.1% di base): lo scrivo perche' l'ho misurato, non perche' serva.
+
+## Walk-forward dei criteri (misura, non scelta)
+
+Come si fa: split per ordine CRONOLOGICO (prima la taratura, dopo la verifica), tre tagli (50/50, 60/40, 70/30). Stessi criteri della sezione «Criteri proposti», stesso conto (WR e PF). Serve a rispondere a una domanda sola: quali criteri reggono quando la verifica arriva DOPO la taratura, invece di essere mescolata dentro.
+
+**Avvertenza che resta valida in tutta la sezione**: nove giorni di UN broker in demo, tre tagli e nessuna ripetizione del metodo. Questa misura dice «non tutto cioe' che in taratura sembra bravo lo e'»; non dice quale criterio e' buono, e non e' una base per pubblicare.
+
+### Taglio 50/50 — taratura 408 (27/11 05:00 -> 02/12 05:01) · verifica 408 (02/12 05:02 -> 08/12 09:02)
+
+| criterio | taratura N | taratura WR | taratura PF | verifica N | verifica WR | verifica PF |
+|---|---|---|---|---|---|---|
+| nessun filtro | 408 | 38.24% | 0.60 | 408 | 36.03% | 0.69 |
+| fascia 06-17 UTC | 171 | 59.06% | 1.23 | 191 | 37.70% | 0.68 |
+| fuori 17-21 UTC | 389 | 39.59% | 0.64 | 386 | 36.79% | 0.73 |
+| SL >= p25 (0,0971%) | 280 | 43.93% | 0.60 | 329 | 38.91% | 0.79 |
+| SL >= p25 E fascia 06-17 | 124 | 66.94% | 1.67 | 166 | 40.96% | 0.77 |
+| solo XAUUSD escluso | 130 | 45.38% | 1.09 | 157 | 42.04% | 0.94 |
+| XAUUSD escluso E fascia 06-17 | 78 | 58.97% | 1.80 | 84 | 36.90% | 0.61 |
+
+Lettura: rispetto al PF della verifica senza filtri (0.69) — migliorano: fuori 17-21 UTC, SL >= p25 (0,0971%), SL >= p25 E fascia 06-17, solo XAUUSD escluso. Peggiorano o uguali: nessun filtro, fascia 06-17 UTC, XAUUSD escluso E fascia 06-17.
+
+### Taglio 60/40 — taratura 489 (27/11 05:00 -> 02/12 16:00) · verifica 327 (02/12 16:00 -> 08/12 09:02)
+
+| criterio | taratura N | taratura WR | taratura PF | verifica N | verifica WR | verifica PF |
+|---|---|---|---|---|---|---|
+| nessun filtro | 489 | 38.65% | 0.64 | 327 | 34.86% | 0.63 |
+| fascia 06-17 UTC | 223 | 57.40% | 1.25 | 139 | 32.37% | 0.45 |
+| fuori 17-21 UTC | 470 | 39.79% | 0.67 | 305 | 35.74% | 0.66 |
+| SL >= p25 (0,0971%) | 358 | 43.02% | 0.65 | 251 | 38.65% | 0.77 |
+| SL >= p25 E fascia 06-17 | 175 | 62.86% | 1.59 | 115 | 35.65% | 0.50 |
+| solo XAUUSD escluso | 172 | 40.12% | 0.95 | 115 | 48.70% | 1.29 |
+| XAUUSD escluso E fascia 06-17 | 106 | 50.94% | 1.43 | 56 | 41.07% | 0.60 |
+
+Lettura: rispetto al PF della verifica senza filtri (0.63) — migliorano: fuori 17-21 UTC, SL >= p25 (0,0971%), solo XAUUSD escluso. Peggiorano o uguali: nessun filtro, fascia 06-17 UTC, SL >= p25 E fascia 06-17, XAUUSD escluso E fascia 06-17.
+
+### Taglio 70/30 — taratura 571 (27/11 05:00 -> 04/12 01:25) · verifica 245 (04/12 01:30 -> 08/12 09:02)
+
+| criterio | taratura N | taratura WR | taratura PF | verifica N | verifica WR | verifica PF |
+|---|---|---|---|---|---|---|
+| nessun filtro | 571 | 36.43% | 0.61 | 245 | 38.78% | 0.73 |
+| fascia 06-17 UTC | 251 | 51.00% | 1.05 | 111 | 40.54% | 0.70 |
+| fuori 17-21 UTC | 552 | 37.32% | 0.64 | 223 | 40.36% | 0.80 |
+| SL >= p25 (0,0971%) | 422 | 39.81% | 0.63 | 187 | 44.39% | 0.92 |
+| SL >= p25 E fascia 06-17 | 203 | 54.19% | 1.20 | 87 | 47.13% | 0.92 |
+| solo XAUUSD escluso | 197 | 41.62% | 1.02 | 90 | 47.78% | 1.07 |
+| XAUUSD escluso E fascia 06-17 | 116 | 46.55% | 1.27 | 46 | 50.00% | 0.90 |
+
+Lettura: rispetto al PF della verifica senza filtri (0.73) — migliorano: fuori 17-21 UTC, SL >= p25 (0,0971%), SL >= p25 E fascia 06-17, solo XAUUSD escluso, XAUUSD escluso E fascia 06-17. Peggiorano o uguali: nessun filtro, fascia 06-17 UTC.
 
 ## Riproducibilita' e limiti di queste misure
 

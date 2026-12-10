@@ -1180,6 +1180,78 @@ def parte_criteri(trades, out):
     )
     return out
 
+
+# ---------------------------------------------------------------- walk-forward (P0-5, pezzo 1)
+def parte_walkforward(trades, out):
+    """I criteri proposti messi alla prova FUORI dal campione (tre tagli cronologici).
+
+    Perche' esiste: in taratura (tutti gli 816) le combinazioni sembravano ottime; questo
+    confronto misura se reggono quando la meta' di verifica arriva DOPO. Non e' una scelta di
+    criterio: e' la misura che dice quali invece no.
+    """
+    import datetime as _dt
+
+    ordinati = sorted(trades, key=lambda x: x["timeOpen"])
+
+    def _quando(riga):
+        return _dt.datetime.fromtimestamp(riga["timeOpen"], _dt.timezone.utc).strftime("%d/%m %H:%M")
+
+    def _ora(riga):
+        return utc_dt(riga["timeOpen"]).hour
+
+    criteri = [
+        ("nessun filtro", lambda tr: True),
+        ("fascia 06-17 UTC", lambda tr: 6 <= _ora(tr) < 17),
+        ("fuori 17-21 UTC", lambda tr: _ora(tr) >= 21 or _ora(tr) < 17),
+        ("SL >= p25 (0,0971%)", lambda tr: (sl_percento(tr) or 0) >= 0.0971),
+        ("SL >= p25 E fascia 06-17", lambda tr: (sl_percento(tr) or 0) >= 0.0971 and 6 <= _ora(tr) < 17),
+        ("solo XAUUSD escluso", lambda tr: tr["symbol"] != "XAUUSD"),
+        ("XAUUSD escluso E fascia 06-17", lambda tr: tr["symbol"] != "XAUUSD" and 6 <= _ora(tr) < 17),
+    ]
+
+    out.append("")
+    out.append("## Walk-forward dei criteri (misura, non scelta)")
+    out.append("")
+    out.append(
+        "Come si fa: split per ordine CRONOLOGICO (prima la taratura, dopo la verifica), tre "
+        "tagli (50/50, 60/40, 70/30). Stessi criteri della sezione «Criteri proposti», stesso "
+        "conto (WR e PF). Serve a rispondere a una domanda sola: quali criteri reggono quando "
+        "la verifica arriva DOPO la taratura, invece di essere mescolata dentro."
+    )
+    out.append("")
+    out.append(
+        "**Avvertenza che resta valida in tutta la sezione**: nove giorni di UN broker in demo, "
+        "tre tagli e nessuna ripetizione del metodo. Questa misura dice «non tutto cioe' che in "
+        "taratura sembra bravo lo e'»; non dice quale criterio e' buono, e non e' una base per "
+        "pubblicare."
+    )
+    for quota in (0.50, 0.60, 0.70):
+        taglio = int(len(ordinati) * quota)
+        tar, fuori = ordinati[:taglio], ordinati[taglio:]
+        out.append("")
+        out.append("### Taglio %.0f/%.0f — taratura %d (%s -> %s) · verifica %d (%s -> %s)"
+                   % (quota * 100, (1 - quota) * 100, len(tar), _quando(tar[0]), _quando(tar[-1]),
+                      len(fuori), _quando(fuori[0]), _quando(fuori[-1])))
+        out.append("")
+        out.append("| criterio | taratura N | taratura WR | taratura PF | verifica N | verifica WR | verifica PF |")
+        out.append("|---|---|---|---|---|---|---|")
+        for nome, f in criteri:
+            a = wr_pf([x for x in tar if f(x)])
+            b = wr_pf([x for x in fuori if f(x)])
+            out.append("| %s | %d | %.2f%% | %s | %d | %.2f%% | %s |"
+                       % (nome, a["n"], a["wr"], fnum(a["pf"]), b["n"], b["wr"], fnum(b["pf"])))
+        out.append("")
+        # il giudizio e' una LETTURA dei numeri, non una decisione
+        reggono = [nome for nome, f in criteri
+                   if fnum(wr_pf([x for x in fuori if f(x)])["pf"]) > fnum(wr_pf(fuori)["pf"])]
+        non_reggono = [nome for nome, f in criteri
+                       if fnum(wr_pf([x for x in fuori if f(x)])["pf"]) <= fnum(wr_pf(fuori)["pf"])]
+        out.append(
+            "Lettura: rispetto al PF della verifica senza filtri (%s) — migliorano: %s. "
+            "Peggiorano o uguali: %s."
+            % (fnum(wr_pf(fuori)["pf"]), ", ".join(reggono) or "nessuno", ", ".join(non_reggono) or "nessuno"))
+    return out
+
 # ---------------------------------------------------------------- main
 def impronta(percorso):
     import hashlib
@@ -1233,6 +1305,7 @@ def costruisci(trades, base):
     parte_d(trades, out)
     parte_punto3(trades, out)
     parte_criteri(trades, out)
+    parte_walkforward(trades, out)
     parte_finale(trades, out, base)
     return out
 
