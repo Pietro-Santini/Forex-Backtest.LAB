@@ -89,3 +89,11 @@ dati/
 
 # Script usa-e-getta scritti durante una misura (il prefisso li dichiara temporanei).
 _tmp_*
+
+# Output Android (misurato 636 file / 46.7 MB sotto mobile/android/**/build/, tutti fuori
+# dal tracciamento; dentro installer_build/build/ stanno invece i SORGENTI dell'installer:
+# quelli NON vanno ignorati).
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/android/capacitor-cordova-android-plugins/build/
