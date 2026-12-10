@@ -120,6 +120,17 @@ except Exception:
     )
 
 try:
+    from arbitro_apertura import arbitra_apertura
+except Exception:
+    from laboratorio.ricerca_strategie.arbitro_apertura import arbitra_apertura
+try:
+    from arbitro_shadow_log import append_shadow_log
+except Exception:
+    try:
+        from laboratorio.ricerca_strategie.arbitro_shadow_log import append_shadow_log
+    except Exception:
+        append_shadow_log = None
+try:
     from regole_challenge import (
         config_conto_da_impostazioni,
         normalizza_config as normalizza_config_conto,
@@ -2551,6 +2562,7 @@ def esegui_riprezzature(reg: dict, conto: dict, posizioni: list, slot: int, invi
                               config_conto=config_conto,
                               stato_challenge_valutato=stato_challenge_valutato)
         riga.update(esito)
+        _log_arbitro_shadow(riga, "riprezza")
         aggiornate.append(riga)
         if esito["esito"] == "INVIATO":
             slot_locali -= 1
@@ -3864,6 +3876,7 @@ def main() -> int:
                           stato_challenge_valutato=stato_challenge_corrente,
                           conto_snapshot=conto)
             righe.append(riga_finale(riga))
+            _log_arbitro_shadow(riga, "valuta")
             if riga.get("id_segnale"):
                 segnali_gia_visti.add(riga["id_segnale"])
             if riga["esito"] in ("DRY-RUN", "PRONTO_INVIO", "INVIATO"):
@@ -3950,6 +3963,69 @@ def valuta_bloccata(opp: dict, conto: dict) -> dict:
     r["prezzo_vivo"] = None
     r["scarto_percentuale"] = None
     return r
+
+
+def _log_arbitro_shadow(riga: dict, fonte: str) -> None:
+    """Shadow-only: registra decisione arbitro A2 senza cambiare l'esecuzione."""
+    if append_shadow_log is None:
+        return
+    try:
+        guardia_stop = riga.get("guardia_stop") if isinstance(riga.get("guardia_stop"), dict) else None
+        guardia_rr = riga.get("guardia_rr") if isinstance(riga.get("guardia_rr"), dict) else None
+        punteggio = riga.get("confidenza_punteggio")
+        soglia = riga.get("soglia_confidenza", 50)
+        confidenza = None
+        try:
+            if punteggio is not None and str(punteggio) != "":
+                pnum = float(punteggio)
+                snum = float(soglia) if soglia is not None and str(soglia) != "" else 50.0
+                confidenza = {"ok": pnum >= snum, "punteggio": pnum, "soglia": snum,
+                              "motivo": f"confidenza {pnum:.1f} soglia {snum:.1f}"}
+        except Exception:
+            confidenza = None
+        news = riga.get("news") if isinstance(riga.get("news"), dict) else {}
+        motivo_news = str(news.get("motivo") or news.get("stato") or "")
+        blocca_news = bool(news.get("evento_bloccante")) or ("blocco news" in str(riga.get("motivo", "")).lower())
+        news_in = {"blocca": blocca_news, "motivo": motivo_news}
+        # contesto: non inventare sessione_ok/spread_ok; dati_ok solo quando evidente
+        contesto = {}
+        motivo_riga = str(riga.get("motivo") or "")
+        if "prezzo vivo non disponibile" in motivo_riga.lower() or "dati mercato" in motivo_riga.lower():
+            contesto["dati_ok"] = False
+            contesto["motivo"] = "dati/prezzo non disponibili"
+        shadow = arbitra_apertura(
+            guardia_stop=guardia_stop,
+            guardia_rr=guardia_rr,
+            confidenza=confidenza,
+            news=news_in,
+            contesto=contesto,
+        )
+        record = {
+            "fonte": fonte,
+            "id_opportunita": riga.get("id_opportunita"),
+            "ticket": riga.get("ticket"),
+            "ordine_commento": riga.get("ordine_commento"),
+            "asset": riga.get("asset"),
+            "timeframe": riga.get("timeframe"),
+            "direzione": riga.get("direzione"),
+            "decisione_reale": riga.get("esito"),
+            "motivo_reale": str(riga.get("motivo") or "")[:300],
+            "arbitro_shadow_decisione": shadow.get("decisione"),
+            "arbitro_shadow_motivo": shadow.get("motivo"),
+            "arbitro_shadow_motivi": shadow.get("motivi"),
+            "input_riassunti": {
+                "ha_guardia_stop": guardia_stop is not None,
+                "ha_guardia_rr": guardia_rr is not None,
+                "confidenza": confidenza,
+                "news_blocca": blocca_news,
+                "sessione": riga.get("sessione"),
+                "rr_segnale": riga.get("rr_segnale"),
+            },
+        }
+        append_shadow_log(record)
+    except Exception:
+        # shadow non deve mai rompere l'esecuzione reale
+        return
 
 
 def riga_finale(riga: dict) -> dict:
