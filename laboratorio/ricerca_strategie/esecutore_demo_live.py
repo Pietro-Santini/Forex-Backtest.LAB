@@ -3966,40 +3966,16 @@ def valuta_bloccata(opp: dict, conto: dict) -> dict:
 
 
 def _log_arbitro_shadow(riga: dict, fonte: str) -> None:
-    """Shadow-only: registra decisione arbitro A2 senza cambiare l'esecuzione."""
+    """Shadow-only: registra decisione modulo decisionale condiviso (A4) senza cambiare l'esecuzione."""
     if append_shadow_log is None:
         return
     try:
-        guardia_stop = riga.get("guardia_stop") if isinstance(riga.get("guardia_stop"), dict) else None
-        guardia_rr = riga.get("guardia_rr") if isinstance(riga.get("guardia_rr"), dict) else None
-        punteggio = riga.get("confidenza_punteggio")
-        soglia = riga.get("soglia_confidenza", 50)
-        confidenza = None
-        try:
-            if punteggio is not None and str(punteggio) != "":
-                pnum = float(punteggio)
-                snum = float(soglia) if soglia is not None and str(soglia) != "" else 50.0
-                confidenza = {"ok": pnum >= snum, "punteggio": pnum, "soglia": snum,
-                              "motivo": f"confidenza {pnum:.1f} soglia {snum:.1f}"}
-        except Exception:
-            confidenza = None
-        news = riga.get("news") if isinstance(riga.get("news"), dict) else {}
-        motivo_news = str(news.get("motivo") or news.get("stato") or "")
-        blocca_news = bool(news.get("evento_bloccante")) or ("blocco news" in str(riga.get("motivo", "")).lower())
-        news_in = {"blocca": blocca_news, "motivo": motivo_news}
-        # contesto: non inventare sessione_ok/spread_ok; dati_ok solo quando evidente
-        contesto = {}
-        motivo_riga = str(riga.get("motivo") or "")
-        if "prezzo vivo non disponibile" in motivo_riga.lower() or "dati mercato" in motivo_riga.lower():
-            contesto["dati_ok"] = False
-            contesto["motivo"] = "dati/prezzo non disponibili"
-        shadow = arbitra_apertura(
-            guardia_stop=guardia_stop,
-            guardia_rr=guardia_rr,
-            confidenza=confidenza,
-            news=news_in,
-            contesto=contesto,
-        )
+        # Usa il normalizzatore + modulo decisionale condiviso (A4)
+        from arbitro_input_normalizer import normalizza_riga_per_arbitro
+        from decisione_condivisa_a4 import valida_apertura
+        inp = normalizza_riga_per_arbitro(riga)
+        decisione, motivo_principale, motivi_dettagliati = valida_apertura(**inp)
+        shadow = {"decisione": decisione, "motivo": motivo_principale, "motivi": motivi_dettagliati}
         record = {
             "fonte": fonte,
             "id_opportunita": riga.get("id_opportunita"),
@@ -4014,10 +3990,10 @@ def _log_arbitro_shadow(riga: dict, fonte: str) -> None:
             "arbitro_shadow_motivo": shadow.get("motivo"),
             "arbitro_shadow_motivi": shadow.get("motivi"),
             "input_riassunti": {
-                "ha_guardia_stop": guardia_stop is not None,
-                "ha_guardia_rr": guardia_rr is not None,
-                "confidenza": confidenza,
-                "news_blocca": blocca_news,
+                "ha_guardia_stop": inp.get("guardia_stop") is not None,
+                "ha_guardia_rr": inp.get("guardia_rr") is not None,
+                "confidenza": inp.get("confidenza"),
+                "news_blocca": inp.get("news", {}).get("blocca", False),
                 "sessione": riga.get("sessione"),
                 "rr_segnale": riga.get("rr_segnale"),
             },
