@@ -80,12 +80,12 @@ def test_riga_senza_ticket_fuori():
 
 
 # ---------------------------------------------------------------- invarianti sui file veri
-def test_popolazione_unisce_tutte_le_sorgenti_e_dedup():
+def test_popolazione_unisce_tutte_le_sorgenti_e_dedup(tmp_path, monkeypatch):
     righe, conteggi = A.carica_tutte()
     # 1. un ticket per riga: nessun duplicato
     tickets = [r["ticket"] for r in righe]
     assert len(tickets) == len(set(tickets)), "ticket ripetuti nella popolazione"
-    # 2. ogni chiuda di ML_POST_TRADE deve essere dentro la popolazione
+    # 2. ogni chiusa di ML_POST_TRADE deve essere dentro la popolazione
     ml = A.load_json(A.P_ML)
     chiusi_ml = {str(p.get("ticket")) for p in ml.get("posizioni", []) if p.get("stato") == "CHIUSA"}
     assert chiusi_ml, "ML_POST_TRADE senza chiuse: la misura non avrebbe senso"
@@ -99,12 +99,16 @@ def test_popolazione_unisce_tutte_le_sorgenti_e_dedup():
     con_mfe = {r["ticket"] for r in righe if r.get("mfe") is not None}
     assert con_mfe == calcolati.intersection(set(tickets))
     assert len(con_mfe) == len(calcolati), "l'aggancio MFE/MAE perde o inventa ticket"
-    # 5. il CSV ha una riga per ticket
-    with A.P_OUT_UNIONE.open("r", encoding="utf-8") as f:
+    # 5. il writer produce una riga per ticket (deterministico, stesso dato in ingresso)
+    out = tmp_path / "pop.csv"
+    monkeypatch.setattr(A, "P_OUT_UNIONE", out)
+    A.scrivi_popolazione(righe, conteggi)
+    with out.open("r", encoding="utf-8") as f:
         righe_csv = list(csv.DictReader(f))
-    assert len(righe_csv) == len(righe)
     csv_tickets = [r["ticket"] for r in righe_csv]
-    assert len(csv_tickets) == len(set(csv_tickets))
+    assert len(csv_tickets) == len(set(csv_tickets)), "ticket ripetuti nel CSV"
+    assert len(righe_csv) == len(righe), "il CSV deve avere una riga per ticket della popolazione"
+    assert set(csv_tickets) == set(tickets), "il CSV deve contenere esattamente gli stessi ticket"
 
 
 def test_il_csv_delle_73_righe_e_un_sottoinsieme_della_popolazione():
