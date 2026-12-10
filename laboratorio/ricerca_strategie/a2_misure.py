@@ -1252,6 +1252,77 @@ def parte_walkforward(trades, out):
             % (fnum(wr_pf(fuori)["pf"]), ", ".join(reggono) or "nessuno", ", ".join(non_reggono) or "nessuno"))
     return out
 
+
+# ---------------------------------------------------------------- P1-2: quando funziona cosa
+def parte_p12(trades, out):
+    """Mappa 'quando funziona cosa': per asset e per ora UTC, WR/PF con N accanto.
+
+    Regola: si da' il numero solo dove N >= 30; dove N < 30 si scrive il valore di N e la
+    misura non si da'. Ottantaquattro caselle (7 asset x 12 doppie-ore) su 816 trade sono poche:
+    la maggior parte delle caselle resta sotto soglia, e la sezione lo dice invece di riempirle.
+    """
+    fasce = [("00-02", 0, 2), ("02-04", 2, 4), ("04-06", 4, 6), ("06-08", 6, 8),
+             ("08-10", 8, 10), ("10-12", 10, 12), ("12-14", 12, 14), ("14-16", 14, 16),
+             ("16-18", 16, 18), ("18-20", 18, 20), ("20-22", 20, 22), ("22-24", 22, 24)]
+    asset_ordinati = sorted(set(t["symbol"] for t in trades))
+
+    out.append("")
+    out.append("## P1-2 — quando funzona cosa: asset x fascia oraria (WR e PF con N)")
+    out.append("")
+    out.append(
+        "Stessa definizione di WR/PF del resto del documento. **Regola di lettura**: una casella "
+        "con N < 30 non riceve numero; il suo N resta scritto, perche' una percentuale su 4 trade "
+        "non e' una misura. Fasce da due ore (dichiarate, non scelte sui risultati)."
+    )
+    out.append("")
+    out.append("| asset | " + " | ".join(nome for nome, _, _ in fasce) + " |")
+    out.append("|---" * (len(fasce) + 1) + "|")
+    for s in asset_ordinati:
+        celle = []
+        for nome, a, b in fasce:
+            g = [t for t in trades if t["symbol"] == s and a <= utc_dt(t["timeOpen"]).hour < b]
+            if len(g) < 30:
+                celle.append("N=%d" % len(g))
+            else:
+                st = wr_pf(g)
+                celle.append("WR %.0f%% / PF %s (N=%d)" % (st["wr"], fnum(st["pf"]), st["n"]))
+        out.append("| %s | %s |" % (s, " | ".join(celle)))
+    out.append("")
+
+    # Riepilogo: le caselle che superano la soglia, ordinate per PF.
+    buone = []
+    for s in asset_ordinati:
+        for nome, a, b in fasce:
+            g = [t for t in trades if t["symbol"] == s and a <= utc_dt(t["timeOpen"]).hour < b]
+            if len(g) >= 30:
+                st = wr_pf(g)
+                buone.append((fnum(st["pf"]), s, nome, st))
+    buone.sort(key=lambda x: -(float(x[0]) if x[0] != "N/D" else 0))
+    out.append("### Caselle sopra la soglia (N >= 30), ordinate per PF")
+    out.append("")
+    out.append("| asset | fascia UTC | N | WR | PF |")
+    out.append("|---|---|---|---|---|")
+    for pf, s, nome, st in buone:
+        out.append("| %s | %s | %d | %.1f%% | %s |" % (s, nome, st["n"], st["wr"], pf))
+    out.append("")
+    if buone:
+        migliore, peggiore = buone[0], buone[-1]
+        out.append(
+            "Lettura: %d caselle su %d superano la soglia. La migliore e' %s %s (PF %s, N=%d) e la "
+            "peggiore fra queste e' %s %s (PF %s, N=%d): su %d caselle e %d trade la mappa dice "
+            "piu' 'qui non si puo' misurare' che 'qui funziona'." % (
+                len(buone), len(asset_ordinati) * len(fasce),
+                migliore[1], migliore[2], migliore[0], migliore[3]["n"],
+                peggiore[1], peggiore[2], peggiore[0], peggiore[3]["n"],
+                len(asset_ordinati) * len(fasce), len(trades)))
+        out.append("")
+    out.append(
+        "**Cosa non dice**: se una casella e' buona perche' l'ora e' buona o perche' quel giorno "
+        "su quell'asset e' andata bene: con nove giorni non si separano le due cose. E' una mappa "
+        "da riempire con piu' giorni, non una regola da applicare."
+    )
+    return out
+
 # ---------------------------------------------------------------- main
 def impronta(percorso):
     import hashlib
@@ -1306,6 +1377,7 @@ def costruisci(trades, base):
     parte_punto3(trades, out)
     parte_criteri(trades, out)
     parte_walkforward(trades, out)
+    parte_p12(trades, out)
     parte_finale(trades, out, base)
     return out
 

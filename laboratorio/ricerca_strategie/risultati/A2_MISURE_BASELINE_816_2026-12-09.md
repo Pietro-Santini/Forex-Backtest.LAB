@@ -587,6 +587,35 @@ Lettura: rispetto al PF della verifica senza filtri (0.63) — migliorano: fuori
 
 Lettura: rispetto al PF della verifica senza filtri (0.73) — migliorano: fuori 17-21 UTC, SL >= p25 (0,0971%), SL >= p25 E fascia 06-17, solo XAUUSD escluso, XAUUSD escluso E fascia 06-17. Peggiorano o uguali: nessun filtro, fascia 06-17 UTC.
 
+## P1-2 — quando funzona cosa: asset x fascia oraria (WR e PF con N)
+
+Stessa definizione di WR/PF del resto del documento. **Regola di lettura**: una casella con N < 30 non riceve numero; il suo N resta scritto, perche' una percentuale su 4 trade non e' una misura. Fasce da due ore (dichiarate, non scelte sui risultati).
+
+| asset | 00-02 | 02-04 | 04-06 | 06-08 | 08-10 | 10-12 | 12-14 | 14-16 | 16-18 | 18-20 | 20-22 | 22-24 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| EURUSD | N=7 | N=0 | N=0 | N=10 | N=1 | N=1 | N=0 | N=6 | N=1 | N=0 | N=0 | N=2 |
+| GBPUSD | N=5 | N=0 | N=1 | N=11 | N=9 | N=16 | N=1 | N=5 | N=0 | N=0 | N=0 | N=0 |
+| USDJPY | N=6 | N=1 | N=14 | N=17 | N=10 | N=0 | N=1 | N=7 | N=0 | N=5 | N=0 | N=0 |
+| XAGUSD | N=23 | N=19 | N=25 | N=23 | N=17 | N=4 | N=4 | N=15 | N=5 | N=1 | N=2 | N=12 |
+| XAUUSD | WR 23% / PF 0.13 (N=110) | WR 42% / PF 1.02 (N=66) | WR 20% / PF 0.28 (N=93) | WR 60% / PF 1.42 (N=52) | WR 57% / PF 2.08 (N=42) | WR 19% / PF 0.20 (N=37) | N=22 | WR 39% / PF 0.50 (N=31) | WR 19% / PF 0.29 (N=32) | N=10 | N=5 | N=29 |
+
+### Caselle sopra la soglia (N >= 30), ordinate per PF
+
+| asset | fascia UTC | N | WR | PF |
+|---|---|---|---|---|
+| XAUUSD | 08-10 | 42 | 57.1% | 2.08 |
+| XAUUSD | 06-08 | 52 | 59.6% | 1.42 |
+| XAUUSD | 02-04 | 66 | 42.4% | 1.02 |
+| XAUUSD | 14-16 | 31 | 38.7% | 0.50 |
+| XAUUSD | 16-18 | 32 | 18.8% | 0.29 |
+| XAUUSD | 04-06 | 93 | 20.4% | 0.28 |
+| XAUUSD | 10-12 | 37 | 18.9% | 0.20 |
+| XAUUSD | 00-02 | 110 | 22.7% | 0.13 |
+
+Lettura: 8 caselle su 60 superano la soglia. La migliore e' XAUUSD 08-10 (PF 2.08, N=42) e la peggiore fra queste e' XAUUSD 00-02 (PF 0.13, N=110): su 60 caselle e 816 trade la mappa dice piu' 'qui non si puo' misurare' che 'qui funziona'.
+
+**Cosa non dice**: se una casella e' buona perche' l'ora e' buona o perche' quel giorno su quell'asset e' andata bene: con nove giorni non si separano le due cose. E' una mappa da riempire con piu' giorni, non una regola da applicare.
+
 ## Riproducibilita' e limiti di queste misure
 
 Comando che rigenera **questo stesso documento** e la copia `.txt` (stessi numeri, perche' e' lo stesso codice):
