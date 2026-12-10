@@ -1323,6 +1323,140 @@ def parte_p12(trades, out):
     )
     return out
 
+
+# ---------------------------------------------------------------- P1-3: news (se la fonte c'e')
+NEWS_URL = "http://127.0.0.1:8000/news"
+# Finestra dichiarata: da 2 ore PRIMA dell'apertura fino alla chiusura, piu' 2 ore dopo.
+NEWS_PRIMA_SEC = 7200
+NEWS_DOPO_SEC = 7200
+
+
+def _news_carica():
+    """Legge la fonte news. Ritorna (lista_eventi, errore). Nessuna eccezione fugge."""
+    try:
+        import urllib.request
+
+        with urllib.request.urlopen(NEWS_URL, timeout=25) as r:
+            pagina = json.loads(r.read().decode("utf-8", "ignore"))
+    except Exception as e:
+        return None, str(e)
+    eventi = pagina.get("events") if isinstance(pagina, dict) else pagina
+    if not isinstance(eventi, list):
+        return None, "risposta senza lista events"
+    return eventi, None
+
+
+def _news_istante(e):
+    s = e.get("date")
+    if not s:
+        return None
+    try:
+        import datetime as _dt
+
+        d = _dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=_dt.timezone.utc)
+    except Exception:
+        return None
+
+
+def parte_p13(trades, out):
+    """P1-3: quanto la news 'spiega' l'esito, e quanta parte del passato la fonte copre.
+
+    Avvertenze che restono scritte: (1) la fonte copre una finestra corta (misurata ~1
+    settimana), quindi i trade piu' vecchi non hanno news addosso e non e' colpa loro; (2) se un
+    singolo evento copre quasi tutto il gruppo, il gruppo non dice 'la news', dice 'quel
+    discorso': il conteggio per titolo lo mostra.
+    """
+    out.append("")
+    out.append("## P1-3 — news: copertura della fonte e differenza fra trade con e senza evento")
+    out.append("")
+    eventi, errore = _news_carica()
+    if errore:
+        out.append("**Fonte news non raggiungibile in questo giro: %s.**" % errore)
+        out.append("")
+        out.append(
+            "La sezione non inventa numeri: senza fonte non si misura niente, e il banco che "
+            "esegue lo script resta verde lo stesso (verifica il fatto dichiarato, non un numero)."
+        )
+        return out
+
+    import datetime as _dt
+
+    alti = []
+    per_titolo = {}
+    for e in eventi:
+        ist = _news_istante(e)
+        if ist is None:
+            continue
+        if str(e.get("impact") or "").lower() == "high":
+            alti.append(ist)
+            per_titolo[str(e.get("title"))] = per_titolo.get(str(e.get("title")), 0) + 1
+
+    primo = min(t["timeOpen"] for t in trades)
+    ultimo = max(t["timeOpen"] for t in trades)
+    vecchio = min((_news_istante(e).timestamp() for e in eventi if _news_istante(e)), default=None)
+
+    con_evento = []
+    senza = []
+    per_titolo_usato = {}
+    for tr in trades:
+        t0 = _dt.datetime.fromtimestamp(tr["timeOpen"], _dt.timezone.utc)
+        t1 = _dt.datetime.fromtimestamp(tr["timeClose"], _dt.timezone.utc)
+        colpa = None
+        for e in eventi:
+            ist = _news_istante(e)
+            if ist is None or str(e.get("impact") or "").lower() != "high":
+                continue
+            sec = (ist - t0).total_seconds()
+            if -NEWS_PRIMA_SEC <= sec <= (t1 - t0).total_seconds() + NEWS_DOPO_SEC:
+                colpa = str(e.get("title"))
+                break
+        if colpa:
+            con_evento.append(tr)
+            per_titolo_usato[colpa] = per_titolo_usato.get(colpa, 0) + 1
+        else:
+            senza.append(tr)
+
+    a = wr_pf(con_evento)
+    b = wr_pf(senza)
+
+    out.append("Fonte: `%s`. Eventi letti: **%d**; fra questi High: **%d**." % (NEWS_URL, len(eventi), len(alti)))
+    out.append("")
+    if vecchio is not None:
+        coperto = _dt.datetime.fromtimestamp(vecchio, _dt.timezone.utc)
+        out.append(
+            "**Copertura della fonte**: evento piu' vecchio %s, mentre il primo trade della "
+            "baseline e' del %s. Confronto misurato: la fonte copre circa %s di giorni, i trade "
+            "hanno %s giorni: la parte piu' vecchia della baseline NON ha news addosso, e non e' "
+            "un buco dei trade." % (
+                coperto.strftime("%d/%m/%Y %H:%M"),
+                _dt.datetime.fromtimestamp(primo, _dt.timezone.utc).strftime("%d/%m/%Y %H:%M"),
+                "%.1f" % ((max((_news_istante(e).timestamp() for e in eventi if _news_istante(e)), default=vecchio) - vecchio) / 86400.0),
+                "%.1f" % ((ultimo - primo) / 86400.0)))
+        out.append("")
+    out.append("| gruppo | N | WR | PF |")
+    out.append("|---|---|---|---|")
+    out.append("| con evento High vicino (finestra dichiarata: da %d s prima dell'apertura alla chiusura + %d s) | %d | %.1f%% | %s |"
+               % (NEWS_PRIMA_SEC, NEWS_DOPO_SEC, a["n"], a["wr"], fnum(a["pf"])))
+    out.append("| senza evento High vicino | %d | %.1f%% | %s |" % (b["n"], b["wr"], fnum(b["pf"])))
+    out.append("")
+    out.append("**Da quale evento viene il gruppo** (conteggio per titolo, misurato):")
+    out.append("")
+    for titolo, n in sorted(per_titolo_usato.items(), key=lambda kv: -kv[1])[:6]:
+        out.append("- %s: %d trade su %d del gruppo" % (titolo, n, a["n"]))
+    out.append("")
+    if per_titolo_usato:
+        primo_titolo = max(per_titolo_usato.items(), key=lambda kv: kv[1])
+        out.append(
+            "**Avvertenza che va con questi numeri**: il titolo piu' frequente copre da solo %d "
+            "dei %d trade del gruppo (%.0f%%). Un numero cosi' concentrato dice «quel discorso», "
+            "non «la news». Con N=%d e una manciata di eventi High, la differenza di WR/PF qui "
+            "sopra non e' una regola applicabile: e' il motivo per cui il punto (1) — una fonte "
+            "piu' lunga — serve al proprietario per decidere." % (
+                primo_titolo[1], a["n"], 100.0 * primo_titolo[1] / a["n"], a["n"]))
+        out.append("")
+    return out
+
 # ---------------------------------------------------------------- main
 def impronta(percorso):
     import hashlib
@@ -1378,6 +1512,7 @@ def costruisci(trades, base):
     parte_criteri(trades, out)
     parte_walkforward(trades, out)
     parte_p12(trades, out)
+    parte_p13(trades, out)
     parte_finale(trades, out, base)
     return out
 

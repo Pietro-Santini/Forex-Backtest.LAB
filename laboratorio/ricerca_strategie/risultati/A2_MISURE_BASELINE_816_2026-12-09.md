@@ -616,6 +616,27 @@ Lettura: 8 caselle su 60 superano la soglia. La migliore e' XAUUSD 08-10 (PF 2.0
 
 **Cosa non dice**: se una casella e' buona perche' l'ora e' buona o perche' quel giorno su quell'asset e' andata bene: con nove giorni non si separano le due cose. E' una mappa da riempire con piu' giorni, non una regola da applicare.
 
+## P1-3 — news: copertura della fonte e differenza fra trade con e senza evento
+
+Fonte: `http://127.0.0.1:8000/news`. Eventi letti: **105**; fra questi High: **23**.
+
+**Copertura della fonte**: evento piu' vecchio 07/12/2026 00:29, mentre il primo trade della baseline e' del 27/11/2026 05:00. Confronto misurato: la fonte copre circa 4.8 di giorni, i trade hanno 11.2 giorni: la parte piu' vecchia della baseline NON ha news addosso, e non e' un buco dei trade.
+
+| gruppo | N | WR | PF |
+|---|---|---|---|
+| con evento High vicino (finestra dichiarata: da 7200 s prima dell'apertura alla chiusura + 7200 s) | 66 | 31.8% | 0.56 |
+| senza evento High vicino | 750 | 37.6% | 0.64 |
+
+**Da quale evento viene il gruppo** (conteggio per titolo, misurato):
+
+- Cash Rate: 35 trade su 66 del gruppo
+- ECB President-Designate Hernandez de Cos Speaks: 21 trade su 66 del gruppo
+- RBA Press Conference: 8 trade su 66 del gruppo
+- Official Cash Rate: 2 trade su 66 del gruppo
+
+**Avvertenza che va con questi numeri**: il titolo piu' frequente copre da solo 35 dei 66 trade del gruppo (53%). Un numero cosi' concentrato dice «quel discorso», non «la news». Con N=66 e una manciata di eventi High, la differenza di WR/PF qui sopra non e' una regola applicabile: e' il motivo per cui il punto (1) — una fonte piu' lunga — serve al proprietario per decidere.
+
+
 ## Riproducibilita' e limiti di queste misure
 
 Comando che rigenera **questo stesso documento** e la copia `.txt` (stessi numeri, perche' e' lo stesso codice):
