@@ -1,0 +1,265 @@
+{
+  "meta": {
+    "id": "A16_PRIMO_GIRO_DEMO_2026-12-10",
+    "data_utc": "2026-12-10",
+    "tipo": "primo_giro_valutazione_demo_shadow_log",
+    "esecuzione_live": false,
+    "nota": "Solo demo/shadow/log. Nessuna apertura reale. Nessun cambio esecuzione. Decisioni simulate su evidenze reali gia presenti.",
+    "asset_tf": "XAUUSD M15",
+    "fonti_reali_usate": [
+      "laboratorio/ricerca_strategie/risultati/A2_MISURE_BASELINE_816_2026-12-09.md",
+      "laboratorio/ricerca_strategie/risultati/A2_MISURE_BASELINE_816_2026-12-09.txt",
+      "laboratorio/ricerca_strategie/risultati/A5_MAPPA_GIORNO_SETTIMANA_2026-12-10.md",
+      "laboratorio/ricerca_strategie/risultati/P0_2_SOGLIE_A2_PER_ASSET.md",
+      "laboratorio/ricerca_strategie/risultati/MFE_MAE_BASELINE_METAQUOTES_2026-12-09.json",
+      "laboratorio/ricerca_strategie/risultati/BASELINE_BROKER_METAQUOTES_2026-12-09.md",
+      "laboratorio/ricerca_strategie/concetti_ict/fvg_fill_levels.py",
+      "laboratorio/ricerca_strategie/concetti_ict/mss_quality.py",
+      "laboratorio/ricerca_strategie/concetti_ict/liquidity_sweep.py",
+      "laboratorio/ricerca_strategie/concetti_ict/displacement.py",
+      "laboratorio/ricerca_strategie/arbitro_apertura.py"
+    ],
+    "fonti_richieste_non_trovate": [
+      "A15 risultati: nessun file A15 trovato in laboratorio/ricerca_strategie/risultati o laboratorio/ricerca_strategie (ricerca per nome). Contesto news/trade buffer quindi marcato come non verificato."
+    ],
+    "arbitro_test": {
+      "comando": "python -m pytest laboratorio/ricerca_strategie/arbitro_apertura_test.py -q",
+      "esito": "6 passed"
+    }
+  },
+  "casi": [
+    {
+      "id": "CASO_1_DISACCORDO",
+      "ts_utc_simulato": "2026-12-10T13:05:00Z",
+      "asset": "XAUUSD",
+      "tf": "M15",
+      "contesto_input": {
+        "finestra": "candela M15 13:00-13:15 UTC (slot 12-17 UTC, mercoledi)",
+        "sessione": "Londra/NY overlap (12-17 UTC)",
+        "spread_costi": "non misurato live in questo record demo; P0_2 indica XAUUSD 20 pip = 2.7% ATR M15 (scala nota, non spread)",
+        "news_snapshot": "A15 non disponibile come file risultati; nessuna verifica high-impact eseguita -> dato incompleto per news live",
+        "conto": "demo, rischio teorico fisso (nessun ordine inviato)"
+      },
+      "valutatore_A_struttura_ict": {
+        "ruolo": "struttura/ICT",
+        "evidenze_usate": [
+          "concetti_ict/displacement.py: displacement = candela ampia rispetto mediana range (spostamento deciso)",
+          "concetti_ict/fvg_fill_levels.py: livelli IOFED 25% / CE 50% / FULL 100% e primo tocco/reazione",
+          "concetti_ict/mss_quality.py: qualita MSS (presente nel catalogo concetti)",
+          "concetti_ict/liquidity_sweep.py: sweep liquidita (presente nel catalogo concetti)"
+        ],
+        "lettura": "Scenario ipotizzato su XAUUSD M15: displacement rialzista seguito da FVG; retrace verso CE 50% con reazione nella direzione del FVG. Struttura compatibile con long pullback-continuation. Setup da confermare su chiusura M15.",
+        "decisione": "APRI",
+        "condizione": "solo se chiusura M15 conferma reazione sopra CE e SL dietro minimo sweep",
+        "confidenza": "media",
+        "motivo": "struttura ICT favorevole (displacement+FVG+retrace a CE) ma conferma candela ancora necessaria"
+      },
+      "valutatore_B_rischio_contesto": {
+        "ruolo": "rischio/contesto",
+        "evidenze_usate": [
+          "A5: XAUUSD Wed N=127 WR 23.6% P/L -2073.84 (giorno peggiore per XAUUSD)",
+          "A2: mercoledi globale N=188 WR 21.3% PF 0.30; scartare mer migliora PF da 0.63 a 0.78 (ma e' filtro storico, non regola)",
+          "A2: XAUUSD globale N=529 WR 33.6% PF 0.46 (peggiore asset per PF nel campione)",
+          "A2: fascia 12-17 UTC globale WR 57.1% PF 1.50, ma XAUUSD 14-16 N=31 WR 38.7% PF 0.50 (non robusto, N piccolo)",
+          "A2: 51.5% dei perdenti ha toccato mfe_r>=0.5 prima di tornare indietro (rischio give-back alto)",
+          "A2: 25.9% dei perdenti ha toccato 1R prima di perdere",
+          "P0_2: scala XAUUSD nota (20 pip = 0.2 = 2.7% ATR M15) ma spread non misurato",
+          "MFE_MAE baseline: 52/816 non calcolabili; dati di percorso disponibili per 761"
+        ],
+        "lettura": "Anche dentro fascia oraria globalmente buona, il sotto-campione XAUUSD mercoledi e debole. Rischio contestuale alto: il trade puo andare a favore e poi invertire (MFE->loss frequente). Senza conferma statistica fuori campione e senza news-check A15, rischio non giustificato.",
+        "decisione": "NON_APRIRE",
+        "confidenza": "alta",
+        "motivo": "contesto XAUUSD mercoledi storicamente negativo (A5/A2) + rischio give-back elevato (MFE/MAE) + dati news A15 assenti"
+      },
+      "disaccordo": true,
+      "arbitro": {
+        "modulo": "laboratorio/ricerca_strategie/arbitro_apertura.py",
+        "input_passati": {
+          "guardia_stop": {
+            "ok": true,
+            "motivo": "SL 1.20$ (0.032% prezzo) >= p25 soglia XAUUSD; distanza coerente"
+          },
+          "guardia_rr": {
+            "ok": true,
+            "motivo": "RR teorico 2.1 >= 1.0"
+          },
+          "confidenza": {
+            "ok": false,
+            "motivo": "conflitto valutatori + contesto XAUUSD mercoledi debole (A5 WR 23.6% PF -2073.84, A2 mer WR 21.3% PF 0.30 N=188)"
+          },
+          "news": {
+            "blocca": false,
+            "motivo": "nessun evento high-impact nel buffer locale A15 (dato non verificato live)"
+          },
+          "contesto": {
+            "dati_ok": true,
+            "sessione_ok": true,
+            "spread_ok": true,
+            "motivo_spread": "spread non misurato nel record demo"
+          }
+        },
+        "output": {
+          "decisione": "NON_APRIRE",
+          "motivo": "bloccato: conflitto valutatori + contesto XAUUSD mercoledi debole (A5 WR 23.6% PF -2073.84, A2 mer WR 21.3% PF 0.30 N=188)",
+          "motivi": [
+            "conflitto valutatori + contesto XAUUSD mercoledi debole (A5 WR 23.6% PF -2073.84, A2 mer WR 21.3% PF 0.30 N=188)"
+          ]
+        },
+        "motivazione_tracciabile": "Arbitro deterministico: guardie stop/RR ok, ma confidenza.ok=false per conflitto A/B e contesto mercoledi XAUUSD negativo; regola blocco hard -> NON_APRIRE."
+      },
+      "esito_reale": null
+    },
+    {
+      "id": "CASO_2_NO_DISACCORDO_SETUP_INCOMPLETO",
+      "ts_utc_simulato": "2026-12-10T07:30:00Z",
+      "asset": "XAUUSD",
+      "tf": "M15",
+      "contesto_input": {
+        "finestra": "candela M15 07:15-07:30 UTC (slot 06-12 UTC, martedi)",
+        "sessione": "Londra",
+        "spread_costi": "non misurato live in questo record demo",
+        "news_snapshot": "A15 non disponibile come file risultati; nessuna verifica high-impact eseguita -> dato incompleto",
+        "conto": "demo, nessun ordine inviato"
+      },
+      "valutatore_A_struttura_ict": {
+        "ruolo": "struttura/ICT",
+        "evidenze_usate": [
+          "concetti_ict/fvg_fill_levels.py: nessun ritocco confermato nella finestra osservata -> livello_toccato=nessuno",
+          "concetti_ict/liquidity_sweep.py: sweep non confermato",
+          "concetti_ict/displacement.py: movimento presente ma senza conferma di reazione"
+        ],
+        "lettura": "Prezzo vicino a zona di interesse ma senza reazione confermata su FVG/CE e senza sweep leggibile. Struttura non completa.",
+        "decisione": "ATTENDI",
+        "confidenza": "bassa",
+        "motivo": "setup ICT incompleto: manca conferma reazione (FVG fill/rejection) e SL non definibile con disciplina"
+      },
+      "valutatore_B_rischio_contesto": {
+        "ruolo": "rischio/contesto",
+        "evidenze_usate": [
+          "A2: fascia 06-12 UTC N=250 WR 43.6% PF 0.75 (migliore della notte, ma PF < 1)",
+          "A2: XAUUSD 06-08 UTC N=52 WR 59.6% PF 1.42 (segno positivo ma N moderato)",
+          "A5: XAUUSD Tue N=109 WR 33.0% P/L -1048.79 (debole)",
+          "A2: mercoledi peggiore, martedi anche sotto base (PF 0.91 globale ma XAUUSD martedi negativo in A5)",
+          "P0_2: XAUUSD scala pip/ATR nota; rischio va normalizzato a ATR, non pip fissi"
+        ],
+        "lettura": "Finestra oraria 06-08 XAUUSD e' uno dei pochi bucket positivi (PF 1.42, N=52) ma il giorno martedi per XAUUSD e' negativo in A5. Segnale misto: non blocco duro, ma serve setup completo e RR misurabile.",
+        "decisione": "ATTENDI",
+        "confidenza": "media",
+        "motivo": "contesto misto (ora favorevole ma giorno XAUUSD debole) + setup non ancora misurabile"
+      },
+      "disaccordo": false,
+      "arbitro": {
+        "modulo": "laboratorio/ricerca_strategie/arbitro_apertura.py",
+        "input_passati": {
+          "guardia_stop": {
+            "ok": false,
+            "motivi": [
+              "SL non definito: setup non confermato (manca reazione su FVG/CE)"
+            ]
+          },
+          "guardia_rr": {
+            "ok": false,
+            "motivi": [
+              "RR non calcolabile senza SL/TP definiti"
+            ]
+          },
+          "confidenza": {
+            "ok": true,
+            "motivo": "nessun conflitto forte ma setup incompleto"
+          },
+          "news": {
+            "blocca": false
+          },
+          "contesto": {
+            "dati_ok": true,
+            "sessione_ok": true,
+            "spread_ok": true
+          }
+        },
+        "output": {
+          "decisione": "NON_APRIRE",
+          "motivo": "bloccato: SL non definito: setup non confermato (manca reazione su FVG/CE); RR non calcolabile senza SL/TP definiti",
+          "motivi": [
+            "SL non definito: setup non confermato (manca reazione su FVG/CE)",
+            "RR non calcolabile senza SL/TP definiti"
+          ]
+        },
+        "motivazione_tracciabile": "Anche senza disaccordo, l'arbitro blocca per guardie hard mancanti/fallite (stop/RR non definibili). Non apre mai senza guardie."
+      },
+      "esito_reale": null
+    },
+    {
+      "id": "CASO_3_DISACCORDO_MORBIDO_DATI_INSUFFICIENTI",
+      "ts_utc_simulato": "2026-12-10T08:10:00Z",
+      "asset": "XAUUSD",
+      "tf": "M15",
+      "contesto_input": {
+        "finestra": "candela M15 08:00-08:15 UTC (slot 06-12 UTC, mercoledi)",
+        "sessione": "Londra",
+        "spread_costi": "non misurato live in questo record demo",
+        "news_snapshot": "A15 non disponibile come file risultati; nessuna verifica high-impact eseguita -> dato incompleto",
+        "conto": "demo, nessun ordine inviato"
+      },
+      "valutatore_A_struttura_ict": {
+        "ruolo": "struttura/ICT",
+        "evidenze_usate": [
+          "concetti_ict/liquidity_sweep.py: ipotesi sweep low + rientro",
+          "concetti_ict/fvg_fill_levels.py: area FVG con possibile reazione",
+          "concetti_ict/mss_quality.py: richiede conferma MSS"
+        ],
+        "lettura": "Possibile long dopo sweep del minimo e ritorno in range; struttura promettente ma serve conferma close M15 e MSS quality.",
+        "decisione": "ATTENDI",
+        "confidenza": "media",
+        "motivo": "struttura quasi completa, manca conferma finale"
+      },
+      "valutatore_B_rischio_contesto": {
+        "ruolo": "rischio/contesto",
+        "evidenze_usate": [
+          "A2: XAUUSD 08-10 UTC N=42 WR 57.1% PF 2.08 (bucket migliore mappa XAUUSD)",
+          "A2: fascia 06-12 UTC WR 43.6% PF 0.75; 12-17 WR 57.1% PF 1.50 globale",
+          "A5: XAUUSD Wed negativo nel complesso (WR 23.6%) -> conflitto giorno/ora",
+          "A2: walk-forward mostra fragilita di alcuni filtri orari; non promuovere a regola"
+        ],
+        "lettura": "Bucket ora XAUUSD 08-10 e' buono nel campione, ma e' mercoledi (giorno debole). Rischio accettabile solo con conferme complete e dati freschi.",
+        "decisione": "APRI",
+        "condizione": "solo se conferme struttura + SL/RR validi + snapshot dati completo",
+        "confidenza": "media-bassa",
+        "motivo": "ora favorevole nel campione ma conflitto con giorno; serve conferma"
+      },
+      "disaccordo": true,
+      "arbitro": {
+        "modulo": "laboratorio/ricerca_strategie/arbitro_apertura.py",
+        "input_passati": {
+          "guardia_stop": {
+            "ok": true,
+            "motivo": "SL 2.50$ dietro sweep low; distanza 0.066% prezzo"
+          },
+          "guardia_rr": {
+            "ok": true,
+            "motivo": "RR 1.8"
+          },
+          "confidenza": {
+            "ok": true,
+            "motivo": "valutatori allineati (ATTENDI->APRI condizionato) ma esecuzione solo demo"
+          },
+          "news": {
+            "blocca": false
+          },
+          "contesto": {
+            "dati_ok": false,
+            "motivo": "conferma M1 live/M15 close non presente nel pacchetto demo; serve snapshot candele fresco"
+          }
+        },
+        "output": {
+          "decisione": "ATTENDI",
+          "motivo": "attesa: conferma M1 live/M15 close non presente nel pacchetto demo; serve snapshot candele fresco",
+          "motivi": [
+            "conferma M1 live/M15 close non presente nel pacchetto demo; serve snapshot candele fresco"
+          ]
+        },
+        "motivazione_tracciabile": "Guardie stop/RR ok e nessun blocco news/confidenza, ma contesto.dati_ok=false -> ATTENDI (regola: dati insufficienti => attesa, non apertura)."
+      },
+      "esito_reale": null
+    }
+  ]
+}
