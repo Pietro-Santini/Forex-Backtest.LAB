@@ -4708,6 +4708,11 @@ function render(ctx, ind, rows, dataStart, dataEnd, xAbs, y) { ... }" style="wid
      <option value="volume_default">Volume</option>
      <option value="sr_breaks">Support &amp; Resistance Levels with Breaks [LuxAlgo]</option>
      <option value="ema_ind">Moving Average Exponential [EMA]</option>
+     <option value="sma_ind">Simple Moving Average [SMA]</option>
+     <option value="atr_ind">Average True Range [ATR]</option>
+     <option value="rsi_ind">Relative Strength Index [RSI]</option>
+     <option value="macd_ind">MACD</option>
+     <option value="adx_ind">Average Directional Index [ADX]</option>
      <option value="bsl_ssl_fvg">Buyside &amp; Sellside Liquidity + Aligned FVGs [LuxAlgo]</option>
      <option value="ict_reversal_setup">ICT Reversal Setup [Quant]</option>
      <option value="order_blocks">Order Blocks (OB)</option>
@@ -23977,6 +23982,191 @@ for(let i=from;i<=to;i++){
      drawLine(st.out,p.color||'#3ea6ff',1.8);
    }
  },
+ sma_ind:{
+   label:'Simple Moving Average [SMA]',
+   defaultParams:()=>({length:20,offset:0,color:'#ffd166'}),
+   compute(rows, upToIdx, ind){
+     const p=ind.params, st=ind.calc;
+     if(st.serie!==rowsSerie() || st.builtParamsKey!==JSON.stringify(p) || upToIdx<st.builtTo){
+       st.serie=rowsSerie(); st.builtParamsKey=JSON.stringify(p); st.builtTo=-1; st.out=[]; st.sum=0; st.q=[];
+     }
+     const len=Math.max(1,p.length|0);
+     for(let i=st.builtTo+1;i<=upToIdx;i++){
+       const v=rows[i].close; st.q.push(v); st.sum+=v;
+       if(st.q.length>len) st.sum-=st.q.shift();
+       st.out[i]=st.q.length===len ? (st.sum/len) : NaN;
+     }
+     st.builtTo=upToIdx;
+   },
+   render(ctx,ind,rows,dataStart,dataEnd,xAbs,y){
+     const st=ind.calc,p=ind.params; if(!st||st.builtTo<0) return;
+     const off=p.offset|0;
+     ctx.save(); ctx.strokeStyle=p.color||'#ffd166'; ctx.lineWidth=1.8; ctx.beginPath(); let started=false;
+     const limite=Number.isFinite(idx)?(idx-off):(dataEnd-off+2);
+     const from=Math.max(0,dataStart-off-2), to=Math.min(st.builtTo,dataEnd-off+2,limite);
+     for(let i=from;i<=to;i++){ const v=st.out[i]; if(!Number.isFinite(v)){started=false;continue;} const xx=xAbs(i+off), yy=y(v); if(!started){ctx.moveTo(xx,yy); started=true;} else ctx.lineTo(xx,yy);} ctx.stroke(); ctx.restore();
+   }
+ },
+ atr_ind:{
+   label:'Average True Range [ATR]',
+   defaultParams:()=>({length:14,color:'#f5a623',heightPct:18,opacity:90}),
+   compute(rows, upToIdx, ind){
+     const p=ind.params, st=ind.calc;
+     if(st.serie!==rowsSerie() || st.builtParamsKey!==JSON.stringify(p) || upToIdx<st.builtTo){
+       st.serie=rowsSerie(); st.builtParamsKey=JSON.stringify(p); st.builtTo=-1;
+       st.out=[]; st.trPrev=null; st.atrPrev=null;
+     }
+     const len=Math.max(1,p.length|0);
+     for(let i=st.builtTo+1;i<=upToIdx;i++){
+       const hi=rows[i].high, lo=rows[i].low, pc=i>0?rows[i-1].close:rows[i].close;
+       const tr=Math.max(hi-lo, Math.abs(hi-pc), Math.abs(lo-pc));
+       if(i===0){ st.atrPrev=tr; }
+       else if(i < len){ st.atrPrev=((st.atrPrev*(i)) + tr)/(i+1); }
+       else { st.atrPrev=((st.atrPrev*(len-1))+tr)/len; }
+       st.out[i]=st.atrPrev;
+     }
+     st.builtTo=upToIdx;
+   },
+   render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h){
+     const st=ind.calc, p=ind.params; if(!st||st.builtTo<0||!pad||!h) return;
+     const vals=[]; for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=st.out[i]; if(Number.isFinite(v)) vals.push(v); }
+     if(!vals.length) return;
+     const mx=Math.max(...vals), mn=Math.min(...vals), rng=(mx-mn)||1;
+     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(8,Number(p.heightPct)||18)); const bandH=Math.max(20,ch*heightPct/100);
+     const bottom=h-pad.b; const top=bottom-bandH;
+     const yy=(v)=> bottom - ((v-mn)/rng)*(bandH-4) - 2;
+     ctx.save(); ctx.strokeStyle=p.color||'#f5a623'; ctx.lineWidth=1.6; ctx.beginPath(); let started=false;
+     for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=st.out[i]; if(!Number.isFinite(v)){started=false;continue;} const xx=xAbs(i), yv=yy(v); if(!started){ctx.moveTo(xx,yv); started=true;} else ctx.lineTo(xx,yv);} ctx.stroke();
+     ctx.fillStyle='#8b96a5'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText('ATR('+(p.length|0||14)+')', xAbs(dataStart)+4, top+2);
+     ctx.restore();
+   }
+ },
+ rsi_ind:{
+   label:'Relative Strength Index [RSI]',
+   defaultParams:()=>({length:14,color:'#b388ff',overbought:70,oversold:30,heightPct:20,opacity:90}),
+   compute(rows, upToIdx, ind){
+     const p=ind.params, st=ind.calc;
+     if(st.serie!==rowsSerie() || st.builtParamsKey!==JSON.stringify(p) || upToIdx<st.builtTo){
+       st.serie=rowsSerie(); st.builtParamsKey=JSON.stringify(p); st.builtTo=-1;
+       st.out=[]; st.avgGain=null; st.avgLoss=null;
+     }
+     const len=Math.max(1,p.length|0);
+     for(let i=Math.max(1,st.builtTo+1); i<=upToIdx; i++){
+       const ch=rows[i].close-rows[i-1].close; const gain=Math.max(ch,0), loss=Math.max(-ch,0);
+       if(st.avgGain==null){
+         // seed con media semplice iniziale
+         if(i < len){ st.out[i]=NaN; continue; }
+         let sg=0,sl=0; for(let k=i-len+1;k<=i;k++){ const d=rows[k].close-rows[k-1].close; sg+=Math.max(d,0); sl+=Math.max(-d,0); }
+         st.avgGain=sg/len; st.avgLoss=sl/len;
+       } else {
+         st.avgGain=((st.avgGain*(len-1))+gain)/len;
+         st.avgLoss=((st.avgLoss*(len-1))+loss)/len;
+       }
+       const rs = st.avgLoss===0 ? 100 : (st.avgGain/st.avgLoss);
+       st.out[i]=100 - (100/(1+rs));
+     }
+     if(st.builtTo<0 && upToIdx>=0) st.out[0]=NaN;
+     st.builtTo=upToIdx;
+   },
+   render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h){
+     const st=ind.calc, p=ind.params; if(!st||st.builtTo<0||!pad||!h) return;
+     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(10,Number(p.heightPct)||20)); const bandH=Math.max(24,ch*heightPct/100);
+     const bottom=h-pad.b; const top=bottom-bandH;
+     const yy=(v)=> bottom - ((Math.max(0,Math.min(100,v)))/100)*(bandH-4) - 2;
+     ctx.save();
+     ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1;
+     [p.overbought||70,50,p.oversold||30].forEach(level=>{ ctx.beginPath(); ctx.moveTo(xAbs(dataStart),yy(level)); ctx.lineTo(xAbs(dataEnd),yy(level)); ctx.stroke(); });
+     ctx.strokeStyle=p.color||'#b388ff'; ctx.lineWidth=1.6; ctx.beginPath(); let started=false;
+     for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=st.out[i]; if(!Number.isFinite(v)){started=false;continue;} const xx=xAbs(i), yv=yy(v); if(!started){ctx.moveTo(xx,yv); started=true;} else ctx.lineTo(xx,yv);} ctx.stroke();
+     ctx.fillStyle='#8b96a5'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText('RSI('+(p.length|0||14)+')', xAbs(dataStart)+4, top+2);
+     ctx.restore();
+   }
+ },
+ macd_ind:{
+   label:'MACD',
+   defaultParams:()=>({fast:12,slow:26,signal:9,macdColor:'#3ea6ff',signalColor:'#f5a623',histUp:'#55c28b',histDown:'#e05b64',heightPct:22}),
+   compute(rows, upToIdx, ind){
+     const p=ind.params, st=ind.calc;
+     if(st.serie!==rowsSerie() || st.builtParamsKey!==JSON.stringify(p) || upToIdx<st.builtTo){
+       st.serie=rowsSerie(); st.builtParamsKey=JSON.stringify(p); st.builtTo=-1;
+       st.macd=[]; st.signal=[]; st.hist=[]; st.emaFast=null; st.emaSlow=null; st.emaSignal=null;
+     }
+     const fast=Math.max(1,p.fast|0), slow=Math.max(2,p.slow|0), sig=Math.max(1,p.signal|0);
+     const kf=2/(fast+1), ks=2/(slow+1), ksig=2/(sig+1);
+     for(let i=st.builtTo+1;i<=upToIdx;i++){
+       const c=rows[i].close;
+       st.emaFast = st.emaFast==null? c : c*kf + st.emaFast*(1-kf);
+       st.emaSlow = st.emaSlow==null? c : c*ks + st.emaSlow*(1-ks);
+       const m = st.emaFast - st.emaSlow;
+       st.macd[i]=m;
+       st.emaSignal = st.emaSignal==null? m : m*ksig + st.emaSignal*(1-ksig);
+       st.signal[i]=st.emaSignal;
+       st.hist[i]=m-st.emaSignal;
+     }
+     st.builtTo=upToIdx;
+   },
+   render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h){
+     const st=ind.calc, p=ind.params; if(!st||st.builtTo<0||!pad||!h) return;
+     const vals=[]; for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ [st.macd[i],st.signal[i],st.hist[i]].forEach(v=>{ if(Number.isFinite(v)) vals.push(v); }); }
+     if(!vals.length) return;
+     let mx=Math.max(...vals), mn=Math.min(...vals); mx=Math.max(mx,0); mn=Math.min(mn,0); const rng=(mx-mn)||1;
+     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(10,Number(p.heightPct)||22)); const bandH=Math.max(28,ch*heightPct/100);
+     const bottom=h-pad.b; const top=bottom-bandH;
+     const yy=(v)=> bottom - ((v-mn)/rng)*(bandH-4) - 2;
+     ctx.save();
+     ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(xAbs(dataStart),yy(0)); ctx.lineTo(xAbs(dataEnd),yy(0)); ctx.stroke();
+     // hist
+     const bw=Math.max(1, Math.min(6, (xAbs(dataStart+1)-xAbs(dataStart))*0.6 || 3));
+     for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=st.hist[i]; if(!Number.isFinite(v)) continue; const xx=xAbs(i); const y0=yy(0), yv=yy(v); ctx.fillStyle=v>=0?(p.histUp||'#55c28b'):(p.histDown||'#e05b64'); ctx.globalAlpha=0.75; ctx.fillRect(xx-bw/2, Math.min(y0,yv), bw, Math.max(1,Math.abs(y0-yv))); }
+     ctx.globalAlpha=1;
+     const drawLine=(arr,color)=>{ ctx.strokeStyle=color; ctx.lineWidth=1.4; ctx.beginPath(); let started=false; for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=arr[i]; if(!Number.isFinite(v)){started=false;continue;} const xx=xAbs(i), yv=yy(v); if(!started){ctx.moveTo(xx,yv); started=true;} else ctx.lineTo(xx,yv);} ctx.stroke(); };
+     drawLine(st.macd,p.macdColor||'#3ea6ff');
+     drawLine(st.signal,p.signalColor||'#f5a623');
+     ctx.fillStyle='#8b96a5'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText('MACD('+(p.fast|0)+','+(p.slow|0)+','+(p.signal|0)+')', xAbs(dataStart)+4, top+2);
+     ctx.restore();
+   }
+ },
+ adx_ind:{
+   label:'Average Directional Index [ADX]',
+   defaultParams:()=>({length:14,color:'#ff8a65',plusColor:'#55c28b',minusColor:'#e05b64',heightPct:20}),
+   compute(rows, upToIdx, ind){
+     const p=ind.params, st=ind.calc;
+     if(st.serie!==rowsSerie() || st.builtParamsKey!==JSON.stringify(p) || upToIdx<st.builtTo){
+       st.serie=rowsSerie(); st.builtParamsKey=JSON.stringify(p); st.builtTo=-1;
+       st.adx=[]; st.pdi=[]; st.mdi=[]; st.tr=null; st.pdm=null; st.mdm=null; st.dxSm=null;
+     }
+     const len=Math.max(1,p.length|0);
+     for(let i=st.builtTo+1;i<=upToIdx;i++){
+       if(i===0){ st.adx[i]=NaN; st.pdi[i]=NaN; st.mdi[i]=NaN; continue; }
+       const up=rows[i].high-rows[i-1].high; const dn=rows[i-1].low-rows[i].low;
+       const pdm=(up>dn && up>0)?up:0; const mdm=(dn>up && dn>0)?dn:0;
+       const hi=rows[i].high, lo=rows[i].low, pc=rows[i-1].close;
+       const tr=Math.max(hi-lo, Math.abs(hi-pc), Math.abs(lo-pc));
+       if(st.tr==null){ st.tr=tr; st.pdm=pdm; st.mdm=mdm; }
+       else { st.tr = st.tr - (st.tr/len) + tr; st.pdm = st.pdm - (st.pdm/len) + pdm; st.mdm = st.mdm - (st.mdm/len) + mdm; }
+       const pdi = st.tr? (100*st.pdm/st.tr) : 0;
+       const mdi = st.tr? (100*st.mdm/st.tr) : 0;
+       const dx = (pdi+mdi)? (100*Math.abs(pdi-mdi)/(pdi+mdi)) : 0;
+       st.dxSm = st.dxSm==null? dx : ((st.dxSm*(len-1))+dx)/len;
+       st.pdi[i]=pdi; st.mdi[i]=mdi; st.adx[i]=st.dxSm;
+     }
+     st.builtTo=upToIdx;
+   },
+   render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h){
+     const st=ind.calc, p=ind.params; if(!st||st.builtTo<0||!pad||!h) return;
+     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(10,Number(p.heightPct)||20)); const bandH=Math.max(24,ch*heightPct/100);
+     const bottom=h-pad.b; const top=bottom-bandH;
+     const yy=(v)=> bottom - ((Math.max(0,Math.min(100,v)))/100)*(bandH-4) - 2;
+     ctx.save();
+     ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; [20,25,40].forEach(level=>{ ctx.beginPath(); ctx.moveTo(xAbs(dataStart),yy(level)); ctx.lineTo(xAbs(dataEnd),yy(level)); ctx.stroke(); });
+     const drawLine=(arr,color,w)=>{ ctx.strokeStyle=color; ctx.lineWidth=w||1.4; ctx.beginPath(); let started=false; for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=arr[i]; if(!Number.isFinite(v)){started=false;continue;} const xx=xAbs(i), yv=yy(v); if(!started){ctx.moveTo(xx,yv); started=true;} else ctx.lineTo(xx,yv);} ctx.stroke(); };
+     drawLine(st.pdi,p.plusColor||'#55c28b',1.0);
+     drawLine(st.mdi,p.minusColor||'#e05b64',1.0);
+     drawLine(st.adx,p.color||'#ff8a65',1.8);
+     ctx.fillStyle='#8b96a5'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText('ADX('+(p.length|0||14)+')', xAbs(dataStart)+4, top+2);
+     ctx.restore();
+   }
+ },
  bsl_ssl_fvg:{
    label:'Buyside & Sellside Liquidity + Aligned FVGs [LuxAlgo]',
    defaultParams:()=>({
@@ -27159,6 +27349,35 @@ function openIndicatorSettingsModal(ind){
        paramsRow.appendChild(mkNum('BB StdDev','bbMult',0.001,50,0.5));
        paramsRow.appendChild(mkColor('BB','bbColor'));
      }
+   }else if(ind.key==='sma_ind'){
+     paramsRow.appendChild(mkNum('Lunghezza','length',1,2000));
+     paramsRow.appendChild(mkNum('Offset','offset',-500,500));
+     paramsRow.appendChild(mkColor('Colore','color'));
+   }else if(ind.key==='atr_ind'){
+     paramsRow.appendChild(mkNum('Lunghezza','length',1,500));
+     paramsRow.appendChild(mkColor('Colore','color'));
+     paramsRow.appendChild(mkNum('Altezza %','heightPct',8,60));
+   }else if(ind.key==='rsi_ind'){
+     paramsRow.appendChild(mkNum('Lunghezza','length',1,500));
+     paramsRow.appendChild(mkColor('Colore','color'));
+     paramsRow.appendChild(mkNum('Ipercomprato','overbought',50,100));
+     paramsRow.appendChild(mkNum('Ipervenduto','oversold',0,50));
+     paramsRow.appendChild(mkNum('Altezza %','heightPct',10,60));
+   }else if(ind.key==='macd_ind'){
+     paramsRow.appendChild(mkNum('Veloce','fast',1,200));
+     paramsRow.appendChild(mkNum('Lenta','slow',2,400));
+     paramsRow.appendChild(mkNum('Segnale','signal',1,200));
+     paramsRow.appendChild(mkColor('MACD','macdColor'));
+     paramsRow.appendChild(mkColor('Segnale','signalColor'));
+     paramsRow.appendChild(mkColor('Hist +','histUp'));
+     paramsRow.appendChild(mkColor('Hist -','histDown'));
+     paramsRow.appendChild(mkNum('Altezza %','heightPct',10,60));
+   }else if(ind.key==='adx_ind'){
+     paramsRow.appendChild(mkNum('Lunghezza','length',1,500));
+     paramsRow.appendChild(mkColor('ADX','color'));
+     paramsRow.appendChild(mkColor('+DI','plusColor'));
+     paramsRow.appendChild(mkColor('-DI','minusColor'));
+     paramsRow.appendChild(mkNum('Altezza %','heightPct',10,60));
    }else if(ind.key==='bsl_ssl_fvg'){
      paramsRow.appendChild(mkNum('Lung. rilevamento','liqLen',3,13));
      paramsRow.appendChild(mkNum('Margine','margin',4,9,0.1));
