@@ -17497,7 +17497,10 @@ function update(){
    // Risultato e Pip, vedi header): opzioni sempre in sync con tradeStrategies, valore
    // corrente t.strategy preselezionato se presente. Il cambio è gestito in delega sul tbody
    // #journal (vedi listener 'change' più sotto nello script), come già per jumptrade/deltrade.
-   const strategyOptionsHtml='<option value="">—</option>'+tradeStrategies.map(s=>`<option value="${escapeHtmlLite(s)}"${t.strategy===s?' selected':''}>${escapeHtmlLite(s)}</option>`).join('');
+   const strategyVal = String(t.strategy || t.nomeStrategia || t.strategiaNome || t.autoIndicatore || (t.meta && (t.meta.strategiaNome || t.meta.autoIndicatore)) || t.nome_formazione || t.nomeRegola || '').trim();
+   const strategyOptionsList = Array.from(new Set([...(Array.isArray(tradeStrategies)?tradeStrategies:[]), ...(strategyVal?[strategyVal]:[])]));
+   const strategyOptionsHtml='<option value="">—</option>'+strategyOptionsList.map(s=>`<option value="${escapeHtmlLite(s)}"${strategyVal===s?' selected':''}>${escapeHtmlLite(s)}</option>`).join('');
+
    const strategyCell=`<td><select class="journalStrategySelect" data-strategy-trade="${i}" title="Strategia usata in questa operazione" style="font-size:11px;background:#131a24;color:#e8edf3;border:1px solid #2b3541;border-radius:5px;padding:2px 3px;max-width:100px">${strategyOptionsHtml}</select></td>`;
     const _realClose=Number(t&&t.realCloseAt);
     const _realCloseTxt=Number.isFinite(_realClose)?(new Date(_realClose).toLocaleDateString('it-IT')+' '+new Date(_realClose).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})):'';
