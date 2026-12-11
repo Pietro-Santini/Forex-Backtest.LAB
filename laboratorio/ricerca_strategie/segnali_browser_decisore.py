@@ -57,6 +57,11 @@ except Exception:
     from laboratorio.ricerca_strategie.soglie_minime_asset import soglia_minima_pip as _soglia_minima_pip_asset
 
 try:
+    from veto_macro_soft import valuta_veto_macro as _valuta_veto_macro
+except Exception:
+    from laboratorio.ricerca_strategie.veto_macro_soft import valuta_veto_macro as _valuta_veto_macro
+
+try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, OSError):
@@ -431,6 +436,11 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
                 f"({n_asset} già aperte su {voce.get('asset')}, qualunque strategia)"
             )
             return esito
+
+    blocca_macro, motivo_macro = _valuta_veto_macro()
+    if blocca_macro:
+        esito["motivo"] = f"SCARTATO � {motivo_macro}"
+        return esito
 
     esito["accettato"] = True
     esito["motivo"] = (

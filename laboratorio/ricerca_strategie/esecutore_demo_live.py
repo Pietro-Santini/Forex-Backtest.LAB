@@ -101,6 +101,11 @@ try:
 except Exception:
     from laboratorio.ricerca_strategie.soglie_minime_asset import soglia_minima_pip as _soglia_minima_pip_asset
 
+try:
+    from veto_macro_soft import valuta_veto_macro as _valuta_veto_macro
+except Exception:
+    from laboratorio.ricerca_strategie.veto_macro_soft import valuta_veto_macro as _valuta_veto_macro
+
 # ------------------------------------------------------------------ costanti
 
 QUI = os.path.dirname(os.path.abspath(__file__))
@@ -1961,6 +1966,12 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
     #     passato, quindi un NON INVIATO qui significa davvero "il mercato aveva una notizia
     #     High in arrivo", non un segnale debole. /news muto o in formato inatteso NON
     #     blocca: il rigo dice news.stato = 'non disponibile' e non si inventano eventi.
+    # 6a-macro) VETO MACRO SOFT (P1-5) - disattivato di default.
+    # Attivo solo con FBL_MACRO_VETO_ATTIVO=1: blocca la singola apertura, non tocca ordini esistenti.
+    blocca_macro, motivo_macro = _valuta_veto_macro()
+    if blocca_macro:
+        return scarta(motivo_macro)
+
     blocco_news = filtro_notizie(riga)
     if blocco_news:
         return non_invia(blocco_news)

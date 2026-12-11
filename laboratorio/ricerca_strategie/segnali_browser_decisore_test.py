@@ -92,6 +92,24 @@ def test_dist_pip_sotto_soglia_a2_viene_scartata(monkeypatch):
     assert "soglia=6.00" in decisioni[0]["motivo"] or "soglia=6" in decisioni[0]["motivo"]
 
 
+def test_veto_macro_disattivato_non_blocca(monkeypatch):
+    monkeypatch.delenv("FBL_MACRO_VETO_ATTIVO", raising=False)
+    voce = _voce(entry=1.1000, sl=1.0975, tp=1.1060, pip_size=0.0001)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+
+
+def test_veto_macro_attivo_blocca(monkeypatch):
+    monkeypatch.setenv("FBL_MACRO_VETO_ATTIVO", "1")
+    monkeypatch.setattr(decisore, "_valuta_veto_macro", lambda **kw: (True, "MACRO_VETO: decisione_rischio=veto eventi=NFP (flag FBL_MACRO_VETO_ATTIVO=1)"))
+    voce = _voce(entry=1.1000, sl=1.0975, tp=1.1060, pip_size=0.0001)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "MACRO_VETO" in decisioni[0]["motivo"]
+
+
 def test_dist_pip_xau_soglia_per_classe_non_20_fisso(monkeypatch):
     # XAUUSD: pip_size 0.1, distanza 15 pip -> sotto vecchio 20 ma sopra nuovo 11 (METALS)
     # entry 3300, sl 3298.5 => dist prezzo 1.5 / 0.1 = 15 pip

@@ -109,6 +109,20 @@ def test_confidenza_sotto_la_soglia_viene_scartata(monkeypatch):
     assert riga["soglia_confidenza"] == 80
 
 
+def test_veto_macro_disattivato_non_blocca(monkeypatch):
+    monkeypatch.delenv("FBL_MACRO_VETO_ATTIVO", raising=False)
+    riga = valuta_segnale(opp(confidenza=confidenza(90, "alta")))
+    assert riga["esito"] != "SCARTATO" or "MACRO_VETO" not in str(riga.get("motivo"))
+
+
+def test_veto_macro_attivo_blocca_apertura(monkeypatch):
+    monkeypatch.setenv("FBL_MACRO_VETO_ATTIVO", "1")
+    monkeypatch.setattr(mod, "_valuta_veto_macro", lambda **kw: (True, "MACRO_VETO: decisione_rischio=veto eventi=NFP (flag FBL_MACRO_VETO_ATTIVO=1)"))
+    riga = valuta_segnale(opp(confidenza=confidenza(90, "alta")))
+    assert riga["esito"] == "SCARTATO"
+    assert "MACRO_VETO" in str(riga.get("motivo"))
+
+
 def test_confidenza_sopra_la_soglia_supera_i_filtri(monkeypatch):
     """Lo STESSO segnale con confidenza 90/100 passa: la differenza sta solo nel punteggio."""
     monkeypatch.setattr(mod, "SOGLIA_CONFIDENZA", 80.0)
