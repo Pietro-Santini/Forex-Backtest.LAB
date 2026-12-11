@@ -139,6 +139,7 @@ def _monta_parametri(tmp_path: Path, monkeypatch, n_trade: int,
     monkeypatch.setattr(motore, "OUT_JSON", str(tmp_path / "APPRENDIMENTO_STRATEGIE.json"))
     monkeypatch.setattr(motore, "OUT_MD", str(tmp_path / "APPRENDIMENTO_STRATEGIE.md"))
     monkeypatch.setattr(motore, "OUT_PARAMETRI", str(tmp_path / "PARAMETRI_STRATEGIA.json"))
+    monkeypatch.setattr(motore, "DIR_PARAMETRI_STORICO", str(tmp_path / "parametri_strategia_storico"))
     esito = motore.main([])
     assert esito == 0
     return tmp_path / "PARAMETRI_STRATEGIA.json"
