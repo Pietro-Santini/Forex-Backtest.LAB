@@ -83,13 +83,23 @@ def test_rr_sotto_soglia_viene_scartato(monkeypatch):
 
 
 def test_dist_pip_sotto_soglia_a2_viene_scartata(monkeypatch):
-    # dist_pip = |1.1000-1.0995|/0.0001 = 5 < 20
+    # dist_pip = |1.1000-1.0995|/0.0001 = 5 < 6 (FX p10 arrotondato)
     voce = _voce(entry=1.1000, sl=1.0995, tp=1.1030, pip_size=0.0001)
     _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
     decisioni = decisore.esegui()
     assert decisioni[0]["accettato"] is False
     assert "A2_RIFIUTATO (distanza)" in decisioni[0]["motivo"]
-    assert "soglia=20.00" in decisioni[0]["motivo"] or "soglia=20" in decisioni[0]["motivo"]
+    assert "soglia=6.00" in decisioni[0]["motivo"] or "soglia=6" in decisioni[0]["motivo"]
+
+
+def test_dist_pip_xau_soglia_per_classe_non_20_fisso(monkeypatch):
+    # XAUUSD: pip_size 0.1, distanza 15 pip -> sotto vecchio 20 ma sopra nuovo 11 (METALS)
+    # entry 3300, sl 3298.5 => dist prezzo 1.5 / 0.1 = 15 pip
+    voce = _voce(asset="XAUUSD", entry=3300.0, sl=3298.5, tp=3304.5, pip_size=0.1)
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+    assert "ACCETTATO" in decisioni[0]["motivo"]
 
 
 def test_pip_size_mancante_dati_mancanti(monkeypatch):

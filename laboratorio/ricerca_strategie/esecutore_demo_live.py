@@ -96,6 +96,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+try:
+    from soglie_minime_asset import soglia_minima_pip as _soglia_minima_pip_asset
+except Exception:
+    from laboratorio.ricerca_strategie.soglie_minime_asset import soglia_minima_pip as _soglia_minima_pip_asset
+
 # ------------------------------------------------------------------ costanti
 
 QUI = os.path.dirname(os.path.abspath(__file__))
@@ -1723,12 +1728,18 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
             "A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) "
             f"(asset={asset}, strategia={nome_strategia(opp) or riga.get('nome_formazione')}, timeframe={riga.get('timeframe')})"
         )
-    if dist_pip_a2 < DISTANZA_MIN_PIP_A2:
+    _soglia_dist_a2 = _soglia_minima_pip_asset(opp.get("asset") or opp.get("symbol"))
+    _ov_dist_a2 = os.environ.get("FBL_DISTANZA_MIN_PIP_A2")
+    if _ov_dist_a2 is not None and str(_ov_dist_a2).strip() != "":
+        try:
+            _soglia_dist_a2 = float(_ov_dist_a2)
+        except ValueError:
+            pass
+    if dist_pip_a2 < _soglia_dist_a2:
         return scarta(
-            "A2_RIFIUTATO (distanza): "
-            f"dist_pip={dist_pip_a2:.2f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, "
-            f"asset={asset}, strategia={nome_strategia(opp) or riga.get('nome_formazione')}, "
-            f"timeframe={riga.get('timeframe')} (A2 iniziale P1)"
+            f"A2_RIFIUTATO (distanza): "
+            f"dist_pip={dist_pip_a2:.2f}, soglia={_soglia_dist_a2:.2f}, "
+            f"asset={opp.get('asset')}, comment=A2 iniziale"
         )
 
     # P5 (Cap 4.18): attribuzione completa obbligatoria prima di aprire.
@@ -2306,18 +2317,23 @@ def riprezza_riga(riga: dict, conto: dict, posizioni: list, slot: int,
                 "A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) "
                 f"(asset={asset}, strategia={strategia_a2}, timeframe={riga.get('timeframe')})"
             )
-        elif dist_pip_a2_r < DISTANZA_MIN_PIP_A2:
-            blocchi.append(
-                "A2_RIFIUTATO (distanza): "
-                f"dist_pip={dist_pip_a2_r:.2f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, "
-                f"asset={asset}, strategia={strategia_a2}, "
-                f"timeframe={riga.get('timeframe')} (A2 iniziale P1)"
-            )
         else:
-            # Mantiene il vecchio controllo solo come fallback non-A2? No: richiesto armonizzare con A2.
-            # Se supera A2 distanza, il vecchio controllo DISTANZA_RIPREZZO_PIP (5 pip) è già soddisfatto
-            # se A2_MIN è 20; ma per sicurezza non riaggiungiamo messaggi discordanti.
-            pass
+            _soglia_dist_a2r = _soglia_minima_pip_asset(asset or riga.get('asset') or riga.get('symbol'))
+            _ov_dist_a2r = os.environ.get("FBL_DISTANZA_MIN_PIP_A2")
+            if _ov_dist_a2r is not None and str(_ov_dist_a2r).strip() != "":
+                try:
+                    _soglia_dist_a2r = float(_ov_dist_a2r)
+                except ValueError:
+                    pass
+            if dist_pip_a2_r < _soglia_dist_a2r:
+                blocchi.append(
+                    "A2_RIFIUTATO (distanza): "
+                    f"dist_pip={dist_pip_a2_r:.2f}, soglia={_soglia_dist_a2r:.2f}, "
+                    f"asset={asset}, strategia={strategia_a2}, "
+                    f"timeframe={riga.get('timeframe')} (A2 iniziale P1)"
+                )
+            else:
+                pass
 
         # 5) target: struttura traslata; se l'RR dopo costi e' sotto 1,5 lo si allarga
         #    al minimo che garantisce RR 1,5, arrotondando dalla parte del reward.

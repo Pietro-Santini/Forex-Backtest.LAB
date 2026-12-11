@@ -52,6 +52,11 @@ import urllib.parse
 import urllib.request
 
 try:
+    from soglie_minime_asset import soglia_minima_pip as _soglia_minima_pip_asset
+except Exception:
+    from laboratorio.ricerca_strategie.soglie_minime_asset import soglia_minima_pip as _soglia_minima_pip_asset
+
+try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, OSError):
@@ -363,10 +368,17 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
         esito["motivo"] = f"A2_RIFIUTATO: RR/distanza non calcolabili (dati mancanti) — {det}"
         return esito
 
-    # (B) distanza minima A2
-    if dist_pip < DISTANZA_MIN_PIP_A2:
+    # (B) distanza minima A2 (soglia per classe/asset, P0-2; override globale env se impostato)
+    soglia_dist = _soglia_minima_pip_asset(voce.get("asset") or voce.get("symbol"))
+    _ov_dist = os.environ.get("FBL_DISTANZA_MIN_PIP_A2")
+    if _ov_dist is not None and str(_ov_dist).strip() != "":
+        try:
+            soglia_dist = float(_ov_dist)
+        except ValueError:
+            pass
+    if dist_pip < soglia_dist:
         esito["motivo"] = (
-            f"A2_RIFIUTATO (distanza): dist_pip={dist_pip:.4f}, soglia={DISTANZA_MIN_PIP_A2:.2f}, "
+            f"A2_RIFIUTATO (distanza): dist_pip={dist_pip:.4f}, soglia={soglia_dist:.2f}, "
             f"asset={voce.get('asset')}, comment=A2 iniziale"
         )
         return esito

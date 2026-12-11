@@ -856,7 +856,7 @@ def test_riprezzatura_non_invia_con_notizia_high(monkeypatch):
 
 
 def test_riprezza_riga_a2_distanza_sotto_20_pip(monkeypatch):
-    """Riprezzatura: distanza finale < 20 pip -> A2_RIFIUTATO (distanza) con 'A2 iniziale'."""
+    """Riprezzatura: distanza finale < soglia classe (XAUUSD 11 pip) -> A2_RIFIUTATO (distanza) con 'A2 iniziale'."""
     news_finta(monkeypatch, [])
     monkeypatch.setattr(mod, "MODALITA", "LIVE")
     monkeypatch.setattr(mod, "ultimo_m1", lambda asset: (
@@ -871,7 +871,7 @@ def test_riprezza_riga_a2_distanza_sotto_20_pip(monkeypatch):
         "barra_utc": "2026-12-07T19:10:00Z",
         "asset": "XAUUSD", "timeframe": "M5", "nome_formazione": "choch_mss",
         "direzione_testo": "LONG", "sessione": "London",
-        "prezzo_segnale": 3690.0, "stop_segnale": 3689.85, "target_segnale": 3695.0,
+        "prezzo_segnale": 3690.0, "stop_segnale": 3689.90, "target_segnale": 3695.0,
         "pip_size": 0.01, "valore_unita_euro": 100.0,
         "confidenza_punteggio": 95,
     }
@@ -930,13 +930,13 @@ def test_a2_rifiuto_rr_sotto_12(monkeypatch):
 
 
 def test_a2_rifiuto_distanza_pip_sotto_soglia(monkeypatch):
-    """A2: distanza in pip sotto DISTANZA_MIN_PIP_A2 (default 20) => rifiuto A2_RIFIUTATO (distanza)."""
-    # pip_size 0.01 => 12 pips => dist_price 0.12. entry 3690, sl 3689.88
+    """A2: distanza in pip sotto soglia classe (XAUUSD 11 pip) => rifiuto A2_RIFIUTATO (distanza)."""
+    # pip_size 0.01 => 10 pips => dist_price 0.10. entry 3690, sl 3689.90
     riga = valuta_segnale(
         opp(
             confidenza=confidenza(95, "alta"),
             entry=3690.0,
-            sl=3689.88,
+            sl=3689.90,
             tp=3692.0,
             rr=None,
         )
