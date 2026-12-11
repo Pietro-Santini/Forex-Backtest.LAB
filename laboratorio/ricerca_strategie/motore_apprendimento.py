@@ -367,6 +367,48 @@ def raggruppa(chiuse: list[dict], indice: dict | None = None) -> dict[tuple[str,
     return dict(gruppi)
 
 
+def _motivo_norm(motivo) -> str:
+    return str(motivo or "").strip().lower()
+
+
+def _e_sl(motivo, esito_dichiarato) -> bool:
+    m = _motivo_norm(motivo)
+    e = str(esito_dichiarato or "").strip().upper()
+    if e == "LOSS":
+        return True
+    if m == "sl":
+        return True
+    return ("stop loss" in m) or m.startswith("sl ") or m.endswith(" sl") or (" sl " in f" {m} ")
+
+
+def _e_tp(motivo, esito_dichiarato) -> bool:
+    m = _motivo_norm(motivo)
+    e = str(esito_dichiarato or "").strip().upper()
+    if e == "WIN":
+        if m in ("", "none", "null"):
+            return True
+        return ("tp" in m) or ("take profit" in m) or ("takeprofit" in m) or m == "tp"
+    if m == "tp":
+        return True
+    return ("take profit" in m) or ("takeprofit" in m) or m.startswith("tp ") or m.endswith(" tp") or (" tp " in f" {m} ")
+
+
+def _e_win(trade: dict) -> bool:
+    er = trade.get("esito_reale") or {}
+    esito = str(er.get("esito_dichiarato") or "").strip().upper()
+    if esito == "WIN":
+        return True
+    if esito == "LOSS":
+        return False
+    pnl = er.get("pnl_netto_eur")
+    if isinstance(pnl, (int, float)):
+        return pnl > 0
+    r = er.get("r_realizzato")
+    if isinstance(r, (int, float)):
+        return r > 0
+    return _e_tp(er.get("motivo_broker"), esito) and not _e_sl(er.get("motivo_broker"), esito)
+
+
 def statistiche(trades: list[dict]) -> dict:
     """Numeri misurati su un gruppo di posizioni chiuse. Nessuna stima oltre il
     campione dato: con 0 trade ogni percentuale e' NON_DISP, non 0%."""
@@ -379,17 +421,18 @@ def statistiche(trades: list[dict]) -> dict:
     }
     if n == 0:
         return out
-    esiti = [str((t.get("esito_reale") or {}).get("esito_dichiarato")) for t in trades]
-    motivi = [str((t.get("esito_reale") or {}).get("motivo_broker")) for t in trades]
     r = [t.get("esito_reale", {}).get("r_realizzato") for t in trades
          if isinstance(t.get("esito_reale", {}).get("r_realizzato"), (int, float))]
     pnl = [t.get("esito_reale", {}).get("pnl_netto_eur") for t in trades
            if isinstance(t.get("esito_reale", {}).get("pnl_netto_eur"), (int, float))]
     durate = [t.get("esito_reale", {}).get("durata_minuti") for t in trades
               if isinstance(t.get("esito_reale", {}).get("durata_minuti"), (int, float))]
-    out["win_rate"] = round(esiti.count("WIN") / n, 4)
-    out["sl_rate"] = round(motivi.count("SL") / n, 4)
-    out["tp_rate"] = round(motivi.count("TP") / n, 4)
+    win_n = sum(1 for t in trades if _e_win(t))
+    sl_n = sum(1 for t in trades if _e_sl((t.get("esito_reale") or {}).get("motivo_broker"), (t.get("esito_reale") or {}).get("esito_dichiarato")))
+    tp_n = sum(1 for t in trades if _e_tp((t.get("esito_reale") or {}).get("motivo_broker"), (t.get("esito_reale") or {}).get("esito_dichiarato")))
+    out["win_rate"] = round(win_n / n, 4)
+    out["sl_rate"] = round(sl_n / n, 4)
+    out["tp_rate"] = round(tp_n / n, 4)
     if r:
         out["r_medio"] = round(statistics.fmean(r), 4)
     if pnl:

@@ -502,3 +502,23 @@ def test_collegamento_ticket_contato_anche_se_nome_gia_presente(tmp_path, monkey
     report = motore.costruisci_report(ml)
     assert report["registro"]["con_ticket"] == 2
     assert report["n_posizioni_collegate_al_segnale"] == 2
+
+
+def test_statistiche_winrate_e_sl_con_dati_reali_none_e_motivo_lungo():
+    # Caso reale misurato: esito_dichiarato=None per 104/104 trade live, motivo_broker
+    # a volte stringa lunga "fallimento: chiusura per stop loss..." (con pnl talvolta >0).
+    # Il win_rate non deve restare 0% quando ci sono trade con pnl>0, e lo sl_rate deve
+    # riconoscere le chiusure SL anche quando il motivo e' una stringa lunga.
+    trades = [
+        {"esito_reale": {"esito_dichiarato": None, "motivo_broker": "SL", "pnl_netto_eur": -40.0, "r_realizzato": -1.0, "durata_minuti": 10}},
+        {"esito_reale": {"esito_dichiarato": None, "motivo_broker": "fallimento: chiusura per stop loss (prezzo di chiusura non coincidente con lo SL dichiarato)", "pnl_netto_eur": 5.0, "r_realizzato": 0.13, "durata_minuti": 5}},
+        {"esito_reale": {"esito_dichiarato": None, "motivo_broker": "TP", "pnl_netto_eur": 20.0, "r_realizzato": 1.2, "durata_minuti": 30}},
+        {"esito_reale": {"esito_dichiarato": None, "motivo_broker": "manuale", "pnl_netto_eur": 1.0, "r_realizzato": 0.05, "durata_minuti": 2}},
+    ]
+    stat = motore.statistiche(trades)
+    # 3 trade su 4 hanno pnl>0 (incluso lo "stop loss" con slippage positiva e il manuale)
+    assert stat["win_rate"] == 0.75
+    # 2 su 4 sono chiusure per stop loss (esatto o stringa lunga)
+    assert stat["sl_rate"] == 0.5
+    # 1 su 4 take profit
+    assert stat["tp_rate"] == 0.25
