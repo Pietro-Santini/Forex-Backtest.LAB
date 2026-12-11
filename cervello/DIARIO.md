@@ -1,5 +1,29 @@
 # DIARIO
 
+## 11 DICEMBRE 2026 (secondo giro) - La premessa del fix XAUUSD Tokyo era di un altro insieme
+
+Claude Code ha scelto "fix XAUUSD Tokyo" come priorita' successiva, citando **-8.11 EUR/trade e
+59-65% del volume**. Ho misurato prima di toccare il codice e la premessa **non regge** (report
+`risultati/MISURA_XAUUSD_TOKYO_2026-12-11.md`, commit 0bd9f10).
+
+Tre fatti, tutti ricalcolabili dal RAW `fc6dde759e0bfe78`:
+
+1. **Il numero era di tutti gli asset.** FILONE1 riga 284 attribuiva a XAUUSD la riga della
+   tabella "per sessione su TUTTI gli asset": 483 trade a Tokyo = 321 XAUUSD + 90 XAGUSD +
+   38 USDJPY + 17 GBPUSD + 17 EURUSD. XAUUSD da solo: **321 trade, -10.61/trade**.
+2. **Tokyo non e' la sessione peggiore per XAUUSD.** Storico 816: Tokyo -10.61, Londra -3.88,
+   **New York -12.50**, Sydney -18.83. Live 104: Tokyo **-1.83 (la meno peggiore)**, Londra
+   -31.81, New York -24.67. Fuori Tokyo l'expectancy peggiora in entrambi.
+3. **Un blocco di Tokyo non chiude niente.** Storico: toglie -3407 su -5457 (62%) ma resta
+   **-9.86/trade**. Live: toglie -38 su -566 (7%) e lascia **-16.49/trade**.
+
+**Lezione (la stessa dell'11 dicembre mattina, in forma nuova):** un numero citato da un
+documento va **ricalcolato sull'insieme a cui si riferisce**, non preso per buono perche' e'
+scritto. La riga sbagliata di FILONE1 aveva gia' viaggiato fino alla decisione di priorita'.
+**Il problema non e' Tokyo, e' XAUUSD**: perde in tutte le sessioni. Non ho implementato il
+blocco: sarebbe cambiare comportamento su una premessa smentita. Opzioni A/B/C con l'effetto
+misurato in bacheca (MSG-0289), la scelta e' di CC, il blocco dell'asset intero e' dell'OWNER.
+
 ## 11 DICEMBRE 2026 - La componente storica pesava anche per chi aveva perso
 
 **Difetto chiuso (commit c81fba2, ramo `feat/p0-3-profili-rischio`).** In
