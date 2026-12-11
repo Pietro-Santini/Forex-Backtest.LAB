@@ -115,10 +115,23 @@ for c in git_veri:
                   "Lancia prima: bash laboratorio/collauda.sh", file=sys.stderr)
             sys.exit(2)
         # Conta anche il collaudo di GitHub: locale verde + GitHub rosso/ignoto = non pubblicare.
+        #
+        # PERCHE' SI CERCA PER SHA E NON PIU' CON "--branch main" (misurato il 10-11 dicembre
+        # 2026): filtrare per branch main guarda l'ultimo run GIA' REGISTRATO su main, non il
+        # commit che si sta per pubblicare. Se quell'ultimo run e' rosso (una volta pubblicato un
+        # difetto), il blocco resta un uovo-e-gallina: nessun push su main puo' mai produrre un
+        # run verde su main, perche' il push stesso viene bloccato prima di partire. Il commit da
+        # pubblicare puo' benissimo avere gia' un run verde su un ALTRO ref (un ramo, una PR): e'
+        # lo stesso identico sha, quindi lo stesso identico collaudo. Si cerca quindi lo sha di
+        # HEAD (il commit che questo push sta per mandare su main) in QUALSIASI run del workflow,
+        # non solo quelli con branch=main.
         try:
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=radice, capture_output=True,
+                                   encoding="utf-8", errors="replace", timeout=10)
+            sha_head = (head.stdout or "").strip() if head and head.returncode == 0 else None
             gh = subprocess.run(
-                ["gh", "run", "list", "--workflow=collaudo.yml", "--branch", "main", "-L", "1",
-                 "--json", "conclusion,status,headSha,url"],
+                ["gh", "run", "list", "--workflow=collaudo.yml", "-L", "50",
+                 "--json", "conclusion,status,headSha,headBranch,url"],
                 cwd=radice, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
             if gh.returncode != 0:
                 print("Bloccato: non riesco a verificare il collaudo su GitHub (gh run list fallito).\n"
@@ -126,13 +139,20 @@ for c in git_veri:
                       + (gh.stderr or gh.stdout or "").strip(), file=sys.stderr)
                 sys.exit(2)
             import json as _json
-            run = (_json.loads(gh.stdout or "[]") or [None])[0]
+            run_list = _json.loads(gh.stdout or "[]") or []
+            run = None
+            if sha_head:
+                run = next((r for r in run_list if r.get("headSha") == sha_head), None)
             if not run:
-                print("Bloccato: nessun collaudo GitHub trovato per main. Serve verde anche su GitHub.", file=sys.stderr)
+                print("Bloccato: nessun collaudo GitHub trovato per il commit da pubblicare "
+                      f"(sha={sha_head}). Serve un run verde su GitHub per QUESTO commit (puo' "
+                      "essere su un ramo qualsiasi, non serve che sia gia' su main): spingilo "
+                      "prima su un ramo e aspetta che il collaudo finisca verde.", file=sys.stderr)
                 sys.exit(2)
             if run.get("status") != "completed" or run.get("conclusion") != "success":
-                print("Bloccato: l'ultimo collaudo GitHub su main non è verde "
-                      f"(status={run.get('status')}, conclusion={run.get('conclusion')}, sha={run.get('headSha')}).\n"
+                print("Bloccato: il collaudo GitHub per questo commit non è verde "
+                      f"(status={run.get('status')}, conclusion={run.get('conclusion')}, "
+                      f"ramo={run.get('headBranch')}, sha={run.get('headSha')}).\n"
                       f"Dettaglio: {run.get('url','')}\n"
                       "Conta il verde di GitHub, non solo quello locale.", file=sys.stderr)
                 sys.exit(2)
