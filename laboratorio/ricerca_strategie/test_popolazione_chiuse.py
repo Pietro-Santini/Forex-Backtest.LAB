@@ -19,6 +19,24 @@ if QUI not in sys.path:
 import analisi_esiti_contesto as A  # noqa: E402
 
 
+def _ml_ha_chiuse_vere():
+    try:
+        ml = A.load_json(A.P_ML)
+    except Exception:
+        return False
+    return bool(ml) and any(p.get("stato") == "CHIUSA" for p in (ml or {}).get("posizioni", []))
+
+
+# ML_POST_TRADE.json e' generato solo dal bot live sul PC del proprietario, non e' mai stato
+# committato (ne' lo sara': e' dato di conto reale): su un checkout pulito (GitHub, un altro PC)
+# non esiste, e la misura sui file veri non avrebbe senso senza chiusure vere da misurare. Stesso
+# schema di laboratorio/ponte/test_credenziali_mt5_su_disco.py:_SOLO_WINDOWS.
+_SERVE_ML_VERO = pytest.mark.skipif(
+    not _ml_ha_chiuse_vere(),
+    reason="ML_POST_TRADE.json con chiuse vere non esiste qui (file locale del bot live, mai "
+           "committato): la misura sui file veri non e' possibile su questa macchina/CI.")
+
+
 def riga(ticket, origine, **kw):
     base = {"ticket": ticket, "origine": origine}
     base.update(kw)
@@ -80,6 +98,7 @@ def test_riga_senza_ticket_fuori():
 
 
 # ---------------------------------------------------------------- invarianti sui file veri
+@_SERVE_ML_VERO
 def test_popolazione_unisce_tutte_le_sorgenti_e_dedup(tmp_path, monkeypatch):
     righe, conteggi = A.carica_tutte()
     # 1. un ticket per riga: nessun duplicato
@@ -111,6 +130,7 @@ def test_popolazione_unisce_tutte_le_sorgenti_e_dedup(tmp_path, monkeypatch):
     assert set(csv_tickets) == set(tickets), "il CSV deve contenere esattamente gli stessi ticket"
 
 
+@_SERVE_ML_VERO
 def test_il_csv_delle_73_righe_e_un_sottoinsieme_della_popolazione():
     # La misura che risponde alla domanda di Claude Code: copre o non copre?
     righe, conteggi = A.carica_tutte()

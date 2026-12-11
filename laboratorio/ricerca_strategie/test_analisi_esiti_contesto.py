@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent.parent  # repo root da laboratorio/ricerca_strategie
 SCRIPT = ROOT / "laboratorio" / "ricerca_strategie" / "analisi_esiti_contesto.py"
 RIS = ROOT / "laboratorio" / "ricerca_strategie" / "risultati"
@@ -17,6 +19,22 @@ P_MD = RIS / "REPORT_P0_1_ESITI_CONTESTO.md"
 P_POCHI = RIS / "P0_1_TRADE_POCHI_PIP.md"
 
 
+def _ml_ha_chiuse_vere():
+    try:
+        ml = json.loads(P_ML.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    return any(p.get("stato") == "CHIUSA" for p in ml.get("posizioni", []))
+
+
+# ML_POST_TRADE.json e' generato solo dal bot live sul PC del proprietario (mai committato, e'
+# dato di conto reale): su un checkout pulito (GitHub, un altro PC) non esiste. Stesso schema di
+# laboratorio/ponte/test_credenziali_mt5_su_disco.py:_SOLO_WINDOWS e di
+# test_popolazione_chiuse.py:_SERVE_ML_VERO.
+@pytest.mark.skipif(
+    not _ml_ha_chiuse_vere(),
+    reason="ML_POST_TRADE.json con chiuse vere non esiste qui (file locale del bot live, mai "
+           "committato): lo script non ha niente da misurare su questa macchina/CI.")
 def test_script_produce_output_coerente():
     # Esegui lo script
     res = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, encoding="utf-8")
