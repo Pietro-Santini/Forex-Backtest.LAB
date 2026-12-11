@@ -205,6 +205,7 @@ prodotto davvero, quale limite resta, e dove entra nel piano F1-F8.
 | P1-5 | Macro/news: fonti verificate (bridge /news 8000 OK, DXY proxy 8001 copertura 1.0). Report macro A6; veto macro SOFT disattivato default, fail-open, blocca solo nuove aperture. | Veto non attivo; efficacia non misurata; dipende da qualità feed. | F4 (veto macro/news) e F7. |
 | P2-1 | Volumi/POC-VAH-VAL: esiste calcolo ma copertura reale parziale (tick-volume proxy). Correlazione XAUUSD grossolana n=529 e split BUY/SELL instabile. Nessun cablaggio decisionale. | Dato proxy, non footprint vero; correlazione non robusta. | F5 (footprint/dati reali) e F6 (correlazioni). |
 | P1-1 | Gerarchia indicatori formalizzata (primari/conferme/veto) + ridondanze + origini segnale separate (Telegram/Sintra non sono strategie). Artefatto non attivo. | Classificazione iniziale da rivedere con dati; non cablata nel decisore. | F3/F4 (combo) e P2-5 (valutatori). |
+| P1-3 | Funzione `classifica_news_strategiche()` per news Medium/High pre/post con azione suggerita (ATTENZIONE/RIDUCI_RISCHIO), senza blocco automatico. | Integrazione nel report macro parziale da completare; nessun filtro attivo. | F4 (veto/filtro news) e P1-5. |
 
 ## 6. Lezioni rilevanti (strategie / entry / exit / rischio)
 
