@@ -1,5 +1,30 @@
 # DIARIO
 
+## 11 DICEMBRE 2026 - La componente storica pesava anche per chi aveva perso
+
+**Difetto chiuso (commit c81fba2, ramo `feat/p0-3-profili-rischio`).** In
+`monitor_live_opportunita.py` la componente storica della confidenza si abilitava col solo
+campione (>=20 trade chiusi), senza guardare il segno del R. **Misurato sui dati in uso**, non
+dedotto: `premium_discount` aveva **R medio -0.48 su 20 trade** e `choch_mss` **-0.43 su 42**,
+ed entrambe entravano lo stesso nel punteggio col peso del 20%, abbassando la confidenza di
+formazioni che in passato avevano **perso soldi** (o, peggio, presentandole come "misurate").
+
+Ora un R medio **<= 0** non abilita la componente: si dichiara assente con la sua nota e il
+punteggio resta quello della checklist. Stessa regola quando l'R non e' leggibile su almeno
+meta' del campione: **senza R medio non si dimostra un vantaggio**. La soglia e' un'assunzione
+dichiarata (pareggio non e' vantaggio), presa da `FILONE3_ANALISTA_ICT_PERFEZIONAMENTO.md`
+sezione 8.2 e P1 punto 5.
+
+**Come e' stato tenuto fermo:** due test comportamentali nuovi (R negativo e R esattamente 0)
+**prima** del codice: rossi, poi verdi. `monitor_live_opportunita_test.py` 46/46, insieme a
+`ponte_analista_opportunita_test.py` 83/83. Il collaudo completo lo sta lanciando Claude Code:
+non l'ho duplicato.
+
+**Nota per il futuro:** `choch_mss` era nella lista delle priorita' come "disabilitare". Questa
+correzione ne spegne la **componente storica nella confidenza del monitor**, che e' un
+meccanismo diverso dall'`attiva=False` del parametro A14 (`choch_mss::XAUUSD`, R -1.00 su 30
+trade). Le due cose vanno tenute separate e nessuna delle due chiude l'altra.
+
 ## 9 DICEMBRE 2026 (nono giro) - La scaletta era restrittiva, e l'ordine era sbagliato
 
 **Il proprietario ha fermato il lavoro su una cosa precisa:** il PDF della scaletta che gli
