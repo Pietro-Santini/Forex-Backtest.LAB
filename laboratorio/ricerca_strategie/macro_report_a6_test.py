@@ -9,6 +9,7 @@ if QUI not in sys.path:
 import json
 from unittest.mock import patch, MagicMock
 from macro_report_a6 import (
+    classifica_news_strategiche,
     genera_report_macro, _estrai_news_high, _calcola_regime_rischio,
     MacroEvento, MacroReport, genera_report_settimanale, NEWS_FEED_DEFAULT,
 )
@@ -99,6 +100,23 @@ def test_estrai_news_high_formato_bridge_reale():
     assert len(eventi) == 2
     assert all(e.impatto == "High" for e in eventi)
     assert {e.tipo for e in eventi} == {"Cash Rate", "CPI m/m"}
+
+def test_classifica_news_medium_high_pre_post():
+    data = {
+        "events": [
+            {"currency":"USD","impact":"High","title":"CPI","time": 1000},
+            {"currency":"USD","impact":"Medium","title":"PMI","time": 2000},
+            {"currency":"USD","impact":"Low","title":"Minor","time": 1500},
+        ]
+    }
+    out = classifica_news_strategiche(data, ora_utc_ts=1500, finestra_pre_min=60, finestra_post_min=60)
+    assert len(out["high"]) == 1
+    assert len(out["medium"]) == 1
+    assert out["low_ignorati"] == 1
+    assert [e.tipo for e in out["pre"]] == ["PMI"]
+    assert [e.tipo for e in out["post"]] == ["CPI"]
+    assert out["azione_suggerita"] == "ATTENZIONE"
+
 
 def test_genera_report_settimanale():
     def fake_news():

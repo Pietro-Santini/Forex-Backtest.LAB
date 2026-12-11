@@ -134,6 +134,81 @@ def _estrai_news_high(data: dict | None, giorno_utc: str) -> list[MacroEvento]:
     return out
 
 
+
+def classifica_news_strategiche(data: dict | None, ora_utc_ts: int | float | None = None, finestra_pre_min: int = 60, finestra_post_min: int = 60) -> dict[str, Any]:
+    """Classifica news medium/high e distingue pre/post (P1-3).
+
+    - pre: evento entro finestra_pre_min nel futuro (attenzione prima).
+    - post: evento entro finestra_post_min nel passato (gestione dopo).
+    - low ignorati (solo conteggio).
+    Non blocca: restituisce azione suggerita.
+    """
+    eventi = []
+    for e in (data or {}).get("events", []):
+        imp = str(e.get("impact") or e.get("importance") or e.get("impatto") or "").strip().lower()
+        if imp not in ("high", "medium", "low"):
+            continue
+        dt = _parse_dt_utc(e.get("time") or e.get("ts") or e.get("datetime") or e.get("date"))
+        ts = dt.timestamp() if dt else None
+        eventi.append(MacroEvento(
+            asset=str(e.get("currency") or e.get("asset") or e.get("pair") or ""),
+            tempo_utc=dt.isoformat().replace("+00:00", "Z") if dt else str(e.get("time") or e.get("date") or ""),
+            impatto=imp.capitalize(),
+            tipo=str(e.get("title") or e.get("event") or e.get("tipo") or e.get("name") or ""),
+            valore_precedente=e.get("previous"),
+            valore_consenso=e.get("forecast") or e.get("consensus"),
+            valore_effettivo=e.get("actual"),
+        ))
+    # attach ts via parallel list
+    # rebuild with ts
+    rows = []
+    for e_raw in (data or {}).get("events", []):
+        imp = str(e_raw.get("impact") or e_raw.get("importance") or e_raw.get("impatto") or "").strip().lower()
+        if imp not in ("high", "medium", "low"):
+            continue
+        dt = _parse_dt_utc(e_raw.get("time") or e_raw.get("ts") or e_raw.get("datetime") or e_raw.get("date"))
+        ts = dt.timestamp() if dt else None
+        ev = MacroEvento(
+            asset=str(e_raw.get("currency") or e_raw.get("asset") or e_raw.get("pair") or ""),
+            tempo_utc=dt.isoformat().replace("+00:00", "Z") if dt else str(e_raw.get("time") or e_raw.get("date") or ""),
+            impatto=imp.capitalize(),
+            tipo=str(e_raw.get("title") or e_raw.get("event") or e_raw.get("tipo") or e_raw.get("name") or ""),
+            valore_precedente=e_raw.get("previous"),
+            valore_consenso=e_raw.get("forecast") or e_raw.get("consensus"),
+            valore_effettivo=e_raw.get("actual"),
+        )
+        rows.append((ts, ev))
+
+    high = [ev for _, ev in rows if ev.impatto.lower() == "high"]
+    medium = [ev for _, ev in rows if ev.impatto.lower() == "medium"]
+    low = [ev for _, ev in rows if ev.impatto.lower() == "low"]
+    pre=[]; post=[]
+    now = float(ora_utc_ts) if ora_utc_ts is not None else None
+    for ts, ev in rows:
+        if ev.impatto.lower() not in ("high", "medium"):
+            continue
+        if now is None or ts is None:
+            continue
+        delta_min = (ts - now) / 60.0
+        if 0 <= delta_min <= finestra_pre_min:
+            pre.append(ev)
+        elif -finestra_post_min <= delta_min < 0:
+            post.append(ev)
+    azione = "NORMALE"
+    if any(e.impatto.lower() == "high" for e in pre):
+        azione = "RIDUCI_RISCHIO"
+    elif any(e.impatto.lower() == "medium" for e in pre) or post:
+        azione = "ATTENZIONE"
+    return {
+        "high": [asdict(e) for e in high],
+        "medium": [asdict(e) for e in medium],
+        "low_ignorati": len(low),
+        "pre": pre,
+        "post": post,
+        "azione_suggerita": azione,
+        "nota": "Classificazione P1-3: pre/post su medium+high, nessun blocco automatico.",
+    }
+
 def _calcola_regime_rischio(dxy_out: dict, eventi_high: list[MacroEvento]) -> tuple[str, str, str]:
     """Ritorna (regime, regola, decisione)."""
     # Regola base: se DXY non disponibile -> neutro
