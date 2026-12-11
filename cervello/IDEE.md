@@ -28,6 +28,12 @@ A = blocca o confonde un neofita; B = migliora molto; C = rifinitura.
   Il default passa ai broker che sono già API vere (Capital.com, Kraken), che funzionano senza PC
   spento e senza manutenzione; MT5 resta per chi lo vuole, con tre opzioni a scalare (PC proprio
   acceso, VPS del broker, server in affitto). Chi usa MT5 paga il broker, non noi.
+
+- **[B] Popup notizie: il valore "actual" non si vede, non resta e non si salva** — nei popup delle
+  notizie (calendario economico) il campo "actual" (il dato uscito davvero, non la previsione)
+  oggi non viene mostrato, non resta visibile nel tempo dopo che la notizia è uscita, e non viene
+  salvato da nessuna parte. — proprietario (11 dicembre 2026) — **da fare con OpenCode**, non
+  ancora assegnato in bacheca squadra.
 - **[A] Primo avvio guidato** — chi apre l'app per la prima volta non sa da dove partire (CSV?
   MT5? Kraken?). Tre domande e l'app si configura. — proprietario — da fare
 - **[A] "?" accanto a ogni pannello** — spiegazione in parole semplici di cosa fa e quando usarlo. —

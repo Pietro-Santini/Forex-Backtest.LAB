@@ -31637,19 +31637,20 @@ if(activeIndicators.length && (!rowsAssetKey || !currentAssetKey || rowsAssetKey
        fblNoWickM1PerIndicatore(ind);
        const def = INDICATOR_DEFS[ind.key];
        def.compute(rows, _upTo, ind);
-       
+       _tInd = fblDettaglioFine('ind:'+ind.key+':calcolo', _tInd);
+
        // Clip all'area del grafico prezzo (sopra i pannelli)
        const chartBottom = panelLayout.length > 0 ? panelLayout[panelLayout.length-1].top : h - pad.b;
        const chartHeight = chartBottom - pad.t;
-       
+
        ctx.save();
        ctx.beginPath();
        ctx.rect(0, 0, Math.max(0, w-pad.r), chartBottom);
        ctx.clip();
-       
+
        const overlayPad = { ...pad, b: h - chartBottom };
        def.render(ctx, ind, rows, dataStart, dataEnd, xAbs, y, overlayPad, chartHeight);
-       
+
        ctx.restore();
        fblDettaglioFine('ind:'+ind.key+':disegno', _tInd);
      }catch(err){ console.warn('Overlay indicator error:', err); }

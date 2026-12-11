@@ -15,6 +15,14 @@ chiudere il programma. Ridotta a icona resta sua: un clic e torna. Il banco tien
 scelta.
 
 Non chiude MT5, non tocca il conto, non manda ordini. Sposta solo una finestra.
+
+UNA VOLTA SOLA PER FINESTRA (11 dicembre 2026, chiesto dal proprietario). All'inizio il
+sorvegliante ributtava giu' la finestra ogni volta che risaliva, per tutta la durata del
+collaudo: comodo quando e' MT5 a risalire da solo, fastidioso quando e' il proprietario ad
+aprirla a mano per guardarci dentro - gli spariva sotto le dita. Non si puo' distinguere le due
+cause (Windows non dice chi ha alzato una finestra), quindi la regola e' un'altra: ogni finestra
+(hwnd) si tocca una volta sola per corsa di `sorveglia`. La prima volta che sale, giu' va; da
+quel momento in poi, qualunque cosa la rialzi, resta dov'e'.
 """
 from __future__ import annotations
 
@@ -82,12 +90,35 @@ def riduci_a_icona() -> int:
     return n
 
 
+def riduci_non_ancora_toccate(hwnds, toccate: set, iconica, riduci) -> int:
+    """Riduce a icona solo le finestre MAI toccate finora in questa corsa di sorveglianza.
+
+    Una finestra entra in `toccate` alla prima riduzione e ci resta: se risale dopo (il
+    proprietario la riapre, o MT5 la rialza da solo) non viene piu' ributtata giu'.
+    `iconica(hwnd)` e `riduci(hwnd)` sono iniettate per il banco di prova.
+    """
+    n = 0
+    for hwnd in hwnds:
+        if hwnd in toccate:
+            continue
+        if not iconica(hwnd):
+            riduci(hwnd)
+            n += 1
+        toccate.add(hwnd)
+    return n
+
+
 def sorveglia(secondi: float, intervallo: float = 1.5) -> int:
-    """La rimette giu' ogni volta che risale, finche' il collaudo non finisce."""
+    """Ributta giu' ogni finestra MT5 la prima volta che la vede su, mai una seconda."""
+    if user32 is None:
+        return 0
     fine = time.time() + secondi
+    toccate: set[int] = set()
     totale = 0
     while time.time() < fine:
-        totale += riduci_a_icona()
+        totale += riduci_non_ancora_toccate(
+            finestre_mt5(), toccate, user32.IsIconic, lambda h: user32.ShowWindow(h, SW_SHOWMINNOACTIVE)
+        )
         time.sleep(intervallo)
     return totale
 

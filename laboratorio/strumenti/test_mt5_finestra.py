@@ -56,3 +56,48 @@ def test_il_collaudo_accende_e_spegne_il_guardiano():
 def test_su_github_il_guardiano_non_parte():
     """Su CI non c'e' nessuna finestra e nessuno che guarda: un processo in piu' e' solo rischio."""
     assert 'if [ -z "${CI:-}" ]' in COLLAUDO
+
+
+def test_una_finestra_gia_toccata_non_si_rimette_giu_di_nuovo():
+    """CHIESTO DAL PROPRIETARIO (11 dicembre 2026): la prima volta che la finestra sale va bene
+    nasconderla, ma se poi la riapre LUI a mano deve restargli visibile, non ributtata giu' al
+    giro successivo del sorvegliante. Non si puo' distinguere "si e' alzata da sola" da "l'ha
+    riaperta il proprietario": quindi ogni finestra (hwnd) si tocca una volta sola per corsa di
+    sorveglia, mai la seconda."""
+    toccate: set[int] = set()
+    stato = {111: False}  # hwnd -> e' iconica?
+
+    def iconica(hwnd):
+        return stato[hwnd]
+
+    def riduci(hwnd):
+        stato[hwnd] = True
+
+    n1 = mf.riduci_non_ancora_toccate([111], toccate, iconica, riduci)
+    assert n1 == 1
+    assert stato[111] is True
+    assert 111 in toccate
+
+    # Il proprietario la riapre a mano: torna non iconica.
+    stato[111] = False
+    n2 = mf.riduci_non_ancora_toccate([111], toccate, iconica, riduci)
+    assert n2 == 0, "una finestra gia' toccata non va ributtata giu' di nuovo"
+    assert stato[111] is False, "deve restare visibile come l'ha lasciata il proprietario"
+
+
+def test_una_finestra_nuova_si_tocca_anche_se_unaltra_era_gia_toccata():
+    """Una nuova istanza di MT5 (nuovo hwnd) e' una finestra diversa: la prima volta si nasconde
+    comunque, anche se un'altra finestra e' gia' nell'insieme toccate."""
+    toccate = {111}
+    stato = {222: False}
+
+    def iconica(hwnd):
+        return stato[hwnd]
+
+    def riduci(hwnd):
+        stato[hwnd] = True
+
+    n = mf.riduci_non_ancora_toccate([222], toccate, iconica, riduci)
+    assert n == 1
+    assert stato[222] is True
+    assert 222 in toccate
