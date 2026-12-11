@@ -136,3 +136,59 @@ def test_lista_versioni(tmp_path):
                                    percorso_parametri=str(p_param), dir_storico=str(p_storico))
     lista = ma.lista_versioni(dir_storico=str(p_storico))
     assert [v["versione"] for v in lista] == [1, 2]
+
+
+def test_report_malformato_non_sovrascrive(tmp_path):
+    p_param = tmp_path / "PARAMETRI_STRATEGIA.json"
+    p_storico = tmp_path / "parametri_strategia_storico"
+    ma.scrivi_parametri_versionato(_report({"a::XAUUSD": {"attiva": False}}),
+                                   percorso_parametri=str(p_param), dir_storico=str(p_storico))
+    prima = p_param.read_text(encoding="utf-8")
+    for cattivo in (None, {}, {"parametri_generati": None}, {"parametri_generati": []}):
+        try:
+            ma.scrivi_parametri_versionato(cattivo, percorso_parametri=str(p_param), dir_storico=str(p_storico))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"report malformato accettato: {cattivo!r}")
+    dopo = p_param.read_text(encoding="utf-8")
+    assert dopo == prima
+    indice = json.loads((p_storico / "INDICE.json").read_text(encoding="utf-8"))
+    assert len(indice["versioni"]) == 1
+
+
+def test_esecutore_legge_parametri_dopo_versioning(tmp_path):
+    p_param = tmp_path / "PARAMETRI_STRATEGIA.json"
+    p_storico = tmp_path / "parametri_strategia_storico"
+    ma.scrivi_parametri_versionato(_report({"choch_mss::XAUUSD": {"attiva": False, "motivo": "x"}}),
+                                   percorso_parametri=str(p_param), dir_storico=str(p_storico))
+    # chiave specifica
+    voce = es.parametri_strategia("choch_mss", "XAUUSD", percorso=str(p_param))
+    assert voce.get("attiva") is False
+    # chiave assente -> vuoto
+    assert es.parametri_strategia("altro", "XAUUSD", percorso=str(p_param)) == {}
+    # file con campi extra non rompe
+    dati = json.loads(p_param.read_text(encoding="utf-8"))
+    assert dati["versione"] == 1 and "fonte_sha256" in dati
+
+
+def test_cli_lista_versioni_e_rollback(tmp_path, monkeypatch):
+    # lavora su path isolati senza toccare i risultati reali
+    p_param = tmp_path / "PARAMETRI_STRATEGIA.json"
+    p_storico = tmp_path / "parametri_strategia_storico"
+    ma.scrivi_parametri_versionato(_report({"a::XAUUSD": {"attiva": False}}),
+                                   percorso_parametri=str(p_param), dir_storico=str(p_storico))
+    ma.scrivi_parametri_versionato(_report({}),
+                                   percorso_parametri=str(p_param), dir_storico=str(p_storico))
+    monkeypatch.setattr(ma, "OUT_PARAMETRI", str(p_param))
+    monkeypatch.setattr(ma, "DIR_PARAMETRI_STORICO", str(p_storico))
+    # lista
+    rc = ma.main(["--lista-versioni"])
+    assert rc == 0
+    # rollback
+    rc = ma.main(["--rollback", "1"])
+    assert rc == 0
+    dati = json.loads(p_param.read_text(encoding="utf-8"))
+    assert dati["versione"] == 3
+    assert dati["rollback_a_versione"] == 1
+    assert dati["parametri"]["a::XAUUSD"]["attiva"] is False
