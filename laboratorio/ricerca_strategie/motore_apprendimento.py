@@ -93,6 +93,8 @@ P_OPPORTUNITA = os.path.join(RISULTATI, "OPPORTUNITA_LIVE.json")
 OUT_JSON = os.path.join(RISULTATI, "APPRENDIMENTO_STRATEGIE.json")
 OUT_MD = os.path.join(RISULTATI, "APPRENDIMENTO_STRATEGIE.md")
 OUT_PARAMETRI = os.path.join(RISULTATI, "PARAMETRI_STRATEGIA.json")
+DIR_PARAMETRI_STORICO = os.path.join(RISULTATI, "parametri_strategia_storico")
+INDICE_PARAMETRI = "INDICE.json"
 
 # Regola 11 (LISTA MAIN): guardia minima per qualsiasi miglioramento.
 # La soglia vale per (indicatore/strategia, asset) e anche per le varianti per sessione.
@@ -764,29 +766,207 @@ def scrivi_md(report: dict) -> str:
     return "\n".join(righe)
 
 
+def _sha256_testo(testo: str) -> str:
+    import hashlib
+    return hashlib.sha256(testo.encode("utf-8")).hexdigest()
+
+
+def _json_dump_atomico(percorso: str, dati: dict) -> None:
+    os.makedirs(os.path.dirname(percorso) or ".", exist_ok=True)
+    tmp = percorso + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dati, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, percorso)
+
+
+def _leggi_indice(dir_storico: str) -> dict:
+    percorso = os.path.join(dir_storico, INDICE_PARAMETRI)
+    try:
+        with open(percorso, "r", encoding="utf-8") as f:
+            dati = json.load(f)
+        if isinstance(dati, dict) and isinstance(dati.get("versioni"), list):
+            return dati
+    except (OSError, ValueError):
+        pass
+    return {"schema": "parametri-strategia-indice-1", "versione_corrente": 0, "versioni": []}
+
+
+def _scrivi_indice(dir_storico: str, indice: dict) -> None:
+    os.makedirs(dir_storico, exist_ok=True)
+    _json_dump_atomico(os.path.join(dir_storico, INDICE_PARAMETRI), indice)
+
+
+def lista_versioni(dir_storico: str | None = None) -> list:
+    dir_storico = dir_storico or DIR_PARAMETRI_STORICO
+    indice = _leggi_indice(dir_storico)
+    versioni = indice.get("versioni")
+    return versioni if isinstance(versioni, list) else []
+
+
+def _nome_snapshot(versione: int) -> str:
+    return f"v{int(versione):04d}.json"
+
+
+def scrivi_parametri_versionato(report: dict, percorso_parametri: str | None = None,
+                                dir_storico: str | None = None) -> dict:
+    """Scrive PARAMETRI_STRATEGIA.json in modo versionato e reversibile.
+
+    - mantiene il campo top-level parametri invariato (compatibilita esecutore);
+    - aggiunge versione/generato_utc/fonte_sha256/conteggi;
+    - salva snapshot in storico + INDICE.json append-only;
+    - scrittura atomica (temp + replace).
+
+    Comportamento deciso (MSG-0314): un report VALIDO con 0 parametri sovrascrive a vuoto.
+    Ora e reversibile via rollback.
+    """
+    percorso_parametri = percorso_parametri or OUT_PARAMETRI
+    dir_storico = dir_storico or DIR_PARAMETRI_STORICO
+    if not isinstance(report, dict):
+        raise ValueError("report non valido (non dict)")
+    parametri = report.get("parametri_generati")
+    if not isinstance(parametri, dict):
+        raise ValueError("report non valido: parametri_generati mancante o non dict")
+
+    os.makedirs(os.path.dirname(percorso_parametri) or ".", exist_ok=True)
+    os.makedirs(dir_storico, exist_ok=True)
+    indice = _leggi_indice(dir_storico)
+    versione = int(indice.get("versione_corrente") or 0) + 1
+    generato_utc = dt.datetime.now(dt.timezone.utc).isoformat()
+    fonte_sha256 = _sha256_testo(json.dumps(report, ensure_ascii=False, sort_keys=True, default=str))
+    payload = {
+        "schema": SCHEMA,
+        "versione": versione,
+        "generato_utc": generato_utc,
+        "fonte_sha256": fonte_sha256,
+        "conteggi": {
+            "parametri_generati": len(parametri),
+            "gruppi": len(report.get("gruppi") or []),
+            "parametri_non_generati": len(report.get("parametri_non_generati") or []),
+        },
+        "parametri": parametri,
+    }
+    nome_snap = _nome_snapshot(versione)
+    snap_path = os.path.join(dir_storico, nome_snap)
+    _json_dump_atomico(snap_path, payload)
+    _json_dump_atomico(percorso_parametri, payload)
+    voce_indice = {
+        "versione": versione,
+        "generato_utc": generato_utc,
+        "tipo": "applicazione",
+        "file": nome_snap,
+        "fonte_sha256": fonte_sha256,
+        "n_parametri": len(parametri),
+    }
+    indice["versione_corrente"] = versione
+    indice.setdefault("versioni", []).append(voce_indice)
+    _scrivi_indice(dir_storico, indice)
+    return {"versione": versione, "snapshot": snap_path, "parametri": len(parametri)}
+
+
+def rollback_parametri(versione_target, percorso_parametri: str | None = None,
+                       dir_storico: str | None = None) -> dict:
+    """Ripristina una versione precedente (atomico) creando una NUOVA versione di rollback."""
+    percorso_parametri = percorso_parametri or OUT_PARAMETRI
+    dir_storico = dir_storico or DIR_PARAMETRI_STORICO
+    indice = _leggi_indice(dir_storico)
+    versioni = indice.get("versioni") or []
+    if not versioni:
+        raise ValueError("nessuna versione disponibile per il rollback")
+    corrente = int(indice.get("versione_corrente") or versioni[-1]["versione"])
+    if versione_target == "ultima":
+        precedenti = [int(v["versione"]) for v in versioni if int(v["versione"]) < corrente]
+        if not precedenti:
+            raise ValueError("nessuna versione precedente alla corrente")
+        target = max(precedenti)
+    else:
+        target = int(versione_target)
+    snap_path = os.path.join(dir_storico, _nome_snapshot(target))
+    try:
+        with open(snap_path, "r", encoding="utf-8") as f:
+            snap = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"snapshot versione {target} non leggibile: {e}") from e
+    if not isinstance(snap, dict) or not isinstance(snap.get("parametri"), dict):
+        raise ValueError(f"snapshot versione {target} non valido")
+
+    nuova_versione = corrente + 1
+    generato_utc = dt.datetime.now(dt.timezone.utc).isoformat()
+    payload = {
+        "schema": SCHEMA,
+        "versione": nuova_versione,
+        "generato_utc": generato_utc,
+        "fonte_sha256": _sha256_testo(json.dumps(snap.get("parametri"), ensure_ascii=False, sort_keys=True, default=str)),
+        "conteggi": {
+            "parametri_generati": len(snap.get("parametri") or {}),
+            "gruppi": (snap.get("conteggi") or {}).get("gruppi"),
+            "parametri_non_generati": (snap.get("conteggi") or {}).get("parametri_non_generati"),
+        },
+        "parametri": snap["parametri"],
+        "rollback_da_versione": corrente,
+        "rollback_a_versione": target,
+    }
+    nome_snap = _nome_snapshot(nuova_versione)
+    _json_dump_atomico(os.path.join(dir_storico, nome_snap), payload)
+    _json_dump_atomico(percorso_parametri, payload)
+    voce_indice = {
+        "versione": nuova_versione,
+        "generato_utc": generato_utc,
+        "tipo": "rollback",
+        "file": nome_snap,
+        "ripristinata_versione": target,
+        "rollback_da_versione": corrente,
+        "n_parametri": len(snap.get("parametri") or {}),
+    }
+    indice["versione_corrente"] = nuova_versione
+    indice.setdefault("versioni", []).append(voce_indice)
+    _scrivi_indice(dir_storico, indice)
+    return {"versione": nuova_versione, "ripristinata_versione": target, "rollback_da_versione": corrente}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--lista-versioni", action="store_true", help="Elenca le versioni dei parametri")
+    ap.add_argument("--rollback", metavar="N|ultima", help="Ripristina una versione precedente dei parametri")
     args = ap.parse_args(argv)
 
     if args.selftest:
         return _selftest()
 
+    if args.lista_versioni:
+        versioni = lista_versioni()
+        if not versioni:
+            print("Nessuna versione parametri trovata.")
+            return 0
+        for v in versioni:
+            print(json.dumps(v, ensure_ascii=False))
+        return 0
+
+    if args.rollback:
+        target = args.rollback
+        if target != "ultima":
+            try:
+                target = int(target)
+            except ValueError:
+                raise SystemExit(f"versione rollback non valida: {args.rollback}")
+        esito = rollback_parametri(target)
+        print(json.dumps(esito, ensure_ascii=False))
+        return 0
+
     ml_post_trade = _leggi_json(P_ML_POST_TRADE)
     report = costruisci_report(ml_post_trade)
     os.makedirs(RISULTATI, exist_ok=True)
-    with open(OUT_JSON, "w", encoding="utf-8") as f:
-        json.dump(report, f, ensure_ascii=False, indent=2)
+    _json_dump_atomico(OUT_JSON, report)
     with open(OUT_MD, "w", encoding="utf-8") as f:
         f.write(scrivi_md(report))
-    with open(OUT_PARAMETRI, "w", encoding="utf-8") as f:
-        json.dump({"schema": SCHEMA, "parametri": report["parametri_generati"]},
-                   f, ensure_ascii=False, indent=2)
-    print(f"Gruppi analizzati: {len(report['gruppi'])} · "
-          f"parametri generati: {len(report['parametri_generati'])} · "
-          f"posizioni chiuse: {report['n_posizioni_chiuse_totali']} · "
-          f"collegate al segnale: {report['n_posizioni_collegate_al_segnale']} · "
-          f"chiavi senza riscontro: {len(report['chiavi_non_corrispondenti'])}")
+    esito_param = scrivi_parametri_versionato(report)
+    print(f"Gruppi analizzati: {len(report['gruppi'])} . "
+          f"parametri generati: {len(report['parametri_generati'])} . "
+          f"posizioni chiuse: {report['n_posizioni_chiuse_totali']} . "
+          f"collegate al segnale: {report['n_posizioni_collegate_al_segnale']} . "
+          f"chiavi senza riscontro: {len(report['chiavi_non_corrispondenti'])} . "
+          f"versione parametri: {esito_param['versione']}")
     return 0
 
 
