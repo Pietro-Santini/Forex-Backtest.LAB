@@ -657,6 +657,90 @@ def test_formazione_non_attribuita_non_inventa_una_componente(tmp_path, monkeypa
 
 
 # ===================================================================
+# UNA SOLA SOGLIA di campione (11 dicembre 2026, MSG-0292)
+#
+# Il motore di apprendimento usa SOGLIA_CAMPIONE = 30 per (formazione, asset) e
+# l'esecutore rispetta i suoi parametri; il monitor usava 20 per sola formazione,
+# su tutti gli asset. Due soglie diverse chiudono lo stesso difetto da una parte e
+# lo lasciano aperto dall'altra. Deciso da CC: 30 e formazione+asset OVUNQUE,
+# allineando il monitor al motore (il motore tocca gli ordini veri).
+
+
+def _posizione_chiusa(formazione: str, asset: str, r: float, pnl: float | None = None) -> dict:
+    return {"stato": "CHIUSA", "asset": asset, "simbolo": asset,
+            "strategia": {"nome_formazione": formazione},
+            "esito_reale": {"stato": "CHIUSA",
+                            "pnl_netto_eur": pnl if pnl is not None else (10.0 if r > 0 else -10.0),
+                            "r_realizzato": r}}
+
+
+def test_soglia_storica_unica_e_quella_del_motore():
+    """La soglia del monitor deve essere QUELLA del motore: una sola definizione."""
+    import motore_apprendimento as motore  # noqa: E402  (stessa cartella, sys.path sopra)
+    assert motore.SOGLIA_CAMPIONE == 30, motore.SOGLIA_CAMPIONE
+    assert mon.CAMPIONE_MINIMO_STORICO == motore.SOGLIA_CAMPIONE, (
+        mon.CAMPIONE_MINIMO_STORICO, motore.SOGLIA_CAMPIONE)
+
+
+def test_soglia_29_non_abilita_30_si(_senza_storico, tmp_path, monkeypatch):
+    """Comportamento, non testo: 29 trade sulla stessa formazione+asset NON bastano,
+    30 sì. Se la soglia torna a 20 questo test diventa rosso con 29."""
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    ventinove = [_posizione_chiusa("equal_lows", "XAUUSD", 1.0) for _ in range(29)]
+    percorso.write_text(json.dumps({"posizioni": ventinove}), encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+    segnale = {"asset": "XAUUSD", "simbolo": "XAUUSD"}
+    componente = mon.stato_finale(_checklist_live(), 2.0, "equal_lows", segnale)[2][
+        "base_calcolo"]["componente_storica"]
+    assert componente["campione"] == 29, componente
+    assert componente["disponibile"] is False, componente
+    assert componente["campione_minimo"] == 30, componente
+
+    percorso.write_text(json.dumps(
+        {"posizioni": ventinove + [_posizione_chiusa("equal_lows", "XAUUSD", 1.0)]}),
+        encoding="utf-8")
+    componente = mon.stato_finale(_checklist_live(), 2.0, "equal_lows", segnale)[2][
+        "base_calcolo"]["componente_storica"]
+    assert componente["campione"] == 30, componente
+    assert componente["disponibile"] is True, componente
+
+
+def test_campione_per_formazione_e_asset_non_somma_asset_diversi(_senza_storico, tmp_path, monkeypatch):
+    """20 XAUUSD + 20 XAGUSD della stessa formazione NON fanno 40 per XAUUSD: il campione
+    e' per formazione+asset. Con la vecchia regola (solo formazione) la componente si
+    abilitava su un insieme in cui meta' dei trade erano di un altro mercato."""
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    posizioni = ([_posizione_chiusa("choch_mss", "XAUUSD", 1.0) for _ in range(20)]
+                 + [_posizione_chiusa("choch_mss", "XAGUSD", 1.0) for _ in range(20)])
+    percorso.write_text(json.dumps({"posizioni": posizioni}), encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+
+    per_oro = mon.stato_finale(_checklist_live(), 2.0, "choch_mss",
+                               {"asset": "XAUUSD"})[2]["base_calcolo"]["componente_storica"]
+    per_argento = mon.stato_finale(_checklist_live(), 2.0, "choch_mss",
+                                   {"asset": "XAGUSD"})[2]["base_calcolo"]["componente_storica"]
+    assert per_oro["campione"] == 20, per_oro
+    assert per_oro["disponibile"] is False, per_oro
+    assert per_argento["campione"] == 20, per_argento
+    assert per_argento["disponibile"] is False, per_argento
+    # L'asset misurato si dichiara: chi legge la confidenza sa su cosa e' stato contato.
+    assert per_oro.get("asset") == "XAUUSD", per_oro
+
+
+def test_asset_dichiarato_ma_assente_dallo_storico_non_abilita(_senza_storico, tmp_path, monkeypatch):
+    """40 trade storici di EURUSD non abilitano la componente per USDJPY: campione 0 e detto."""
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    percorso.write_text(json.dumps(
+        {"posizioni": [_posizione_chiusa("order_block", "EURUSD", 1.0) for _ in range(40)]}),
+        encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+    componente = mon.stato_finale(_checklist_live(), 2.0, "order_block",
+                                  {"asset": "USDJPY"})[2]["base_calcolo"]["componente_storica"]
+    assert componente["campione"] == 0, componente
+    assert componente["disponibile"] is False, componente
+
+
+# ===================================================================
 # DXY come MODIFICATORE della confidenza, mai come blocco (4 dicembre 2026)
 #
 # Richiesta del proprietario: «DXY serve a valutare meglio le aperture; ma le

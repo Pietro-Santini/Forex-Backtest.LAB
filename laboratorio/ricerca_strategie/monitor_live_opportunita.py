@@ -161,7 +161,13 @@ CAMPI_RECORD_OBBLIGATORI = (
 # Misurato oggi (4 dicembre 2026) su quel file: 65 posizioni chiuse e NESSUNA
 # attribuzione di formazione ("dato non disponibile"), quindi il campione per
 # ogni formazione e' 0 e la componente vale 0 — e viene detto.
-CAMPIONE_MINIMO_STORICO = 20
+# SOGLIA UNICA (11 dicembre 2026, decisione di CC in MSG-0292): 30, la stessa del
+# motore di apprendimento per (formazione, asset), e il campione e' per
+# formazione+asset. Prima qui era 20 e contava tutti gli asset insieme: due soglie
+# diverse chiudevano lo stesso difetto da una parte e lo lasciavano aperto
+# dall'altra. Se il motore cambia SOGLIA_CAMPIONE questo test diventa rosso:
+# monitor_live_opportunita_test.py::test_soglia_storica_unica_e_quella_del_motore.
+CAMPIONE_MINIMO_STORICO = 30
 PESO_COMPONENTE_STORICA = 0.2
 P_ML_POST_TRADE = os.path.join(RISULTATI, "ML_POST_TRADE.json")
 
@@ -968,10 +974,22 @@ def formazione_normalizzata(nome) -> str | None:
 _CACHE_STORICO: dict = {}
 
 
+def asset_normalizzato(asset) -> str | None:
+    """Nome asset per il campione storico: maiuscolo, senza spazi. None se assente."""
+    if not isinstance(asset, str):
+        return None
+    nome = asset.strip().upper()
+    return nome or None
+
+
 def leggi_storico_formazioni(percorso: str | None = None) -> dict:
     """Trade chiusi di ML_POST_TRADE.json raggruppati per formazione normalizzata.
 
-    Ritorna ``{formazione: {"chiusi", "vinti", "persi", "somma_r", "con_r"}}``.
+    Ritorna ``{formazione: {"chiusi", "vinti", "persi", "somma_r", "con_r",
+    "per_asset": {ASSET: <stessi contatori>}}}``. I contatori della formazione
+    sono il totale su tutti gli asset (comportamento storico); ``per_asset`` e'
+    il campione per formazione+ASSET, quello usato dal 11 dicembre 2026
+    (soglia unica di 30, come il motore di apprendimento).
     File mancante o illeggibile -> dizionario vuoto (nessuna eccezione: la
     confidenza si calcola lo stesso, senza componente storica).
     """
@@ -983,6 +1001,9 @@ def leggi_storico_formazioni(percorso: str | None = None) -> dict:
     firma = (percorso, info.st_mtime_ns, info.st_size)
     if _CACHE_STORICO.get("firma") == firma:
         return _CACHE_STORICO["dati"]
+
+    def _nuovo_contatore() -> dict:
+        return {"chiusi": 0, "vinti": 0, "persi": 0, "somma_r": 0.0, "con_r": 0}
 
     dati: dict[str, dict] = {}
     try:
@@ -1004,48 +1025,74 @@ def leggi_storico_formazioni(percorso: str | None = None) -> dict:
             chiusa = (posizione.get("stato") == "CHIUSA" or esito.get("stato") == "CHIUSA")
             if not chiusa:
                 continue          # una posizione aperta non insegna niente
-            voce = dati.setdefault(formazione, {"chiusi": 0, "vinti": 0, "persi": 0,
-                                                "somma_r": 0.0, "con_r": 0})
-            voce["chiusi"] += 1
+            voce = dati.setdefault(formazione, dict(_nuovo_contatore(), per_asset={}))
+            asset = asset_normalizzato(posizione.get("asset") or posizione.get("simbolo"))
+            contatori = [voce]
+            if asset is not None:
+                contatori.append(voce["per_asset"].setdefault(asset, _nuovo_contatore()))
             try:
                 pnl = float(esito["pnl_netto_eur"]) if esito.get("pnl_netto_eur") is not None else None
             except (TypeError, ValueError, KeyError):
                 pnl = None
-            if pnl is not None:
-                if pnl > 0:
-                    voce["vinti"] += 1
-                elif pnl < 0:
-                    voce["persi"] += 1
             try:
                 r = float(esito["r_realizzato"]) if esito.get("r_realizzato") is not None else None
             except (TypeError, ValueError, KeyError):
                 r = None
-            if r is not None:
-                voce["somma_r"] += r
-                voce["con_r"] += 1
+            for contatore in contatori:
+                contatore["chiusi"] += 1
+                if pnl is not None:
+                    if pnl > 0:
+                        contatore["vinti"] += 1
+                    elif pnl < 0:
+                        contatore["persi"] += 1
+                if r is not None:
+                    contatore["somma_r"] += r
+                    contatore["con_r"] += 1
     _CACHE_STORICO.clear()
     _CACHE_STORICO.update({"firma": firma, "dati": dati})
     return dati
 
 
-def discriminazione_storica(formazione, percorso: str | None = None) -> dict:
+def discriminazione_storica(formazione, percorso: str | None = None,
+                            asset: str | None = None) -> dict:
     """Componente storica della confidenza, MISURATA e dichiarata.
 
     Se il campione di trade chiusi attribuiti alla formazione e' sotto il
     minimo dichiarato, la componente NON entra nel punteggio (vale 0) e il
     perche' sta in ``nota``: meglio una componente assente e detta, che un
     numero inventato su tre trade.
+
+    Dal 11 dicembre 2026 il campione e' per FORMAZIONE + ASSET (decisione di CC,
+    MSG-0292): la stessa formazione conta solo i trade dello stesso mercato, e la
+    soglia e' UNA, 30, quella del motore di apprendimento (SOGLIA_CAMPIONE). Se
+    ``asset`` e' None si usano i totali della formazione su tutti gli asset: e' il
+    comportamento di prima, tenuto solo per non rompere i chiamanti storici.
     """
+    asset_norm = asset_normalizzato(asset)
     esito = {
-        "formazione": formazione, "disponibile": False, "punteggio": 0,
+        "formazione": formazione, "asset": asset_norm,
+        "disponibile": False, "punteggio": 0,
         "campione": 0, "campione_minimo": CAMPIONE_MINIMO_STORICO,
         "peso": PESO_COMPONENTE_STORICA, "metodo": None,
         "nota": "formazione non indicata o non attribuita: componente storica assente",
     }
+    if asset_norm is not None:
+        # L'asset misurato viaggia nella nota: chi legge sa su quale mercato e' contato.
+        # Le note vengono riscritte dai rami sotto, quindi ogni uscita passa da _chiudi.
+        def _chiudi(voce: dict) -> dict:
+            voce["nota"] = f"{voce['nota']} (asset {asset_norm})"
+            return voce
+    else:
+        def _chiudi(voce: dict) -> dict:
+            return voce
     nome = formazione_normalizzata(formazione)
     if nome is None:
-        return esito
-    blocco = leggi_storico_formazioni(percorso).get(nome)
+        return _chiudi(esito)
+    totale_formazione = leggi_storico_formazioni(percorso).get(nome)
+    if asset_norm is None:
+        blocco = totale_formazione
+    else:
+        blocco = (totale_formazione or {}).get("per_asset", {}).get(asset_norm)
     campione = blocco["chiusi"] if blocco else 0
     esito["campione"] = campione
     if blocco is None or campione < CAMPIONE_MINIMO_STORICO:
@@ -1053,7 +1100,7 @@ def discriminazione_storica(formazione, percorso: str | None = None) -> dict:
                          f"{percorso or P_ML_POST_TRADE}: sotto il campione minimo "
                          f"dichiarato ({CAMPIONE_MINIMO_STORICO}), la componente "
                          "storica vale 0 e non entra nel punteggio")
-        return esito
+        return _chiudi(esito)
     if blocco["con_r"] >= campione / 2:
         r_medio = blocco["somma_r"] / blocco["con_r"]
         # SOGLIA SUL R MEDIO (11 dicembre 2026, FILONE3 sezione 8.2 e P1 punto 5).
@@ -1066,7 +1113,7 @@ def discriminazione_storica(formazione, percorso: str | None = None) -> dict:
             esito["nota"] = (f"{campione} trade chiusi attribuiti a «{nome}» ma R medio "
                              f"realizzato {r_medio:.2f} non positivo: la componente storica "
                              "non si abilita e non entra nel punteggio")
-            return esito
+            return _chiudi(esito)
         punteggio = 100.0 * min(1.0, max(0.0, (r_medio + 1.0) / 2.0))
         metodo = (f"R medio realizzato {r_medio:.2f} su {blocco['con_r']} trade "
                   "con R leggibile (scala: -1R = 0, +1R = 100)")
@@ -1076,11 +1123,11 @@ def discriminazione_storica(formazione, percorso: str | None = None) -> dict:
         esito["nota"] = (f"{campione} trade chiusi attribuiti a «{nome}» ma R leggibile solo "
                          f"su {blocco['con_r']}: senza R medio non si dimostra un vantaggio, "
                          "la componente storica non entra nel punteggio")
-        return esito
+        return _chiudi(esito)
     esito.update({"disponibile": True, "punteggio": int(round(punteggio)),
                   "metodo": metodo,
                   "nota": f"{campione} trade chiusi: {metodo}"})
-    return esito
+    return _chiudi(esito)
 
 
 def peso_controllo(chiave: str) -> float:
@@ -1427,7 +1474,8 @@ def stato_finale(ck: dict, rr: float, formazione: str | None = None,
     peso_misurato = sum(peso_controllo(k) for k in misurati)
     base = int(round(100.0 * punti / PESO_TOTALE_DICHIARATO)) if PESO_TOTALE_DICHIARATO else 0
     punteggio = base - PENALE_FALLITO * len(falls)
-    componente = discriminazione_storica(formazione)
+    componente = discriminazione_storica(
+        formazione, asset=(segnale or {}).get("asset") or (segnale or {}).get("simbolo"))
     nota_base = (f"{len(misurati)} controlli misurati su {len(ck)} dichiarati, "
                  f"peso misurato {peso_misurato:.0f} su "
                  f"{PESO_TOTALE_DICHIARATO:.0f} punti-peso: "
