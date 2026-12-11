@@ -272,3 +272,20 @@ Queste istruzioni hanno priorita' operativa e vanno rispettate in ogni punto.
 5. **Bot intelligente auto-apprendente.** Obiettivo: impara dagli errori, corregge, decide meglio; sa piazzare anche ordini LIMITE (non solo market), attendere, validare su multi-TF/multi-asset. Non solo immagazzinare dati: deve aprire posizioni di test mandando segnale all'analista/esecutore Python esistente (mai OC/CC da terminale/API diretta). Fase test: si possono cercare piu' strategie/zone, aprire piu' posizioni, modificare parametri indicatori, usare profili volumetrici su qualunque asset/timeframe/barra.
 6. **Pubblicazione.** Se una modifica richiede aggiornamento app per essere verificata (es. app.html/sw.js) segnalare `RICHIEDE AGGIORNAMENTO APP` in bacheca: CC fa collaudo+pubblicazione+aggiornamento app, poi retest. Modifiche solo-Python (analista/bot/strategie) vanno avanti senza fermarsi.
 7. **Fine lista.** Alla fine di tutti i punti: test finale completo che verifichi tutte le regole applicate e il monitoraggio funzionante, poi fermarsi per collaudo/pubblicazione finale (fa CC/owner). Nessun push/main.
+
+## 10. Lista d'attesa (bloccati per mancanza dati / campione)
+
+Aggiornato 2026-12-11. Questi punti NON sono dimenticati: sono in attesa di una condizione misurabile.
+
+| Punto | Perché in attesa | Cosa manca (condizione di sblocco) | Cosa usare intanto |
+|---|---|---|---|
+| P2-2 Footprint | Nessun dato tick reale/footprint per asset/orario. | Fonte tick reale o feed footprint affidabile per asset+orario, con copertura verificata. | POC/VAH/VAL solo come proxy (P2-1), senza chiamarlo footprint reale. |
+| P2-6 Heatmap/DOM/Volume profile | Nessuna fonte heatmap/DOM reale integrata. | Feed DOM/heatmap storico o live affidabile + mappatura asset/timeframe + test. | Volume profile proxy già misurato (P2-1); non prendere decisioni “DOM conferma” senza dato reale. |
+| P1-7 Doppio regime end-to-end | Validato solo su test mirati/simulazione. | Retest demo mirato: ordini, blocchi, margine, giornale su regime LIBERO e PROP (dry+demo controllato). | Test mirati `profili_rischio_esecutore_test.py` verdi; non dichiarare validazione live completa. |
+| P2-4 Strategie definitive | Campione insufficiente. | n >= 30 trade/opportunità per candidata con contesto completo; poi walk-forward/OOS. | 10 candidate provvisorie + 224 combo in registro, RR come schema per strategia (non fisso), ciclo campiona->misura->migliora. |
+
+### Nota heatmap / DOM / footprint (chiarimento)
+- **Footprint** = impronta dei tick/contratti per prezzo dentro la candela (delta bid/ask, assorbimento, sbilanciamenti). Richiede dati tick reali. Senza tick reali è solo una stima.
+- **DOM** = profondità libro ordini (bid/ask in tempo reale). Richiede feed DOM live; spesso non disponibile/stabile su tutti gli asset retail.
+- **Heatmap** = visuale storica del DOM/liquidità. Richiede storico DOM affidabile.
+- **Stato attuale progetto**: esistono calcoli/concetti POC/VAH/VAL e proxy volume, ma **non** una fonte reale tick/DOM/heatmap integrata e verificata. Quindi P2-2/P2-6 restano in attesa dati: nessuna decisione reale deve dipendere da “footprint/DOM confermato”.
