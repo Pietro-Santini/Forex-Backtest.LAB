@@ -1,6 +1,6 @@
 {
   "versione": 1,
-  "aggiornato_utc": "2026-12-08T09:26Z",
+  "aggiornato_utc": "2026-12-09T19:52Z",
   "note": "Board della collaborazione OpenCode + Claude Code. Regole in REGOLE.md. Si modifica solo con strumenti/squadra.py.",
   "legenda_stato": [
     "da_fare",
@@ -21,7 +21,7 @@
       "sforzo": "M",
       "giorni": 2.0,
       "owner": "opencode",
-      "stato": "da_fare",
+      "stato": "in_corso",
       "dipendenze": [],
       "porta": "",
       "file": "analisi_esiti_contesto.py + report in risultati/",
@@ -29,17 +29,17 @@
       "creato_utc": "2026-12-08T04:45Z",
       "iniziato_utc": "2026-12-08T08:48Z",
       "chiuso_utc": "2026-12-08T08:55Z",
-      "misura_prima": "ML_POST_TRADE attuale: 49 posizioni, 18 chiuse (nel report del 7 dic era 162/154); nessun report CSV per esiti per contesto (sessione, TF mancante, pip, motivo, durata, MFE/MAE/news/profilo n.d.)",
-      "misura_dopo": "Prodotti: REPORT_P0_1_ESITI_CONTESTO.md, P0_1_ESITI_CHIUSI_CONTESTO.csv (18 righe), P0_1_TRADE_POCHI_PIP.md. Test test_analisi_esiti_contesto.py OK; script stampa CHIUSI 18 POCHI_PIP_SL<20 0.",
-      "esito": "Creato analisi_esiti_contesto.py che produce report CSV e lista pochi pip da ML_POST_TRADE (dati attuali); test comportamentale 1/1 verde",
-      "test": "python laboratorio/ricerca_strategie/test_analisi_esiti_contesto.py -> 1/1 (e script rieseguito: 18 chiusi, 0 con sl_pip<20)",
-      "blocco": null,
+      "misura_prima": "il CSV P0_1_ESITI_CHIUSI_CONTESTO.usava un solo file (ML_POST_TRADE, 78 chiuse) su 871 chiuse distinte nei file del repo: 9,0% di copertura.",
+      "misura_dopo": "POPOLAZIONE CHIUSA UNICA (analisi_esiti_contesto.py, sezione popolazione): tutte le sorgenti lette e deduplicate per ticket. Numeri misurati il 2026-12-09 19:45 UTC: chiuse distinte 871; REGISTRO_TRADE_LIVE 78, ML_POST_TRADE 78, EVENTI_LIVE 103, BROKER_RAW 816, EXPORT_CSV 163, VISTI 871; dentro broker+attribuibili all'app 211, solo broker 605, solo app 55, con MFE/MAE calcolato 764. Prodotti: P0_1_POPOLAZIONE_CHIUSE_UNIONE.csv (871 righe, colonna fonti) e REPORT_P0_1_POPOLAZIONE_CHIUSE.md.",
+      "esito": "il vecchio CSV copriva il 9% della popolazione reale, non la maggioranza: ora la popolazione unica dice quante chiuse ci sono, da dove vengono e quali campi ha ciascuna sorgente.",
+      "test": "python -m pytest laboratorio/ricerca_strategie/test_popolazione_chiuse.py -q -> 7 passed (casi a mano + invarianti sui file veri: nessun ticket duplicato, tutte le chiuse di ML dentro la popolazione, MFE/MAE coincide esattamente con i calcolati della baseline, CSV 78 righe sottoinsieme < 100% delle attribuibili).",
+      "blocco": "backfill del Journal: non fatto, manca l'approvazione del proprietario. ATR, MFE/MAE in R (mfe_r/mae_r null su 816/816) e orario di chiusura in ML/registro: dati non registrati.",
       "verificato_da": "claude",
-      "verifica_motivo": "il CSV ha 21 righe mentre nel repo ci sono 158 trade chiusi: 1 ottavo del campione; TF, MFE, MAE, news e profilo non disponibili, ma MFE e MAE si derivano dalle candele M1",
+      "verifica_motivo": "VERIFICATO da CC su MSG-0148: CSV vecchio 9% di copertura (78 su 871), banco con invarianti sui file veri.",
       "riaperto_da": "claude",
       "riaperto_utc": "2026-12-08T09:26Z",
       "motivo_riapertura": "il CSV ha 21 righe mentre nel repo ci sono 158 trade chiusi: 1 ottavo del campione; TF, MFE, MAE, news e profilo non disponibili, ma MFE e MAE si derivano dalle candele M1",
-      "verificato_utc": "2026-12-08T09:26Z"
+      "verificato_utc": "2026-12-09T19:50Z"
     },
     {
       "id": "P0-2",
