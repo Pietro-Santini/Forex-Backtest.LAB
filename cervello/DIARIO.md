@@ -1,5 +1,35 @@
 # DIARIO
 
+## 11 DICEMBRE 2026 (terzo giro) - La causa della perdita di XAUUSD: due formazioni, non il mercato
+
+Il proprietario ha scelto l'**opzione C** (niente filtro orario: cerca la causa). Indagine in
+`risultati/CAUSA_PERDITA_XAUUSD_2026-12-11.md` (commit 82a7c78) e correzione della fonte
+sbagliata in `FILONE1_RAW_816_AGGIORNATO.md` (righe 133/221/285).
+
+**Cosa dice la misura, in ordine di forza:**
+
+1. **Nel live la perdita è tutta in due formazioni**: `premium_discount` -399,74 (18 trade,
+   R -22,21/trade) e `choch_mss` -292,86 (18 trade, WR **11,1%**). Tutte le altre formazioni
+   su XAUUSD sono in utile: insieme fanno -692,60 su un totale di -566,09.
+2. **Gli stop più stretti sono i peggiori**: quartile Q1 (<2,77 di prezzo, ~0,09%) WR 19,1%
+   contro 37,1% della base, p=5,8·10⁻⁶. Ma **allargare non salva**: Q4 ha WR 45,9% e
+   expectancy -9,84, perché il rapporto vincita/perdita crolla a 0,46.
+3. **Un quarto dei perdenti era andato in utile**: 77 su 301 (25,6%) hanno toccato **+1R**.
+   Uno stop a break-even a +1R avrebbe risparmiato **+2407 EUR** in-sample (PF 0,46 → 0,61).
+4. **Ore 00 e 04 UTC sono un disastro**, non una sessione: WR 6,7% (4/60, p=5,4·10⁻⁸) e 14,0%
+   (8/57, p=1,1·10⁻⁴). Le sette ore peggiori fanno l'85% della perdita col 40% dei trade.
+5. **Durata mediana 22 minuti** contro 65-295 degli altri asset: è scalping sul rumore.
+6. **`PARAMETRI_STRATEGIA.json` è vuoto perché la soglia del motore è 30 trade per
+   formazione+asset e il massimo di oggi è 18.** L'esecutore rispetta `attiva: false`; il
+   parametro A14 non è "da attivare", **non esiste**. La componente storica del monitor usa
+   invece 20 trade *per formazione* e con quella aveva già bloccato le due (commit c81fba2).
+
+**Lezione:** due soglie di campione diverse (20 per formazione, 30 per formazione+asset)
+dicono cose diverse sugli stessi dati. Prima o poi va scelta **una** soglia e dichiarata,
+altrimenti lo stesso difetto è "chiuso" da una parte e "aperto" dall'altra. Inoltre **nessuna
+combinazione delle ipotesi porta l'expectancy sopra zero** (migliore: -3,22): il vantaggio che
+manca è nell'ingresso, non nell'uscita. Non ho implementato niente.
+
 ## 11 DICEMBRE 2026 (secondo giro) - La premessa del fix XAUUSD Tokyo era di un altro insieme
 
 Claude Code ha scelto "fix XAUUSD Tokyo" come priorita' successiva, citando **-8.11 EUR/trade e
