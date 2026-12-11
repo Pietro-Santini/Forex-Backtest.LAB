@@ -207,6 +207,7 @@ prodotto davvero, quale limite resta, e dove entra nel piano F1-F8.
 | P1-1 | Gerarchia indicatori formalizzata (primari/conferme/veto) + ridondanze + origini segnale separate (Telegram/Sintra non sono strategie). Artefatto non attivo. | Classificazione iniziale da rivedere con dati; non cablata nel decisore. | F3/F4 (combo) e P2-5 (valutatori). |
 | P1-3 | Funzione `classifica_news_strategiche()` per news Medium/High pre/post con azione suggerita (ATTENZIONE/RIDUCI_RISCHIO), senza blocco automatico. | Integrazione nel report macro parziale da completare; nessun filtro attivo. | F4 (veto/filtro news) e P1-5. |
 | P2-5 | Modulo shadow valutatori indipendenti + arbitro prudente con log disaccordi JSONL. | Non integrato nel flusso live; regole valutatori da espandere. | F4 (arbitro) e P0-4. |
+| P2-3 | SPEC ordini pendenti + simulatore shadow (LIMIT/STOP, validazioni, RR/livelli). Default OFF. | Nessun invio demo/live (richiede conferma OWNER e fase automatica dedicata). | F3/F4 (esecuzione) e sicurezza operativa. |
 
 ## 6. Lezioni rilevanti (strategie / entry / exit / rischio)
 
