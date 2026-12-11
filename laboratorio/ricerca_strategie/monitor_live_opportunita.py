@@ -754,18 +754,19 @@ def checklist(opp: dict, simbolo: str, tf: str, esito_fetch: dict,
         nota_barra = (f"barra chiusa {iso(ts_barra) if ts_barra is not None else 'non leggibile'} "
                       f"(chiusura attesa {iso(ts_barra + durata_barra) if ts_barra is not None else 'n/d'})")
     metti("passo_02", "attenzione" if opp.get("in_formazione") else "ok", nota_barra)
-    # Sessione misurata: fascia dichiarata dalla checklist e coerenza fra
-    # l'orario UTC e l'orario del ponte (l'offset sposta Londra e Tokyo).
+    # Sessione misurata sull'orario UTC REALE della barra. L'offset del feed
+    # (utc_offset_seconds_applied) e' gia' stato applicato dal ponte ai timestamp:
+    # NON va risommato qui (bug misurato FILONE3 2.3/5.1, 11 dic 2026: risommarlo
+    # spostava fittiziamente una barra Tokyo 06:30 UTC a 08:30 "Londra").
     sessione = str(opp.get("sessione") or "")
     in_fascia = sessione in SESSIONI_DICHIARATE
-    shift = ""
-    if ts_barra is not None and offset_ok:
-        altra = sessione_utc(ts_barra + offset)
-        if altra != sessione:
-            shift = f"; con l'offset del ponte (+{offset}s) la stessa barra cade in {altra}"
-    metti("passo_03", "ok" if in_fascia and not shift else "attenzione",
+    nota_offset = ""
+    if offset_ok and offset is not None:
+        nota_offset = (f"; offset feed {int(offset):+d}s gia' applicato al timestamp UTC, "
+                       "non risommato")
+    metti("passo_03", "ok" if in_fascia else "attenzione",
           f"sessione {sessione} {'dentro' if in_fascia else 'fuori'} la fascia dichiarata "
-          f"Londra 08-17 / New York 13-22 UTC{shift}")
+          f"Londra 08-17 / New York 13-22 UTC (ora UTC reale della barra){nota_offset}")
     # Livelli causali: ogni livello della formazione deve esistere nelle barre
     # PRIMA della barra di segnale (nessun look-ahead, passo 4 della checklist).
     livelli = [float(v) for v in (opp.get("livelli") or {}).values()

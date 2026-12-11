@@ -637,6 +637,36 @@ def test_file_storico_mancante_o_invalido_non_alza_la_confidenza(tmp_path, monke
     assert conf2["punteggio"] == conf["punteggio"]
 
 
+
+def test_passo_03_non_risomma_offset_del_feed_alla_sessione_utc():
+    # Bug misurato (FILONE3 2.3/5.1): il feed dichiara
+    # utc_offset_seconds_applied=+7200 (broker GMT+2 gia allineato a UTC).
+    # passo_03 risommava l offset al timestamp UTC della barra e diceva
+    # 'cade in ...' confondendo offset dati con sessione operativa.
+    # Una barra alle 06:30 UTC e Tokyo: risommare +7200 la sposta
+    # fittiziamente a 08:30 Londra, ma la barra e comunque 06:30 UTC.
+    # Il giudizio di sessione deve usare l orario UTC reale della barra;
+    # l offset non va risommato.
+    t_barra = int(dt.datetime(2026, 6, 10, 6, 30, tzinfo=dt.timezone.utc).timestamp())
+    bars = []
+    for i in range(300):
+        t = t_barra - (299 - i) * 300
+        bars.append({"t": t, "o": 2000.0, "h": 2001.0, "l": 1999.0, "c": 2000.2, "v": 10})
+    opp = _opportunita_live()
+    opp["barra_utc"] = "2026-06-10T06:30:00Z"
+    opp["timestamp_utc"] = opp["barra_utc"]
+    opp["sessione"] = "Tokyo (00-08 UTC)"
+    serie = _serie_da_barre(bars)
+    esito_fetch = {"ok": True, "simbolo": "XAUUSD", "url": "p", "errore": None,
+                   "offset": 7200, "digits": 2, "bars": bars,
+                   "ricevute": len(bars), "scartate": 0, "modo": "prova"}
+    ck = mon.checklist(opp, "XAUUSD", "M5", esito_fetch, serie, 7200, 2.0)
+    p3 = ck["passo_03"]
+    nota = p3["nota"]
+    assert "Tokyo" in nota, nota
+    assert "cade in" not in nota.lower(), nota
+    assert ("gia" in nota.lower() or "non risom" in nota.lower()), nota
+
 def test_formazione_non_attribuita_non_inventa_una_componente(tmp_path, monkeypatch):
     """Misurato oggi su ML_POST_TRADE.json: i 65 trade chiusi dicono tutti
     «dato non disponibile» come formazione. Non devono diventare una
