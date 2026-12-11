@@ -1056,12 +1056,27 @@ def discriminazione_storica(formazione, percorso: str | None = None) -> dict:
         return esito
     if blocco["con_r"] >= campione / 2:
         r_medio = blocco["somma_r"] / blocco["con_r"]
+        # SOGLIA SUL R MEDIO (11 dicembre 2026, FILONE3 sezione 8.2 e P1 punto 5).
+        # Prima bastava il campione: `premium_discount` aveva R medio -0.48 su 20+ trade e
+        # la componente entrava lo stesso nel punteggio (20%), abbassando la confidenza di
+        # una formazione che in passato aveva PERSO soldi. Un R medio non positivo non
+        # abilita la componente: si dichiara assente e il punteggio resta quello della
+        # checklist. La soglia e' un'ASSUNZIONE dichiarata (pareggio non e' vantaggio).
+        if r_medio <= 0:
+            esito["nota"] = (f"{campione} trade chiusi attribuiti a «{nome}» ma R medio "
+                             f"realizzato {r_medio:.2f} non positivo: la componente storica "
+                             "non si abilita e non entra nel punteggio")
+            return esito
         punteggio = 100.0 * min(1.0, max(0.0, (r_medio + 1.0) / 2.0))
         metodo = (f"R medio realizzato {r_medio:.2f} su {blocco['con_r']} trade "
                   "con R leggibile (scala: -1R = 0, +1R = 100)")
     else:
-        punteggio = 100.0 * blocco["vinti"] / campione
-        metodo = f"trade chiusi in profitto {blocco['vinti']} su {campione}"
+        # Senza R leggibile per almeno metà del campione non si puo' dimostrare un R medio
+        # positivo: la componente non si abilita (stessa soglia della FILONE3, punto 5).
+        esito["nota"] = (f"{campione} trade chiusi attribuiti a «{nome}» ma R leggibile solo "
+                         f"su {blocco['con_r']}: senza R medio non si dimostra un vantaggio, "
+                         "la componente storica non entra nel punteggio")
+        return esito
     esito.update({"disponibile": True, "punteggio": int(round(punteggio)),
                   "metodo": metodo,
                   "nota": f"{campione} trade chiusi: {metodo}"})

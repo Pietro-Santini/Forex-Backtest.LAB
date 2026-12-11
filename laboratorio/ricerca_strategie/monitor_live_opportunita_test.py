@@ -564,6 +564,44 @@ def test_componente_storica_assente_sotto_il_campione_minimo(_senza_storico, tmp
     assert conf["punteggio"] == _punteggio(_checklist_live())
 
 
+def test_componente_storica_non_si_abilita_con_r_medio_non_positivo(_senza_storico, tmp_path, monkeypatch):
+    """Misurato l'11 dicembre 2026: `premium_discount` aveva R medio -0.48 con campione
+    sufficiente e la componente entrava lo stesso nel punteggio (FILONE3, sezione 8.2 e P1
+    punto 5: «richiedere R medio > 0, non solo n>=20»). Una formazione che in passato ha
+    PERSO soldi non deve pesare sulla confidenza: la componente si dichiara assente e il
+    punteggio resta quello della checklist."""
+    n = mon.CAMPIONE_MINIMO_STORICO
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    perdenti = [{"stato": "CHIUSA", "strategia": {"nome_formazione": "premium_discount"},
+                 "esito_reale": {"stato": "CHIUSA", "pnl_netto_eur": -10.0,
+                                 "r_realizzato": -0.48}} for _ in range(n)]
+    percorso.write_text(json.dumps({"posizioni": perdenti}), encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+    ck = _checklist_live()
+    conf = mon.stato_finale(ck, 2.0, "premium_discount")[2]
+    componente = conf["base_calcolo"]["componente_storica"]
+    # Il campione basta: qui non si scarta per pochi trade, si scarta per il R medio.
+    assert componente["campione"] >= n, componente
+    assert componente["disponibile"] is False, componente
+    assert componente["punteggio"] == 0, componente
+    assert "R medio" in componente["nota"], componente
+    assert conf["punteggio"] == _punteggio(ck), (conf["punteggio"], _punteggio(ck))
+
+
+def test_componente_storica_non_si_abilita_con_r_medio_zero(_senza_storico, tmp_path, monkeypatch):
+    """Soglia stretta: R medio ESATTAMENTE 0 non e' un vantaggio, non abilita."""
+    n = mon.CAMPIONE_MINIMO_STORICO
+    percorso = tmp_path / "ML_POST_TRADE.json"
+    pareggio = [{"stato": "CHIUSA", "strategia": {"nome_formazione": "order_block"},
+                 "esito_reale": {"stato": "CHIUSA", "pnl_netto_eur": 0.0,
+                                 "r_realizzato": 0.0}} for _ in range(n)]
+    percorso.write_text(json.dumps({"posizioni": pareggio}), encoding="utf-8")
+    monkeypatch.setattr(mon, "P_ML_POST_TRADE", str(percorso))
+    componente = mon.stato_finale(_checklist_live(), 2.0, "order_block")[2]["base_calcolo"]["componente_storica"]
+    assert componente["disponibile"] is False, componente
+    assert componente["punteggio"] == 0, componente
+
+
 def test_componente_storica_discrimina_per_formazione(_senza_storico, tmp_path, monkeypatch):
     n = mon.CAMPIONE_MINIMO_STORICO
     percorso = tmp_path / "ML_POST_TRADE.json"
