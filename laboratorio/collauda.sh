@@ -283,6 +283,7 @@ if [ "$VELOCE" -eq 0 ]; then
   passo analista_ict_loop "$PY" -m pytest -q laboratorio/ricerca_strategie/analista_ict_loop_test.py
   passo motore_apprendimento_selftest "$PY" laboratorio/ricerca_strategie/motore_apprendimento.py --selftest
   passo motore_apprendimento_esecutore "$PY" -m pytest -q laboratorio/ricerca_strategie/motore_apprendimento_test.py
+  passo motore_apprendimento_versioni "$PY" -m pytest -q laboratorio/ricerca_strategie/motore_apprendimento_versioni_test.py
   # Aggiunti il 4 dicembre 2026: le cure della notte (anti-doppione §12, registro esiti,
   # controllo posizioni, confidenza, ciclo di apprendimento) avevano i loro banchi ma il
   # collaudo non li eseguiva: una cura verde in locale e invisibile su GitHub non e' verde.
