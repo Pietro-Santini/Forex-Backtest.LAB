@@ -97,3 +97,11 @@ mobile/android/build/
 mobile/android/app/build/
 mobile/android/.gradle/
 mobile/android/capacitor-cordova-android-plugins/build/
+
+# Python cache (ricerca/strumenti)
+__pycache__/
+*.pyc
+
+# Output temporanei ricerca_strategie (non evidenze)
+laboratorio/ricerca_strategie/risultati/*_run.log
+laboratorio/ricerca_strategie/risultati/*_smoke*.log
