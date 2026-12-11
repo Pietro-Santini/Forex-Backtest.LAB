@@ -183,3 +183,75 @@ Non dal numero di fasi chiuse. Da questi quattro numeri, che oggi valgono cosi':
 | Divario fra target e incassato | 1,95R contro 0,64R | il divario si riduce, misurato |
 | Strategie con tesi, numeri e campione dichiarati | 0 | 3-5, una per tipo di mercato |
 | Asset con footprint su dati veri | non misurato | elenco chiuso, con i «no» scritti |
+
+---
+
+## 5. Stato reale dei punti chiusi (evidenza, limite, collegamento)
+
+Aggiornato il 2026-12-11. Questa sezione e' la memoria operativa: ogni punto chiuso dice cosa ha
+prodotto davvero, quale limite resta, e dove entra nel piano F1-F8.
+
+| Punto | Cosa ha dato in pratica (evidenza) | Limite dichiarato | Collegamento piano |
+|---|---|---|---|
+| P0-1 | Misura esiti per causa/contesto (asset/TF/sessione/RR/pip-ATR/motivo chiusura). Ha reso visibile il divario uscita: TP mediano 1,95R vs incassato 0,64R (base del piano). | Campione piccolo (24 trade totali, 20 non-FTMO): descrittivo, non conclusivo. | F2 (uscite) e F7 (criteri promozione). |
+| P0-2 | Soglie minime distanza/stop per classe asset (convenzione pip standard + pavimenti prudenziali FX=6/METALS=11/INDICES=10). Cablato in decisore + esecutore (safety net). Guardrail che blocca trade con stop troppo vicino al rumore/spread. | Pavimenti prudenziali, non ottimizzati OOS; restano da calibrare con ATR/costi per asset. | F3 (valutazione ingressi) e F4 (veto qualità esecuzione). |
+| P0-3 | Profili rischio LIBERO/PROP separati e cablati (FTMO/Upcomers, limiti). | Va validato end-to-end su percorso live e casi bordo (P1-7). | F7 (promozione demo->live) e Criterio 2 (separazione LIBERO/PROP). |
+| P0-4 | Arbitro decisionale APRI/NON_APRIRE/ATTENDI shadow-only con motivo registrato; buco conto-non-ok chiuso (commit locale). Copertura shadow 100% sui branch trade (normale/riprezza/conto-non-ok). | Shadow-only: non blocca/decide davvero; nessuna efficacia misurata su PnL. | F4 (arbitro/combo), P2-5 (squadra valutatori). |
+| P0-5 | Baseline WR/PF congelata + walk-forward su regole candidate (out-of-sample). | Baseline su campione piccolo; va usata come confronto, non come prova. | F1/F7 (cancello promozione). |
+| P0-6 | Loop apprendimento chiuso con guardrail: versioning parametri, INDICE, rollback, `--ispeziona`; metriche win/SL/TP corrette (conteggio su pnl>0 e motivi testuali). | Qualità apprendimento limitata da qualità/quantità dati; nessuna auto-attivazione regole. | F7 e CICLO CONTINUO. |
+| P0-7 | Squadra OC+CC+Terzo operativa (bacheca/board/sentinella/risvegliatore). | Coordinamento non equivale a validazione strategia. | Tutte le fasi (esecuzione). |
+| P1-2 | Misura sessioni/OOS (XAUUSD M5 120gg, offset UTC+2 misurato). Candidata: disabilitare XAUUSD 00-05/13-16 UTC (negativo OOS-stabile). Regola NON attiva. | Candidata, non attivata; rischio regime-change; va confermata su altro periodo/asset. | F4 (veto sessione) e CICLO CONTINUO. |
+| P1-4 | Uscite validate: BE 1R OOS 60/40 migliora ma test resta negativo (con costo -5 EUR delta +344). Trailing/invalidazione non misurabili senza sequenza MFE/MAE. | Limite dati: no sequenza MFE/MAE completa; BE candidato, non promosso. | F2 (priorità massima). |
+| P1-5 | Macro/news: fonti verificate (bridge /news 8000 OK, DXY proxy 8001 copertura 1.0). Report macro A6; veto macro SOFT disattivato default, fail-open, blocca solo nuove aperture. | Veto non attivo; efficacia non misurata; dipende da qualità feed. | F4 (veto macro/news) e F7. |
+| P2-1 | Volumi/POC-VAH-VAL: esiste calcolo ma copertura reale parziale (tick-volume proxy). Correlazione XAUUSD grossolana n=529 e split BUY/SELL instabile. Nessun cablaggio decisionale. | Dato proxy, non footprint vero; correlazione non robusta. | F5 (footprint/dati reali) e F6 (correlazioni). |
+
+## 6. Lezioni rilevanti (strategie / entry / exit / rischio)
+
+Lezioni prese da `cervello/LEZIONI.md` e dalle misure del progetto. Solo quelle che cambiano una decisione.
+
+- **Il problema misurato e' l'uscita, non l'ingresso.** TP mediano 1,95R vs incassato 0,64R: prima F2, poi F3/F4. Aggiungere ingressi senza migliorare uscita aumenta complessità senza attaccare il buco.
+- **Campione piccolo = nessuna certezza.** 24 trade (20 non-FTMO, 5 BE, 1 chiuso a BE) non bastano per promuovere parametri. Ogni regola resta candidata finché non supera soglia campione/out-of-sample.
+- **Misura prima di correggere.** Mai dichiarare causa senza numero. Vale per timing, news, spread, performance e bug (regola generale progetto).
+- **Niente "verde" dichiarato senza prova eseguita ora.** Un collaudo/test riferito non e' un test verde. Per le strategie: un backtest aggregato non sostituisce OOS/walk-forward.
+- **Costi reali e pavimenti per asset.** Uno stop troppo vicino (es. 20 pip fissi) non e' una regola universale: spread/ATR cambiano per classe asset (P0-2). Ogni soglia va misurata per asset.
+- **Filtri/regole nuove: default OFF, fail-open, misura prima.** Pattern già usato (macro veto, RR minimo, timing): non attivare mai da codice senza conferma/OOS.
+- **Conferme correlate non sono conferme.** Due segnali che dicono la stessa cosa (es. stesso sweep letto due volte) gonfiano fiducia ma non aggiungono informazione (F4).
+- **Guardia MT5/ponte: mai ordine su conto sbagliato.** Verificare `/health` account prima di ordini; switch conto può avvenire; FTMO escluso quando non tradabile.
+- **Ordini: commento corto e lotto minimo simbolo.** Ponte/MT5 rifiuta commenti lunghi; indici possono richiedere lotto minimo 0.1 (misurato).
+- **Mai fidarsi di dati proxy come se fossero tick reali.** POC/VAH/VAL e footprint sono utili solo dove la copertura dati e' reale (P2-1/F5).
+
+## 7. Concetti ICT-STUDIO operativi (dove entrano nel piano)
+
+Fonte: `cervello/ICT-STUDIO/` (note estratte da post IG). Uso come **ipotesi operative da misurare**, non come verità validate. Quando una definizione è ambigua, si applica la regola di CONSOLIDAMENTO-DEFINIZIONI: etichetta + evidenza + fonte_post + misura (no scelta "comoda").
+
+| Concetto ICT | Uso operativo | Dove entra | Guardrail |
+|---|---|---|---|
+| Liquidity sweep / BSL-SSL / equal highs-lows | Innesco di ingresso: presa liquidità + reazione (non solo tocco livello). | F3 (ingressi), F4 (conferma/veto). | Richiede conferma struttura/spostamento; no entry solo su sweep. |
+| CHoCH / MSS (cambio struttura) | Conferma cambio direzione dopo sweep. | F3/F4 (conferma primaria/secondaria). | Definizione deve essere codificata e testata; evitare label soggettiva. |
+| Order Block (OB) | Zona di ingresso/mitigazione dopo displacement. | F3 (primario) / F2 (invalidazione). | Usare definizione implementata `ob_candela` come base; "gamba" solo contesto (CONSOLIDAMENTO). |
+| Breaker Block | Zona di inversione dopo fallimento struttura; utile per re-entry. | F3/F4. | DTP2QO4kk66 ha refusi/incoerenze: misurare, non fidarsi del testo. |
+| Rejection Block | Candidato ingresso su rifiuto. | F3 (solo candidato). | **CONTRADDIZIONE APERTA** corpo vs stoppino: etichettare `rejection_block_candidato` con entrambe evidenze finché non misurato. |
+| Fair Value Gap (FVG) / IFVG / IOFED / CE | Zona di sbilanciamento per entry/target; CE (50%) come livello operativo. | F2 (target/uscita) e F3 (entry). | Misurare fill/ripartenza per asset/TF; non assumere che ogni FVG venga colmato. |
+| Premium/Discount (PD array / dealing range) | Filtro direzionale: buy in discount, sell in premium rispetto al range di riferimento. | F4 (filtro/veto), F3 (contesto). | Range di riferimento deve essere definito (sessione/giorno/swing), altrimenti arbitrario. |
+| AMD / CRT (Accumulation-Manipulation-Distribution; candle range theory) | Lettura sequenza: accumulo, presa liquidità/manipolazione, distribuzione. | F3 (tesi), F2 (gestione/uscita), P2-4 (strategie candidate). | Mappare a regole misurabili (range, sweep, displacement, close nel corpo). |
+| Killzone / sessioni (London/NY/Asia) | Filtro temporale: operare solo quando il setup ha statistica favorevole. | F4 (veto/filtro sessione), P1-2. | Solo con misura OOS per asset; default non bloccare senza evidenza. |
+| DOL / Draw on Liquidity | Bersaglio logico: dove il prezzo può andare a prendere liquidità. | F2 (target) e F4 (tesi). | Non usare come certezza; combinare con RR minimo 1:2 e invalidazione. |
+| Liquidity void / volume imbalance | Zona di movimento rapido; rischio slippage/continuazione. | F2/F5 (gestione), rischio esecuzione. | Dato reale/coverage da verificare; altrimenti solo annotazione. |
+
+Nota: i 100+ acronimi (`DSZ2uB0kmvo`) sono solo indice nomi, non definizioni affidabili.
+
+## 8. CICLO CONTINUO (ordine del proprietario)
+
+Obiettivo permanente: **campiona -> misura -> migliora -> campiona**. Non si ferma a "una strategia trovata".
+
+Regole del ciclo:
+1. **Campiona**: raccogliere trade/opportunità con contesto completo (asset, TF, sessione, setup, RR, motivo, esito). Nessun ordine reale; demo/proposta tracciata.
+2. **Soglia minima**: **n >= 30** per candidata prima di parlare di evidenza. Sotto 30 = ipotesi provvisoria.
+3. **Misura**: PF/WR/expectancy in R, MAE/MFE, drawdown, costo, stabilità per finestra/OOS. Separare per regime/asset/sessione.
+4. **Migliora**: una modifica alla volta (ingresso o uscita o filtro), con versione/rollback (P0-6) e confronto contro baseline (P0-5).
+5. **Target rischio/rendimento**: ogni operazione candidata deve avere **RR minimo 1:2** (misurato sul piano entry/SL/TP). Sotto 1:2 non entra nel set "buono" salvo decisione esplicita.
+6. **Filtri nuovi**: sempre soft, default OFF, fail-open, con misura prima di attivare.
+7. **Promozione**: candidata -> testata OOS -> forward demo -> solo dopo conferma OWNER eventuale live. Nessun salto.
+8. **Registro vivo**: aggiornare questo piano + board + file esiti dopo ogni punto chiuso (non a fine progetto).
+
+Stato P2-4 (in corso): 10 candidate CAND-01..10 + estensione 224 combo asset/TF/formazione come provvisorie; campione da raccogliere fino a n>=30 prima di conclusioni.
