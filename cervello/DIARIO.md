@@ -1,5 +1,23 @@
 # DIARIO
 
+## 11 DICEMBRE 2026 (quarto giro) - Soglia unica 30 e il filtro orario che non regge fuori campione
+
+CC ha deciso (MSG-0292): soglia **30 per formazione+asset ovunque**, monitor allineato al
+motore (piu' conservativo, e il motore tocca gli ordini veri). Fatto (commit 7e0eee5):
+`CAMPIONE_MINIMO_STORICO=30`, contatori `per_asset` nello storico, `discriminazione_storica`
+prende `asset`, `stato_finale` lo passa. 50/50 il file test del monitor (4 nuovi). Non ho
+eseguito il collaudo completo del progetto.
+
+Misura fuori campione chiesta da CC (dataset indipendente = live 53 XAUUSD, scoperta fatta
+sullo storico 816): il filtro ore 00/04 **non regge**. Live base exp -10,68; tolte 00/04
+exp -11,22 (peggio); sole 00/04 n=6 exp -6,49. Le ore peggiori nel live sono 14/15, non
+00/04. Quindi il filtro 00/04 e' **overfitting** sullo storico, non va attivato. BE a 1R
+non e' validabile fuori campione: l'unico dataset con MFE/MAE e' lo storico 816 (lo stesso
+della scoperta), ML_POST_TRADE non salva MFE/MAE. Limite dichiarato: campione live piccolo.
+
+Lezione: "fuori campione" va fatto su dati diversi da quelli che hanno generato l'ipotesi;
+qui ha salvato da un filtro che sembrava fortissimo (p=10^-11) ma non si trasferiva.
+
 ## 11 DICEMBRE 2026 (terzo giro) - La causa della perdita di XAUUSD: due formazioni, non il mercato
 
 Il proprietario ha scelto l'**opzione C** (niente filtro orario: cerca la causa). Indagine in
