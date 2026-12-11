@@ -6,6 +6,7 @@ NON blocca esecuzione reale. Solo log/report.
 from __future__ import annotations
 
 import json
+import os
 import urllib.request
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone, timedelta
@@ -16,7 +17,9 @@ try:
 except Exception:
     from laboratorio.ricerca_strategie.dxy_conferma import valuta_segnale, feed_demo
 
-FEED = "http://127.0.0.1:8001"
+FEED_DXY_DEFAULT = "http://127.0.0.1:8001"
+NEWS_FEED_DEFAULT = os.environ.get("FBL_NEWS_FEED", "http://127.0.0.1:8000")
+FEED = FEED_DXY_DEFAULT  # compat: vecchio nome, usato per DXY/feed demo
 
 
 @dataclass
@@ -42,37 +45,88 @@ class MacroReport:
     dettagli: dict[str, Any]
 
 
-def _fetch_json(path: str) -> dict | None:
+def _fetch_json(path: str, base_url: str | None = None) -> dict | None:
+    base = NEWS_FEED_DEFAULT if base_url is None else base_url
     try:
-        with urllib.request.urlopen(FEED + path, timeout=10) as r:
+        with urllib.request.urlopen(base + path, timeout=10) as r:
             return json.loads(r.read().decode("utf-8", errors="replace"))
     except Exception:
         return None
 
 
+def _parse_dt_utc(val: Any) -> datetime | None:
+    if val is None or val == "":
+        return None
+    # epoch seconds
+    if isinstance(val, (int, float)):
+        try:
+            return datetime.fromtimestamp(int(val), tz=timezone.utc)
+        except Exception:
+            return None
+    txt = str(val).strip()
+    if txt.isdigit():
+        try:
+            return datetime.fromtimestamp(int(txt), tz=timezone.utc)
+        except Exception:
+            return None
+    # ISO 8601 (bridge: "2026-12-07T22:30:00-05:00")
+    try:
+        iso = txt.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
 def _estrai_news_high(data: dict | None, giorno_utc: str) -> list[MacroEvento]:
-    """Estrae eventi HIGH per il giorno UTC dato dal feed /news."""
-    if not data or "eventi" not in data:
+    """Estrae eventi HIGH per il giorno UTC dato dal feed /news.
+
+    Supporta due formati:
+    - formato interno/mock: {"eventi":[{"impatto","timestamp","asset","tipo",...}]}
+    - formato bridge reale: {"events":[{"impact","date","country","title",...}]} (ISO tz)
+    """
+    if not data:
+        return []
+    # formato bridge reale
+    if isinstance(data.get("events"), list):
+        rows = data.get("events", [])
+        out: list[MacroEvento] = []
+        for ev in rows:
+            impatto = str(ev.get("impact", "")).capitalize()
+            if impatto != "High":
+                continue
+            dt = _parse_dt_utc(ev.get("date") or ev.get("time") or ev.get("datetime"))
+            if dt is None or dt.strftime("%Y-%m-%d") != giorno_utc:
+                continue
+            out.append(MacroEvento(
+                asset=str(ev.get("country") or ev.get("currency") or ev.get("asset") or ""),
+                tempo_utc=dt.strftime("%H:%M:%S"),
+                impatto=impatto,
+                tipo=str(ev.get("title") or ev.get("tipo") or "Economico"),
+                valore_precedente=ev.get("previous"),
+                valore_consenso=ev.get("forecast"),
+                valore_effettivo=ev.get("actual"),
+            ))
+        return out
+
+    # formato interno/mock
+    if "eventi" not in data:
         return []
     out = []
     for ev in data.get("eventi", []):
         impatto = str(ev.get("impatto", "")).capitalize()
         if impatto != "High":
             continue
-        ts = ev.get("timestamp") or ev.get("tempo")
-        if not ts:
-            continue
-        try:
-            dt = datetime.fromtimestamp(int(ts), tz=timezone.utc)
-        except Exception:
-            continue
-        if dt.strftime("%Y-%m-%d") != giorno_utc:
+        dt = _parse_dt_utc(ev.get("timestamp") or ev.get("tempo"))
+        if dt is None or dt.strftime("%Y-%m-%d") != giorno_utc:
             continue
         out.append(MacroEvento(
-            asset=ev.get("asset", ""),
+            asset=str(ev.get("asset", "")),
             tempo_utc=dt.strftime("%H:%M:%S"),
             impatto=impatto,
-            tipo=ev.get("tipo", "Economico"),
+            tipo=str(ev.get("tipo", "Economico")),
             valore_precedente=ev.get("precedente"),
             valore_consenso=ev.get("consenso"),
             valore_effettivo=ev.get("effettivo"),
@@ -121,6 +175,7 @@ def genera_report_macro(
     sessione: str = "tutte",
     timeframe: str = "H1",
     ora_utc: int | None = None,
+    news_fetcher: Any = None,
 ) -> MacroReport:
     """Genera report macro per data/ora (default ora corrente)."""
     ora_utc = ora_utc or int(datetime.now(timezone.utc).timestamp())
@@ -135,10 +190,13 @@ def genera_report_macro(
         "sessione": sessione,
         "timeframe": timeframe,
     }
-    dxy_out = valuta_segnale(segnale, feed=feed_demo, ora=ora_utc)
+    try:
+        dxy_out = valuta_segnale(segnale, feed=feed_demo, ora=ora_utc)
+    except Exception:
+        dxy_out = {"esito": "indefinito", "forza": None, "motivo": "DXY non disponibile", "fonte": "errore"}
 
     # News
-    news_data = _fetch_json("/news")
+    news_data = news_fetcher() if callable(news_fetcher) else _fetch_json("/news")
     eventi_high = _estrai_news_high(news_data, giorno_utc)
 
     # Regime
@@ -167,6 +225,68 @@ def report_a_json(report: MacroReport) -> str:
     d["eventi_high_oggi"] = [asdict(e) for e in report.eventi_high_oggi]
     return json.dumps(d, ensure_ascii=False, indent=2)
 
+
+
+
+def genera_report_settimanale(
+    giorno_utc: str | None = None,
+    dxy_feed: Any = None,
+    news_fetcher: Any = None,
+) -> dict[str, Any]:
+    """Report macro settimanale (7 giorni) basato sulle fonti disponibili.
+
+    Aggrega il report giornaliero esistente per giorno_fine_utc-6 .. giorno_fine_utc.
+    Non è un veto/cablaggio live: solo report/contesto.
+    """
+    if giorno_utc is None:
+        giorno_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    fine = datetime.strptime(giorno_utc, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    giorni = []
+    totale_high = 0
+    giorni_con_veto = 0
+    giorni_con_riduzione = 0
+    for i in range(6, -1, -1):
+        g_dt = fine - timedelta(days=i)
+        g = g_dt.strftime("%Y-%m-%d")
+        ora_utc = int(g_dt.replace(hour=12, minute=0, second=0).timestamp())
+        rep = genera_report_macro(ora_utc=ora_utc, news_fetcher=news_fetcher)
+        high_n = len(rep.eventi_high_oggi)
+        totale_high += high_n
+        if rep.decisione_rischio == "veto":
+            giorni_con_veto += 1
+        elif rep.decisione_rischio == "riduci_rischio":
+            giorni_con_riduzione += 1
+        giorni.append({
+            "data_utc": rep.data_utc,
+            "regime_rischio": rep.regime_rischio,
+            "decisione_rischio": rep.decisione_rischio,
+            "eventi_high_n": high_n,
+        })
+    if giorni_con_veto > 0:
+        decisione = "riduci_rischio"
+        nota = f"{giorni_con_veto} giorno/i con veto nel periodo; usare cautela settimanale"
+    elif giorni_con_riduzione > 0:
+        decisione = "riduci_rischio"
+        nota = f"{giorni_con_riduzione} giorno/i con riduzione rischio nel periodo"
+    else:
+        decisione = "normale"
+        nota = "nessun veto/riduzione giornaliero nel periodo"
+    return {
+        "tipo": "settimanale",
+        "schema": "macro-report-a6-settimanale-1",
+        "giorno_fine_utc": giorno_utc,
+        "generato_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "giorni": giorni,
+        "totale_eventi_high": totale_high,
+        "giorni_con_veto": giorni_con_veto,
+        "giorni_con_riduzione_rischio": giorni_con_riduzione,
+        "decisione_rischio_settimanale": decisione,
+        "nota": nota,
+        "fonti": {
+            "news": NEWS_FEED_DEFAULT + "/news",
+            "dxy": "dxy_conferma.feed_demo (default 127.0.0.1:8001)",
+        },
+    }
 
 def salva_report_macro(report: MacroReport, path: str | None = None) -> str:
     if path is None:

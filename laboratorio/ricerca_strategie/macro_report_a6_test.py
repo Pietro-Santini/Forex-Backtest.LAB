@@ -10,7 +10,7 @@ import json
 from unittest.mock import patch, MagicMock
 from macro_report_a6 import (
     genera_report_macro, _estrai_news_high, _calcola_regime_rischio,
-    MacroEvento, MacroReport,
+    MacroEvento, MacroReport, genera_report_settimanale, NEWS_FEED_DEFAULT,
 )
 
 
@@ -81,3 +81,34 @@ def test_salva_report(tmp_path):
     assert Path(out).exists()
     loaded = json.loads(Path(out).read_text(encoding="utf-8"))
     assert loaded["data_utc"] == "2024-12-10"
+
+
+def test_news_feed_default_punta_al_bridge_8000():
+    assert "127.0.0.1:8000" in NEWS_FEED_DEFAULT
+
+def test_estrai_news_high_formato_bridge_reale():
+    # formato reale /news bridge: events/date/impact/title/country (date ISO con timezone)
+    data = {"events": [
+        {"title": "Cash Rate", "country": "AUD", "date": "2026-12-07T22:30:00-05:00", "impact": "High", "forecast": "4.85%", "previous": "4.85%", "actual": None},
+        {"title": "CPI m/m", "country": "USD", "date": "2026-12-08T08:30:00-05:00", "impact": "High", "forecast": "0.3%", "previous": "0.2%", "actual": None},
+        {"title": "Low thing", "country": "USD", "date": "2026-12-08T08:30:00-05:00", "impact": "Low", "forecast": "", "previous": "", "actual": None},
+    ]}
+    eventi = _estrai_news_high(data, "2026-12-08")
+    # 2026-12-07T22:30:00-05:00 => 2026-12-08T03:30:00Z (entra nel giorno 08 UTC)
+    # 2026-12-08T08:30:00-05:00 => 2026-12-08T13:30:00Z
+    assert len(eventi) == 2
+    assert all(e.impatto == "High" for e in eventi)
+    assert {e.tipo for e in eventi} == {"Cash Rate", "CPI m/m"}
+
+def test_genera_report_settimanale():
+    def fake_news():
+        return {"events": [
+            {"title": "NFP", "country": "USD", "date": "2026-12-08T13:30:00+00:00", "impact": "High", "forecast": "", "previous": "", "actual": None},
+            {"title": "CPI", "country": "USD", "date": "2026-12-10T13:30:00+00:00", "impact": "High", "forecast": "", "previous": "", "actual": None},
+        ]}
+    report = genera_report_settimanale(giorno_utc="2026-12-11", dxy_feed=None, news_fetcher=fake_news)
+    assert report["tipo"] == "settimanale"
+    assert report["giorno_fine_utc"] == "2026-12-11"
+    assert len(report["giorni"]) == 7
+    assert report["totale_eventi_high"] == 2
+    assert report["giorni"][0]["data_utc"] == "2026-12-05"
