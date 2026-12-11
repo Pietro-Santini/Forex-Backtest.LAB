@@ -255,3 +255,15 @@ Regole del ciclo:
 8. **Registro vivo**: aggiornare questo piano + board + file esiti dopo ogni punto chiuso (non a fine progetto).
 
 Stato P2-4 (in corso): 10 candidate CAND-01..10 + estensione 224 combo asset/TF/formazione come provvisorie; campione da raccogliere fino a n>=30 prima di conclusioni.
+
+## 9. Istruzioni proprietario (2026-12-11, MSG-0432) — vincoli operativi
+
+Queste istruzioni hanno priorita' operativa e vanno rispettate in ogni punto.
+
+1. **RR 1:2 non e' vincolo rigido.** Era un esempio. Ogni strategia ha i suoi schemi propri di SL/TP e regole di BE/stop-profit in tempo reale: vanno rispettati quelli. Il filtro RR minimo resta uno strumento soft (default OFF) e non deve imporre un numero unico a strategie diverse.
+2. **Autonomia totale del bot/analista.** Deve funzionare sempre, anche senza OpenCode o Claude Code aperti. Monitoraggio posizioni (apertura/chiusura/spostamento SL/TP e motivo) deve girare da solo (loop python/scheduler/task). Se dipende da una sessione AI, e' difetto da risolvere.
+3. **Commento chiusura posizioni: racconto vero (difetto grave).** Niente template generici ("invalidata", "coerente con il piano"). Serve racconto dall'apertura alla chiusura: struttura precedente, liquidita', trend, IFVG, order block, indicatori coinvolti, cosa e' successo, cosa ha funzionato/no. Va costruito dai dati disponibili (candele, zone, formazioni, eventi).
+4. **Campo strategia: nome reale (difetto grave).** Mai solo `linea`/`market`. Mostrare strategia reale esistente (pullback, no_wick, ifvg, hs=Head&Shoulders — da esplicitare la prima volta, sweep_ifvg, trendline_liquidity, sweep_fvg, segnale_sweep, complex_hns, xau_liquidity_sweep, valid_boss_pullback, no_wick_retest_levels, motore_regole, triangles, xau_liquidity_sweep_v2, ecc.; nomi diversi per versioni diverse). Le sale segnali (Telegram, Sintra) sono ORIGINE del segnale (campo separato), MAI nella lista strategie. Correggere `chiave_strategia()`/`nome_strategia()` dove sbagliano.
+5. **Bot intelligente auto-apprendente.** Obiettivo: impara dagli errori, corregge, decide meglio; sa piazzare anche ordini LIMITE (non solo market), attendere, validare su multi-TF/multi-asset. Non solo immagazzinare dati: deve aprire posizioni di test mandando segnale all'analista/esecutore Python esistente (mai OC/CC da terminale/API diretta). Fase test: si possono cercare piu' strategie/zone, aprire piu' posizioni, modificare parametri indicatori, usare profili volumetrici su qualunque asset/timeframe/barra.
+6. **Pubblicazione.** Se una modifica richiede aggiornamento app per essere verificata (es. app.html/sw.js) segnalare `RICHIEDE AGGIORNAMENTO APP` in bacheca: CC fa collaudo+pubblicazione+aggiornamento app, poi retest. Modifiche solo-Python (analista/bot/strategie) vanno avanti senza fermarsi.
+7. **Fine lista.** Alla fine di tutti i punti: test finale completo che verifichi tutte le regole applicate e il monitoraggio funzionante, poi fermarsi per collaudo/pubblicazione finale (fa CC/owner). Nessun push/main.
