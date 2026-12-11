@@ -89,10 +89,19 @@ def test_agenti_di_ricerca_usano_la_tavola_canonica():
             s = _Stub(mod)
             for k, v in attrs.items(): setattr(s, k, v)
             sys.modules[mod] = s
-    import agente10_ricerca
-    import agente11_segnali
-    import agente2_motore
-    import agente22_motore
+    # agenti archiviati (C-3): import dal percorso archivio
+    import importlib.util, pathlib as _pathlib
+    _arch = _pathlib.Path(__file__).resolve().parent / "archivio" / "2026-12" / "agente"
+    def _imp(nome):
+        spec = importlib.util.spec_from_file_location(nome, _arch / f"{nome}.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[nome] = mod
+        spec.loader.exec_module(mod)
+        return mod
+    agente10_ricerca = _imp("agente10_ricerca")
+    agente11_segnali = _imp("agente11_segnali")
+    agente2_motore = _imp("agente2_motore")
+    agente22_motore = _imp("agente22_motore")
 
     for modulo in (agente2_motore, agente10_ricerca, agente11_segnali):
         for chiave, valore in modulo.SESSIONI_UTC.items():
