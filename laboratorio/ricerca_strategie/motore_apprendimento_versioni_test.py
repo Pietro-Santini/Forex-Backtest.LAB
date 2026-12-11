@@ -172,6 +172,23 @@ def test_esecutore_legge_parametri_dopo_versioning(tmp_path):
     assert dati["versione"] == 1 and "fonte_sha256" in dati
 
 
+
+def test_cli_ispeziona_decisione(tmp_path, monkeypatch, capsys):
+    p_param = tmp_path / "PARAMETRI_STRATEGIA.json"
+    p_storico = tmp_path / "parametri_strategia_storico"
+    ma.scrivi_parametri_versionato(_report({"choch_mss::XAUUSD": {"attiva": False, "motivo": "x"}}),
+                                   percorso_parametri=str(p_param), dir_storico=str(p_storico))
+    monkeypatch.setattr(ma, "OUT_PARAMETRI", str(p_param))
+    monkeypatch.setattr(ma, "DIR_PARAMETRI_STORICO", str(p_storico))
+    rc = ma.main(["--ispeziona", "--strategia", "choch_mss", "--asset", "XAUUSD"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    obj = json.loads(out.strip().splitlines()[-1])
+    assert obj["strategia"] == "choch_mss"
+    assert obj["asset"] == "XAUUSD"
+    assert obj["bloccata"] is True
+    assert obj["voce"]["attiva"] is False
+
 def test_cli_lista_versioni_e_rollback(tmp_path, monkeypatch):
     # lavora su path isolati senza toccare i risultati reali
     p_param = tmp_path / "PARAMETRI_STRATEGIA.json"

@@ -974,6 +974,10 @@ def main(argv=None) -> int:
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--lista-versioni", action="store_true", help="Elenca le versioni dei parametri")
     ap.add_argument("--rollback", metavar="N|ultima", help="Ripristina una versione precedente dei parametri")
+    ap.add_argument("--ispeziona", action="store_true", help="Mostra la decisione esecutore per strategia/asset (read-only)")
+    ap.add_argument("--strategia", default=None, help="Nome formazione per --ispeziona")
+    ap.add_argument("--asset", default=None, help="Asset per --ispeziona")
+    ap.add_argument("--sessione", default=None, help="Sessione opzionale per --ispeziona")
     args = ap.parse_args(argv)
 
     if args.selftest:
@@ -997,6 +1001,34 @@ def main(argv=None) -> int:
                 raise SystemExit(f"versione rollback non valida: {args.rollback}")
         esito = rollback_parametri(target)
         print(json.dumps(esito, ensure_ascii=False))
+        return 0
+
+    if args.ispeziona:
+        if not args.strategia or not args.asset:
+            raise SystemExit("--ispeziona richiede --strategia e --asset")
+        dati = _leggi_json(OUT_PARAMETRI)
+        parametri = dati.get("parametri") if isinstance(dati, dict) and isinstance(dati.get("parametri"), dict) else {}
+        chiave_spec = f"{args.strategia}::{args.asset}::{args.sessione}" if args.sessione else None
+        chiave_asset = f"{args.strategia}::{args.asset}"
+        voce = {}
+        chiave_usata = None
+        if chiave_spec and chiave_spec in parametri and isinstance(parametri.get(chiave_spec), dict):
+            voce = parametri[chiave_spec]
+            chiave_usata = chiave_spec
+        elif chiave_asset in parametri and isinstance(parametri.get(chiave_asset), dict):
+            voce = parametri[chiave_asset]
+            chiave_usata = chiave_asset
+        bloccata = bool(isinstance(voce, dict) and voce.get("attiva") is False)
+        out = {
+            "strategia": args.strategia,
+            "asset": args.asset,
+            "sessione": args.sessione,
+            "chiave_usata": chiave_usata,
+            "bloccata": bloccata,
+            "voce": voce,
+            "versione_parametri": dati.get("versione") if isinstance(dati, dict) else None,
+        }
+        print(json.dumps(out, ensure_ascii=False))
         return 0
 
     ml_post_trade = _leggi_json(P_ML_POST_TRADE)
