@@ -109,6 +109,65 @@ def test_confidenza_sotto_la_soglia_viene_scartata(monkeypatch):
     assert riga["soglia_confidenza"] == 80
 
 
+def test_conto_non_ok_logga_arbitro_shadow(monkeypatch, tmp_path):
+    """Branch conto non ok: deve comunque registrare shadow arbitro (buco P0-4)."""
+    chiamate = []
+    monkeypatch.setattr(mod, "_log_arbitro_shadow", lambda riga, fonte: chiamate.append((fonte, riga.get("esito"), riga.get("motivo"))))
+    monkeypatch.setattr(mod, "RISULTATI", str(tmp_path))
+    monkeypatch.setattr(mod, "P_OPPORTUNITA", str(tmp_path / "OPPORTUNITA_LIVE.json"))
+    monkeypatch.setattr(mod, "P_VALID_MD", str(tmp_path / "VALIDAZIONI_LIVE_SALE.md"))
+    monkeypatch.setattr(mod, "P_VALID_JSON", str(tmp_path / "VALIDAZIONI_LIVE_SALE.json"))
+    monkeypatch.setattr(mod, "P_REG_JSON", str(tmp_path / "REGISTRO_TRADE_LIVE.json"))
+    monkeypatch.setattr(mod, "P_REG_MD", str(tmp_path / "REGISTRO_TRADE_LIVE.md"))
+    monkeypatch.setattr(mod, "P_REG_CSV", str(tmp_path / "REGISTRO_TRADE_LIVE.csv"))
+    monkeypatch.setattr(mod, "P_REPORT", str(tmp_path / "DRY_RUN_REPORT.md"))
+    monkeypatch.setattr(mod, "P_RIFIUTI_JSON", str(tmp_path / "RIFIUTI_PONTE.json"))
+    monkeypatch.setattr(mod, "P_RIFIUTI_MD", str(tmp_path / "RIFIUTI_PONTE.md"))
+    monkeypatch.setattr(mod, "P_ESITI_POST", str(tmp_path / "ESITI_POST.jsonl"))
+    monkeypatch.setattr(mod, "P_PARAMETRI_STRATEGIA", str(tmp_path / "PARAMETRI_STRATEGIA.json"))
+    monkeypatch.setattr(mod, "verifica_conto", lambda *a, **k: {"ok": False, "motivi": ["conto non demo"], "controlli": {}})
+    monkeypatch.setattr(mod, "carica_opportunita", lambda: ([opp(confidenza=confidenza(90, "alta"))], 0, None))
+    if hasattr(mod, "legge_validazioni"):
+        monkeypatch.setattr(mod, "legge_validazioni", lambda: {})
+    if hasattr(mod, "leggi_validazioni"):
+        monkeypatch.setattr(mod, "leggi_validazioni", lambda: {})
+    monkeypatch.setattr(mod, "carica_registro", lambda: {"tentativi": []})
+    if hasattr(mod, "ripara_registro_da_giornale"):
+        monkeypatch.setattr(mod, "ripara_registro_da_giornale", lambda reg: 0)
+    if hasattr(mod, "risolvi_pronto_invio"):
+        monkeypatch.setattr(mod, "risolvi_pronto_invio", lambda reg: 0)
+    if hasattr(mod, "indice_gia_processati"):
+        monkeypatch.setattr(mod, "indice_gia_processati", lambda reg: set())
+    if hasattr(mod, "indici_segnale_gia_processati"):
+        monkeypatch.setattr(mod, "indici_segnale_gia_processati", lambda reg: set())
+    for name in ["registra_snapshot_parametri_corsa", "scrivi_registro", "scrivi_rifiuti", "scrivi_report"]:
+        if hasattr(mod, name):
+            monkeypatch.setattr(mod, name, lambda *a, **k: None)
+    monkeypatch.setattr(mod, "valuta_e_persisti_challenge", lambda *a, **k: {"stato": "ok", "motivo": "ok"})
+    monkeypatch.setattr(mod, "RIPREZZA", False)
+    # disattiva eventuali dipendenze esterne
+    prova = {
+        "esito_complessivo": "OK",
+        "posizioni_finte": 0,
+        "soglia_confidenza": 80,
+        "caso_A_XAUUSD": {"esito": "OK", "motivo": "ok", "superata": False},
+        "caso_B_EURUSD": {"esito": "OK", "motivo": "ok", "superata": False},
+        "caso_C_confidenza": {"esito": "OK", "motivo": "ok", "superata": False},
+    }
+    for name, val in [("carica_stato_sfida", lambda *a, **k: {}), ("leggi_posizioni", lambda *a, **k: ([], None)), ("conta_posizioni_per_asset", lambda *a, **k: {}), ("carica_opportunita_da_ml_post_trade", lambda *a, **k: []), ("leggi_impostazioni_bot", lambda *a, **k: None), ("config_conto_da_dati_bot", lambda *a, **k: {"modalita": "demo", "tipo_challenge": "demo"}), ("applica_soglia_confidenza", lambda *a, **k: (80, "test")), ("prova_interna_tetto_asset", lambda *a, **k: prova), ("percorso_journal_esiti_post", lambda *a, **k: str(tmp_path / "ESITI_POST.jsonl"))]:
+        if hasattr(mod, name):
+            monkeypatch.setattr(mod, name, val)
+    try:
+        mod.main()
+    except KeyError:
+        # il report finale puo' richiedere chiavi config non rilevanti per questo test;
+        # il comportamento sotto test (shadow log) avviene prima.
+        pass
+    assert len(chiamate) >= 1
+    assert chiamate[0][0] == "conto_non_ok"
+    assert chiamate[0][1] == "SCARTATO"
+
+
 def test_veto_macro_disattivato_non_blocca(monkeypatch):
     monkeypatch.delenv("FBL_MACRO_VETO_ATTIVO", raising=False)
     riga = valuta_segnale(opp(confidenza=confidenza(90, "alta")))

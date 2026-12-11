@@ -3901,6 +3901,7 @@ def main() -> int:
                 continue
             riga = valuta_bloccata(opp, conto)
             righe.append(riga)
+            _log_arbitro_shadow(riga, "conto_non_ok")
     else:
         # Ricarica il registro per non ricalcolare le righe gia' salvate.
         righe = list(reg["tentativi"])
