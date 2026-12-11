@@ -92,6 +92,24 @@ def test_dist_pip_sotto_soglia_a2_viene_scartata(monkeypatch):
     assert "soglia=6.00" in decisioni[0]["motivo"] or "soglia=6" in decisioni[0]["motivo"]
 
 
+def test_rr_minimo_disattivato_non_blocca(monkeypatch):
+    monkeypatch.delenv("FBL_RR_MINIMO_ATTIVO", raising=False)
+    voce = _voce(entry=1.1000, sl=1.0975, tp=1.1045, pip_size=0.0001)  # RR 1.8
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is True
+
+
+def test_rr_minimo_attivo_blocca_sotto_2(monkeypatch):
+    monkeypatch.setenv("FBL_RR_MINIMO_ATTIVO", "1")
+    monkeypatch.setenv("FBL_RR_MINIMO_TARGET", "2.0")
+    voce = _voce(entry=1.1000, sl=1.0975, tp=1.1045, pip_size=0.0001)  # RR 1.8
+    _mock_rete(monkeypatch, candidati=[voce], posizioni=[])
+    decisioni = decisore.esegui()
+    assert decisioni[0]["accettato"] is False
+    assert "RR_MINIMO" in decisioni[0]["motivo"]
+
+
 def test_veto_macro_disattivato_non_blocca(monkeypatch):
     monkeypatch.delenv("FBL_MACRO_VETO_ATTIVO", raising=False)
     voce = _voce(entry=1.1000, sl=1.0975, tp=1.1060, pip_size=0.0001)

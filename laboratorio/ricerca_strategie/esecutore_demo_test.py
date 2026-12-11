@@ -115,6 +115,21 @@ def test_veto_macro_disattivato_non_blocca(monkeypatch):
     assert riga["esito"] != "SCARTATO" or "MACRO_VETO" not in str(riga.get("motivo"))
 
 
+def test_rr_minimo_disattivato_non_blocca(monkeypatch):
+    monkeypatch.delenv("FBL_RR_MINIMO_ATTIVO", raising=False)
+    riga = valuta_segnale(opp(confidenza=confidenza(90, "alta")))
+    assert riga["esito"] != "SCARTATO" or "RR_MINIMO" not in str(riga.get("motivo"))
+
+
+def test_rr_minimo_attivo_blocca_sotto_2(monkeypatch):
+    monkeypatch.setenv("FBL_RR_MINIMO_ATTIVO", "1")
+    monkeypatch.setenv("FBL_RR_MINIMO_TARGET", "2.0")
+    # RR 1.8: distanza 5.0 (>=0.10% floor), tp 3699 => RR 1.8
+    riga = valuta_segnale(opp(confidenza=confidenza(90, "alta"), entry=3690.0, sl=3685.0, tp=3699.0))
+    assert riga["esito"] == "SCARTATO"
+    assert "RR_MINIMO" in str(riga.get("motivo"))
+
+
 def test_veto_macro_attivo_blocca_apertura(monkeypatch):
     monkeypatch.setenv("FBL_MACRO_VETO_ATTIVO", "1")
     monkeypatch.setattr(mod, "_valuta_veto_macro", lambda **kw: (True, "MACRO_VETO: decisione_rischio=veto eventi=NFP (flag FBL_MACRO_VETO_ATTIVO=1)"))

@@ -106,6 +106,11 @@ try:
 except Exception:
     from laboratorio.ricerca_strategie.veto_macro_soft import valuta_veto_macro as _valuta_veto_macro
 
+try:
+    from filtro_rr_minimo import valuta_rr_minimo as _valuta_rr_minimo
+except Exception:
+    from laboratorio.ricerca_strategie.filtro_rr_minimo import valuta_rr_minimo as _valuta_rr_minimo
+
 # ------------------------------------------------------------------ costanti
 
 QUI = os.path.dirname(os.path.abspath(__file__))
@@ -1813,6 +1818,11 @@ def valuta(opp: dict, prezzi: dict[str, dict], errori_prezzi: dict[str, str],
         )
     if rr < rr_min_effettivo:
         return scarta(f"RR {rr:.2f} sotto la soglia {rr_min_effettivo}")
+
+    # RR minimo target P2-4 (soft, disattivato di default)
+    blocca_rr, motivo_rr = _valuta_rr_minimo(rr=rr)
+    if blocca_rr:
+        return scarta(motivo_rr)
 
     # 2b) SOGLIA DI CONFIDENZA (FBL_SOGLIA_CONFIDENZA, default 80/100).
     #     Misurato il 3 dicembre 2026: la confidenza del monitor satura a 95/100 sul 100%

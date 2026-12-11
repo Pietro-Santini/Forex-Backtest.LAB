@@ -62,6 +62,11 @@ except Exception:
     from laboratorio.ricerca_strategie.veto_macro_soft import valuta_veto_macro as _valuta_veto_macro
 
 try:
+    from filtro_rr_minimo import valuta_rr_minimo as _valuta_rr_minimo
+except Exception:
+    from laboratorio.ricerca_strategie.filtro_rr_minimo import valuta_rr_minimo as _valuta_rr_minimo
+
+try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, OSError):
@@ -399,6 +404,12 @@ def valuta_voce(voce: dict, posizioni: list[dict] | None, adesso: dt.datetime | 
     # (D) controllo RR_MIN_DECISORE (1.5) come oggi se rr>=1.2 ma <1.5
     if rr < rr_min:
         esito["motivo"] = f"SCARTATO — RR {rr:.2f} sotto il minimo richiesto {rr_min:.2f} (FBL_RR_MIN_DECISORE)"
+        return esito
+
+    # (D2) RR minimo target P2-4 (soft, disattivato di default)
+    blocca_rr, motivo_rr = _valuta_rr_minimo(rr=rr)
+    if blocca_rr:
+        esito["motivo"] = f"SCARTATO � {motivo_rr}"
         return esito
 
     # Poi età
