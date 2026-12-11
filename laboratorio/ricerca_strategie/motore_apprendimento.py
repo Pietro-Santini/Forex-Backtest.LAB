@@ -594,13 +594,15 @@ def costruisci_report(ml_post_trade: dict | None, registro: dict | None = None,
     """Costruisce il report completo.
 
     ``registro`` e' il REGISTRO_TRADE_LIVE.json gia' letto; se e' None viene letto da disco
-    (P_REGISTRO) SOLO quando serve, cioe' quando c'e' almeno una posizione chiusa senza
-    strategia attribuita — il registro pesa ~15 MB e non va aperto a vuoto.
+    (P_REGISTRO). Prima veniva letto solo quando mancava l'attribuzione per nome, ma questo
+    azzerava le metriche di collegamento ticket anche quando le 104 posizioni erano gia'
+    attribuite per nome (bug misurato: 104/104 attribuibili per ticket, report a 0).
+    Il registro e' grande ma il motore e' un job batch/manuale.
     ``opportunita`` sono le opportunita' del monitor gia' lette; None = leggerle da disco
     (P_OPPORTUNITA). Servono solo a sapere quali nomi di formazione esistono davvero.
     """
     chiuse = posizioni_chiuse(ml_post_trade)
-    if registro is None and any(e_non_attribuita(chiave_strategia(p)) for p in chiuse):
+    if registro is None:
         registro = _leggi_json(P_REGISTRO)
     tentativi = (registro or {}).get("tentativi") or []
     indice = indice_registro(tentativi) if tentativi else None

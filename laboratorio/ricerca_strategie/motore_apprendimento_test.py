@@ -476,3 +476,29 @@ def test_regola11_variante_sessione_richiede_30_operazioni():
     stat_abbastanza = motore.statistiche(abbastanza)
     v = motore.variante_per_sessione(abbastanza, stat_abbastanza)
     assert v is not None and v[0] == "Londra (08-13)"
+
+
+def test_collegamento_ticket_contato_anche_se_nome_gia_presente(tmp_path, monkeypatch):
+    # Posizioni con nome_formazione gia' presente (attribuite per nome) MA ticket collegabile al registro.
+    ml = {"posizioni": [
+        {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": "1001",
+         "strategia": {"nome_formazione": "choch_mss"},
+         "esito_reale": {"pnl_netto_eur": -10.0, "r_realizzato": -1.0, "motivo_chiusura": "sl"}},
+        {"stato": "CHIUSA", "asset": "XAUUSD", "ticket": "1002",
+         "strategia": {"nome_formazione": "choch_mss"},
+         "esito_reale": {"pnl_netto_eur": -10.0, "r_realizzato": -1.0, "motivo_chiusura": "sl"}},
+    ]}
+    registro = {"tentativi": [
+        {"ticket": "1001", "asset": "XAUUSD", "direzione": "long", "nome_formazione": "choch_mss"},
+        {"ticket": "1002", "asset": "XAUUSD", "direzione": "long", "nome_formazione": "choch_mss"},
+    ]}
+    # Registro su disco: costruisci_report deve leggerlo anche se i nomi sono gia' attribuiti.
+    reg_path = tmp_path / "REGISTRO_TRADE_LIVE.json"
+    reg_path.write_text(json.dumps(registro), encoding="utf-8")
+    opp_path = tmp_path / "OPPORTUNITA_LIVE.json"
+    opp_path.write_text(json.dumps([]), encoding="utf-8")
+    monkeypatch.setattr(motore, "P_REGISTRO", str(reg_path))
+    monkeypatch.setattr(motore, "P_OPPORTUNITA", str(opp_path))
+    report = motore.costruisci_report(ml)
+    assert report["registro"]["con_ticket"] == 2
+    assert report["n_posizioni_collegate_al_segnale"] == 2
