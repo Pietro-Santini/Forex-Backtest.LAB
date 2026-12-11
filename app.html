@@ -24032,8 +24032,7 @@ for(let i=from;i<=to;i++){
      const vals=[]; for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=st.out[i]; if(Number.isFinite(v)) vals.push(v); }
      if(!vals.length) return;
      const mx=Math.max(...vals), mn=Math.min(...vals), rng=(mx-mn)||1;
-     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(8,Number(p.heightPct)||18)); const bandH=Math.max(20,ch*heightPct/100);
-     const bottom=h-pad.b; const top=bottom-bandH;
+     const _f=fblFasciaIndicatore(pad,h,p.heightPct,20); const bottom=_f.bottom, top=_f.top, bandH=_f.bandH;
      const yy=(v)=> bottom - ((v-mn)/rng)*(bandH-4) - 2;
      ctx.save(); ctx.strokeStyle=p.color||'#f5a623'; ctx.lineWidth=1.6; ctx.beginPath(); let started=false;
      for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ const v=st.out[i]; if(!Number.isFinite(v)){started=false;continue;} const xx=xAbs(i), yv=yy(v); if(!started){ctx.moveTo(xx,yv); started=true;} else ctx.lineTo(xx,yv);} ctx.stroke();
@@ -24070,8 +24069,7 @@ for(let i=from;i<=to;i++){
    },
    render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h){
      const st=ind.calc, p=ind.params; if(!st||st.builtTo<0||!pad||!h) return;
-     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(10,Number(p.heightPct)||20)); const bandH=Math.max(24,ch*heightPct/100);
-     const bottom=h-pad.b; const top=bottom-bandH;
+     const _f=fblFasciaIndicatore(pad,h,p.heightPct,24); const bottom=_f.bottom, top=_f.top, bandH=_f.bandH;
      const yy=(v)=> bottom - ((Math.max(0,Math.min(100,v)))/100)*(bandH-4) - 2;
      ctx.save();
      ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1;
@@ -24110,8 +24108,7 @@ for(let i=from;i<=to;i++){
      const vals=[]; for(let i=Math.max(0,dataStart-2); i<=Math.min(st.builtTo,dataEnd+2); i++){ [st.macd[i],st.signal[i],st.hist[i]].forEach(v=>{ if(Number.isFinite(v)) vals.push(v); }); }
      if(!vals.length) return;
      let mx=Math.max(...vals), mn=Math.min(...vals); mx=Math.max(mx,0); mn=Math.min(mn,0); const rng=(mx-mn)||1;
-     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(10,Number(p.heightPct)||22)); const bandH=Math.max(28,ch*heightPct/100);
-     const bottom=h-pad.b; const top=bottom-bandH;
+     const _f=fblFasciaIndicatore(pad,h,p.heightPct,28); const bottom=_f.bottom, top=_f.top, bandH=_f.bandH;
      const yy=(v)=> bottom - ((v-mn)/rng)*(bandH-4) - 2;
      ctx.save();
      ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(xAbs(dataStart),yy(0)); ctx.lineTo(xAbs(dataEnd),yy(0)); ctx.stroke();
@@ -24154,8 +24151,7 @@ for(let i=from;i<=to;i++){
    },
    render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h){
      const st=ind.calc, p=ind.params; if(!st||st.builtTo<0||!pad||!h) return;
-     const ch=h-pad.t-pad.b; const heightPct=Math.min(60,Math.max(10,Number(p.heightPct)||20)); const bandH=Math.max(24,ch*heightPct/100);
-     const bottom=h-pad.b; const top=bottom-bandH;
+     const _f=fblFasciaIndicatore(pad,h,p.heightPct,24); const bottom=_f.bottom, top=_f.top, bandH=_f.bandH;
      const yy=(v)=> bottom - ((Math.max(0,Math.min(100,v)))/100)*(bandH-4) - 2;
      ctx.save();
      ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; [20,25,40].forEach(level=>{ ctx.beginPath(); ctx.moveTo(xAbs(dataStart),yy(level)); ctx.lineTo(xAbs(dataEnd),yy(level)); ctx.stroke(); });
@@ -26630,6 +26626,163 @@ function pineTokenize(src){
   toks.push({t:'eof'});
   return toks;
 }
+
+// ============================================================================
+// PANEL MANAGER - Gestisce pannelli impilati per indicatori (stile TradingView)
+// ============================================================================
+
+class PanelManager {
+  constructor() {
+    this.panelHeights = [];       // Altezze salvate per pannello (dal basso verso l'alto), in pixel
+    this.minPanelHeight = 24;     // Altezza minima per pannello (px)
+    this.handleHeight = 4;        // Altezza maniglia di ridimensionamento (px)
+    this.dragging = false;        // Stato trascinamento
+    this.dragHandleIndex = -1;    // Indice maniglia in trascinamento
+    this.dragStartY = 0;          // Y iniziale mouse
+    this.dragStartHeights = [];   // Altezze all'inizio del drag
+  }
+
+  // Calcola layout pannelli dal basso verso l'alto
+  // Ritorna array di {index, top, bottom, height, handleY} ordinato dall'alto verso il basso
+  calculateLayout(canvasHeight, pad, activePanelIndicators) {
+    const availableHeight = canvasHeight - pad.t - pad.b;
+    const numPanels = activePanelIndicators.length;
+    
+    if (numPanels === 0) return [];
+    
+    // Default: distribuzione equa
+    const defaultHeight = Math.max(this.minPanelHeight, (canvasHeight - pad.t - pad.b) / numPanels);
+    
+    // Usa altezze salvate se disponibili e valide
+    let heights = this.panelHeights.length === numPanels 
+      ? this.panelHeights.slice() 
+      : Array(numPanels).fill(defaultHeight);
+    
+    // Normalizza per adattare all'altezza disponibile
+    const total = heights.reduce((a, b) => a + b, 0);
+    if (total > canvasHeight - pad.t - pad.b) {
+      const scale = (canvasHeight - pad.t - pad.b) / total;
+      heights = heights.map(h => Math.max(this.minPanelHeight, h * scale));
+    }
+    
+    // Salva per prossimo render
+    this.panelHeights = heights;
+    
+    // Costruisci layout dal basso verso l'alto
+    // Index 0 = pannello più in basso (appena sopra asse prezzo)
+    let currentBottom = canvasHeight - pad.b;
+    const layout = [];
+    
+    for (let i = 0; i < numPanels; i++) {
+      const height = heights[i];
+      const bottom = canvasHeight - pad.b - heights.slice(0, i).reduce((a, b) => a + b, 0);
+      const top = bottom - height;
+      // OGNI pannello ha la maniglia sul proprio bordo superiore: quella interna separa due
+      // pannelli, quella del pannello piu' in alto separa gli indicatori dal grafico del prezzo
+      // (requisito 4 di MSG-0271). Prima la maniglia del pannello 0 era null, quindi con UN solo
+      // indicatore non c'era nessuna maniglia da trascinare.
+      const handleY = top;
+      
+      layout.push({
+        index: i,
+        top,
+        bottom,
+        height,
+        handleY
+      });
+    }
+    
+    // Ritorna dall'alto verso il basso per rendering più intuitivo
+    return layout.reverse();
+  }
+
+  getCumulativeHeight(upToIndex) {
+    return this.panelHeights.slice(0, upToIndex).reduce((a, b) => a + b, 0);
+  }
+
+  // Trascina il confine in CIMA al pannello `panelIndex`.
+  // deltaY > 0 = mouse verso il basso. Il pannello sotto il confine si restringe e quello sopra
+  // (pannello successivo, oppure il grafico del prezzo) si allarga; verso l'alto il contrario.
+  // Il chiamante passa il delta INCREMENTALE dal movimento precedente, non quello dal clic:
+  // qui le altezze vengono mutate e il passaggio e' cumulativo.
+  dragHandle(panelIndex, deltaY, canvasHeight, pad) {
+    if (!deltaY) return false;
+
+    const n = this.panelHeights.length;
+    if (panelIndex < 0 || panelIndex >= n) return false;
+
+    const minH = this.minPanelHeight;
+    const sotto = this.panelHeights[panelIndex] - deltaY;
+    if (sotto < minH) return false;
+
+    const sopraIdx = panelIndex + 1;
+    if (sopraIdx < n) {
+      // Due pannelli adiacenti: l'altezza si sposta dall'uno all'altro, il totale non cambia.
+      const sopra = this.panelHeights[sopraIdx] + deltaY;
+      if (sopra < minH) return false;
+      this.panelHeights[sopraIdx] = sopra;
+    } else {
+      // Sopra non c'e' un pannello ma il grafico del prezzo: l'area totale degli indicatori
+      // cambia, e il prezzo non deve scendere sotto un'area minima.
+      const disponibile = canvasHeight - pad.t - pad.b;
+      const altre = this.panelHeights.reduce((a, b) => a + b, 0) - this.panelHeights[panelIndex];
+      const maxSotto = disponibile - altre - minH;
+      if (sotto > maxSotto) return false;
+    }
+
+    this.panelHeights[panelIndex] = sotto;
+    return true;
+  }
+
+  saveLayout() {
+    try {
+      localStorage.setItem('fbl_panel_heights', JSON.stringify(this.panelHeights));
+    } catch (e) {}
+  }
+
+  loadLayout() {
+    try {
+      const saved = localStorage.getItem('fbl_panel_heights');
+      if (saved) this.panelHeights = JSON.parse(saved);
+    } catch (e) {}
+  }
+}
+
+// Istanza globale
+const panelManager = new PanelManager();
+panelManager.loadLayout();
+
+// LA FASCIA IN CUI UN INDICATORE DA PANNELLO DEVE DISEGNARE (11 dicembre 2026).
+//
+// I render di ATR/RSI/MACD/ADX calcolavano da soli una "banda" ancorata al fondo del canvas
+// (`bottom = h - pad.b`, altezza = percentuale del grafico). Con piu' indicatori attivi le bande
+// cadevano tutte nello stesso posto e le curve si sovrapponevano: i pannelli impilati esistevano
+// nel layout ma il disegno li ignorava. Qui il disegno riceve la fascia vera del suo pannello.
+// Fuori dal layout a pannelli (nessun contesto) resta il comportamento storico.
+let fblPannelloCorrente = null;
+function fblFasciaIndicatore(pad, h, heightPct, minH) {
+  const p = fblPannelloCorrente;
+  if (p && Number.isFinite(p.top) && Number.isFinite(p.bottom) && p.bottom > p.top) {
+    return { top: p.top, bottom: p.bottom, bandH: Math.max(20, p.bottom - p.top) };
+  }
+  const ch = h - pad.t - pad.b;
+  const pct = Math.min(60, Math.max(8, Number(heightPct) || 20));
+  const bandH = Math.max(minH || 20, ch * pct / 100);
+  const bottom = h - pad.b;
+  return { top: bottom - bandH, bottom, bandH };
+}
+
+// Funzione helper per classificare indicatori
+function isPanelIndicator(indicatorKey) {
+  const panelKeys = ['rsi_ind', 'adx_ind', 'macd_ind', 'volume_ind', 'footprint_ind', 
+                     'stoch_ind', 'cci_ind', 'mfi_ind', 'obv_ind', 'atr_ind'];
+  return panelKeys.includes(indicatorKey);
+}
+
+function isOverlayIndicator(indicatorKey) {
+  return !isPanelIndicator(indicatorKey);
+}
+
 // Parser a discesa ricorsiva per le espressioni, con precedenza standard:
 // ternario ? : > || > && > confronti > + - > * / % > unario > primario/chiamate/indice storico.
 function pineParseExpr(toks,pos){
@@ -31419,57 +31572,121 @@ function draw(){
  // `rowsAssetKey` dice a quale asset appartengono davvero le candele caricate: finche' non
  // combacia, non si calcola e non si disegna niente. Meglio un grafico senza indicatori
  // per un istante che indicatori di un altro strumento - quelli si leggono come veri.
- if(activeIndicators.length && (!rowsAssetKey || !currentAssetKey || rowsAssetKey===currentAssetKey)){
+ // === PANEL MANAGER: Layout pannelli indicatori (TradingView style) ===
+if(activeIndicators.length && (!rowsAssetKey || !currentAssetKey || rowsAssetKey===currentAssetKey)){
    const xAbs=j=>pad.l+(j-start+.5)*cw/n;
+   
+   // Separa indicatori panel da overlay
+   const panelIndicators = [];
+   const overlayIndicators = [];
    activeIndicators.forEach(ind=>{
-     const def=INDICATOR_DEFS[ind.key]; if(!def)return;
-     // RICHIESTO ESPLICITAMENTE ("gli indicatori nascosti non devono pesare sul grafico"): un
-     // indicatore NASCOSTO (occhio sbarrato) non si calcola nemmeno. Prima si saltava solo il
-     // disegno: compute() girava comunque a ogni ridisegno, quindi dieci indicatori nascosti
-     // costavano come dieci accesi senza che nessuno potesse vederne il risultato — ed era il
-     // motivo per cui il grafico restava lento dopo averli spenti uno per uno.
-     // Riaccendendolo non si perde niente: il calcolo e' incrementale a partire da
-     // ind.calc.builtTo, quindi al primo ridisegno recupera da solo le candele saltate.
-     if(ind.hidden)return;
+     if(isPanelIndicator(ind.key)) panelIndicators.push(ind);
+     else overlayIndicators.push(ind);
+   });
+   
+   // Calcola layout pannelli (solo per indicatori panel visibili)
+   const visiblePanelIndicators = panelIndicators.filter(ind=>!ind.hidden);
+   const panelLayout = panelManager.calculateLayout(h, pad, visiblePanelIndicators);
+   
+   // === 1. RENDER PANEL INDICATORS (ciascuno nel suo pannello) ===
+   visiblePanelIndicators.forEach((ind, panelIdx)=>{
+     const def = INDICATOR_DEFS[ind.key]; if(!def) return;
+     if(ind.hidden) return;
+     
+     // Il layout e' restituito dall'alto verso il basso, ma `panelIdx` segue l'ordine degli
+     // indicatori (dal basso). Si cerca per indice: prendere panelLayout[panelIdx] dava al primo
+     // indicatore il pannello piu' in alto non appena i pannelli erano piu' di due.
+     const panel = panelLayout.find(p => p.index === panelIdx);
+     if(!panel) return;
+     
      try{
-       // Il costo di QUESTO indicatore, calcolo e disegno separati: vedi fblDettaglioFine.
-       let _tInd=performance.now();
-       // In diretta si calcola fino all'ultima candela CHIUSA: vedi fblIdxPerIndicatori().
-       // Eccezione BOS: tocco valid pullback deve reagire subito sulla barra in formazione (issue 6).
-       let _upTo=fblIdxPerIndicatori();
+       let _tInd = performance.now();
+       let _upTo = fblIdxPerIndicatori();
        if(ind && ind.key==='valid_bos_pullback'){
-         const _forming=(liveModeActive && !liveReplayActive)?(rows.length-1):(liveReplayActive && replayForm && Number.isFinite(replayForm.idx)?replayForm.idx:-1);
-         if(_forming>_upTo) _upTo=Math.min(_forming, rows.length-1);
+         const _forming = (liveModeActive && !liveReplayActive) ? (rows.length-1) : (liveReplayActive && replayForm && Number.isFinite(replayForm.idx) ? replayForm.idx : -1);
+         if(_forming > _upTo) _upTo = Math.min(_forming, rows.length-1);
        }
-       // §3.3.2: l'EMA "a 1 minuto" del No-Wick va calcolata sulle candele M1 vere anche
-       // quando il grafico e' a 5/15 minuti. La serie arriva in modo asincrono, quindi si
-       // ricontrolla a ogni disegno; se non c'e', l'indicatore continua a usare `rows`.
-       // Un `oneMinRows` messo a mano dai banchi di prova non va mai cancellato.
        fblNoWickM1PerIndicatore(ind);
-       def.compute(rows,_upTo,ind);
-       _tInd=fblDettaglioFine('ind:'+ind.key+':calcolo',_tInd);
-       // pad/h in coda (RICHIESTO per l'indicatore Volume, vedi volume_default più sopra nel
-       // file): tutti gli altri indicatori li ignorano semplicemente, nessuna modifica alla loro
-       // firma esistente.
-       // IL RITAGLIO: NESSUN INDICATORE PUO' DISEGNARE SOTTO LA SCALA DEI PREZZI (18 novembre 2026).
-       // SEGNALATO dal proprietario con foto: «per tutte le tabelle che ci sono negli indicatori,
-       // bisogna fare attenzione che non vada a disegnare la tabella dietro all'asse del prezzo».
-       // La regola dell'angolo (fblAngoloRiquadroGrafico) mette i riquadri al posto giusto, ma non
-       // puo' niente contro un'etichetta ancorata a una candela che scorre oltre il bordo - misurato
-       // sui due indicatori nuovi, che scrivevano i prezzi dell'operazione fino a 176 px sotto la
-       // colonna. Questo e' il muro: vale per tutti gli indicatori, anche quelli di domani, e non
-       // chiede niente a chi li scrive. Taglia SOLO a destra (dal bordo dell'area in poi): sopra,
-       // sotto e a sinistra resta tutto come prima, perche' la banda del volume e le etichette in
-       // basso vivono li' e tagliarle sarebbe un difetto nuovo.
+       const def = INDICATOR_DEFS[ind.key];
+       def.compute(rows, _upTo, ind);
+       _tInd = fblDettaglioFine('ind:'+ind.key+':calcolo', _tInd);
+       
+       // Clip all'area del pannello - IL RITAGLIO: NESSUN INDICATORE PUO' DISEGNARE SOTTO LA SCALA DEI PREZZI (18 novembre 2026).
        ctx.save();
        ctx.beginPath(); ctx.rect(0,0,Math.max(0,w-pad.r),h); ctx.clip();
-       def.render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h);
+       ctx.beginPath(); ctx.rect(0,Math.max(0,panel.top),Math.max(0,w-pad.r),Math.max(0,panel.height)); ctx.clip(); // fascia del pannello
+       fblPannelloCorrente = { top: panel.top, bottom: panel.bottom }; // vedi fblFasciaIndicatore
+       try { def.render(ctx,ind,rows,dataStart,dataEnd,xAbs,y,pad,h); }
+       finally { fblPannelloCorrente = null; }
        ctx.restore();
-       fblDettaglioFine('ind:'+ind.key+':disegno',_tInd);
-     }catch(err){ /* un indicatore mal configurato non deve rompere il resto del grafico */ }
+       fblDettaglioFine('ind:'+ind.key+':disegno', _tInd);
+     }catch(err){ console.warn('Panel indicator error:', err); }
    });
+   
+   // === 2. RENDER OVERLAY INDICATORS (sul grafico prezzo principale) ===
+   overlayIndicators.forEach(ind=>{
+     const def = INDICATOR_DEFS[ind.key]; if(!def) return;
+     if(ind.hidden) return;
+     try{
+       let _tInd = performance.now();
+       let _upTo = fblIdxPerIndicatori();
+       if(ind && ind.key==='valid_bos_pullback'){
+         const _forming = (liveModeActive && !liveReplayActive) ? (rows.length-1) : (liveReplayActive && replayForm && Number.isFinite(replayForm.idx) ? replayForm.idx : -1);
+         if(_forming > _upTo) _upTo = Math.min(_forming, rows.length-1);
+       }
+       fblNoWickM1PerIndicatore(ind);
+       const def = INDICATOR_DEFS[ind.key];
+       def.compute(rows, _upTo, ind);
+       
+       // Clip all'area del grafico prezzo (sopra i pannelli)
+       const chartBottom = panelLayout.length > 0 ? panelLayout[panelLayout.length-1].top : h - pad.b;
+       const chartHeight = chartBottom - pad.t;
+       
+       ctx.save();
+       ctx.beginPath();
+       ctx.rect(0, 0, Math.max(0, w-pad.r), chartBottom);
+       ctx.clip();
+       
+       const overlayPad = { ...pad, b: h - chartBottom };
+       def.render(ctx, ind, rows, dataStart, dataEnd, xAbs, y, overlayPad, chartHeight);
+       
+       ctx.restore();
+       fblDettaglioFine('ind:'+ind.key+':disegno', _tInd);
+     }catch(err){ console.warn('Overlay indicator error:', err); }
+   });
+   
+   // === 3. DISEGNA MANIGLIE RIDIMENSIONAMENTO ===
+   if(panelLayout.length > 1){
+     ctx.save();
+     ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+     ctx.lineWidth = 1;
+     ctx.setLineDash([4, 4]);
+     
+     const layout = panelManager.calculateLayout(h, pad, visiblePanelIndicators);
+     layout.forEach((panel, i) => {
+       if (panel.handleY !== null) {
+         const y = panel.handleY;
+         ctx.beginPath();
+         ctx.moveTo(pad.l, y);
+         ctx.lineTo(w - pad.r, y);
+         ctx.stroke();
+         
+         // Maniglia visibile (cerchio al centro)
+         const cx = (pad.l + (w - pad.l - pad.r)) / 2;
+         const cy = panel.handleY;
+         ctx.beginPath();
+         ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+         ctx.fillStyle = 'rgba(255,255,255,0.8)';
+         ctx.fill();
+         ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+         ctx.lineWidth = 1;
+         ctx.stroke();
+       }
+     });
+     ctx.restore();
+   }
  }
- _tSez=fblSezFine('indicatori',_tSez);
+ _tSez = fblSezFine('indicatori', _tSez);
  // Pallini Absorption/Rejection: disegnati DOPO le candele E dopo gli indicatori attivi (devono
  // stare sopra, appoggiati sulla punta dello stoppino, esattamente come nel riferimento fornito
  // dall'utente) — vedi footprintFindAbsorptionRejectionMarkers() per la logica di
@@ -53409,14 +53626,144 @@ chartEl.addEventListener('dblclick',handleChartDblClick);
 // degli istogrammi, etichette...): un doppio clic caduto su di loro ma dentro l'area del grafico
 // viene girato al grafico, altrimenti "si perdeva" e le impostazioni non si aprivano.
 document.addEventListener('dblclick',e=>{
- try{
-   const c=$('chart'); if(!c||e.target===c)return;
-   if(e.target&&e.target.closest&&e.target.closest('button,input,select,textarea,a,.fbModalOverlay,.drawTextEditor'))return;
-   const r=c.getBoundingClientRect();
-   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
-   handleChartDblClick(e);
- }catch(err){}
-},true);
+  try{
+    const c=$('chart'); if(!c||e.target===c)return;
+    if(e.target&&e.target.closest&&e.target.closest('button,input,select,textarea,a,.fbModalOverlay,.drawTextEditor'))return;
+    const r=c.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)return;
+    handleChartDblClick(e);
+  }catch(err){}
+});
+
+
+// ============================================================
+// DRAG HANDLE EVENT LISTENERS FOR PANEL INDICATORS
+// ============================================================
+
+// State for panel handle dragging
+let panelDragState = {
+    dragging: false,
+    handleIndex: -1,
+    lastY: 0,
+    startHeights: []
+};
+
+// Gli stessi margini usati dal disegno (riga ~30836): se qui si usano numeri diversi, la maniglia
+// che si vede e quella che si prende col mouse finiscono in punti diversi.
+function panelPad() {
+    const w = chartEl.clientWidth || chartEl.getBoundingClientRect().width;
+    return { l: 18, r: chartPadR(w), t: 18, b: chartPadB() };
+}
+
+function visiblePanelIndicators() {
+    return activeIndicators.filter(ind => isPanelIndicator(ind.key) && !ind.hidden);
+}
+
+// Y del puntatore in pixel CSS DENTRO il canvas. `e.clientY` e' in coordinate pagina: senza
+// togliere il bordo superiore del canvas ogni confronto e' sbagliato appena la pagina scorre.
+function panelLocalY(clientY) {
+    return clientY - chartEl.getBoundingClientRect().top;
+}
+
+// Ritorna l'indice del pannello il cui bordo superiore e' vicino alla Y indicata, oppure -1.
+// L'indice e' quello vero del pannello (non la posizione nell'array rovesciato del layout).
+function panelHandleAtClientY(clientY) {
+    const panels = visiblePanelIndicators();
+    if (!panels.length) return -1;
+    const h = chartEl.clientHeight || chartEl.getBoundingClientRect().height;
+    const layout = panelManager.calculateLayout(h, panelPad(), panels);
+    if (!layout.length || layout.length !== panelManager.panelHeights.length) return -1;
+    const y = panelLocalY(clientY);
+    const tolerance = 8;
+    for (const panel of layout) {
+        if (panel.handleY === null || panel.handleY === undefined) continue;
+        if (Math.abs(y - panel.handleY) <= tolerance) return panel.index;
+    }
+    return -1;
+}
+
+// Presa della maniglia. SI USA 'pointerdown' E NON 'mousedown': il canvas del grafico chiama
+// preventDefault() sui propri pointerdown (vedi il commento alla riga ~12402), e per specifica
+// questo SOPPRIME i mousedown successivi. Un gestore mousedown qui non verrebbe mai eseguito col
+// mouse vero - l'evento sintetico dei test si', ed e' il motivo per cui il difetto era invisibile
+// ai test precedenti. In fase di cattura, cosi' il trascinamento non avvia anche il pan del grafico.
+chartEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target !== chartEl && !chartEl.contains(e.target)) return;
+
+    const handleIndex = panelHandleAtClientY(e.clientY);
+    if (handleIndex < 0) return;
+
+    panelDragState.dragging = true;
+    panelDragState.handleIndex = handleIndex;
+    panelDragState.lastY = e.clientY;
+    panelDragState.startHeights = panelManager.panelHeights.slice();
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    chartEl.style.cursor = 'ns-resize';
+
+    // La cattura del puntatore manda TUTTI i movimenti successivi al canvas: il drag non si
+    // perde se il mouse esce dal grafico o si muove veloce.
+    try { chartEl.setPointerCapture(e.pointerId); } catch (_) {}
+    chartEl.addEventListener('pointermove', onPanelHandlePointerMove, true);
+    chartEl.addEventListener('pointerup', onPanelHandlePointerUp, true);
+    chartEl.addEventListener('pointercancel', onPanelHandlePointerUp, true);
+
+    draw();
+}, true);
+
+// Movimento durante il trascinamento
+function onPanelHandlePointerMove(e) {
+    if (!panelDragState.dragging) return;
+
+    // Delta INCREMENTALE dal movimento precedente: dragHandle muta le altezze, quindi passargli
+    // ogni volta il delta dal clic iniziale faceva accelerare il pannello.
+    const deltaY = e.clientY - panelDragState.lastY;
+    if (!deltaY) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    panelDragState.lastY = e.clientY;
+
+    const h = chartEl.clientHeight || chartEl.getBoundingClientRect().height;
+    const changed = panelManager.dragHandle(panelDragState.handleIndex, deltaY, h, panelPad());
+    if (changed) draw();
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    chartEl.style.cursor = 'ns-resize';
+}
+
+// Fine del trascinamento
+function onPanelHandlePointerUp(e) {
+    if (!panelDragState.dragging) return;
+
+    panelDragState.dragging = false;
+    panelDragState.handleIndex = -1;
+    panelDragState.lastY = 0;
+    panelDragState.startHeights = [];
+
+    chartEl.removeEventListener('pointermove', onPanelHandlePointerMove, true);
+    chartEl.removeEventListener('pointerup', onPanelHandlePointerUp, true);
+    chartEl.removeEventListener('pointercancel', onPanelHandlePointerUp, true);
+    try { chartEl.releasePointerCapture(e.pointerId); } catch (_) {}
+
+    panelManager.saveLayout();
+    chartEl.style.cursor = '';
+    draw();
+}
+
+// Feedback prima del clic: sopra una maniglia il cursore diventa ns-resize.
+chartEl.addEventListener('pointermove', (e) => {
+    if (panelDragState.dragging) return;
+    const over = panelHandleAtClientY(e.clientY) >= 0;
+    chartEl.style.cursor = over ? 'ns-resize' : '';
+});
+
+// Also handle mouseleave to reset cursor
+chartEl.addEventListener('pointerleave', () => {
+    if (!panelDragState.dragging) {
+        chartEl.style.cursor = '';
+    }
+});
 $('fibModalCloseBtn')?.addEventListener('click',closeFibSettingsModal);
 $('fibModalCancelBtn')?.addEventListener('click',closeFibSettingsModal);
 $('fibModalOkBtn')?.addEventListener('click',applyFibSettingsFromModal);
